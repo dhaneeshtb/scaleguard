@@ -249,6 +249,13 @@ const targetSchema = {
     "retries": -1,
     "tlsVerify": false,
     "tlsServerName": "",
+    "circuitBreaker": false,
+    "cbErrorPercent": -1,
+    "cbMinRequests": -1,
+    "cbWindowSeconds": -1,
+    "cbOpenSeconds": -1,
+    "serveLastGood": false,
+    "lastGoodTtlSeconds": -1,
 }
 
 export const getBaseSchema = (type) => {

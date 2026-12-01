@@ -104,6 +104,44 @@ public class TargetSystem {
   /** Connect retries on another backend; a negative value means the default, 0 turns retries off. */
   public int connectRetries() { return retries != null && retries >= 0 ? retries : DEFAULT_RETRIES; }
 
+  /*
+   * Resilience (see CircuitBreaker). Optional numbers: null or <= 0 = default.
+   *   circuitBreaker      open the circuit when cbErrorPercent of at least cbMinRequests requests in the last
+   *                       cbWindowSeconds failed; short-circuit for cbOpenSeconds, then let one trial through
+   *   serveLastGood       keep the last 2xx answer per cache key (method, URI, host, rule key headers, body checksum)
+   *                       and serve it when the circuit is open or the upstream fails (5xx, timeout, refused)
+   *   lastGoodTtlSeconds  how long a last good answer can be served (default 1 day)
+   */
+  private Boolean circuitBreaker;
+  private Integer cbErrorPercent;
+  private Integer cbMinRequests;
+  private Integer cbWindowSeconds;
+  private Integer cbOpenSeconds;
+  private Boolean serveLastGood;
+  private Integer lastGoodTtlSeconds;
+
+  public Boolean getCircuitBreaker() { return circuitBreaker; }
+  public void setCircuitBreaker(Boolean v) { this.circuitBreaker = v; }
+  public Integer getCbErrorPercent() { return cbErrorPercent; }
+  public void setCbErrorPercent(Integer v) { this.cbErrorPercent = v; }
+  public Integer getCbMinRequests() { return cbMinRequests; }
+  public void setCbMinRequests(Integer v) { this.cbMinRequests = v; }
+  public Integer getCbWindowSeconds() { return cbWindowSeconds; }
+  public void setCbWindowSeconds(Integer v) { this.cbWindowSeconds = v; }
+  public Integer getCbOpenSeconds() { return cbOpenSeconds; }
+  public void setCbOpenSeconds(Integer v) { this.cbOpenSeconds = v; }
+  public Boolean getServeLastGood() { return serveLastGood; }
+  public void setServeLastGood(Boolean v) { this.serveLastGood = v; }
+  public Integer getLastGoodTtlSeconds() { return lastGoodTtlSeconds; }
+  public void setLastGoodTtlSeconds(Integer v) { this.lastGoodTtlSeconds = v; }
+
+  public int cbErrorPercent() { return cbErrorPercent != null && cbErrorPercent > 0 ? Math.min(100, cbErrorPercent) : 50; }
+  public int cbMinRequests() { return cbMinRequests != null && cbMinRequests > 0 ? cbMinRequests : 20; }
+  public int cbWindowSeconds() { return cbWindowSeconds != null && cbWindowSeconds > 0 ? Math.min(120, cbWindowSeconds) : 10; }
+  public int cbOpenSeconds() { return cbOpenSeconds != null && cbOpenSeconds > 0 ? cbOpenSeconds : 30; }
+  public boolean serveLastGood() { return Boolean.TRUE.equals(serveLastGood); }
+  public int lastGoodTtlSeconds() { return lastGoodTtlSeconds != null && lastGoodTtlSeconds > 0 ? lastGoodTtlSeconds : 86_400; }
+
   public String getLbStrategy() {
     return lbStrategy;
   }

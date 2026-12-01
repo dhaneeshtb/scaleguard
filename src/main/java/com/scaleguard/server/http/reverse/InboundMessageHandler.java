@@ -373,6 +373,7 @@ public class InboundMessageHandler {
     if(key!=null) {
       CachedResponse crr = key.getKey()!=null? cacheManager.lookup(ts.getTargetSystem(), key.getKey()):key;
       crr.setResource(key.getResource());
+      crr.setLastGoodKey(key.getLastGoodKey());
       return crr;
     }
     return null;
@@ -412,7 +413,12 @@ public class InboundMessageHandler {
         buf.append("\r\n");
       }
 
-      List<CachedResource> crs= ts.getCachedResources().stream().filter(crx->crx.getMethod().equalsIgnoreCase(request.method().name().toString()) && matchesPattern(request.uri().split("[?]")[0], crx.getPattern())).collect(Collectors.toList());
+      List<CachedResource> crs= (ts.getCachedResources() == null ? List.<CachedResource>of() : ts.getCachedResources()).stream().filter(crx->crx.getMethod().equalsIgnoreCase(request.method().name().toString()) && matchesPattern(request.uri().split("[?]")[0], crx.getPattern())).collect(Collectors.toList());
+      if(crs.isEmpty() && ts.serveLastGood() && (request.method() == HttpMethod.GET || request.method() == HttpMethod.HEAD)) {
+        // last-good fallback covers every GET without a rule; rules add other methods and key headers
+        cr = new CachedResponse();
+        cr.setLastGoodKey(toKey(null, request));
+      }
       if(crs.size()>0) {
         CachedResource cachedResource=crs.get(0);
         cr=new CachedResponse();
@@ -427,8 +433,12 @@ public class InboundMessageHandler {
           pr.setBody(parseJosnRequest((FullHttpRequest) msg));
           cr.setProxyRequest(pr);
         }
-        if(cr.getResource().isCached()) {
-          cr.setKey(toKey(cachedResource, request));
+        String key = cachedResource.isCached() && ts.isEnableCache() || ts.serveLastGood() ? toKey(cachedResource, request) : null;
+        if(cachedResource.isCached() && ts.isEnableCache()) {
+          cr.setKey(key);
+        }
+        if(ts.serveLastGood()) {
+          cr.setLastGoodKey(key);
         }
       }
     }
@@ -448,7 +458,9 @@ public class InboundMessageHandler {
     onode.put("method",request.method().name());
     onode.put("uri",request.uri());
     onode.put("host",request.headers().get(HttpHeaderNames.HOST, "unknown"));
-    Arrays.stream(crs.getKeyLookupHeaders() == null ? new String[0] : crs.getKeyLookupHeaders()).forEach(s->onode.put(s,request.headers().get(s)));
+    if (crs != null && crs.getKeyLookupHeaders() != null) Arrays.stream(crs.getKeyLookupHeaders()).forEach(s->onode.put(s,request.headers().get(s)));
+    // the body is part of the request's identity (POST /search with different filters must not share an answer)
+    if (request instanceof FullHttpRequest full && full.content().isReadable()) onode.put("body", checksumKey.get(full.content().toString(CharsetUtil.UTF_8)));
     return checksumKey.get(onode.toString());
   }
 

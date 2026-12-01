@@ -125,6 +125,13 @@ components:
         retries: { type: integer, description: "Connect retries on another backend; -1 = default (1), 0 = off" }
         tlsVerify: { type: boolean, default: false, description: Verify the backend certificate (https targets) }
         tlsServerName: { type: string, description: "SNI / verified name; empty = backend host" }
+        circuitBreaker: { type: boolean, default: false, description: Open the circuit when the upstream keeps failing }
+        cbErrorPercent: { type: integer, description: "Failure share that opens the circuit; -1 = default (50)" }
+        cbMinRequests: { type: integer, description: "Requests needed in the window before judging; -1 = default (20)" }
+        cbWindowSeconds: { type: integer, description: "Rolling window; -1 = default (10), at most 120" }
+        cbOpenSeconds: { type: integer, description: "How long the circuit stays open before a trial; -1 = default (30)" }
+        serveLastGood: { type: boolean, default: false, description: "Serve the last 2xx answer for the same cache key while the circuit is open or the upstream fails" }
+        lastGoodTtlSeconds: { type: integer, description: "-1 = default (86400)" }
     HostGroup:
       type: object
       properties:
@@ -349,6 +356,14 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BackendsView' } } } }
         '404': { description: No such host }
+  /backends/circuits/{targetId}/reset:
+    post:
+      tags: [Backend health]
+      summary: Close a target's circuit breaker now
+      parameters: [{ name: targetId, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BackendsView' } } } }
+        '404': { description: No circuit breaker for that target }
   /ratelimit:
     parameters: [{ $ref: '#/components/parameters/scaleguard' }]
     get:

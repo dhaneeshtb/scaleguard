@@ -18,6 +18,7 @@ import java.util.Set;
  * POST /backends/settings         {"enabled":true,"consecutiveFailures":5,"baseEjectionSeconds":10,
  *                                  "maxEjectionSeconds":300,"failureStatuses":"502,503,504"}
  * POST /backends/{hostId}/reset   put an ejected host back into rotation now
+ * POST /backends/circuits/{targetId}/reset   close a target's open circuit breaker now
  * </pre>
  */
 public class BackendHealthRoute implements RequestRoute {
@@ -56,6 +57,13 @@ public class BackendHealthRoute implements RequestRoute {
                 }
             }
             pm.update(new PassiveHealthManager.Settings(enabled, failures, base, max, statuses));
+            return RequestRoutingResponse.succes(JSON.toString(view()));
+        }
+        if (parts.length == 4 && "circuits".equals(parts[1]) && "reset".equals(parts[3])) {
+            // POST /backends/circuits/{targetId}/reset  close an open circuit now
+            CircuitBreaker cb = CircuitBreaker.all().get(parts[2]);
+            if (cb == null) return RequestRoutingResponse.response(404, JSON.toString(Map.of("message", "No circuit breaker for target " + parts[2])));
+            cb.reset();
             return RequestRoutingResponse.succes(JSON.toString(view()));
         }
         if (parts.length == 3 && "reset".equals(parts[2])) {
@@ -120,6 +128,12 @@ public class BackendHealthRoute implements RequestRoute {
         out.put("settings", settings);
         out.put("summary", Map.of("hosts", hosts.size(), "ejected", ejected, "down", down));
         out.put("hosts", hosts);
+        List<Map<String, Object>> circuits = new ArrayList<>();
+        for (TargetSystem t : RouteTable.getInstance().getTargetSystems().values()) {
+            CircuitBreaker cb = CircuitBreaker.of(t);
+            if (cb != null) circuits.add(cb.view());
+        }
+        out.put("circuits", circuits);
         return out;
     }
 

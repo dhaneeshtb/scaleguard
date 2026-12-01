@@ -21,6 +21,17 @@ public class RouteTarget {
         this.selectedHost = selectedHost;
     }
 
+    /** Cache key under which this request's last good answer is kept / served (null = no last-good fallback). */
+    private String lastGoodKey;
+
+    public String getLastGoodKey() {
+        return lastGoodKey;
+    }
+
+    public void setLastGoodKey(String lastGoodKey) {
+        this.lastGoodKey = lastGoodKey;
+    }
+
     private String uri;
 
     public String getUri() {

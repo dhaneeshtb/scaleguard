@@ -91,6 +91,15 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
         if(msg instanceof FullHttpResponse) {
             FullHttpResponse response= (FullHttpResponse) msg;
             com.scaleguard.server.analytics.AccessRecord rec = onHead(ctx, response);
+            if (rt != null && rt.getLastGoodKey() != null) {
+                // serveLastGood: an upstream error is answered with the last good response for the same key
+                if (response.status().code() >= 500 && com.scaleguard.server.http.cache.LastGood.serve(inboundChannel, rt, "upstream-error", rec)) {
+                    response.release();
+                    ctx.channel().read();
+                    return;
+                }
+                com.scaleguard.server.http.cache.LastGood.save(rt, response);
+            }
             if (rec != null) {
                 if (rec.capture != null) rec.capture.body(response.content());
                 rec.bytesOut = response.content().readableBytes();
@@ -141,6 +150,8 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
     /** Per response head: passive health, analytics trace header, redirect rewriting. Returns the analytics record. */
     private com.scaleguard.server.analytics.AccessRecord onHead(ChannelHandlerContext ctx, io.netty.handler.codec.http.HttpResponse response) {
         PassiveHealthManager.getInstance().recordStatus(host, response.status().code());
+        com.scaleguard.server.http.router.CircuitBreaker cb = rt == null ? null : com.scaleguard.server.http.router.CircuitBreaker.of(rt.getTargetSystem());
+        if (cb != null) cb.record(response.status().code() < 500);
         com.scaleguard.server.analytics.AccessRecord rec = com.scaleguard.server.analytics.AccessLog.nextResponse(ctx.channel());
         if (rec != null && rec.capture != null) rec.capture.head(response);   // the backend's own headers, before ours
         if (rec != null && rec.traceId != null && com.scaleguard.server.analytics.TraceContext.HEADERS) response.headers().set("X-Trace-Id", rec.traceId);
@@ -243,10 +254,23 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
 
     @Override
     public void channelInactive(ChannelHandlerContext ctx) {
+        ResponseTimeoutHandler rth = ctx.pipeline().get(ResponseTimeoutHandler.class);
+        boolean owed = !timedOut && rth != null && rth.outstanding() > 0 && inboundChannel.isActive();
+        if (owed && !midResponse) {
+            com.scaleguard.server.http.router.CircuitBreaker cb = rt == null ? null : com.scaleguard.server.http.router.CircuitBreaker.of(rt.getTargetSystem());
+            if (cb != null) cb.record(false);
+            if (rt != null && rt.getLastGoodKey() != null) {
+                com.scaleguard.server.analytics.AccessRecord rec = com.scaleguard.server.analytics.AccessLog.nextResponse(ctx.channel());
+                if (com.scaleguard.server.http.cache.LastGood.serve(inboundChannel, rt, "upstream-error", rec)) {
+                    com.scaleguard.server.analytics.AccessLog.failPending(ctx.channel(), 502, com.scaleguard.server.analytics.AccessRecord.ERROR);
+                    return;
+                }
+                if (rec != null) rec.finish(502, com.scaleguard.server.analytics.AccessRecord.ERROR);
+            }
+        }
         // backend closed before answering: those requests failed
         com.scaleguard.server.analytics.AccessLog.failPending(ctx.channel(), 502, com.scaleguard.server.analytics.AccessRecord.ERROR);
-        ResponseTimeoutHandler rth = ctx.pipeline().get(ResponseTimeoutHandler.class);
-        if (!timedOut && rth != null && rth.outstanding() > 0 && inboundChannel.isActive()) {
+        if (owed) {
             // The backend went away (or its TLS handshake failed) before answering: tell the client with a 502
             // instead of dropping its connection.
             PassiveHealthManager.getInstance().recordFailure(host, tlsFailure != null ? "TLS handshake failed: " + tlsFailure : "connection closed before a response");
@@ -272,7 +296,13 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
         }
         timedOut = true;
         PassiveHealthManager.getInstance().recordFailure(host, "response timeout");
+        com.scaleguard.server.http.router.CircuitBreaker cb = rt == null ? null : com.scaleguard.server.http.router.CircuitBreaker.of(rt.getTargetSystem());
+        if (cb != null) cb.record(false);
         com.scaleguard.server.analytics.AccessRecord rec = com.scaleguard.server.analytics.AccessLog.nextResponse(ctx.channel());
+        if (!midResponse && com.scaleguard.server.http.cache.LastGood.serve(inboundChannel, rt, "upstream-error", rec)) {
+            ctx.close();
+            return;
+        }
         if (rec != null) rec.finish(504, com.scaleguard.server.analytics.AccessRecord.TIMEOUT);
         logger.debug("Backend {} didn't answer in time", host == null ? ctx.channel().remoteAddress() : host.getHost() + ":" + host.getPort());
         sendError(io.netty.handler.codec.http.HttpResponseStatus.GATEWAY_TIMEOUT, "The upstream server didn't respond in time");

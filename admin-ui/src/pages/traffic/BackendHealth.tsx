@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useToast } from "@chakra-ui/react";
-import { FiActivity, FiAlertTriangle, FiHeart, FiRotateCcw, FiServer, FiSliders } from "react-icons/fi";
+import { FiActivity, FiAlertTriangle, FiHeart, FiRotateCcw, FiServer, FiSliders, FiZap } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, SaveBar, ToggleRow, ago, fmt, inputCls } from "../../components/ui/controls";
 
@@ -19,7 +19,18 @@ interface Host {
     ejectedForSeconds: number; ejections: number; totalEjections: number; consecutiveFailures: number;
     requests: number; failures: number; lastFailure: string | null; lastFailureAt: number | null; activeConnections: number;
 }
-interface View { settings: Settings; summary: { hosts: number; ejected: number; down: number }; hosts: Host[] }
+interface Circuit {
+    targetId: string; name: string; state: "closed" | "open" | "half_open"; requests: number; failures: number; errorPercent: number;
+    retryInSeconds: number; opens: number; shortCircuited: number; serveLastGood: boolean;
+    settings: { errorPercent: number; minRequests: number; windowSeconds: number; openSeconds: number };
+}
+interface View { settings: Settings; summary: { hosts: number; ejected: number; down: number }; hosts: Host[]; circuits?: Circuit[] }
+
+const CIRCUIT: Record<Circuit["state"], { tone: "good" | "bad" | "warn"; label: string }> = {
+    closed: { tone: "good", label: "Closed" },
+    open: { tone: "bad", label: "Open" },
+    half_open: { tone: "warn", label: "Trying" },
+};
 
 const editable = (s: Settings) => ({
     enabled: s.enabled, consecutiveFailures: s.consecutiveFailures, baseEjectionSeconds: s.baseEjectionSeconds,
@@ -86,6 +97,16 @@ export default function BackendHealth() {
         }
     };
 
+    const closeCircuit = async (c: Circuit) => {
+        try {
+            const r = await axios.post(`${host}/backends/circuits/${encodeURIComponent(c.targetId)}/reset?scaleguard=true`, {}, { headers });
+            setView(r.data);
+            toast({ title: `Circuit for ${c.name} closed`, status: "success", duration: 2200, position: "top-right" });
+        } catch (e: any) {
+            toast({ title: "Couldn't close the circuit", description: e?.response?.data?.message, status: "error", duration: 4000, position: "top-right" });
+        }
+    };
+
     if (loadError) return <div className="sg-card mx-auto max-w-xl p-8 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{loadError}</p></div>;
     if (!view || !draft) return <div className="space-y-4">{[0, 1, 2].map(i => <div key={i} className="sg-card h-40 animate-pulse" />)}</div>;
 
@@ -98,6 +119,33 @@ export default function BackendHealth() {
 
             <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="min-w-0 space-y-5">
+                    {!!view.circuits?.length && (
+                        <Card icon={FiZap} title="Circuit breakers" description="Per upstream route. Turn them on in the route's Resilience settings.">
+                            <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                                {view.circuits.map(c => (
+                                    <li key={c.targetId} className="flex flex-wrap items-center gap-3 py-3">
+                                        <Pill tone={CIRCUIT[c.state].tone}>{CIRCUIT[c.state].label}</Pill>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">{c.name}</p>
+                                            <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                                                {c.state === "open" ? <>Not sending requests upstream · one trial request in {c.retryInSeconds}s</>
+                                                    : c.state === "half_open" ? <>The next request is a trial: success closes the circuit, failure opens it again</>
+                                                    : <>{fmt(c.failures)} of {fmt(c.requests)} failed in the last {c.settings.windowSeconds}s ({c.errorPercent}%) · opens at {c.settings.errorPercent}% of ≥ {c.settings.minRequests} requests</>}
+                                            </p>
+                                            <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                                                Opened {fmt(c.opens)}× · {fmt(c.shortCircuited)} requests not sent · {c.serveLastGood ? "serving last good answers while open" : "503 while open"}
+                                            </p>
+                                        </div>
+                                        {c.state !== "closed" && (
+                                            <button onClick={() => closeCircuit(c)} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12.5px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
+                                                <FiRotateCcw /> Close now
+                                            </button>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        </Card>
+                    )}
                     <Card icon={FiServer} title="Backends" description="Live state · refreshes every 3 s">
                         {view.hosts.length === 0 ? (
                             <p className="text-[13px] text-slate-500">No backend hosts configured yet.</p>

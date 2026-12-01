@@ -234,18 +234,14 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
             com.scaleguard.server.functions.FunctionHandler.handle(ctx, msg, ts, record, clientAddress, extra, null);
           }
         } else if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
-          if (ts.getTargetSystem().isEnableCache()) {
+          if (ts.getTargetSystem().isEnableCache() || ts.getTargetSystem().serveLastGood()) {
             final boolean[] fwd = {false};
-            inboundHandler.handle(ctx, msg, ts, key -> {
-              fwd[0] = true;
-              proeedToTarget(ts, ctx, msg, key == null ? null : key.getKey());
-            });
+            inboundHandler.handle(ctx, msg, ts, cr -> fwd[0] = forward(ts, ctx, msg, cr));
             forwarded = fwd[0];
           } else if (ts.getSourceSystem().isAsync()) {
             inboundHandler.handleAsync(ctx, msg, ts, null);
           } else {
-            forwarded = true;
-            proeedToTarget(ts, ctx, msg, null);
+            forwarded = forward(ts, ctx, msg, null);
           }
         } else if ("tcp".equalsIgnoreCase(scheme)) {
           forwarded = true;
@@ -272,6 +268,29 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     }
   }
 
+  /**
+   * Sends the request upstream unless the target's circuit is open; an open circuit answers from the last good
+   * response (serveLastGood) or with 503. Returns whether msg was handed on (else the caller releases it).
+   */
+  private boolean forward(RouteTarget ts, ChannelHandlerContext ctx, Object msg, com.scaleguard.server.http.cache.CachedResponse cr) {
+    ts.setLastGoodKey(cr == null ? null : cr.getLastGoodKey());
+    com.scaleguard.server.http.router.CircuitBreaker cb = com.scaleguard.server.http.router.CircuitBreaker.of(ts.getTargetSystem());
+    if (cb != null && !cb.allow(ts.getTargetSystem())) {
+      if (!com.scaleguard.server.http.cache.LastGood.serve(ctx.channel(), ts, "circuit-open", current)) {
+        if (current != null) current.finish(503, AccessRecord.CIRCUIT_OPEN);
+        DefaultResponseHandler.getInstance().handleFailure(ctx, "Upstream is failing; the circuit breaker is open. Try again shortly.",
+                HttpResponseStatus.SERVICE_UNAVAILABLE,
+                withTrace(current, java.util.Map.of("Retry-After", String.valueOf(ts.getTargetSystem().cbOpenSeconds()), "X-ScaleGuard-Circuit", "open")));
+      }
+      return false;
+    }
+    proeedToTarget(ts, ctx, msg, cr == null ? null : cr.getKey());
+    return true;
+  }
+
+  /** The kept-alive backend connection was opened for a request with a cache / last-good key (one response per connection). */
+  private boolean outboundKeyed;
+
   private boolean isSameSourceAndTarget(RouteTarget ts) {
     // Guard: targetSystem may be null if this handler handled an internal-only request before
     if (targetSystem == null) return false;
@@ -289,6 +308,9 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     if (isWebsocket) {
       new ScaleguardWebsocketHandler().handleWebSocketProxy(ts, this, ctx, (FullHttpRequest) msg);
     } else if (outboundChannel == null || !outboundChannel.isActive() || !isSameSourceAndTarget(ts)
+            // the backend handler keys its saves by the request that opened the connection, so keyed requests get their own
+            // shortcut: a connection per keyed request; pair keys per response (like AccessLog) if that cost shows up
+            || outboundKeyed || messageKey != null || ts.getLastGoodKey() != null
             || (targetSystem.getSelectedHost() != null && !targetSystem.getSelectedHost().isReachable())) {
       // (a kept-alive connection to a host that has since failed its health checks is not reused)
       handleNewOutboundChannel(ts, ctx, msg, messageKey);
@@ -322,6 +344,12 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
       // retry: prefer a host we haven't just failed to reach
       for (int i = 0; i < 4 && hg != null && failed.contains(hg); i++) hg = ts.getTargetSystem().getHostGroup();
       if (hg == null || failed.contains(hg)) {   // no other backend to try
+        com.scaleguard.server.http.router.CircuitBreaker cb = com.scaleguard.server.http.router.CircuitBreaker.of(ts.getTargetSystem());
+        if (cb != null) cb.record(false);
+        if (com.scaleguard.server.http.cache.LastGood.serve(inboundChannel, ts, "upstream-error", rec)) {
+          io.netty.util.ReferenceCountUtil.release(msg);
+          return;
+        }
         if (rec != null) rec.finish(502, AccessRecord.NO_BACKEND);
         handleConnectionError(ts, ctx);
         io.netty.util.ReferenceCountUtil.release(msg);
@@ -342,6 +370,12 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     } else if (ts.getTargetSystem().getHost() == null || ts.getTargetSystem().getPort() == null) {
       // Every backend in the group is down (BestHostSelector logs that, throttled) and the target has no
       // fallback address of its own: a clean 503 — not a NumberFormatException with a stack trace per request.
+      com.scaleguard.server.http.router.CircuitBreaker cb = com.scaleguard.server.http.router.CircuitBreaker.of(ts.getTargetSystem());
+      if (cb != null) cb.record(false);
+      if (com.scaleguard.server.http.cache.LastGood.serve(ctx.channel(), ts, "upstream-error", rec)) {
+        io.netty.util.ReferenceCountUtil.release(msg);
+        return;
+      }
       if (rec != null) rec.finish(503, AccessRecord.NO_BACKEND);
       DefaultResponseHandler.getInstance().handleFailure(ctx,
               "No backend available for " + ts.getTargetSystem().getGroupId() + " (all down, ejected or at their connection limit)", HttpResponseStatus.SERVICE_UNAVAILABLE);
@@ -364,6 +398,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
 
     outboundChannel = f.channel();
     targetSystem = ts;
+    outboundKeyed = messageKey != null || ts.getLastGoodKey() != null;
     if (rec != null) {
       rec.backend = ts.getTargetHost();
       AccessLog.expectResponse(outboundChannel, rec);   // the next response on this connection completes it
@@ -394,9 +429,12 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
           handleNewOutboundChannel(ts, ctx, msg, messageKey, tried, rec);
           return;
         }
+        com.scaleguard.server.http.router.CircuitBreaker cb = com.scaleguard.server.http.router.CircuitBreaker.of(ts.getTargetSystem());
+        if (cb != null) cb.record(false);
+        io.netty.util.ReferenceCountUtil.release(msg);
+        if (com.scaleguard.server.http.cache.LastGood.serve(inboundChannel, ts, "upstream-error", rec)) return;
         if (rec != null) rec.finish(502, AccessRecord.NO_BACKEND);
         handleConnectionError(ts, ctx);
-        io.netty.util.ReferenceCountUtil.release(msg);
         inboundChannel.close();
       }
     });

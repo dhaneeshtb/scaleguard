@@ -19,6 +19,17 @@ public class CachedResponse {
 
   private String key;
 
+  /** Key for the last-good fallback (target has serveLastGood); null = none. */
+  private String lastGoodKey;
+
+  public String getLastGoodKey() {
+    return lastGoodKey;
+  }
+
+  public void setLastGoodKey(String lastGoodKey) {
+    this.lastGoodKey = lastGoodKey;
+  }
+
   public CachedResource getResource() {
     return resource;
   }

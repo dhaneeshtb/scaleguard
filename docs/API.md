@@ -110,6 +110,24 @@ another host) gets `421 Misdirected Request`, which makes clients retry on a fre
 | `retries` | integer | Connect failures retried on another backend. `-1` = default (`scaleguard.connectRetries`, 1), `0` = off. nginx `proxy_next_upstream` |
 | `tlsVerify` | boolean | `https` targets: verify the backend certificate against the JVM trust store and the server name. Default `false` (nginx `proxy_ssl_verify off`) |
 | `tlsServerName` | string | `https` targets: SNI name sent and verified, instead of each backend's host (nginx `proxy_ssl_name`). Empty = backend host |
+| `circuitBreaker` | boolean | Circuit breaker (Hystrix style), see below. Default off |
+| `cbErrorPercent`, `cbMinRequests`, `cbWindowSeconds`, `cbOpenSeconds` | integer | Open when ≥ `cbErrorPercent`% (50) of ≥ `cbMinRequests` (20) requests in the last `cbWindowSeconds` (10, ≤ 120) failed; stay open `cbOpenSeconds` (30). `-1` = default |
+| `serveLastGood` | boolean | Answer with the last good response for the same request while the circuit is open or the upstream fails. Default off |
+| `lastGoodTtlSeconds` | integer | How long a last good response may be served. `-1` = default (86400) |
+
+**Circuit breaker and last good responses.** With `circuitBreaker` on, every upstream answer counts: `5xx`, timeouts,
+refused connections and connections closed before answering are failures. When the failure share in the window reaches
+`cbErrorPercent` (and at least `cbMinRequests` requests were seen) the circuit **opens**: requests are not sent upstream
+for `cbOpenSeconds`. Then one trial request goes through; success closes the circuit, failure opens it again.
+With `serveLastGood` on, ScaleGuard keeps the last `2xx` answer per request key and serves it instead of an error — while
+the circuit is open, and whenever the upstream fails (circuit on or not). The key is the cache key: method, URI with
+query, Host, the matching cache rule's `keyLookupHeaders`, and a checksum of the request body, so different bodies
+never share an answer. Every GET/HEAD is covered; for other methods add a cache rule (with `enableCache` off, rules
+only select calls for the fallback; with it on they also cache). Fallback answers carry
+`X-ScaleGuard-Fallback: circuit-open | upstream-error` and `X-ScaleGuard-Fallback-Age` (seconds). With no stored
+answer, an open circuit returns `503` with `Retry-After` and `X-ScaleGuard-Circuit: open`. Answers are kept in the
+response cache (in memory, or DuckDB with `cache.backend=duckdb`) and circuit state is per node. Analytics outcomes:
+`fallback`, `circuit_open`. State: `GET /backends` → `circuits`; close one now: `POST /backends/circuits/{targetId}/reset`.
 
 Backends receive HTTP/1.1 with keep-alive whatever the client used (HTTP/1.1, HTTP/2 or HTTP/3); gRPC goes to the
 backends over HTTP/2 (h2c for `http`, h2 over TLS for `https`) — the nginx `proxy_pass` + `grpc_pass` model. TLS
@@ -170,6 +188,9 @@ POST /backends/settings
 `activeCheck` (`none` | `passing` | `failing`), `ejectedForSeconds`, `ejections`, `totalEjections`,
 `consecutiveFailures`, `requests`, `failures`, `lastFailure`, `lastFailureAt` (epoch ms) and `activeConnections`.
 `probing` means the ejection has ended and the host is back in rotation, but one more failure ejects it again.
+`circuits` lists targets with a circuit breaker: `targetId`, `name`, `state` (`closed` | `open` | `half_open`),
+`requests`, `failures`, `errorPercent` (current window), `retryInSeconds`, `opens`, `shortCircuited`, `serveLastGood`
+and `settings`. `POST /backends/circuits/{targetId}/reset` closes a circuit now.
 
 ## Rate limiting
 
@@ -318,7 +339,7 @@ No extra database is involved.
 
 - `summary` → `totals` (`requests`, `rps`, `errors4xx`, `errors5xx`, `wafBlocked`, `rateLimited`, `clients`, `bytesIn`, `bytesOut`, `avgMs`, `p50`, `p95`, `p99`),
   `series` (per-bucket counts and latency), `routes`, `paths`, `clients`, `backends`, `statuses`, `outcomes`, `protocols`, `wafRules`, `status`.
-- `logs` filters: `status` (`2xx`…`5xx` or an exact code), `outcome` (`proxied`, `rate_limited`, `waf_blocked`, `auth_denied`, `no_backend`, `error`, `cancelled`),
+- `logs` filters: `status` (`2xx`…`5xx` or an exact code), `outcome` (`proxied`, `rate_limited`, `waf_blocked`, `auth_denied`, `no_backend`, `error`, `cancelled`, `fallback`, `circuit_open`),
   `ip`, `method`, `trace`, `q` (text in path or query), `limit` (≤ 500), `before` (cursor from `next`). → `{"rows": [...], "next": <cursor|null>}`.
 - `export`: add `format=csv` or `format=ndjson`.
 

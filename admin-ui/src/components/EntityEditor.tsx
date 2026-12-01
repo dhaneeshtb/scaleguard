@@ -24,7 +24,8 @@ const isTrue = (v: any) => v === true || v === "true";
 /** Protocol switches default to on: only an explicit false turns them off. */
 const isOn = (v: any) => v !== false && v !== "false";
 /** Optional numbers: blank and negative mean "use the default" (sent as -1 so a saved override can be cleared). */
-const NUMERIC_DEFAULTS = ["connectTimeoutMs", "readTimeoutSeconds", "retries", "maxConns", "maxFails", "failTimeoutSeconds"];
+const NUMERIC_DEFAULTS = ["connectTimeoutMs", "readTimeoutSeconds", "retries", "maxConns", "maxFails", "failTimeoutSeconds",
+    "cbErrorPercent", "cbMinRequests", "cbWindowSeconds", "cbOpenSeconds", "lastGoodTtlSeconds"];
 /** Loose IPv4/IPv6 address or CIDR check (the server validates precisely). */
 const isCidr = (x: string) => {
     const [ip, bits, extra] = x.split("/");
@@ -672,9 +673,41 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             {(isHttp || isFn) && (
                 <Section id="sec-cache" icon={FiZap} title="Edge caching" description={isFn ? "Serve repeat function answers from the cache instead of running the function." : "Serve repeat responses from ScaleGuard instead of the upstream."}>
                     <Toggle id="f-cache" label="Enable caching" description="Only URLs that match a rule below are cached." checked={isTrue(draft.enableCache)} onChange={v => set("enableCache", v)} />
-                    {isTrue(draft.enableCache) && (
-                        <Field label="Cache rules" htmlFor="f-rules-p0" span={2} hint="Pattern, method and how long to keep the response.">
+                    {(isTrue(draft.enableCache) || (isHttp && isTrue(draft.serveLastGood))) && (
+                        <Field label="Cache rules" htmlFor="f-rules-p0" span={2}
+                            hint={isTrue(draft.enableCache) ? "Pattern, method and how long to keep the response. With “Serve last good response” on, the same rules pick the calls that get a fallback."
+                                : "Caching is off: these rules only pick which calls get a last-good fallback (every GET already does), e.g. POST /api/search."}>
                             <CacheRulesEditor id="f-rules" value={draft.cachedResources} onChange={v => set("cachedResources", v)} />
+                        </Field>
+                    )}
+                </Section>
+            )}
+
+            {isHttp && (
+                <Section id="sec-resilience" icon={FiShield} title="Resilience" description="Stop calling an upstream that keeps failing, and keep clients served with the last good answers meanwhile.">
+                    <Toggle id="f-cb" label="Circuit breaker" checked={isTrue(draft.circuitBreaker)} onChange={v => set("circuitBreaker", v)}
+                        description="When too many recent requests fail (5xx, timeouts, refused connections), stop sending requests for a while, then let one trial request decide whether to resume." />
+                    {isTrue(draft.circuitBreaker) && (
+                        <>
+                            <Field label="Open at error rate" htmlFor="f-cb-pct" hint="Share of failed requests in the window.">
+                                <OptionalNumber id="f-cb-pct" value={draft.cbErrorPercent} onChange={v => set("cbErrorPercent", v)} placeholder="50 (default)" unit="%" />
+                            </Field>
+                            <Field label="Minimum requests" htmlFor="f-cb-min" hint="Don't judge on fewer requests than this.">
+                                <OptionalNumber id="f-cb-min" value={draft.cbMinRequests} onChange={v => set("cbMinRequests", v)} placeholder="20 (default)" />
+                            </Field>
+                            <Field label="Window" htmlFor="f-cb-win" hint="How far back requests are counted (up to 120).">
+                                <OptionalNumber id="f-cb-win" value={draft.cbWindowSeconds} onChange={v => set("cbWindowSeconds", v)} placeholder="10 (default)" unit="seconds" />
+                            </Field>
+                            <Field label="Stay open for" htmlFor="f-cb-open" hint="Then one trial request goes through.">
+                                <OptionalNumber id="f-cb-open" value={draft.cbOpenSeconds} onChange={v => set("cbOpenSeconds", v)} placeholder="30 (default)" unit="seconds" />
+                            </Field>
+                        </>
+                    )}
+                    <Toggle id="f-lastgood" label="Serve last good response" checked={isTrue(draft.serveLastGood)} onChange={v => set("serveLastGood", v)}
+                        description={<>Remember the last successful answer for each request (same method, URL, host, rule headers and body) and send it instead of an error while the circuit is open or the upstream fails. Clients see <span className="font-mono">X-ScaleGuard-Fallback</span>. Covers every GET; add cache rules for other calls.</>} />
+                    {isTrue(draft.serveLastGood) && (
+                        <Field label="Keep last good answers for" htmlFor="f-lg-ttl" hint="Older answers are not served.">
+                            <OptionalNumber id="f-lg-ttl" value={draft.lastGoodTtlSeconds} onChange={v => set("lastGoodTtlSeconds", v)} placeholder="86400 (1 day)" unit="seconds" />
                         </Field>
                     )}
                 </Section>

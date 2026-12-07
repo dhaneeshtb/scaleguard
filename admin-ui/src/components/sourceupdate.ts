@@ -256,6 +256,7 @@ const targetSchema = {
     "cbOpenSeconds": -1,
     "serveLastGood": false,
     "lastGoodTtlSeconds": -1,
+    "mirrors": [],
 }
 
 export const getBaseSchema = (type) => {

@@ -132,6 +132,23 @@ components:
         cbOpenSeconds: { type: integer, description: "How long the circuit stays open before a trial; -1 = default (30)" }
         serveLastGood: { type: boolean, default: false, description: "Serve the last 2xx answer for the same cache key while the circuit is open or the upstream fails" }
         lastGoodTtlSeconds: { type: integer, description: "-1 = default (86400)" }
+        mirrors:
+          type: array
+          description: Request mirrors (see API.md, Request mirroring)
+          items:
+            type: object
+            required: [name, url]
+            properties:
+              name: { type: string }
+              url: { type: string, example: "http://new-system:8080" }
+              methods: { type: string, example: "POST,PUT,DELETE" }
+              pattern: { type: string, description: Regex on the path }
+              percent: { type: integer, default: 100 }
+              onlyIfPrimaryOk: { type: boolean, default: true }
+              durable: { type: boolean, default: false }
+              maxAttempts: { type: integer, description: "0 = keep trying" }
+              timeoutSeconds: { type: integer, default: 10 }
+              disabled: { type: boolean }
     HostGroup:
       type: object
       properties:
@@ -621,6 +638,33 @@ paths:
       summary: Stop a running replay
       parameters: [{ $ref: '#/components/parameters/scaleguard' }, { name: id, in: path, required: true, schema: { type: string } }]
       responses: { '200': { description: OK }, '404': { description: Not running } }
+  /traffic/mirrors:
+    get:
+      tags: [Traffic]
+      summary: Request mirrors with delivery status (waiting, lag, delivered, rejected, failed, dead, dropped, last error, recent problems)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: 'OK: {"mirrors": [], "stats": {"durableStorage", "queuedBytes"}}' } }
+  /traffic/mirrors/{key}/{action}:
+    post:
+      tags: [Traffic]
+      summary: 'pause | resume | retry (rejected and dead back in the queue) | skip (oldest waiting copy → dead) | purge (?state=pending|rejected|dead)'
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: key, in: path, required: true, description: 'targetId:name, URL-encoded', schema: { type: string } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [pause, resume, retry, skip, purge] } }
+        - { name: state, in: query, schema: { type: string, enum: [pending, rejected, dead] } }
+      responses: { '200': { description: OK }, '404': { description: Unknown mirror } }
+  /traffic/mirrors/{key}/queue:
+    get:
+      tags: [Traffic]
+      summary: Stored copies of a durable mirror, with headers and body
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string, enum: [pending, rejected, dead] } }
+        - { name: after, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 500 } }
+      responses: { '200': { description: OK } }
   /functions:
     get:
       tags: [Cloud functions]

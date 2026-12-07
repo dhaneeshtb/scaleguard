@@ -391,6 +391,54 @@ curl -XPOST "$SG/traffic/replays?scaleguard=true" -H "Authorization: $TOKEN" \
 curl "$SG/traffic/replays/0e9fb4dc?scaleguard=true&result=mismatch" -H "Authorization: $TOKEN"
 ```
 
+## Request mirroring (keep two systems in sync)
+
+Built in, like Envoy's `request_mirror_policies`, with store-and-forward on top. A target's `mirrors` list sends a copy
+of each request it proxies to other systems; clients only ever get the primary's answer. Set mirrors in the target
+editor (**Mirroring** section) or in the target JSON, and watch delivery on the **Mirroring** page.
+
+```json
+"mirrors": [
+  { "name": "new-system", "url": "http://new-system:8080", "durable": true, "methods": "POST,PUT,PATCH,DELETE" },
+  { "name": "shadow", "url": "http://canary:8080", "pattern": "^/api/", "percent": 10 }
+]
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `name` | required | Unique per target. |
+| `url` | required | Base URL; the request's path and query are appended. |
+| `methods` | all | Comma-separated methods to mirror. |
+| `pattern` | all | Regex on the path. |
+| `percent` | 100 | Share of matching requests mirrored. |
+| `onlyIfPrimaryOk` | true | Mirror only requests the primary answered below 400 (and never ones it didn't serve: blocked, cached, circuit open). |
+| `durable` | false | `false`: fire and forget (at most `scaleguard.mirror.maxInFlight`, 512, per mirror in flight; the rest are dropped and counted). `true`: copies are stored in the analytics DuckDB (`mirror_queue`) and delivered one at a time in arrival order. 2xx/3xx = delivered and removed. 4xx = rejected, kept for inspection, delivery goes on. 5xx, 408, 429 and connection errors are retried with backoff (up to 30 s) and hold the queue, so order is kept and a system that is down catches up when it's back. Survives restarts (at-least-once). |
+| `maxAttempts` | 0 (never give up) | Durable: attempts before a copy is set aside as dead. |
+| `timeoutSeconds` | 10 | Per delivery. |
+| `disabled` | false | Keep the mirror configured but send nothing. |
+
+Copies carry `X-ScaleGuard-Mirror: <name>` (a request carrying it is never mirrored again, so chains can't loop) and
+`X-Forwarded-Host` with the original host. Hop-by-hop headers are dropped.
+
+Per node: each node mirrors and queues the traffic it proxies. Requests copied but not yet written are held in memory up
+to `scaleguard.mirror.queueBytes` (256 MB); beyond that copies are dropped and counted.
+
+```
+GET  /traffic/mirrors                                   every mirror: waiting, lag (age of the oldest waiting copy), delivered,
+                                                        rejected, failed tries, differs-from-primary, dead, dropped, last error, recent problems
+POST /traffic/mirrors/{targetId:name}/pause             durable: keep storing, stop delivering (persists across restarts); fire and forget: drop
+POST /traffic/mirrors/{targetId:name}/resume
+POST /traffic/mirrors/{targetId:name}/retry             rejected and dead copies go back in the queue, in their original order
+POST /traffic/mirrors/{targetId:name}/skip              set the oldest waiting copy aside as dead (one that keeps failing)
+POST /traffic/mirrors/{targetId:name}/purge?state=      delete stored copies: all, or pending | rejected | dead
+GET  /traffic/mirrors/{targetId:name}/queue?state=&after=&limit=   stored copies with headers and body
+```
+
+URL-encode the key (`t1%3Anew-system`).
+
+To move to a new system: mirror writes durably to it, wait until **Waiting** is 0 and nothing is rejected, check reads
+with [record & replay](#traffic-record--replay-migrations), then switch the target's host group.
+
 ## Cluster
 
 ScaleGuard nodes form a cluster without any shared database. Full guide: [CLUSTER.md](CLUSTER.md).

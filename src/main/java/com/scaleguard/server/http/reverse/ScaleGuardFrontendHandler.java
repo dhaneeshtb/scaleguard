@@ -64,10 +64,13 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     com.scaleguard.server.analytics.TrafficRecorder.Capture cap = com.scaleguard.server.analytics.TrafficRecorder.ACTIVE
             ? com.scaleguard.server.analytics.TrafficRecorder.capture(ts.getSourceSystem() != null ? ts.getSourceSystem().getId() : null, req)
             : null;
-    if (cap == null && !ACCESS_LOG.isRecording()) return null;
+    // request mirroring (shadow copies to other systems): nothing to do unless the target has mirrors
+    java.util.List<com.scaleguard.server.analytics.TrafficMirror.Copy> mir = com.scaleguard.server.analytics.TrafficMirror.copies(ts.getTargetSystem(), req);
+    if (cap == null && mir == null && !ACCESS_LOG.isRecording()) return null;
     io.netty.handler.codec.http.HttpHeaders h = req.headers();
     AccessRecord r = new AccessRecord();
     r.capture = cap;
+    r.mirrors = mir;
     r.traceId = TraceContext.traceId(h.get("traceparent"));
     if (TraceContext.HEADERS) h.set("traceparent", TraceContext.traceparent(r.traceId));
     r.clientIp = clientIp;

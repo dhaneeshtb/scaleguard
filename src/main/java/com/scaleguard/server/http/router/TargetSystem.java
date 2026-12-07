@@ -142,6 +142,12 @@ public class TargetSystem {
   public boolean serveLastGood() { return Boolean.TRUE.equals(serveLastGood); }
   public int lastGoodTtlSeconds() { return lastGoodTtlSeconds != null && lastGoodTtlSeconds > 0 ? lastGoodTtlSeconds : 86_400; }
 
+  /** Request mirrors (shadow copies to other systems); see MirrorPolicy. */
+  private List<MirrorPolicy> mirrors;
+
+  public List<MirrorPolicy> getMirrors() { return mirrors; }
+  public void setMirrors(List<MirrorPolicy> mirrors) { this.mirrors = mirrors; }
+
   public String getLbStrategy() {
     return lbStrategy;
   }

@@ -39,8 +39,13 @@ public final class TrafficReplayer {
     private static final int KEEP_BODY = 64 * 1024;   // actual body kept for mismatches (enough to diff)
 
     /** Headers the JDK client sets itself, refuses, or that are per-hop / per-proxy. */
-    private static final Set<String> SKIP = Set.of("host", "connection", "content-length", "expect", "upgrade",
+    static final Set<String> SKIP = Set.of("host", "connection", "content-length", "expect", "upgrade",
             "transfer-encoding", "keep-alive", "te", "trailer", "proxy-connection", "http2-settings");
+
+    /** A recorded header that must not be copied onto a new request (lower-case name). */
+    static boolean skipHeader(String lower) {
+        return SKIP.contains(lower) || lower.startsWith(":") || lower.startsWith("x-http2-");
+    }
 
     public record Options(String recordingId, URI target, int concurrency, Set<String> ignoreFields,
                           Map<String, String> setHeaders, Set<String> methods, int timeoutSeconds) {}
@@ -159,7 +164,7 @@ public final class TrafficReplayer {
             for (JsonNode h : JSON.parse((String) row[3])) {
                 String name = h.get(0).asText();
                 String lower = name.toLowerCase(Locale.ROOT);
-                if (SKIP.contains(lower) || lower.startsWith(":") || lower.startsWith("x-http2-") || o.setHeaders().keySet().stream().anyMatch(name::equalsIgnoreCase)) continue;
+                if (skipHeader(lower) || o.setHeaders().keySet().stream().anyMatch(name::equalsIgnoreCase)) continue;
                 try {
                     b.header(name, h.get(1).asText());
                 } catch (IllegalArgumentException ignored) {

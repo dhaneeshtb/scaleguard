@@ -5,7 +5,7 @@ import { Switch, useToast } from "@chakra-ui/react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
     FiAlertCircle, FiArrowLeft, FiArrowRight, FiCheck, FiChevronDown, FiCornerDownLeft, FiLayers,
-    FiLock, FiPlus, FiRotateCcw, FiServer, FiShield, FiTrash2, FiZap, FiGitBranch, FiRadio, FiClock,
+    FiLock, FiPlus, FiRotateCcw, FiServer, FiShield, FiTrash2, FiZap, FiGitBranch, FiRadio, FiClock, FiCopy,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
 import { formatData, getBaseSchema, updateSource } from "./sourceupdate";
@@ -136,7 +136,7 @@ function SelectInput({ id, value, onChange, children, error }: { id: string; val
 }
 
 function Section({ id, icon: Icon, title, description, children, collapsible, defaultOpen = true, badge }: {
-    id: string; icon: IconType; title: string; description?: string; children: React.ReactNode; collapsible?: boolean; defaultOpen?: boolean; badge?: React.ReactNode;
+    id: string; icon: IconType; title: string; description?: React.ReactNode; children: React.ReactNode; collapsible?: boolean; defaultOpen?: boolean; badge?: React.ReactNode;
 }) {
     const [open, setOpen] = useState(defaultOpen);
     const header = (
@@ -233,6 +233,75 @@ function CacheRulesEditor({ id, value, onChange }: { id: string; value: any; onC
     );
 }
 
+/** Request mirrors (List<MirrorPolicy>): shadow copies of this target's traffic to other systems. */
+const mirrorList = (v: any): any[] => { const l = parseMaybeJSON(v, []); return Array.isArray(l) ? l : []; };
+const isUrl = (x: string) => /^https?:\/\/[^\s/]+/i.test(x.trim());
+
+function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value: any; onChange: (v: any[]) => void; showErrors: boolean }) {
+    const list = mirrorList(value);
+    const put = (i: number, k: string, v: any) => onChange(list.map((x, j) => j === i ? { ...x, [k]: v } : x));
+    const num = (v: any) => (v === null || v === undefined || v === "" || Number(v) <= 0 ? "" : String(v));
+    const names = list.map(m => asText(m.name).trim());
+    return (
+        <div className="space-y-3">
+            {list.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-3 text-[12.5px] text-slate-500 dark:border-white/10">No mirrors. Add one to send a copy of this target's requests to another system, for example the new system during a migration.</p>}
+            {list.map((m, i) => {
+                const nameErr = showErrors && (!names[i] ? "Name it." : names.indexOf(names[i]) !== i ? "Names must be unique." : undefined);
+                const urlErr = showErrors && !isUrl(asText(m.url)) ? "Use a URL like http://new-system:8080" : undefined;
+                const enabled = !isTrue(m.disabled);
+                return (
+                    <div key={i} className={`rounded-2xl border p-3.5 ${enabled ? "border-slate-200 dark:border-white/10" : "border-dashed border-slate-300 opacity-70 dark:border-white/10"}`}>
+                        <div className="grid grid-cols-[minmax(0,1fr)_40px] gap-2">
+                            <Field label="Name" htmlFor={`${id}-n${i}`} error={nameErr || undefined}>
+                                <TextInput id={`${id}-n${i}`} value={asText(m.name)} onChange={v => put(i, "name", v.replace(/[:/\s]/g, "-"))} placeholder="new-system" error={!!nameErr} />
+                            </Field>
+                            <button type="button" onClick={() => onChange(list.filter((_, j) => j !== i))} aria-label={`Remove mirror ${names[i] || i + 1}`}
+                                className="mt-[26px] flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:border-rose-400/50 hover:text-rose-500 dark:border-white/10"><FiTrash2 /></button>
+                        </div>
+                        <div className="mt-2">
+                            <Field label="Mirror to" htmlFor={`${id}-u${i}`} error={urlErr} hint="The request's path and query are appended.">
+                                <TextInput id={`${id}-u${i}`} value={asText(m.url)} onChange={v => put(i, "url", v)} placeholder="http://new-system:8080" mono error={!!urlErr} />
+                            </Field>
+                        </div>
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                            <Field label="Methods" htmlFor={`${id}-m${i}`} hint="Blank = all.">
+                                <TextInput id={`${id}-m${i}`} value={asText(m.methods)} onChange={v => put(i, "methods", v.toUpperCase())} placeholder="POST,PUT" mono />
+                            </Field>
+                            <Field label="Path pattern" htmlFor={`${id}-p${i}`} hint="Regex; blank = all.">
+                                <TextInput id={`${id}-p${i}`} value={asText(m.pattern)} onChange={v => put(i, "pattern", v)} placeholder="^/api/" mono />
+                            </Field>
+                        </div>
+                        <div className="mt-2 space-y-2">
+                            <Toggle id={`${id}-e${i}`} label="Enabled" checked={enabled} onChange={v => put(i, "disabled", !v)} />
+                            <Toggle id={`${id}-ok${i}`} label="Only requests the primary accepted" checked={m.onlyIfPrimaryOk !== false && m.onlyIfPrimaryOk !== "false"} onChange={v => put(i, "onlyIfPrimaryOk", v)}
+                                description="Skip requests the primary answered with 400 or more, so the mirror doesn't get writes the primary refused." />
+                            <Toggle id={`${id}-d${i}`} label="Durable: store, deliver in order, retry until delivered" checked={isTrue(m.durable)} onChange={v => put(i, "durable", v)}
+                                description="Copies are kept in DuckDB and sent one at a time in arrival order. If the mirror is down or paused they wait, and it catches up when it's back. Off: fire and forget, like Envoy's shadowing." />
+                        </div>
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                            <Field label="Share of requests" htmlFor={`${id}-pc${i}`}>
+                                <OptionalNumber id={`${id}-pc${i}`} value={num(m.percent)} onChange={v => put(i, "percent", v)} placeholder="100" unit="%" />
+                            </Field>
+                            <Field label="Timeout" htmlFor={`${id}-t${i}`}>
+                                <OptionalNumber id={`${id}-t${i}`} value={num(m.timeoutSeconds)} onChange={v => put(i, "timeoutSeconds", v)} placeholder="10" unit="s" />
+                            </Field>
+                            {isTrue(m.durable) && (
+                                <Field label="Give up after" htmlFor={`${id}-a${i}`} span={2} hint="Then the copy is set aside as dead and delivery goes on. Blank = never.">
+                                    <OptionalNumber id={`${id}-a${i}`} value={num(m.maxAttempts)} onChange={v => put(i, "maxAttempts", v)} placeholder="Never" unit="attempts" />
+                                </Field>
+                            )}
+                        </div>
+                    </div>
+                );
+            })}
+            <button type="button" onClick={() => onChange([...list, { name: list.length ? `mirror-${list.length + 1}` : "new-system", url: "", durable: true, onlyIfPrimaryOk: true }])}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
+                <FiPlus /> Add mirror
+            </button>
+        </div>
+    );
+}
+
 // ---------- validation ----------
 function validate(type: EntityType, o: any): Record<string, string> {
     const e: Record<string, string> = {};
@@ -260,6 +329,8 @@ function validate(type: EntityType, o: any): Record<string, string> {
     } else if (type === "targetsystems") {
         need("name", "Give this target a name.");
         if (scheme !== "function") need("hostGroupId", "Choose the host group that serves this target.");
+        const ms = mirrorList(o.mirrors), names = ms.map((m: any) => asText(m.name).trim());
+        if (ms.some((m: any, i: number) => !names[i] || names.indexOf(names[i]) !== i || !isUrl(asText(m.url)))) e.mirrors = "Each mirror needs a unique name and an http(s) URL.";
     } else {
         need("host", "Enter the server hostname or IP.");
         port("port");
@@ -368,6 +439,12 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             // Blank optional numbers go out as -1 so the server falls back to its default (null wouldn't clear a saved value).
             NUMERIC_DEFAULTS.forEach(k => { if (k in out) out[k] = out[k] === null || out[k] === "" || out[k] === undefined ? -1 : Number(out[k]); });
             if (type === "targetsystems") {
+                // blank numbers inside a mirror are left out (server default); [] clears all mirrors
+                out.mirrors = mirrorList(out.mirrors).map((m: any) => {
+                    const c: any = { ...m, name: asText(m.name).trim(), url: asText(m.url).trim() };
+                    ["percent", "maxAttempts", "timeoutSeconds"].forEach(k => { if (c[k] === null || c[k] === "" || Number(c[k]) <= 0) delete c[k]; else c[k] = Number(c[k]); });
+                    return c;
+                });
                 out.tlsVerify = isTrue(out.tlsVerify);
                 out.tlsServerName = asText(out.tlsServerName).trim();
             }
@@ -710,6 +787,16 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                             <OptionalNumber id="f-lg-ttl" value={draft.lastGoodTtlSeconds} onChange={v => set("lastGoodTtlSeconds", v)} placeholder="86400 (1 day)" unit="seconds" />
                         </Field>
                     )}
+                </Section>
+            )}
+
+            {isHttp && (
+                <Section id="sec-mirrors" icon={FiCopy} title="Mirroring" badge={mirrorList(draft.mirrors).length ? <Tag>{mirrorList(draft.mirrors).length}</Tag> : undefined}
+                    description={<>Send a copy of each request to other systems to keep them in sync. Clients only get this target's answer. Watch delivery on the <RouterLink to="/mirrors" className="font-semibold text-teal-600 hover:underline dark:text-teal-300">Mirroring</RouterLink> page.</>}>
+                    <div className="sm:col-span-2">
+                        <MirrorsEditor key={`mir-${formVersion}`} id="f-mir" value={draft.mirrors} onChange={v => set("mirrors", v)} showErrors={showErrors} />
+                        {showErrors && errors.mirrors && <p className="mt-2 text-[12px] text-rose-500">{errors.mirrors}</p>}
+                    </div>
                 </Section>
             )}
         </>

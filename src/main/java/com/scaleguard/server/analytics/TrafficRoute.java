@@ -30,6 +30,10 @@ import java.util.Set;
  * POST   /traffic/replays                           {"recordingId","target":"http://new:8080","concurrency"?,"ignoreFields"? [],"setHeaders"? {},"methods"?,"timeoutSeconds"?}
  * GET    /traffic/replays/{id}?result=mismatch|error|match&amp;after=&amp;limit=
  * POST   /traffic/replays/{id}/cancel
+ * GET    /traffic/mirrors                           request mirrors (configured on targets): queue depth, lag, counters, recent errors
+ * POST   /traffic/mirrors/{targetId:name}/pause|resume|retry|skip
+ * POST   /traffic/mirrors/{targetId:name}/purge?state=pending|rejected|dead
+ * GET    /traffic/mirrors/{targetId:name}/queue?state=&amp;after=&amp;limit=
  * </pre>
  */
 public class TrafficRoute implements RequestRoute {
@@ -55,6 +59,7 @@ public class TrafficRoute implements RequestRoute {
         String action = p.length > 3 ? p[3] : null;
         return RequestRoutingResponse.later(() -> {
             try {
+                if (area.equals("mirrors")) return mirrors(m, id == null ? null : java.net.URLDecoder.decode(id, StandardCharsets.UTF_8), action, q);
                 TrafficRecorder.requireStarted();
                 if (area.isEmpty() && m.equals("GET")) return ok(overview());
                 if (area.equals("recordings")) {
@@ -78,6 +83,28 @@ public class TrafficRoute implements RequestRoute {
                 return error(e.getMessage());
             }
         });
+    }
+
+    private static RequestRoutingResponse mirrors(String m, String key, String action, Map<String, String> q) throws Exception {
+        if (key == null && m.equals("GET")) return ok(Map.of("mirrors", TrafficMirror.overview(), "stats", TrafficMirror.stats()));
+        if (key == null) return notFound();
+        if ("queue".equals(action) && m.equals("GET")) {
+            String state = q.getOrDefault("state", "");
+            return ok(rows("SELECT seq, ts_ms, method, uri, primary_status, state, attempts, mirror_status, last_error, headers, body"
+                    + " FROM mirror_queue WHERE mirror_key = ? AND seq > ? AND (? = '' OR state = ?) ORDER BY seq LIMIT ?",
+                    key, longParam(q, "after", 0), state, state, Math.min(500, longParam(q, "limit", 100))));
+        }
+        TrafficMirror.overview();   // makes lanes for configured mirrors
+        TrafficMirror.Lane l = TrafficMirror.existing(key);
+        if (l == null || !m.equals("POST") || action == null) return notFound();
+        return switch (action) {
+            case "pause" -> { TrafficMirror.setPaused(l, true); yield ok(Map.of("paused", key)); }
+            case "resume" -> { TrafficMirror.setPaused(l, false); yield ok(Map.of("resumed", key)); }
+            case "retry" -> ok(Map.of("requeued", TrafficMirror.retry(l)));
+            case "skip" -> ok(Map.of("skipped", TrafficMirror.skip(l)));
+            case "purge" -> ok(Map.of("deleted", TrafficMirror.purge(l, q.get("state"))));
+            default -> notFound();
+        };
     }
 
     private static RequestRoutingResponse startRecording(JsonNode n) throws Exception {
@@ -162,7 +189,7 @@ public class TrafficRoute implements RequestRoute {
 
     // ------------------------------------------------------------------ helpers
 
-    private static final Set<String> BODIES = Set.of("req_body", "resp_body", "actual_body");
+    private static final Set<String> BODIES = Set.of("req_body", "resp_body", "actual_body", "body");
 
     private static List<Map<String, Object>> rows(String sql, Object... params) throws Exception {
         return AccessLogStore.getInstance().withDb(db -> {

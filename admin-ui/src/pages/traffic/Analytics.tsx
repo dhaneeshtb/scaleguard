@@ -25,10 +25,10 @@ const useLineSeries = (): SeriesDef[] => {
     ];
 };
 
-const ms = (v: number | null | undefined) => v == null ? "–" : v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${v >= 100 ? Math.round(v) : v.toFixed(1)} ms`;
+export const ms = (v: number | null | undefined) => v == null ? "–" : v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${v >= 100 ? Math.round(v) : v.toFixed(1)} ms`;
 const bytes = (v: number) => v >= 1e9 ? `${(v / 1e9).toFixed(1)} GB` : v >= 1e6 ? `${(v / 1e6).toFixed(1)} MB` : v >= 1e3 ? `${(v / 1e3).toFixed(1)} KB` : `${v} B`;
-const pct = (n: number, d: number) => d ? `${(100 * n / d).toFixed(n / d < 0.01 ? 2 : 1)}%` : "0%";
-const statusTone = (s: number): "good" | "warn" | "bad" | "info" => s >= 500 ? "bad" : s >= 400 ? "warn" : s >= 300 ? "info" : "good";
+export const pct = (n: number, d: number) => d ? `${(100 * n / d).toFixed(n / d < 0.01 ? 2 : 1)}%` : "0%";
+export const statusTone = (s: number): "good" | "warn" | "bad" | "info" => s >= 500 ? "bad" : s >= 400 ? "warn" : s >= 300 ? "info" : "good";
 
 export default function Analytics() {
     const { auth } = useAuth() as any;
@@ -129,14 +129,14 @@ export default function Analytics() {
     );
 }
 
-function ErrorCard({ message }: { message: string }) {
+export function ErrorCard({ message }: { message: string }) {
     return <div className="sg-card mx-auto max-w-xl p-8 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{message}</p></div>;
 }
-function Skeleton() {
+export function Skeleton() {
     return <div className="space-y-4">{[0, 1, 2].map(i => <div key={i} className="sg-card h-48 animate-pulse" />)}</div>;
 }
 
-function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" | "bad" | "warn" }) {
+export function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" | "bad" | "warn" }) {
     const c = tone === "bad" ? "text-rose-600 dark:text-rose-300" : tone === "warn" ? "text-amber-600 dark:text-amber-300" : "text-slate-900 dark:text-white";
     return (
         <div className="sg-card p-4">
@@ -223,11 +223,11 @@ const OUTCOME_LABEL: Record<string, string> = {
     no_backend: "No backend", no_route: "No route", error: "Backend error", cancelled: "Cancelled by client",
 };
 
-function humanBucket(b: number) {
+export function humanBucket(b: number) {
     return b >= 3600_000 ? `${b / 3600_000} h` : b >= 60_000 ? `${b / 60_000} min` : `${b / 1000} s`;
 }
 
-function TopTable({ title, rows, cols, empty = "No data." }: { title: string; rows: any[]; cols: { label: string; num?: boolean; render: (r: any) => React.ReactNode }[]; empty?: string }) {
+export function TopTable({ title, rows, cols, empty = "No data." }: { title: string; rows: any[]; cols: { label: string; num?: boolean; render: (r: any) => React.ReactNode }[]; empty?: string }) {
     const max = Math.max(0, ...(rows || []).map(r => r.requests || 0));
     return (
         <Card title={title}>
@@ -255,7 +255,7 @@ function TopTable({ title, rows, cols, empty = "No data." }: { title: string; ro
     );
 }
 
-function Breakdown({ title, rows, label, empty = "No data." }: { title: string; rows: any[]; label: (r: any) => React.ReactNode; empty?: string }) {
+export function Breakdown({ title, rows, label, empty = "No data." }: { title: string; rows: any[]; label: (r: any) => React.ReactNode; empty?: string }) {
     const total = (rows || []).reduce((a, r) => a + (r.requests || 0), 0);
     return (
         <Card title={title}>

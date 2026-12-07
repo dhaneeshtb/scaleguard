@@ -1,0 +1,117 @@
+package com.scaleguard.server.analytics;
+
+import org.junit.Test;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.Assert.*;
+
+public class SeoAnalyticsTest {
+
+    static final String CHROME = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+    private static void row(Connection db, long ts, String ip, String path, int status, String ua, String ref, String query) throws Exception {
+        try (PreparedStatement ps = db.prepareStatement("INSERT INTO access_log_raw VALUES (?, ?, ?, ?, 5.0, ?, ?, ?, 'r1', 'n1')")) {
+            ps.setLong(1, ts); ps.setString(2, ip); ps.setString(3, path); ps.setInt(4, status);
+            ps.setString(5, ua); ps.setString(6, ref); ps.setString(7, query);
+            ps.executeUpdate();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void classifiesCrawlersAndVisitsFromSearchAndAi() throws Exception {
+        try (Connection db = DriverManager.getConnection("jdbc:duckdb:")) {
+            db.createStatement().execute("CREATE TABLE access_log_raw (ts_ms BIGINT, client_ip VARCHAR, path VARCHAR, status INTEGER, duration_ms DOUBLE,"
+                    + " user_agent VARCHAR, referer VARCHAR, query VARCHAR, route_id VARCHAR, node VARCHAR)");
+            long t = 1_000_000;
+            row(db, t, "66.249.66.1", "/docs", 200, "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", null, null);
+            row(db, t, "66.249.66.2", "/old", 404, "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Googlebot/2.1; +http://www.google.com/bot.html) Chrome/131.0 Safari/537.36", null, null);
+            row(db, t, "66.249.66.1", "/robots.txt", 200, "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", null, null);
+            row(db, t, "40.77.167.1", "/docs", 200, "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)", null, null);
+            row(db, t, "20.1.1.1", "/docs", 200, "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot", null, null);
+            row(db, t, "20.1.1.2", "/llms.txt", 200, "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot", null, null);
+            row(db, t, "20.1.1.3", "/pricing", 500, "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot", null, null);
+            row(db, t, "3.3.3.3", "/docs", 200, "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)", null, null);
+            row(db, t, "3.3.3.4", "/docs", 200, "Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +https://www.anthropic.com)", null, null);
+            row(db, t, "4.4.4.4", "/docs", 200, "Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)", null, null);
+            row(db, t, "5.5.5.5", "/", 200, "Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)", null, null);
+            // people: from search engines and AI assistants (referrer or ChatGPT's utm_source), and a direct visit
+            row(db, t, "9.0.0.1", "/docs", 200, CHROME, "https://www.google.co.uk/", null);
+            row(db, t, "9.0.0.2", "/docs", 200, CHROME, "https://www.bing.com/search?q=x", null);
+            row(db, t, "9.0.0.3", "/pricing", 200, CHROME, "https://chatgpt.com/", null);
+            row(db, t, "9.0.0.4", "/pricing", 200, CHROME, null, "utm_source=chatgpt.com");
+            row(db, t, "9.0.0.5", "/docs", 200, CHROME, "https://www.perplexity.ai/search/abc", null);
+            row(db, t, "9.0.0.6", "/docs", 200, CHROME, "https://gemini.google.com/app", null);
+            row(db, t, "9.0.0.7", "/", 200, CHROME, null, null);
+            row(db, t, "9.0.0.8", "/", 200, CHROME, "https://notgoogle.com/", null);
+            // a crawler with a search referrer is still a crawler, not a visit
+            row(db, t, "66.249.66.1", "/docs", 200, "Googlebot/2.1", "https://www.google.com/", null);
+
+            SeoAnalytics.Query q = (sql, params, max) -> {
+                try (PreparedStatement ps = db.prepareStatement(sql)) {
+                    for (int i = 0; i < params.size(); i++) ps.setObject(i + 1, params.get(i));
+                    List<Map<String, Object>> rows = new ArrayList<>();
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next() && rows.size() < max) {
+                            Map<String, Object> m = new LinkedHashMap<>();
+                            for (int i = 1; i <= rs.getMetaData().getColumnCount(); i++) m.put(rs.getMetaData().getColumnLabel(i), rs.getObject(i));
+                            rows.add(m);
+                        }
+                    }
+                    return rows;
+                }
+            };
+            Map<String, Object> r = SeoAnalytics.report(q, " WHERE ts_ms >= ? AND route_id = ?", List.of(0L, "r1"), 0, t, 60_000);
+
+            Map<String, Object> tot = (Map<String, Object>) r.get("totals");
+            assertEquals(20L, ((Number) tot.get("requests")).longValue());
+            assertEquals("Googlebot ×4 (one with a referrer) + Bingbot", 5L, ((Number) tot.get("search")).longValue());
+            assertEquals("OAI-SearchBot, Claude-SearchBot, PerplexityBot", 3L, ((Number) tot.get("aiSearch")).longValue());
+            assertEquals(1L, ((Number) tot.get("aiUser")).longValue());
+            assertEquals("GPTBot, ClaudeBot", 2L, ((Number) tot.get("aiTraining")).longValue());
+            assertEquals(1L, ((Number) tot.get("seoTools")).longValue());
+            assertEquals("Google (.co.uk) and Bing", 2L, ((Number) tot.get("searchVisits")).longValue());
+            assertEquals("ChatGPT ×2 (referrer and utm_source), Perplexity, Gemini", 4L, ((Number) tot.get("aiVisits")).longValue());
+            assertEquals("404 to Googlebot, 500 to ChatGPT-User", 2L, ((Number) tot.get("crawlErrors")).longValue());
+
+            List<Map<String, Object>> sources = (List<Map<String, Object>>) r.get("sources");
+            Map<String, Long> visits = new LinkedHashMap<>();
+            sources.forEach(s -> visits.put((String) s.get("source"), ((Number) s.get("visits")).longValue()));
+            assertEquals(Map.of("ChatGPT", 2L, "Perplexity", 1L, "Gemini", 1L, "Google", 1L, "Bing", 1L), visits);
+
+            List<Map<String, Object>> bots = (List<Map<String, Object>>) r.get("bots");
+            Map<String, Object> google = bots.stream().filter(b -> "Googlebot".equals(b.get("bot"))).findFirst().orElseThrow();
+            assertEquals("search", google.get("category"));
+            assertEquals(1L, ((Number) google.get("notFound")).longValue());
+            assertEquals(2L, ((Number) google.get("ips")).longValue());
+
+            List<Map<String, Object>> discovery = (List<Map<String, Object>>) r.get("discovery");
+            assertTrue(discovery.stream().anyMatch(d -> "/llms.txt".equals(d.get("path")) && "OAI-SearchBot".equals(d.get("bot"))));
+            assertTrue(discovery.stream().anyMatch(d -> "/robots.txt".equals(d.get("path")) && "Googlebot".equals(d.get("bot"))));
+
+            List<Map<String, Object>> errors = (List<Map<String, Object>>) r.get("crawlErrors");
+            assertTrue(errors.stream().anyMatch(e -> "/old".equals(e.get("path")) && ((Number) e.get("status")).intValue() == 404));
+            assertEquals("ChatGPT visitors landed on /pricing", "/pricing", ((List<Map<String, Object>>) r.get("aiLanding")).get(0).get("path"));
+        }
+    }
+
+    @Test
+    public void humanBrowsersAreNotCrawlers() {
+        for (String ua : List.of(CHROME,
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36 NAVER(inapp; search; 2000; 12.0.0)",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 YaBrowser/24.10 Safari/537.36",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0")) {
+            String l = ua.toLowerCase();
+            SeoAnalytics.BOTS.forEach(b -> assertFalse(ua + " looks like " + b.name(), l.contains(b.token())));
+        }
+    }
+}

@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
  * GET  /analytics/summary?range=1h[&route=id]          KPIs, time series, top routes/paths/clients/backends, status codes
  * GET  /analytics/logs?range=&route=&status=&outcome=&ip=&q=&trace=&method=&limit=&before=   newest first
  * GET  /analytics/export?format=csv|ndjson&...same filters   up to 100,000 rows
+ * GET  /analytics/seo?range=24h[&route=id]             SEO / AEO: search and AI crawlers, crawl errors, visits from search and AI
  * POST /analytics/query {"sql":"SELECT ... FROM access_log ..."}   read-only SQL console (1,000 rows, 15 s)
  * GET  /analytics/settings · POST /analytics/settings {"enabled","retentionDays"}
  * </pre>
@@ -127,6 +128,7 @@ public class AnalyticsRoute implements RequestRoute {
             case "summary" -> RequestRoutingResponse.later(() -> ok(summary(store, range, q.get("route"), q.get("node"))));
             case "logs" -> RequestRoutingResponse.later(() -> ok(logs(store, range, q, Math.min(500, Math.max(1, intParam(q, "limit", 100))))));
             case "export" -> RequestRoutingResponse.later(() -> export(store, range, q));
+            case "seo" -> RequestRoutingResponse.later(() -> ok(seo(store, range, q)));
             default -> RequestRoutingResponse.response(404, JSON.toString(Map.of("message", "Unknown analytics endpoint")));
         };
     }
@@ -208,6 +210,18 @@ public class AnalyticsRoute implements RequestRoute {
                 + " GROUP BY protocol ORDER BY requests DESC", p, 10, 15).records());
         out.put("wafRules", store.query("SELECT waf_rule AS rule, count(*) AS requests FROM access_log_raw" + w
                 + " AND waf_rule IS NOT NULL GROUP BY waf_rule ORDER BY requests DESC LIMIT 8", p, 8, 15).records());
+        out.put("status", store.status());
+        return out;
+    }
+
+    /** SEO / AEO report: search and AI crawlers, what they were served, and visits from search engines and AI assistants. */
+    static Map<String, Object> seo(AccessLogStore store, String range, Map<String, String> q) throws Exception {
+        List<Object> p = new ArrayList<>();
+        String w = filters(range, Map.of("route", q.getOrDefault("route", ""), "node", q.getOrDefault("node", "")), p);
+        long now = System.currentTimeMillis();
+        Map<String, Object> out = SeoAnalytics.report((sql, params, max) -> store.query(sql, params, max, 15).records(),
+                w, p, now - RANGES.get(range)[0], now, RANGES.get(range)[1]);
+        out.put("range", range);
         out.put("status", store.status());
         return out;
     }

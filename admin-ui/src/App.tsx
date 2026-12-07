@@ -30,6 +30,7 @@ import BackendHealth from './pages/traffic/BackendHealth';
 import Analytics from './pages/traffic/Analytics';
 import Replay from './pages/traffic/Replay';
 import Mirrors from './pages/traffic/Mirrors';
+import Seo from './pages/traffic/Seo';
 import Cluster from './pages/platform/Cluster';
 import Functions from './pages/platform/Functions';
 
@@ -65,6 +66,7 @@ function App() {
                     <Route path="/analytics" element={<Analytics />} />
                     <Route path="/replay" element={<Replay />} />
                     <Route path="/mirrors" element={<Mirrors />} />
+                    <Route path="/seo" element={<Seo />} />
                     <Route path="/cluster" element={<Cluster />} />
                     <Route path="/functions" element={<Functions />} />
                   </Routes>

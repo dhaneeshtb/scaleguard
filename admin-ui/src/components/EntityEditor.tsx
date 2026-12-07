@@ -257,9 +257,16 @@ const deliveryOf = (m: any): Delivery => (!isTrue(m.durable) ? "direct" : asText
 const mirrorsToTarget = (m: any) => m.target !== undefined && m.target !== null;
 const mirrorDestOk = (m: any) => mirrorsToTarget(m) ? !!asText(m.target).trim() : isUrl(asText(m.url));
 
-function MirrorsEditor({ id, value, onChange, showErrors, targets, selfId }: { id: string; value: any; onChange: (v: any[]) => void; showErrors: boolean; targets: any[]; selfId?: string }) {
-    // HTTP targets other than this one: a target mirrored to itself would apply every write twice
-    const choices = targets.filter(t => t?.id && t.id !== selfId && ["http", "https"].includes(asText(t.scheme).toLowerCase()));
+function MirrorsEditor({ id, value, onChange, showErrors, targets, hostGroups, selfId }: { id: string; value: any; onChange: (v: any[]) => void; showErrors: boolean; targets: any[]; hostGroups: any[]; selfId?: string }) {
+    // HTTP targets other than this one (a target mirrored to itself would apply every write twice), by name
+    const choices = targets.filter(t => t?.id && t.id !== selfId && ["http", "https"].includes(asText(t.scheme).toLowerCase()))
+        .sort((a, b) => asText(a.name || a.id).localeCompare(asText(b.name || b.id)));
+    const hostsOf = (t: any) => hostGroups.filter(h => h?.groupId && h.groupId === t.hostGroupId);
+    const addr = (h: any) => `${asText(h.host)}${h.port ? `:${h.port}` : ""}`;
+    const label = (t: any) => {
+        const hs = hostsOf(t);
+        return `${asText(t.name).trim() || "Unnamed target"} — ${asText(t.scheme).toLowerCase()} · ${hs.length ? addr(hs[0]) + (hs.length > 1 ? ` +${hs.length - 1} more` : "") : "no hosts"}`;
+    };
     const engines = useKafkaEngines();
     const list = mirrorList(value);
     const setDelivery = (i: number, d: Delivery) => onChange(list.map((x, j) => j === i
@@ -307,9 +314,34 @@ function MirrorsEditor({ id, value, onChange, showErrors, targets, selfId }: { i
                                         : choices.length ? "Pick the system that should receive the copies." : "No other HTTP target yet: create one, or mirror to a URL."}>
                                     <SelectInput id={`${id}-t${i}`} value={asText(m.target)} onChange={v => put(i, "target", v)} error={!!targetErr}>
                                         <option value="">Choose…</option>
-                                        {choices.map(t => <option key={t.id} value={t.id}>{t.name || t.id}{t.name && t.name !== t.id ? ` (${t.id})` : ""}</option>)}
+                                        {choices.map(t => <option key={t.id} value={t.id}>{label(t)}</option>)}
                                         {asText(m.target) && !picked && <option value={asText(m.target)}>{asText(m.target)} (not found)</option>}
                                     </SelectInput>
+                                    {picked && (
+                                        <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-[12.5px] dark:border-white/10 dark:bg-white/[0.03]">
+                                            <div className="flex items-baseline justify-between gap-2">
+                                                <span className="font-semibold text-slate-800 dark:text-slate-100">{asText(picked.name).trim() || "Unnamed target"}</span>
+                                                <span className="font-mono text-[11px] text-slate-400">{picked.id}</span>
+                                            </div>
+                                            <div className="mt-1 text-slate-500 dark:text-slate-400">
+                                                {asText(picked.scheme).toUpperCase()} · host group <span className="font-mono">{asText(picked.hostGroupId) || "none"}</span>
+                                                {asText(picked.basePath) && asText(picked.basePath) !== "/" && <> · base path <span className="font-mono">{asText(picked.basePath)}</span></>}
+                                            </div>
+                                            <ul className="mt-1.5 space-y-0.5">
+                                                {hostsOf(picked).length === 0 && <li className="text-amber-600 dark:text-amber-300">No hosts in this group yet: copies will wait until it has one.</li>}
+                                                {hostsOf(picked).map((h, k) => {
+                                                    const down = h.active === false || h.reachable === false;
+                                                    return (
+                                                        <li key={k} className="flex items-center gap-2 font-mono text-[12px]">
+                                                            <span className={`h-1.5 w-1.5 rounded-full ${down ? "bg-rose-400" : "bg-emerald-400"}`} aria-hidden />
+                                                            {asText(h.scheme || picked.scheme).toLowerCase()}://{addr(h)}
+                                                            <span className="font-sans text-[11px] text-slate-400">{asText(h.type).toLowerCase() === "standby" ? "backup" : "active"}{h.active === false ? " · marked down" : h.reachable === false ? " · unreachable" : ""}</span>
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>
+                                        </div>
+                                    )}
                                 </Field>
                             ) : (
                                 <Field label="URL" htmlFor={`${id}-u${i}`} error={urlErr} hint="The request's path and query are appended.">
@@ -894,7 +926,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 <Section id="sec-mirrors" icon={FiCopy} title="Mirroring" badge={mirrorList(draft.mirrors).length ? <Tag>{mirrorList(draft.mirrors).length}</Tag> : undefined}
                     description={<>Send a copy of each request to other systems to keep them in sync. Clients only get this target's answer. Watch delivery on the <RouterLink to="/mirrors" className="font-semibold text-teal-600 hover:underline dark:text-teal-300">Mirroring</RouterLink> page.</>}>
                     <div className="sm:col-span-2">
-                        <MirrorsEditor key={`mir-${formVersion}`} id="f-mir" value={draft.mirrors} onChange={v => set("mirrors", v)} showErrors={showErrors} targets={targets} selfId={id} />
+                        <MirrorsEditor key={`mir-${formVersion}`} id="f-mir" value={draft.mirrors} onChange={v => set("mirrors", v)} showErrors={showErrors} targets={targets} hostGroups={hostGroups} selfId={id} />
                         {showErrors && errors.mirrors && <p className="mt-2 text-[12px] text-rose-500">{errors.mirrors}</p>}
                     </div>
                 </Section>

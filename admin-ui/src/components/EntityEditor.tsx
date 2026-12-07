@@ -198,37 +198,118 @@ function KeyValueEditor({ id, value, onChange, valuePlaceholder = "value", keyOn
     );
 }
 
-/** Cache rules (List<CachedResource>): pattern, method, TTL; keeps any other fields untouched. */
+/**
+ * Cache rules (List<CachedResource>), edited as a form or as JSON. The form covers pattern, method, TTL, whether the
+ * response is cached and the headers that vary the cache key; any other field (async, ...) is kept as is, and both
+ * modes edit the same list.
+ */
+const CACHE_METHODS = [{ v: "GET", l: "GET" }, { v: "HEAD", l: "HEAD" }, { v: "POST", l: "POST" }, { v: "PUT", l: "PUT" }, { v: "DELETE", l: "DELETE" }, { v: "*", l: "Any" }];
+const headerList = (v: any): string[] => (Array.isArray(v) ? v : asText(v).split(",")).map((h: any) => asText(h).trim()).filter(Boolean);
+
 function CacheRulesEditor({ id, value, onChange }: { id: string; value: any; onChange: (v: any[]) => void }) {
-    const rules: any[] = Array.isArray(parseMaybeJSON(value, [])) ? parseMaybeJSON(value, []) : [];
-    const set = (next: any[]) => onChange(next);
+    const parsed = parseMaybeJSON(value, []);
+    const rules: any[] = Array.isArray(parsed) ? parsed : [];
+    const [mode, setMode] = useState<"form" | "json">("form");
+    const [text, setText] = useState("");
+    const [jsonErr, setJsonErr] = useState<string | null>(null);
+    // the headers field keeps what's typed (trailing comma and all) until it loses focus
+    const [headerDraft, setHeaderDraft] = useState<Record<number, string>>({});
+    const put = (i: number, patch: any) => onChange(rules.map((x, j) => j === i ? { ...x, ...patch } : x));
+
+    const toJson = () => { setText(JSON.stringify(rules, null, 2)); setJsonErr(null); setMode("json"); };
+    const editJson = (t: string) => {
+        setText(t);
+        let v: any;
+        try { v = JSON.parse(t); } catch (e: any) { setJsonErr(`Not valid JSON: ${e?.message || e}`); return; }
+        if (!Array.isArray(v)) { setJsonErr("Use a list of rules: [ { \"pattern\": \"/api/\", ... } ]"); return; }
+        const bad = v.findIndex((r: any) => !r || typeof r !== "object" || Array.isArray(r));
+        if (bad >= 0) { setJsonErr(`Rule ${bad + 1} must be an object.`); return; }
+        setJsonErr(null);
+        onChange(v);
+    };
+    const toForm = () => { if (!jsonErr) setMode("form"); };
+
     return (
         <div className="space-y-2">
-            {rules.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-3 text-[12.5px] text-slate-500 dark:border-white/10">No cache rules. Add a URL pattern to cache its responses at the edge.</p>}
-            {rules.map((r, i) => (
-                <div key={i} className="grid grid-cols-[minmax(0,1fr)_88px_84px_40px] gap-2">
-                    <input id={`${id}-p${i}`} aria-label="URL pattern" value={asText(r.pattern)} placeholder="/api/catalog/*" spellCheck={false}
-                        onChange={e => set(rules.map((x, j) => j === i ? { ...x, pattern: e.target.value } : x))}
-                        className={`${inputCls} ${okBorder} h-10 font-mono text-[12.5px]`} />
-                    <select id={`${id}-m${i}`} aria-label="Method" value={asText(r.method) || "GET"}
-                        onChange={e => set(rules.map((x, j) => j === i ? { ...x, method: e.target.value } : x))}
-                        className={`${inputCls} ${okBorder} h-10 px-2 text-[12.5px]`}>
-                        {["GET", "POST", "PUT", "DELETE", "*"].map(m => <option key={m} value={m}>{m}</option>)}
-                    </select>
-                    <div className="relative">
-                        <input id={`${id}-t${i}`} aria-label="TTL in seconds" inputMode="numeric" value={asText(r.ttl ?? 300)}
-                            onChange={e => set(rules.map((x, j) => j === i ? { ...x, ttl: parseInt(e.target.value || "0", 10) || 0 } : x))}
-                            className={`${inputCls} ${okBorder} h-10 pr-6 text-right font-mono text-[12.5px]`} />
-                        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">s</span>
-                    </div>
-                    <button type="button" onClick={() => set(rules.filter((_, j) => j !== i))} aria-label="Remove rule"
-                        className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:border-rose-400/50 hover:text-rose-500 dark:border-white/10"><FiTrash2 /></button>
+            <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] text-slate-500 dark:text-slate-400">{rules.length} rule{rules.length === 1 ? "" : "s"} · first match wins</span>
+                <div role="radiogroup" aria-label="Edit cache rules as" className="inline-flex rounded-lg border border-slate-200 bg-slate-100/70 p-0.5 text-[12px] font-semibold dark:border-white/10 dark:bg-white/[0.03]">
+                    {(["form", "json"] as const).map(m => (
+                        <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => m === "json" ? toJson() : toForm()}
+                            disabled={m === "form" && !!jsonErr} title={m === "form" && jsonErr ? "Fix the JSON first" : undefined}
+                            className={`rounded-md px-3 py-1 transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${mode === m ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:text-white dark:ring-white/10" : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"}`}>
+                            {m === "form" ? "Form" : "JSON"}
+                        </button>
+                    ))}
                 </div>
-            ))}
-            <button type="button" onClick={() => set([...rules, { pattern: "", method: "GET", ttl: 300, cached: true }])}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
-                <FiPlus /> Add cache rule
-            </button>
+            </div>
+
+            {mode === "json" ? (
+                <div>
+                    <textarea id={`${id}-json`} aria-label="Cache rules as JSON" value={text} onChange={e => editJson(e.target.value)} spellCheck={false}
+                        rows={Math.min(18, Math.max(6, text.split("\n").length + 1))}
+                        className={`${inputCls} ${jsonErr ? "border-rose-400/70" : okBorder} !h-auto min-h-[160px] w-full resize-y py-2.5 font-mono text-[12px] leading-[1.55]`} />
+                    {jsonErr
+                        ? <p className="mt-1 text-[12px] text-rose-500">{jsonErr} Changes apply once it's valid.</p>
+                        : <p className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">Fields: <code>pattern</code>, <code>method</code> (<code>*</code> = any), <code>ttl</code> (seconds), <code>cached</code>, <code>keyLookupHeaders</code>, <code>async</code>.</p>}
+                </div>
+            ) : (
+                <>
+                    {rules.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-3 text-[12.5px] text-slate-500 dark:border-white/10">No cache rules. Add a URL pattern to cache its responses at the edge.</p>}
+                    {rules.map((r, i) => {
+                        const cached = r.cached === true || r.cached === "true";
+                        const headers = headerList(r.keyLookupHeaders);
+                        const extra = Object.keys(r).filter(k => !["pattern", "method", "ttl", "cached", "keyLookupHeaders"].includes(k) && r[k] !== null && r[k] !== undefined && r[k] !== "" && r[k] !== false);
+                        return (
+                            <div key={i} className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
+                                <div className="flex items-end gap-2">
+                                    <label className="min-w-0 flex-1">
+                                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Path prefix</span>
+                                        <input id={`${id}-p${i}`} value={asText(r.pattern)} placeholder="/api/catalog/" spellCheck={false}
+                                            onChange={e => put(i, { pattern: e.target.value })}
+                                            className={`${inputCls} ${okBorder} h-10 w-full font-mono text-[12.5px]`} />
+                                    </label>
+                                    <button type="button" onClick={() => onChange(rules.filter((_, j) => j !== i))} aria-label={`Remove rule ${asText(r.pattern) || i + 1}`}
+                                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:border-rose-400/50 hover:text-rose-500 dark:border-white/10"><FiTrash2 /></button>
+                                </div>
+                                <div className="mt-2 flex flex-wrap items-end gap-2">
+                                    <label className="w-[108px]">
+                                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Method</span>
+                                        <select id={`${id}-m${i}`} value={asText(r.method).toUpperCase() || "GET"} onChange={e => put(i, { method: e.target.value })}
+                                            className={`${inputCls} ${okBorder} h-10 w-full px-2 text-[12.5px]`}>
+                                            {CACHE_METHODS.map(m => <option key={m.v} value={m.v}>{m.l}</option>)}
+                                        </select>
+                                    </label>
+                                    <label className="relative w-[108px]">
+                                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Keep for</span>
+                                        <input id={`${id}-t${i}`} inputMode="numeric" value={asText(r.ttl ?? 300)}
+                                            onChange={e => put(i, { ttl: parseInt(e.target.value.replace(/\D/g, "") || "0", 10) || 0 })}
+                                            className={`${inputCls} ${okBorder} h-10 w-full pr-6 text-right font-mono text-[12.5px]`} />
+                                        <span className="pointer-events-none absolute bottom-3 right-2 text-[10px] text-slate-400">s</span>
+                                    </label>
+                                    <label className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-[12.5px] text-slate-700 dark:text-slate-200">
+                                        <Switch id={`${id}-c${i}`} size="sm" colorScheme="teal" isChecked={cached} onChange={e => put(i, { cached: e.target.checked })} />
+                                        Cache responses
+                                    </label>
+                                </div>
+                                <label className="mt-2 block">
+                                    <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Vary by headers <span className="font-normal normal-case tracking-normal">(part of the cache key)</span></span>
+                                    <input id={`${id}-h${i}`} value={headerDraft[i] ?? headers.join(", ")} placeholder="Accept-Language, Authorization" spellCheck={false}
+                                        onChange={e => setHeaderDraft(d => ({ ...d, [i]: e.target.value }))}
+                                        onBlur={e => { const l = headerList(e.target.value); put(i, { keyLookupHeaders: l.length ? l : undefined }); setHeaderDraft(d => { const n = { ...d }; delete n[i]; return n; }); }}
+                                        className={`${inputCls} ${okBorder} h-10 w-full font-mono text-[12.5px]`} />
+                                </label>
+                                {!cached && <p className="mt-1.5 text-[11.5px] text-slate-500 dark:text-slate-400">Not cached: the rule only picks calls for “Serve last good response”.</p>}
+                                {extra.length > 0 && <p className="mt-1.5 text-[11.5px] text-slate-500 dark:text-slate-400">Also set in JSON: {extra.map(k => <code key={k} className="mr-1">{k}</code>)}</p>}
+                            </div>
+                        );
+                    })}
+                    <button type="button" onClick={() => onChange([...rules, { pattern: "", method: "GET", ttl: 300, cached: true }])}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
+                        <FiPlus /> Add cache rule
+                    </button>
+                </>
+            )}
         </div>
     );
 }

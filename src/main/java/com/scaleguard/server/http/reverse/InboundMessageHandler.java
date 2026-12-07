@@ -413,7 +413,7 @@ public class InboundMessageHandler {
         buf.append("\r\n");
       }
 
-      List<CachedResource> crs= (ts.getCachedResources() == null ? List.<CachedResource>of() : ts.getCachedResources()).stream().filter(crx->crx.getMethod().equalsIgnoreCase(request.method().name().toString()) && matchesPattern(request.uri().split("[?]")[0], crx.getPattern())).collect(Collectors.toList());
+      List<CachedResource> crs= (ts.getCachedResources() == null ? List.<CachedResource>of() : ts.getCachedResources()).stream().filter(crx->methodMatches(crx.getMethod(), request.method().name()) && matchesPattern(request.uri().split("[?]")[0], crx.getPattern())).collect(Collectors.toList());
       if(crs.isEmpty() && ts.serveLastGood() && (request.method() == HttpMethod.GET || request.method() == HttpMethod.HEAD)) {
         // last-good fallback covers every GET without a rule; rules add other methods and key headers
         cr = new CachedResponse();
@@ -444,6 +444,11 @@ public class InboundMessageHandler {
     }
 
     return cr;
+  }
+
+  /** A rule's method: blank or "*" matches any method, otherwise case-insensitive. */
+  static boolean methodMatches(String ruleMethod, String method) {
+    return ruleMethod == null || ruleMethod.isBlank() || ruleMethod.trim().equals("*") || ruleMethod.trim().equalsIgnoreCase(method);
   }
 
   /** Cache rule patterns are path prefixes; a trailing "*" ("/api/*", "/*") is accepted and means the same prefix. */

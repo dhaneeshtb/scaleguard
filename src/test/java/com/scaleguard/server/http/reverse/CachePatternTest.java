@@ -21,4 +21,13 @@ public class CachePatternTest {
         assertFalse(InboundMessageHandler.matchesPattern("/other", "/api/*"));
         assertFalse(InboundMessageHandler.matchesPattern("/other", null));
     }
+
+    @org.junit.Test
+    public void ruleMethodStarOrBlankMatchesAnyMethod() {
+        org.junit.Assert.assertTrue(InboundMessageHandler.methodMatches("*", "POST"));
+        org.junit.Assert.assertTrue(InboundMessageHandler.methodMatches(null, "GET"));
+        org.junit.Assert.assertTrue(InboundMessageHandler.methodMatches("", "DELETE"));
+        org.junit.Assert.assertTrue(InboundMessageHandler.methodMatches("get", "GET"));
+        org.junit.Assert.assertFalse(InboundMessageHandler.methodMatches("GET", "POST"));
+    }
 }

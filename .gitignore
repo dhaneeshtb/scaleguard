@@ -31,3 +31,6 @@ scaleguard.db
 dist/scaleguard.tar.gz
 
 dist/scaleguard.tar.gz.sha256
+
+# dev-tools/bench/docker-bench.sh work dir (Go binaries, compiled harness, configs)
+dev-tools/bench/run-docker/

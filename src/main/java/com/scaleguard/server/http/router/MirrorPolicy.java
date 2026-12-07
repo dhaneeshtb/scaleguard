@@ -9,6 +9,7 @@ package com.scaleguard.server.http.router;
  */
 public class MirrorPolicy {
     private String name;               // unique per target
+    private String target;             // an existing target's id: copies go to its best healthy host (its scheme, port, basePath); wins over url
     private String url;                // base URL, e.g. http://new-system:8080; the request's path and query are appended
     private Integer percent;           // share of matching requests mirrored (default 100)
     private String methods;            // comma separated, empty = all
@@ -34,6 +35,8 @@ public class MirrorPolicy {
 
     public String getName() { return name; }
     public void setName(String v) { this.name = v; }
+    public String getTarget() { return target; }
+    public void setTarget(String v) { this.target = v; }
     public String getUrl() { return url; }
     public void setUrl(String v) { this.url = v; }
     public Integer getPercent() { return percent; }
@@ -91,5 +94,24 @@ public class MirrorPolicy {
     public boolean durable() { return Boolean.TRUE.equals(durable); }
     public int maxAttempts() { return maxAttempts != null && maxAttempts > 0 ? maxAttempts : 0; }
     public int timeoutSeconds() { return timeoutSeconds != null && timeoutSeconds > 0 ? Math.min(600, timeoutSeconds) : 10; }
-    public boolean enabled() { return !Boolean.TRUE.equals(disabled) && url != null && !url.isBlank() && name != null && !name.isBlank(); }
+    public boolean enabled() {
+        return !Boolean.TRUE.equals(disabled) && name != null && !name.isBlank() && (hasTarget() || (url != null && !url.isBlank()));
+    }
+    public boolean hasTarget() { return target != null && !target.isBlank(); }
+
+    /**
+     * Where a copy goes now: the url, or for an existing target its best healthy host (chosen per copy, so the target's
+     * load balancing and health checks apply). Throws if the target is gone or has no host: a durable copy then waits.
+     */
+    public String baseUrl() {
+        if (!hasTarget()) return url.trim().replaceAll("/+$", "");
+        TargetSystem t = RouteTable.getInstance().getTargetSystems().get(target.trim());
+        if (t == null) throw new IllegalStateException("mirror target " + target + " doesn't exist");
+        HostGroup hg = t.getHostGroup();
+        if (hg == null || hg.getHost() == null) throw new IllegalStateException("mirror target " + target + " has no available host");
+        String scheme = hg.getScheme() != null && !hg.getScheme().isBlank() ? hg.getScheme() : t.getScheme();
+        String bp = t.getBasePath() == null ? "" : t.getBasePath().trim().replaceAll("/+$", "");
+        boolean port = hg.getPort() != null && !hg.getPort().isBlank();
+        return scheme + "://" + hg.getHost() + (port ? ":" + hg.getPort().trim() : "") + bp;
+    }
 }

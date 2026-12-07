@@ -9,7 +9,7 @@ import { Card, PageHeader, Pill, Stat, ago, fmt } from "../../components/ui/cont
 interface Event { ts: number; method: string; uri: string; primaryStatus: number; mirrorStatus: number; result: string; error?: string }
 interface Mirror {
     key: string; targetId: string; targetName: string; name: string; configured: boolean; url?: string; enabled?: boolean;
-    durable?: boolean; transport?: "direct" | "embedded" | "kafka"; topic?: string; ledger?: boolean; ledgerSeq?: number; mode?: "async" | "sync" | "strict"; percent?: number; methods?: string; pattern?: string; onPrimary?: "success" | "accepted" | "any"; maxAttempts?: number;
+    durable?: boolean; transport?: "direct" | "embedded" | "kafka"; topic?: string; ledger?: boolean; ledgerSeq?: number; mode?: "async" | "sync" | "strict"; percent?: number; methods?: string; pattern?: string; onPrimary?: "success" | "accepted" | "any"; mirrorTarget?: string; mirrorTargetName?: string; maxAttempts?: number;
     paused: boolean; pending: number; lagMs: number; rejectedQueued: number; dead: number;
     sent: number; delivered: number; rejected: number; failed: number; mismatched: number; dropped: number; skipped: number; inFlight: number; clientFailures?: number;
     lastError: string | null; lastErrorMs: number; lastDeliveredMs: number; recent: Event[];
@@ -68,7 +68,7 @@ function MirrorCard({ m, act, api, headers }: { m: Mirror; act: (m: Mirror, acti
                         {m.ledger && <Pill tone="info">Ledger #{fmt(m.ledgerSeq ?? 0)}</Pill>}
                     </div>
                     <p className="mt-1 truncate font-mono text-[12px] text-slate-500">
-                        {m.targetName} → {m.url || "?"}
+                        {m.targetName} → {m.mirrorTargetName ? <>target {m.mirrorTargetName}</> : m.url || "?"}
                         {m.configured && <> · {m.methods || "all methods"} · {m.pattern || "all paths"}{m.percent !== 100 ? ` · ${m.percent}%` : ""}</>}
                     </p>
                 </div>

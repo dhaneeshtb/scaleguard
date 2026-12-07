@@ -253,7 +253,13 @@ function useKafkaEngines() {
 type Delivery = "direct" | "embedded" | "kafka";
 const deliveryOf = (m: any): Delivery => (!isTrue(m.durable) ? "direct" : asText(m.transport).toLowerCase() === "kafka" ? "kafka" : "embedded");
 
-function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value: any; onChange: (v: any[]) => void; showErrors: boolean }) {
+/** A mirror goes to an existing target (its hosts, health checks and load balancing) or to a URL typed in. */
+const mirrorsToTarget = (m: any) => m.target !== undefined && m.target !== null;
+const mirrorDestOk = (m: any) => mirrorsToTarget(m) ? !!asText(m.target).trim() : isUrl(asText(m.url));
+
+function MirrorsEditor({ id, value, onChange, showErrors, targets, selfId }: { id: string; value: any; onChange: (v: any[]) => void; showErrors: boolean; targets: any[]; selfId?: string }) {
+    // HTTP targets other than this one: a target mirrored to itself would apply every write twice
+    const choices = targets.filter(t => t?.id && t.id !== selfId && ["http", "https"].includes(asText(t.scheme).toLowerCase()));
     const engines = useKafkaEngines();
     const list = mirrorList(value);
     const setDelivery = (i: number, d: Delivery) => onChange(list.map((x, j) => j === i
@@ -266,7 +272,10 @@ function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value:
             {list.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-3 text-[12.5px] text-slate-500 dark:border-white/10">No mirrors. Add one to send a copy of this target's requests to another system, for example the new system during a migration.</p>}
             {list.map((m, i) => {
                 const nameErr = showErrors && (!names[i] ? "Name it." : names.indexOf(names[i]) !== i ? "Names must be unique." : undefined);
-                const urlErr = showErrors && !isUrl(asText(m.url)) ? "Use a URL like http://new-system:8080" : undefined;
+                const toTarget = mirrorsToTarget(m);
+                const urlErr = showErrors && !toTarget && !isUrl(asText(m.url)) ? "Use a URL like http://new-system:8080" : undefined;
+                const targetErr = showErrors && toTarget && !asText(m.target).trim() ? "Choose a target." : undefined;
+                const picked = choices.find(t => t.id === asText(m.target));
                 const enabled = !isTrue(m.disabled);
                 const delivery = deliveryOf(m);
                 const kafkaErr = showErrors && delivery === "kafka" && !asText(m.kafkaEngine) ? "Choose a Kafka engine." : undefined;
@@ -283,9 +292,30 @@ function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value:
                                 className="mt-[26px] flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:border-rose-400/50 hover:text-rose-500 dark:border-white/10"><FiTrash2 /></button>
                         </div>
                         <div className="mt-2">
-                            <Field label="Mirror to" htmlFor={`${id}-u${i}`} error={urlErr} hint="The request's path and query are appended.">
-                                <TextInput id={`${id}-u${i}`} value={asText(m.url)} onChange={v => put(i, "url", v)} placeholder="http://new-system:8080" mono error={!!urlErr} />
+                            <Field label="Mirror to" htmlFor={`${id}-dst${i}`}>
+                                <Segmented id={`${id}-dst${i}`} value={toTarget ? "target" : "url"}
+                                    onChange={v => onChange(list.map((x, j) => {
+                                        if (j !== i) return x;
+                                        const { target, ...rest } = x;
+                                        return v === "target" ? { ...rest, target: target ?? "" } : rest;
+                                    }))}
+                                    options={[{ value: "target", label: "Existing target", sub: "its hosts and health checks" }, { value: "url", label: "New system", sub: "type a URL" }]} />
                             </Field>
+                            {toTarget ? (
+                                <Field label="Target" htmlFor={`${id}-t${i}`} error={targetErr}
+                                    hint={picked ? "Each copy goes to this target's best healthy host, using its scheme, port and base path. The request's path and query are appended."
+                                        : choices.length ? "Pick the system that should receive the copies." : "No other HTTP target yet: create one, or mirror to a URL."}>
+                                    <SelectInput id={`${id}-t${i}`} value={asText(m.target)} onChange={v => put(i, "target", v)} error={!!targetErr}>
+                                        <option value="">Choose…</option>
+                                        {choices.map(t => <option key={t.id} value={t.id}>{t.name || t.id}{t.name && t.name !== t.id ? ` (${t.id})` : ""}</option>)}
+                                        {asText(m.target) && !picked && <option value={asText(m.target)}>{asText(m.target)} (not found)</option>}
+                                    </SelectInput>
+                                </Field>
+                            ) : (
+                                <Field label="URL" htmlFor={`${id}-u${i}`} error={urlErr} hint="The request's path and query are appended.">
+                                    <TextInput id={`${id}-u${i}`} value={asText(m.url)} onChange={v => put(i, "url", v)} placeholder="http://new-system:8080" mono error={!!urlErr} />
+                                </Field>
+                            )}
                         </div>
                         <div className="mt-2 grid grid-cols-2 gap-2">
                             <Field label="Methods" htmlFor={`${id}-m${i}`} hint="Blank = all.">
@@ -361,7 +391,7 @@ function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value:
                     </div>
                 );
             })}
-            <button type="button" onClick={() => onChange([...list, { name: list.length ? `mirror-${list.length + 1}` : "new-system", url: "", durable: true, onPrimary: "success" }])}
+            <button type="button" onClick={() => onChange([...list, { name: list.length ? `mirror-${list.length + 1}` : "new-system", url: "", ...(choices.length ? { target: "" } : {}), durable: true, onPrimary: "success" }])}
                 className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
                 <FiPlus /> Add mirror
             </button>
@@ -397,7 +427,7 @@ function validate(type: EntityType, o: any): Record<string, string> {
         need("name", "Give this target a name.");
         if (scheme !== "function") need("hostGroupId", "Choose the host group that serves this target.");
         const ms = mirrorList(o.mirrors), names = ms.map((m: any) => asText(m.name).trim());
-        if (ms.some((m: any, i: number) => !names[i] || names.indexOf(names[i]) !== i || !isUrl(asText(m.url)))) e.mirrors = "Each mirror needs a unique name and an http(s) URL.";
+        if (ms.some((m: any, i: number) => !names[i] || names.indexOf(names[i]) !== i || !mirrorDestOk(m))) e.mirrors = "Each mirror needs a unique name, and a target or an http(s) URL.";
         else if (ms.some((m: any) => deliveryOf(m) === "kafka" && !asText(m.kafkaEngine))) e.mirrors = "Choose a Kafka engine for each mirror delivered through Kafka.";
     } else {
         need("host", "Enter the server hostname or IP.");
@@ -471,6 +501,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
         if (type === "targetsystems" || type === "hostgroups") {
             get("/config/hostgroups").then(d => setHostGroups(d?.hostgroups || []));
         }
+        if (type === "targetsystems") get("/config/targetsystems").then(d => setTargets(d?.targetsystems || []));
     }, [type, host, headers]);
 
     const set = useCallback((k: string, v: any) => setDraft((d: any) => ({ ...d, [k]: v })), []);
@@ -510,6 +541,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 // blank numbers inside a mirror are left out (server default); [] clears all mirrors
                 out.mirrors = mirrorList(out.mirrors).map((m: any) => {
                     const c: any = { ...m, name: asText(m.name).trim(), url: asText(m.url).trim() };
+                    if (mirrorsToTarget(m)) { c.target = asText(m.target).trim(); c.url = ""; } else delete c.target;
                     ["percent", "maxAttempts", "timeoutSeconds"].forEach(k => { if (c[k] === null || c[k] === "" || Number(c[k]) <= 0) delete c[k]; else c[k] = Number(c[k]); });
                     return c;
                 });
@@ -862,7 +894,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 <Section id="sec-mirrors" icon={FiCopy} title="Mirroring" badge={mirrorList(draft.mirrors).length ? <Tag>{mirrorList(draft.mirrors).length}</Tag> : undefined}
                     description={<>Send a copy of each request to other systems to keep them in sync. Clients only get this target's answer. Watch delivery on the <RouterLink to="/mirrors" className="font-semibold text-teal-600 hover:underline dark:text-teal-300">Mirroring</RouterLink> page.</>}>
                     <div className="sm:col-span-2">
-                        <MirrorsEditor key={`mir-${formVersion}`} id="f-mir" value={draft.mirrors} onChange={v => set("mirrors", v)} showErrors={showErrors} />
+                        <MirrorsEditor key={`mir-${formVersion}`} id="f-mir" value={draft.mirrors} onChange={v => set("mirrors", v)} showErrors={showErrors} targets={targets} selfId={id} />
                         {showErrors && errors.mirrors && <p className="mt-2 text-[12px] text-rose-500">{errors.mirrors}</p>}
                     </div>
                 </Section>

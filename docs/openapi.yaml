@@ -144,6 +144,7 @@ components:
               methods: { type: string, example: "POST,PUT,DELETE" }
               pattern: { type: string, description: Regex on the path }
               percent: { type: integer, default: 100 }
+              target: { type: string, description: "An existing target id instead of url: copies go to its best healthy host" }
               onPrimary: { type: string, enum: [success, accepted, any], default: accepted, description: "Mirror when the primary answered 2xx (success), below 400 (accepted) or anything (any)" }
               onlyIfPrimaryOk: { type: boolean, deprecated: true, description: "false = onPrimary any" }
               durable: { type: boolean, default: false }

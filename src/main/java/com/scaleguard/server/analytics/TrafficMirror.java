@@ -98,6 +98,7 @@ public final class TrafficMirror {
         byte[] body = null;
         for (MirrorPolicy p : ms) {
             if (p == null || !p.enabled() || !matches(p, method, path)) continue;
+            if (p.hasTarget() && p.getTarget().trim().equals(t.getId())) continue;   // a target mirrored to itself would apply every write twice
             MirrorLane lane = MirrorLane.of(t.getId(), p.getName());
             if (p.percent() < 100 && ThreadLocalRandom.current().nextInt(100) >= p.percent()) {
                 lane.skipped.increment();
@@ -255,7 +256,7 @@ public final class TrafficMirror {
 
     /** With extra headers (idempotency key, ledger entry); a client's own Idempotency-Key is kept. */
     static java.net.http.HttpRequest request(MirrorPolicy p, String method, String uri, String headers, byte[] body, Map<String, String> extra) {
-        String base = p.getUrl().trim().replaceAll("/+$", "");
+        String base = p.baseUrl();
         java.net.http.HttpRequest.Builder b = java.net.http.HttpRequest.newBuilder(URI.create(base + uri))
                 .timeout(Duration.ofSeconds(p.timeoutSeconds()))
                 .method(method, body == null || body.length == 0 ? java.net.http.HttpRequest.BodyPublishers.noBody()
@@ -330,6 +331,11 @@ public final class TrafficMirror {
             m.put("configured", p != null);
             if (p != null) {
                 m.put("url", p.getUrl());
+                if (p.hasTarget()) {
+                    TargetSystem mt = targets.get(p.getTarget().trim());
+                    m.put("mirrorTarget", p.getTarget());
+                    m.put("mirrorTargetName", mt != null && mt.getName() != null ? mt.getName() : p.getTarget());
+                }
                 m.put("enabled", p.enabled());
                 m.put("durable", p.durable());
                 m.put("transport", p.durable() ? (p.kafka() ? "kafka" : "embedded") : "direct");

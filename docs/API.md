@@ -399,7 +399,7 @@ editor (**Mirroring** section) or in the target JSON, and watch delivery on the 
 
 ```json
 "mirrors": [
-  { "name": "new-system", "url": "http://new-system:8080", "durable": true, "methods": "POST,PUT,PATCH,DELETE" },
+  { "name": "new-system", "target": "t-backup", "durable": true, "methods": "POST,PUT,PATCH,DELETE" },
   { "name": "shadow", "url": "http://canary:8080", "pattern": "^/api/", "percent": 10 }
 ]
 ```
@@ -407,6 +407,7 @@ editor (**Mirroring** section) or in the target JSON, and watch delivery on the 
 | Field | Default | Meaning |
 |---|---|---|
 | `name` | required | Unique per target. |
+| `target` | — | An existing target's id instead of `url`: each copy goes to that target's best healthy host (its scheme, port and base path), so its health checks and load balancing apply. If it has no available host, durable copies wait and direct ones count as failed. A target never mirrors to itself. |
 | `url` | required | Base URL; the request's path and query are appended. |
 | `methods` | all | Comma-separated methods to mirror. |
 | `pattern` | all | Regex on the path. |

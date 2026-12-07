@@ -243,8 +243,9 @@ public class AppServer implements Server{
         }
         if (!transportLogged) {
             transportLogged = true;
-            logger.info("[Netty 4.2] Transport: {} | {} acceptor socket(s) per port{} | {} I/O threads | {} allocator | WriteWatermark 32K/64K",
+            logger.info("[Netty 4.2] Transport: {} | {} acceptor socket(s) per port{} | {} I/O threads{} | {} allocator | WriteWatermark 32K/64K",
                     NettyTransport.describe(), ACCEPTORS, ACCEPTORS > 1 ? " (SO_REUSEPORT)" : "", IO_THREADS,
+                    com.scaleguard.server.http.utils.ThreadPinning.ENABLED ? " (pinned to CPUs)" : "",
                     ALLOCATOR instanceof PooledByteBufAllocator ? "pooled" : "adaptive");
         }
         return b;

@@ -108,7 +108,8 @@ public final class NettyTransport {
 
     /** A new event loop group for the selected transport. {@code threads <= 0} means Netty's default (2 × cores). */
     public static EventLoopGroup newGroup(int threads, String name) {
-        DefaultThreadFactory tf = new DefaultThreadFactory(name, true);
+        java.util.concurrent.ThreadFactory tf = new DefaultThreadFactory(name, true);
+        if ("sg-io".equals(name)) tf = ThreadPinning.pinning(tf);   // opt-in: one I/O loop per core
         return threads > 0
                 ? new MultiThreadIoEventLoopGroup(threads, tf, ioHandlerFactory())
                 : new MultiThreadIoEventLoopGroup(0, tf, ioHandlerFactory());

@@ -11,16 +11,16 @@ export default function Landing() {
     let stop: (() => void) | undefined, gone = false;
     const canvas = document.getElementById("gradient-canvas") as HTMLCanvasElement | null;
     // the panel is hidden on phones (md breakpoint), so don't spend the GPU there
-    if (canvas && window.matchMedia("(min-width: 768px)").matches) import("./NeuralScene").then(m => { if (!gone) stop = m.startNeuralScene(canvas); }).catch(() => {});
+    if (canvas && window.matchMedia("(min-width: 768px)").matches) import("./NeuralScene").then(m => { if (!gone) stop = m.startNeuralScene(canvas, { shiftX: 0.24 }); }).catch(() => {});
     return () => { gone = true; stop?.(); };
   }, []);
 
   return (
     <AnimatePresence>
-      <div className="min-h-screen w-screen flex flex-col relative bg-[#F2F3F5] font-inter overflow-auto">
+      <div className="min-h-screen w-screen flex flex-col relative bg-slate-950 text-white font-inter overflow-auto">
         <svg
           style={{ filter: "contrast(125%) brightness(110%)" }}
-          className="fixed z-[1] w-full h-full opacity-[35%]"
+          className="fixed z-[1] w-full h-full opacity-[4%] pointer-events-none"
         >
           <filter id="noise">
             <feTurbulence
@@ -64,7 +64,7 @@ export default function Landing() {
             className="block  row-start-2 mb-8 md:mb-6 text-[16vw] md:text-[50px] leading-[0.9] tracking-[-2px]"
             
           >
-            <div className="flex items-center"><img className="h-[100px]" src={`${process.env.PUBLIC_URL}/lb.svg`}></img><p className="font-semibold text-[#1E2B3A]">Scaleguard</p></div>
+            <div className="flex items-center"><img className="h-[100px]" src={`${process.env.PUBLIC_URL}/lb.svg`}></img><p className="font-semibold text-white">Scaleguard</p></div>
           </motion.div>
 
           <motion.h1
@@ -75,10 +75,10 @@ export default function Landing() {
               duration: 0.95,
               ease: [0.165, 0.84, 0.44, 1],
             }}
-            className="relative md:ml-[-10px] md:mb-[37px] font-extrabold text-[13vw] md:text-[clamp(44px,6vw,112px)] md:max-w-[46vw] font-inter text-[#1E2B3A] leading-[0.9] tracking-[-2px] z-[100]"
+            className="relative md:ml-[-10px] md:mb-[37px] font-extrabold text-[13vw] md:text-[clamp(44px,6vw,112px)] md:max-w-[46vw] font-inter text-white leading-[0.9] tracking-[-2px] z-[100]"
           >
-            Scale your infrastructure  <br /> <span className="text-[#407BBF]">10X</span>
-            <span className="font-inter text-[#407BBF]">.</span>
+            Scale your infrastructure  <br /> <span className="text-[#22e9ff]">10X</span>
+            <span className="font-inter text-[#22e9ff]">.</span>
           </motion.h1>
           <div className="flex gap-[15px] mt-8 md:mt-0 mb-10">
             <motion.div
@@ -178,32 +178,32 @@ export default function Landing() {
           >
 
 
-                  <div className="p-6  rounded-md shadow-md bg-white/85 backdrop-blur-sm font-semibold text-[1em] text-[#1a2b3b] ">
+                  <div className="p-6  rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white ">
                     <h3 className="text-xl font-semibold mb-4 text-left" >Automatic Certificate Provisioning</h3>
-                    <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">Automated provisioning and management of SSL/TLS certificates for secure communication.</p>
+                    <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Automated provisioning and management of SSL/TLS certificates for secure communication.</p>
                   </div>
 
-                  <div className="p-6 rounded-md shadow-md bg-white/85 backdrop-blur-sm font-semibold text-[1em] text-[#1a2b3b]">
+                  <div className="p-6 rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
                     <h3 className="text-xl font-semibold mb-4 text-left">Request Caching</h3>
-                    <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">Store frequently requested content at the load balancer level to improve response times and reduce load on backend servers.</p>
+                    <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Store frequently requested content at the load balancer level to improve response times and reduce load on backend servers.</p>
                   </div>
 
-                  <div className="p-6 rounded-md shadow-md bg-white/85 backdrop-blur-sm font-semibold text-[1em] text-[#1a2b3b]">
+                  <div className="p-6 rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
                     <h3 className="text-xl font-semibold mb-4 text-left">Async API Support</h3>
-                    <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">Efficiently handle asynchronous communication patterns for real-time applications or services.</p>
+                    <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Efficiently handle asynchronous communication patterns for real-time applications or services.</p>
                   </div>
 
 
-<div className="p-6 p-6 rounded-md shadow-md bg-white/85 backdrop-blur-sm font-semibold text-[1em] text-[#1a2b3b]">
+<div className="p-6 p-6 rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
                     <h2 className="text-xl font-semibold mb-4 text-md text-left ">High Scalability</h2>
-                    <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">Efficiently handle a large number of concurrent connections and scale horizontally as demand increases.</p>
+                    <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Efficiently handle a large number of concurrent connections and scale horizontally as demand increases.</p>
                   </div>
 
             {/* <div className="w-1/2">
               <h2 className="flex items-center font-semibold text-[1em] text-[#1a2b3b]">
                 Platform
               </h2>
-              <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">
+              <p className="text-[14px] leading-[20px] text-slate-300 font-normal">
                 Full access to our platform, including all questions and
                 solutions.
               </p>
@@ -212,7 +212,7 @@ export default function Landing() {
               <h2 className="flex items-center font-semibold text-[1em] text-[#1a2b3b]">
                 Community
               </h2>
-              <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">
+              <p className="text-[14px] leading-[20px] text-slate-300 font-normal">
                 Join a community of like-minded individuals, and learn from each
                 other.
               </p>
@@ -223,11 +223,9 @@ export default function Landing() {
         </main>
 
         <div
-          className="hidden md:block fixed top-0 right-0 w-1/2 h-screen bg-[#1F2B3A]/20"
-          style={{
-            clipPath:
-              "polygon(100px 0,100% 0,calc(100% + 225px) 100%, 480px 100%)",
-          }}
+          aria-hidden
+          className="hidden md:block fixed inset-0 z-[60] pointer-events-none"
+          style={{ background: "linear-gradient(90deg, #020617 0%, rgba(2,6,23,0.85) 30%, rgba(2,6,23,0) 62%)" }}
         ></div>
 
         <motion.canvas
@@ -241,13 +239,9 @@ export default function Landing() {
             duration: 1,
             ease: [0.075, 0.82, 0.965, 1],
           }}
-          style={{
-            clipPath:
-              "polygon(100px 0,100% 0,calc(100% + 225px) 100%, 480px 100%)",
-          }}
           id="gradient-canvas"
           data-transition-in
-          className="hidden md:block z-50 fixed top-0 right-[-2px] w-1/2 h-screen bg-[#0b1420]"
+          className="hidden md:block z-50 fixed inset-0 w-screen h-screen bg-slate-950"
         ></motion.canvas>
         {/* <div className="h-[60px] bg-[#1D2B3A] fixed bottom-0 z-20 w-full flex flex-row items-center justify-evenly">
           <p className="text-white/80 text-base md:text-lg font-semibold md:leading-[60px] whitespace-nowrap flex flex-row">

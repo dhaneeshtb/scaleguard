@@ -21,7 +21,7 @@ const CONFIG = Object.freeze({
     sway: 2.4,
     pointerRadius: 0.3,
     pointerStrength: 1.6,
-    background: 0x0b1420, // the hero's navy (#1E2B3A family), so the panel reads as part of the page
+    background: 0x020617, // slate-950, the page (and sign-in) background, so the scene has no edge
     colors: {
         cyan: new THREE.Color("#22e9ff"),
         blue: new THREE.Color("#0a2f8c"),
@@ -115,7 +115,8 @@ const shaderSway = `
 `;
 
 /** Starts the scene on the canvas; returns a function that stops it and frees the GPU resources. */
-export function startNeuralScene(canvas: HTMLCanvasElement): () => void {
+export function startNeuralScene(canvas: HTMLCanvasElement, opts: { shiftX?: number } = {}): () => void {
+    const shiftX = opts.shiftX ?? 0; // share of the width to move the neuron right, clearing room for the text
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const size = () => ({ w: Math.max(1, canvas.clientWidth), h: Math.max(1, canvas.clientHeight) });
     let { w, h } = size();
@@ -219,6 +220,8 @@ export function startNeuralScene(canvas: HTMLCanvasElement): () => void {
         const target = compact ? mobileCameraPosition : desktopCameraPosition;
         camera.aspect = w / h;
         camera.fov = compact ? 52 : 45;
+        if (shiftX && !compact) camera.setViewOffset(w, h, -w * shiftX, 0, w, h);
+        else camera.clearViewOffset();
         camera.updateProjectionMatrix();
         uniforms.uAspect.value = w / h;
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, compact ? 1.5 : 2));

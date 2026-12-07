@@ -206,7 +206,7 @@ function KeyValueEditor({ id, value, onChange, valuePlaceholder = "value", keyOn
 const CACHE_METHODS = [{ v: "GET", l: "GET" }, { v: "HEAD", l: "HEAD" }, { v: "POST", l: "POST" }, { v: "PUT", l: "PUT" }, { v: "DELETE", l: "DELETE" }, { v: "*", l: "Any" }];
 const headerList = (v: any): string[] => (Array.isArray(v) ? v : asText(v).split(",")).map((h: any) => asText(h).trim()).filter(Boolean);
 
-function CacheRulesEditor({ id, value, onChange }: { id: string; value: any; onChange: (v: any[]) => void }) {
+export function CacheRulesEditor({ id, value, onChange }: { id: string; value: any; onChange: (v: any[]) => void }) {
     const parsed = parseMaybeJSON(value, []);
     const rules: any[] = Array.isArray(parsed) ? parsed : [];
     const [mode, setMode] = useState<"form" | "json">("form");

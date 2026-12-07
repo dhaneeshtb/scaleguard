@@ -146,6 +146,7 @@ components:
               percent: { type: integer, default: 100 }
               onlyIfPrimaryOk: { type: boolean, default: true }
               durable: { type: boolean, default: false }
+              mode: { type: string, enum: [async, sync, strict], default: async, description: "async: don't wait; sync: wait, ignore backup failure; strict: wait, 502 when the backup fails" }
               maxAttempts: { type: integer, description: "0 = keep trying" }
               timeoutSeconds: { type: integer, default: 10 }
               disabled: { type: boolean }

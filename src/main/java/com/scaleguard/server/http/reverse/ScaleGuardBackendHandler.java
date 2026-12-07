@@ -60,6 +60,14 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
         stats.addRT(System.currentTimeMillis() - rt.getStartTime());
     }
 
+    /** Answers held for sync / strict mirrors; a backend close meanwhile closes the client only once they are written. */
+    private final java.util.concurrent.atomic.AtomicInteger held = new java.util.concurrent.atomic.AtomicInteger();
+    private volatile boolean closeWhenReleased;
+
+    private void released() {
+        if (held.decrementAndGet() == 0 && closeWhenReleased) ScaleGuardFrontendHandler.closeOnFlush(inboundChannel);
+    }
+
     public ScaleGuardBackendHandler(RouteTarget rt, Channel inboundChannel, String cacheKey) {
         this.inboundChannel = inboundChannel;
         this.rt=rt;
@@ -81,9 +89,6 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
 
     @Override
     public void channelRead(final ChannelHandlerContext ctx, Object msg) {
-        Object cachedObject;
-        int statusCode;
-
         if (!(msg instanceof FullHttpResponse) && msg instanceof io.netty.handler.codec.http.HttpObject) {
             stream(ctx, msg);   // no aggregator in the pipeline: forward head and body as they arrive
             return;
@@ -100,6 +105,36 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
                 }
                 com.scaleguard.server.http.cache.LastGood.save(rt, response);
             }
+            if (com.scaleguard.server.analytics.TrafficMirror.waitsFor(rec)) {
+                // sync / strict mirrors: the client's answer waits until the backup has answered
+                int code = response.status().code();
+                held.incrementAndGet();
+                com.scaleguard.server.analytics.TrafficMirror.sendNow(rec, code).whenComplete((why, err) -> inboundChannel.eventLoop().execute(() -> {
+                    String failed = err != null ? err.toString() : why;
+                    if (failed != null) {
+                        response.release();
+                        rec.finish(502, com.scaleguard.server.analytics.AccessRecord.MIRROR_FAILED);
+                        sendError(io.netty.handler.codec.http.HttpResponseStatus.BAD_GATEWAY, "Backup system failed (strict mirror " + failed
+                                + "). The primary system handled the request.", java.util.Map.of("X-ScaleGuard-Mirror-Failed", failed));
+                        ctx.channel().read();
+                    } else {
+                        respond(ctx, msg, rec);
+                    }
+                    released();
+                }));
+                return;
+            }
+            respond(ctx, msg, rec);
+            return;
+        }
+        respond(ctx, msg, null);
+    }
+
+    /** Completes the record and sends the backend's message to the client (caching it when the route caches). */
+    private void respond(final ChannelHandlerContext ctx, Object msg, com.scaleguard.server.analytics.AccessRecord rec) {
+        Object cachedObject;
+        int statusCode;
+        if (msg instanceof FullHttpResponse response) {
             if (rec != null) {
                 if (rec.capture != null) rec.capture.body(response.content());
                 rec.bytesOut = response.content().readableBytes();
@@ -279,7 +314,9 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
                     : "The upstream server closed the connection before responding");
             return;
         }
-        if (!timedOut) ScaleGuardFrontendHandler.closeOnFlush(inboundChannel);   // after a 504 the client connection stays usable
+        if (timedOut) return;   // after a 504 the client connection stays usable
+        closeWhenReleased = true;
+        if (held.get() == 0) ScaleGuardFrontendHandler.closeOnFlush(inboundChannel);
     }
 
     /** proxy_read_timeout reached: answer 504 for the overdue request and drop this backend connection. */
@@ -310,6 +347,10 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
     }
 
     private void sendError(io.netty.handler.codec.http.HttpResponseStatus status, String message) {
+        sendError(status, message, java.util.Map.of());
+    }
+
+    private void sendError(io.netty.handler.codec.http.HttpResponseStatus status, String message, java.util.Map<String, String> headers) {
         if (!inboundChannel.isActive()) return;
         if (midResponse) {
             // part of the backend's response is already on its way to the client: an error response can't follow it,
@@ -325,6 +366,7 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
                 io.netty.handler.codec.http.HttpVersion.HTTP_1_1, status, body);
         r.headers().set(io.netty.handler.codec.http.HttpHeaderNames.CONTENT_TYPE, "application/json");
         r.headers().set(io.netty.handler.codec.http.HttpHeaderNames.CONTENT_LENGTH, body.readableBytes());
+        headers.forEach((k, v) -> r.headers().set(k, v.replaceAll("[\\r\\n]", " ")));
         inboundChannel.writeAndFlush(r);
     }
 

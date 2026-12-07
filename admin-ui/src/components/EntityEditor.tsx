@@ -249,6 +249,7 @@ function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value:
                 const nameErr = showErrors && (!names[i] ? "Name it." : names.indexOf(names[i]) !== i ? "Names must be unique." : undefined);
                 const urlErr = showErrors && !isUrl(asText(m.url)) ? "Use a URL like http://new-system:8080" : undefined;
                 const enabled = !isTrue(m.disabled);
+                const mode = (["sync", "strict"].includes(asText(m.mode).toLowerCase()) ? asText(m.mode).toLowerCase() : "async") as "async" | "sync" | "strict";
                 return (
                     <div key={i} className={`rounded-2xl border p-3.5 ${enabled ? "border-slate-200 dark:border-white/10" : "border-dashed border-slate-300 opacity-70 dark:border-white/10"}`}>
                         <div className="grid grid-cols-[minmax(0,1fr)_40px] gap-2">
@@ -269,6 +270,15 @@ function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value:
                             </Field>
                             <Field label="Path pattern" htmlFor={`${id}-p${i}`} hint="Regex; blank = all.">
                                 <TextInput id={`${id}-p${i}`} value={asText(m.pattern)} onChange={v => put(i, "pattern", v)} placeholder="^/api/" mono />
+                            </Field>
+                        </div>
+                        <div className="mt-3">
+                            <Field label="Client waits for this mirror?" htmlFor={`${id}-mode${i}`}
+                                hint={mode === "strict" ? "The client's answer waits for the mirror. If the mirror fails, the client gets 502 even though the primary already handled the request, so use it with requests that are safe to retry."
+                                    : mode === "sync" ? "The client's answer waits for the mirror, but a mirror failure is ignored: the client still gets the primary's answer. Durable mirrors retry the failed copy from their queue."
+                                    : "The client gets the primary's answer right away; the mirror is sent in the background and its failures never reach the client."}>
+                                <Segmented id={`${id}-mode${i}`} value={mode} onChange={v => put(i, "mode", v)}
+                                    options={[{ value: "async", label: "Async", sub: "don't wait" }, { value: "sync", label: "Sync", sub: "wait, ignore failure" }, { value: "strict", label: "Strict", sub: "wait, fail with it" }]} />
                             </Field>
                         </div>
                         <div className="mt-2 space-y-2">

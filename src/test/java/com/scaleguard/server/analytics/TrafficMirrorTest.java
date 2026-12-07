@@ -69,4 +69,42 @@ public class TrafficMirrorTest {
         for (int s : new int[]{0, 408, 429, 500, 503}) assertTrue(String.valueOf(s), TrafficMirror.retryable(s));
         for (int s : new int[]{200, 204, 301, 400, 404, 409}) assertFalse(String.valueOf(s), TrafficMirror.retryable(s));
     }
+
+    @Test
+    public void strictFailsTheRequestSyncIgnoresAsyncWaits() throws Exception {
+        com.sun.net.httpserver.HttpServer srv = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        srv.createContext("/", ex -> {
+            int code = ex.getRequestURI().getPath().contains("fail") ? 503 : 200;
+            ex.sendResponseHeaders(code, -1);
+            ex.close();
+        });
+        srv.start();
+        try {
+            String url = "http://127.0.0.1:" + srv.getAddress().getPort();
+            MirrorPolicy strict = mirror("strict-b", null, null), sync = mirror("sync-b", null, null), async = mirror("async-b", null, null);
+            strict.setMode("strict");
+            sync.setMode("SYNC");
+            for (MirrorPolicy p : List.of(strict, sync, async)) p.setUrl(url);
+            TargetSystem t = new TargetSystem();
+            t.setId("t-modes");
+            t.setMirrors(List.of(strict, sync, async));
+            assertTrue(TrafficMirror.hasWaiting(t));
+
+            AccessRecord ok = new AccessRecord();
+            ok.mirrors = TrafficMirror.copies(t, req(HttpMethod.POST, "/api/x", "{}"));
+            assertTrue(TrafficMirror.waitsFor(ok));
+            assertNull(TrafficMirror.sendNow(ok, 200).get(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals("the async copy is left for after the answer", List.of("async-b"), ok.mirrors.stream().map(c -> c.p.getName()).toList());
+
+            AccessRecord bad = new AccessRecord();
+            bad.mirrors = TrafficMirror.copies(t, req(HttpMethod.POST, "/api/fail", "{}"));
+            assertEquals("strict-b: HTTP 503", TrafficMirror.sendNow(bad, 200).get(5, java.util.concurrent.TimeUnit.SECONDS));
+
+            AccessRecord refused = new AccessRecord();
+            refused.mirrors = TrafficMirror.copies(t, req(HttpMethod.POST, "/api/fail", "{}"));
+            assertNull("the primary refused it: not mirrored, nothing to fail", TrafficMirror.sendNow(refused, 400).get(5, java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            srv.stop(0);
+        }
+    }
 }

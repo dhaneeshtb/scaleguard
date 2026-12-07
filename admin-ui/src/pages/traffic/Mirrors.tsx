@@ -9,9 +9,9 @@ import { Card, PageHeader, Pill, Stat, ago, fmt } from "../../components/ui/cont
 interface Event { ts: number; method: string; uri: string; primaryStatus: number; mirrorStatus: number; result: string; error?: string }
 interface Mirror {
     key: string; targetId: string; targetName: string; name: string; configured: boolean; url?: string; enabled?: boolean;
-    durable?: boolean; percent?: number; methods?: string; pattern?: string; onlyIfPrimaryOk?: boolean; maxAttempts?: number;
+    durable?: boolean; mode?: "async" | "sync" | "strict"; percent?: number; methods?: string; pattern?: string; onlyIfPrimaryOk?: boolean; maxAttempts?: number;
     paused: boolean; pending: number; lagMs: number; rejectedQueued: number; dead: number;
-    sent: number; delivered: number; rejected: number; failed: number; mismatched: number; dropped: number; skipped: number; inFlight: number;
+    sent: number; delivered: number; rejected: number; failed: number; mismatched: number; dropped: number; skipped: number; inFlight: number; clientFailures?: number;
     lastError: string | null; lastErrorMs: number; lastDeliveredMs: number; recent: Event[];
 }
 interface QueueRow { seq: number; ts_ms: number; method: string; uri: string; primary_status: number; state: string; attempts: number; mirror_status: number | null; last_error: string | null }
@@ -51,6 +51,7 @@ function MirrorCard({ m, act, api, headers }: { m: Mirror; act: (m: Mirror, acti
                             : m.paused ? <Pill tone="warn">Paused</Pill>
                             : stuck ? <Pill tone="bad">Retrying</Pill>
                             : <Pill tone="good">● Mirroring</Pill>}
+                        {m.configured && <Pill tone={m.mode === "strict" ? "warn" : "info"}>{m.mode === "strict" ? "Strict: client waits, fails with it" : m.mode === "sync" ? "Sync: client waits" : "Async"}</Pill>}
                         {m.configured && <Pill tone="info">{m.durable ? "Durable, in order" : "Fire and forget"}</Pill>}
                     </div>
                     <p className="mt-1 truncate font-mono text-[12px] text-slate-500">
@@ -76,7 +77,7 @@ function MirrorCard({ m, act, api, headers }: { m: Mirror; act: (m: Mirror, acti
                 </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-9">
+            <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-10">
                 {m.durable || m.pending > 0 ? <Num label="Waiting" value={fmt(m.pending)} tone={m.pending > 0 ? "text-sky-600 dark:text-sky-300" : undefined} /> : <Num label="In flight" value={fmt(m.inFlight)} />}
                 <Num label="Behind by" value={m.pending > 0 ? dur(m.lagMs) : "—"} tone={lagTone} />
                 <Num label="Delivered" value={fmt(m.delivered)} tone="text-emerald-600 dark:text-emerald-300" />
@@ -85,6 +86,7 @@ function MirrorCard({ m, act, api, headers }: { m: Mirror; act: (m: Mirror, acti
                 <Num label="Differs from primary" value={fmt(m.mismatched)} tone={m.mismatched ? "text-amber-600 dark:text-amber-300" : undefined} />
                 <Num label="Dead" value={fmt(m.dead)} tone={m.dead ? "text-rose-600 dark:text-rose-300" : undefined} />
                 <Num label="Dropped" value={fmt(m.dropped)} tone={m.dropped ? "text-rose-600 dark:text-rose-300" : undefined} />
+                {m.mode === "strict" && <Num label="Client requests failed" value={fmt(m.clientFailures ?? 0)} tone={m.clientFailures ? "text-rose-600 dark:text-rose-300" : undefined} />}
                 <Num label="Last delivered" value={m.lastDeliveredMs ? ago(m.lastDeliveredMs) : "—"} />
             </div>
 

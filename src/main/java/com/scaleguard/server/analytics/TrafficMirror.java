@@ -106,7 +106,8 @@ public final class TrafficMirror {
         final AtomicLong seq = new AtomicLong();
         final AtomicInteger inFlight = new AtomicInteger();
         final LongAdder sent = new LongAdder(), delivered = new LongAdder(), rejected = new LongAdder(), failed = new LongAdder(),
-                mismatched = new LongAdder(), dropped = new LongAdder(), skipped = new LongAdder();
+                mismatched = new LongAdder(), dropped = new LongAdder(), skipped = new LongAdder(),
+                clientFailures = new LongAdder();   // strict: requests failed because this mirror failed
         final Deque<Map<String, Object>> recent = new ArrayDeque<>();
         final Semaphore signal = new Semaphore(0);
         volatile boolean paused;
@@ -372,15 +373,76 @@ public final class TrafficMirror {
         }
         HTTP.sendAsync(req, HttpResponse.BodyHandlers.discarding()).whenComplete((resp, err) -> {
             l.inFlight.decrementAndGet();
-            if (err != null) {
-                l.sent.increment();
-                l.failed.increment();
-                Throwable e = err.getCause() != null ? err.getCause() : err;
-                l.event(c.method, c.uri, c.primaryStatus, 0, "error", e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : ""));
-            } else {
-                l.answered(c.method, c.uri, c.primaryStatus, resp.statusCode());
-            }
+            outcome(c, resp, err);
         });
+    }
+
+    /** Counts a sent copy's answer; returns why it failed (error, 5xx, or 4xx where the primary succeeded), or null. */
+    private static String outcome(Copy c, HttpResponse<?> resp, Throwable err) {
+        Lane l = c.lane;
+        if (err != null) {
+            l.sent.increment();
+            l.failed.increment();
+            Throwable e = err.getCause() != null ? err.getCause() : err;
+            String why = e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
+            l.event(c.method, c.uri, c.primaryStatus, 0, "error", why);
+            return why;
+        }
+        int st = resp.statusCode();
+        l.answered(c.method, c.uri, c.primaryStatus, st);
+        return st >= 500 || (st >= 400 && c.primaryStatus < 400) ? "HTTP " + st : null;
+    }
+
+    /** Whether the target has a mirror its clients wait for (its backend responses must then be aggregated). */
+    public static boolean hasWaiting(TargetSystem t) {
+        if (t == null || t.getMirrors() == null) return false;
+        for (MirrorPolicy p : t.getMirrors()) if (p != null && p.enabled() && p.waits()) return true;
+        return false;
+    }
+
+    /** Whether this request has copies the client's answer must wait for. */
+    public static boolean waitsFor(AccessRecord r) {
+        if (r == null || r.mirrors == null || !AccessRecord.PROXIED.equals(r.outcome)) return false;
+        for (Copy c : r.mirrors) if (c.p.waits()) return true;
+        return false;
+    }
+
+    /**
+     * Sync and strict mirrors, called with the primary's answer held: sends those copies now (async copies stay on the
+     * record for {@link #dispatch}). Completes with why a strict mirror failed (the request then fails), or null.
+     * A failed sync copy is ignored, or queued for retry when the mirror is durable.
+     */
+    public static java.util.concurrent.CompletableFuture<String> sendNow(AccessRecord r, int primaryStatus) {
+        List<Copy> later = new ArrayList<>();
+        List<java.util.concurrent.CompletableFuture<String>> fs = new ArrayList<>();
+        for (Copy c : r.mirrors) {
+            if (!c.p.waits()) { later.add(c); continue; }
+            Lane l = c.lane;
+            if (l.paused || (c.p.onlyIfPrimaryOk() && primaryStatus >= 400)) {   // paused: never hold or fail clients
+                l.skipped.increment();
+                continue;
+            }
+            c.primaryStatus = primaryStatus;
+            java.util.concurrent.CompletableFuture<String> f;
+            try {
+                f = HTTP.sendAsync(request(c.p, c.method, c.uri, c.headers, c.body), HttpResponse.BodyHandlers.discarding())
+                        .handle((resp, err) -> outcome(c, resp, err));
+            } catch (RuntimeException e) {
+                f = java.util.concurrent.CompletableFuture.completedFuture(outcome(c, null, e));
+            }
+            fs.add(f.thenApply(why -> {
+                if (why == null) return null;
+                if (c.p.strict()) {
+                    l.clientFailures.increment();
+                    return c.p.getName() + ": " + why;
+                }
+                if (c.p.durable()) enqueue(c);   // sync: the client isn't held up; the copy is retried from the queue
+                return null;
+            }));
+        }
+        r.mirrors = later.isEmpty() ? null : later;
+        return java.util.concurrent.CompletableFuture.allOf(fs.toArray(new java.util.concurrent.CompletableFuture[0]))
+                .thenApply(v -> fs.stream().map(java.util.concurrent.CompletableFuture::join).filter(java.util.Objects::nonNull).findFirst().orElse(null));
     }
 
     private static void enqueue(Copy c) {
@@ -599,6 +661,7 @@ public final class TrafficMirror {
                 m.put("url", p.getUrl());
                 m.put("enabled", p.enabled());
                 m.put("durable", p.durable());
+                m.put("mode", p.mode());
                 m.put("percent", p.percent());
                 m.put("methods", p.getMethods());
                 m.put("pattern", p.getPattern());
@@ -618,6 +681,7 @@ public final class TrafficMirror {
             m.put("mismatched", l.mismatched.sum());
             m.put("dropped", l.dropped.sum());
             m.put("skipped", l.skipped.sum());
+            m.put("clientFailures", l.clientFailures.sum());
             m.put("inFlight", l.inFlight.get());
             m.put("lastError", l.lastError);
             m.put("lastErrorMs", l.lastErrorMs);

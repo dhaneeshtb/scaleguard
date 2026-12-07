@@ -413,9 +413,14 @@ editor (**Mirroring** section) or in the target JSON, and watch delivery on the 
 | `percent` | 100 | Share of matching requests mirrored. |
 | `onlyIfPrimaryOk` | true | Mirror only requests the primary answered below 400 (and never ones it didn't serve: blocked, cached, circuit open). |
 | `durable` | false | `false`: fire and forget (at most `scaleguard.mirror.maxInFlight`, 512, per mirror in flight; the rest are dropped and counted). `true`: copies are stored in the analytics DuckDB (`mirror_queue`) and delivered one at a time in arrival order. 2xx/3xx = delivered and removed. 4xx = rejected, kept for inspection, delivery goes on. 5xx, 408, 429 and connection errors are retried with backoff (up to 30 s) and hold the queue, so order is kept and a system that is down catches up when it's back. Survives restarts (at-least-once). |
+| `mode` | `async` | When the client gets its answer (active/backup): `async` = right after the primary answers; the backup is sent in the background and its failures never reach the client. `sync` = the answer waits for the backup, but a backup failure is ignored (counted; a durable mirror queues the failed copy for retry). `strict` = the answer waits for the backup, and a backup failure (error, timeout, 5xx, or 4xx where the primary succeeded) turns the answer into `502` with `X-ScaleGuard-Mirror-Failed: <name>: <reason>`. The primary has already handled the request then, so clients should only retry idempotent requests. A paused mirror never holds or fails clients. |
 | `maxAttempts` | 0 (never give up) | Durable: attempts before a copy is set aside as dead. |
 | `timeoutSeconds` | 10 | Per delivery. |
 | `disabled` | false | Keep the mirror configured but send nothing. |
+
+`sync` and `strict` add the backup's response time to every matching request (up to its `timeoutSeconds`), and the
+backend responses of such targets are read whole (not streamed) so they can be held. Analytics records strict failures
+with the outcome `mirror_failed`.
 
 Copies carry `X-ScaleGuard-Mirror: <name>` (a request carrying it is never mirrored again, so chains can't loop) and
 `X-Forwarded-Host` with the original host. Hop-by-hop headers are dropped.

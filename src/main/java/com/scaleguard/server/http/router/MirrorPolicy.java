@@ -18,6 +18,14 @@ public class MirrorPolicy {
     private Integer maxAttempts;       // durable: attempts before a copy is set aside as dead (default 0 = keep trying)
     private Integer timeoutSeconds;    // per delivery (default 10)
     private Boolean disabled;
+    /*
+     * When the client gets its answer:
+     *   async  (default) after the primary answers; the backup is sent in the background and its failures never reach the client
+     *   sync   the client's answer waits for the backup; a backup failure is ignored (counted, and queued for retry if durable)
+     *   strict the client's answer waits for the backup; a backup failure fails the request with 502, even though the
+     *          primary already handled it (the client should retry an idempotent request)
+     */
+    private String mode;
 
     public String getName() { return name; }
     public void setName(String v) { this.name = v; }
@@ -40,6 +48,13 @@ public class MirrorPolicy {
     public Boolean getDisabled() { return disabled; }
     public void setDisabled(Boolean v) { this.disabled = v; }
 
+    public String getMode() { return mode; }
+    public void setMode(String v) { this.mode = v; }
+
+    public String mode() { return "sync".equalsIgnoreCase(mode) ? "sync" : "strict".equalsIgnoreCase(mode) ? "strict" : "async"; }
+    /** Whether the client's answer waits for this mirror. */
+    public boolean waits() { return !"async".equals(mode()); }
+    public boolean strict() { return "strict".equals(mode()); }
     public int percent() { return percent != null && percent > 0 ? Math.min(100, percent) : 100; }
     public boolean onlyIfPrimaryOk() { return !Boolean.FALSE.equals(onlyIfPrimaryOk); }
     public boolean durable() { return Boolean.TRUE.equals(durable); }

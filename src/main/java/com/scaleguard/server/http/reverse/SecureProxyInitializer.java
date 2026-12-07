@@ -77,7 +77,9 @@ public class SecureProxyInitializer extends ChannelInitializer<SocketChannel> {
 		// validation saves measurable CPU per request. -Dscaleguard.validateBackendHeaders=true turns it back on.
 		pipeline.addLast(new HttpClientCodec(BACKEND_DECODER, false, false));
 		// Responses are streamed to the client as they arrive; only routes that cache responses need them whole.
-		if (cacheKey != null || (rt != null && rt.getLastGoodKey() != null) || !STREAM_RESPONSES) pipeline.addLast(new HttpObjectAggregator(maxBody));
+		// (and targets with sync / strict mirrors, whose answers are held until the backup has answered)
+		if (cacheKey != null || (rt != null && (rt.getLastGoodKey() != null || com.scaleguard.server.analytics.TrafficMirror.hasWaiting(rt.getTargetSystem())))
+				|| !STREAM_RESPONSES) pipeline.addLast(new HttpObjectAggregator(maxBody));
 		// proxy_read_timeout: 504 when a backend that owes a response goes quiet
 		long readTimeout = rt != null && rt.getTargetSystem() != null ? rt.getTargetSystem().readTimeoutMillis()
 				: Integer.getInteger("scaleguard.readTimeoutSeconds", 60) * 1000L;

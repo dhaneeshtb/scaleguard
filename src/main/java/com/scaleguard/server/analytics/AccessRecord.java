@@ -10,7 +10,7 @@ public final class AccessRecord {
     public static final String PROXIED = "proxied", RATE_LIMITED = "rate_limited", WAF_BLOCKED = "waf_blocked",
             AUTH_DENIED = "auth_denied", NO_BACKEND = "no_backend", NO_ROUTE = "no_route", ERROR = "error",
             TIMEOUT = "timeout", MISDIRECTED = "misdirected", IP_BLOCKED = "ip_blocked",
-            FALLBACK = "fallback", CIRCUIT_OPEN = "circuit_open";
+            FALLBACK = "fallback", CIRCUIT_OPEN = "circuit_open", MIRROR_FAILED = "mirror_failed";
 
     public long tsMillis = System.currentTimeMillis();
     public final long startNanos = System.nanoTime();

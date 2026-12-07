@@ -66,8 +66,8 @@ public class TrafficMirrorTest {
 
     @Test
     public void retriesOnlyTransientAnswers() {
-        for (int s : new int[]{0, 408, 429, 500, 503}) assertTrue(String.valueOf(s), TrafficMirror.retryable(s));
-        for (int s : new int[]{200, 204, 301, 400, 404, 409}) assertFalse(String.valueOf(s), TrafficMirror.retryable(s));
+        for (int s : new int[]{0, 408, 429, 500, 503}) assertTrue(String.valueOf(s), MirrorLane.retryable(s));
+        for (int s : new int[]{200, 204, 301, 400, 404, 409}) assertFalse(String.valueOf(s), MirrorLane.retryable(s));
     }
 
     @Test
@@ -106,5 +106,29 @@ public class TrafficMirrorTest {
         } finally {
             srv.stop(0);
         }
+    }
+
+    @Test
+    public void ledgerHashCoversEveryFieldAndTheChain() {
+        MirrorLedger.Entry a = MirrorLedger.Entry.next("k", 1, 10, "POST", "/x", "b".getBytes(StandardCharsets.UTF_8), 200, MirrorLedger.GENESIS, "r1");
+        MirrorLedger.Entry b = MirrorLedger.Entry.next("k", 2, 11, "PUT", "/y", new byte[0], 201, a.hash(), "r2");
+        assertEquals(64, a.hash().length());
+        assertEquals(a.hash(), MirrorLedger.hash(MirrorLedger.GENESIS, 1, "POST", "/x", MirrorLedger.sha256("b".getBytes(StandardCharsets.UTF_8)), 200));
+        assertEquals(a.hash(), b.prev());
+        assertNotEquals("body changes the hash", a.hash(), MirrorLedger.Entry.next("k", 1, 10, "POST", "/x", "c".getBytes(StandardCharsets.UTF_8), 200, MirrorLedger.GENESIS, "r1").hash());
+        assertNotEquals("order changes the hash", a.hash(), MirrorLedger.Entry.next("k", 2, 10, "POST", "/x", "b".getBytes(StandardCharsets.UTF_8), 200, MirrorLedger.GENESIS, "r1").hash());
+        assertNotEquals("the chain changes the hash", b.hash(), MirrorLedger.Entry.next("k", 2, 11, "PUT", "/y", new byte[0], 201, MirrorLedger.GENESIS, "r2").hash());
+    }
+
+    @Test
+    public void copiesCarryIdempotencyAndLedgerHeadersButKeepTheClientsKey() {
+        MirrorPolicy p = mirror("m1", null, null);
+        MirrorLane.Row row = new MirrorLane.Row(5, 0, "POST", "/a", "[]", new byte[0], 200, 0, "t:m1#5", 7, "h7", "h6");
+        java.net.http.HttpRequest r = TrafficMirror.request(p, "POST", "/a", "[]", new byte[0], row.extraHeaders());
+        assertEquals("t:m1#5", r.headers().firstValue("Idempotency-Key").orElse(null));
+        assertEquals("7", r.headers().firstValue("X-ScaleGuard-Ledger-Seq").orElse(null));
+        assertEquals("h6", r.headers().firstValue("X-ScaleGuard-Ledger-Prev").orElse(null));
+        java.net.http.HttpRequest own = TrafficMirror.request(p, "POST", "/a", "[[\"Idempotency-Key\",\"client-1\"]]", new byte[0], row.extraHeaders());
+        assertEquals(List.of("client-1"), own.headers().allValues("Idempotency-Key"));
     }
 }

@@ -26,6 +26,10 @@ public class MirrorPolicy {
      *          primary already handled it (the client should retry an idempotent request)
      */
     private String mode;
+    private String transport;          // durable copies go through: embedded (DuckDB queue, default) or kafka
+    private String kafkaEngine;        // kafka: name of an Async Engine of type kafka (its brokers are used)
+    private String topic;              // kafka: topic (default scaleguard-mirror.<targetId>.<name>)
+    private Boolean ledger;            // keep a hash-chained ledger of every mirrored write (see MirrorLedger)
 
     public String getName() { return name; }
     public void setName(String v) { this.name = v; }
@@ -50,6 +54,19 @@ public class MirrorPolicy {
 
     public String getMode() { return mode; }
     public void setMode(String v) { this.mode = v; }
+
+    public String getTransport() { return transport; }
+    public void setTransport(String v) { this.transport = v; }
+    public String getKafkaEngine() { return kafkaEngine; }
+    public void setKafkaEngine(String v) { this.kafkaEngine = v; }
+    public String getTopic() { return topic; }
+    public void setTopic(String v) { this.topic = v; }
+    public Boolean getLedger() { return ledger; }
+    public void setLedger(Boolean v) { this.ledger = v; }
+
+    /** Durable copies go through Kafka (one partition per mirror, so order holds across nodes). */
+    public boolean kafka() { return durable() && "kafka".equalsIgnoreCase(transport); }
+    public boolean ledger() { return durable() && Boolean.TRUE.equals(ledger); }
 
     public String mode() { return "sync".equalsIgnoreCase(mode) ? "sync" : "strict".equalsIgnoreCase(mode) ? "strict" : "async"; }
     /** Whether the client's answer waits for this mirror. */

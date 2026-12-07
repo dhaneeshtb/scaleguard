@@ -414,6 +414,10 @@ editor (**Mirroring** section) or in the target JSON, and watch delivery on the 
 | `onlyIfPrimaryOk` | true | Mirror only requests the primary answered below 400 (and never ones it didn't serve: blocked, cached, circuit open). |
 | `durable` | false | `false`: fire and forget (at most `scaleguard.mirror.maxInFlight`, 512, per mirror in flight; the rest are dropped and counted). `true`: copies are stored in the analytics DuckDB (`mirror_queue`) and delivered one at a time in arrival order. 2xx/3xx = delivered and removed. 4xx = rejected, kept for inspection, delivery goes on. 5xx, 408, 429 and connection errors are retried with backoff (up to 30 s) and hold the queue, so order is kept and a system that is down catches up when it's back. Survives restarts (at-least-once). |
 | `mode` | `async` | When the client gets its answer (active/backup): `async` = right after the primary answers; the backup is sent in the background and its failures never reach the client. `sync` = the answer waits for the backup, but a backup failure is ignored (counted; a durable mirror queues the failed copy for retry). `strict` = the answer waits for the backup, and a backup failure (error, timeout, 5xx, or 4xx where the primary succeeded) turns the answer into `502` with `X-ScaleGuard-Mirror-Failed: <name>: <reason>`. The primary has already handled the request then, so clients should only retry idempotent requests. A paused mirror never holds or fails clients. |
+| `transport` | `embedded` | Durable copies go through `embedded` (this node's DuckDB queue) or `kafka`: produced to a topic keyed by the mirror, so all of a mirror's copies share one partition and keep the broker's order across every ScaleGuard node. One consumer per mirror (group `scaleguard-mirror.<key>`, one node at a time) delivers them in order. A copy to retry is not committed (the consumer seeks back to it), so nothing overtakes it. Idempotent producer, `acks=all`. |
+| `kafkaEngine` | — | Kafka: id or name of an Async Engine of type kafka (its `brokers` are used). |
+| `topic` | `scaleguard-mirror.<targetId>.<name>` | Kafka topic. Needs auto-create, or create it first. |
+| `ledger` | false | Durable only: hash-chained ledger of every mirrored write (below). |
 | `maxAttempts` | 0 (never give up) | Durable: attempts before a copy is set aside as dead. |
 | `timeoutSeconds` | 10 | Per delivery. |
 | `disabled` | false | Keep the mirror configured but send nothing. |
@@ -436,10 +440,40 @@ POST /traffic/mirrors/{targetId:name}/resume
 POST /traffic/mirrors/{targetId:name}/retry             rejected and dead copies go back in the queue, in their original order
 POST /traffic/mirrors/{targetId:name}/skip              set the oldest waiting copy aside as dead (one that keeps failing)
 POST /traffic/mirrors/{targetId:name}/purge?state=      delete stored copies: all, or pending | rejected | dead
+GET  /traffic/mirrors/{targetId:name}/ledger?last=&after=&limit=&verify=   ledger entries and the chain check
+POST /traffic/mirrors/{targetId:name}/ledger-reset      start a new chain
 GET  /traffic/mirrors/{targetId:name}/queue?state=&after=&limit=   stored copies with headers and body
 ```
 
 URL-encode the key (`t1%3Anew-system`).
+
+### Recovery
+
+Every durable copy has a stable `Idempotency-Key` (`<targetId>:<name>#<seq>` embedded, `<targetId>:<name>@<partition>:<offset>`
+Kafka; a client's own key is kept), so a backup that honours it applies a retried copy once. Rejected (4xx) and dead
+copies from either transport are kept in `mirror_queue`. **Retry** puts them back for delivery, in their original order,
+and **Skip head** sets aside one that blocks the queue.
+
+### Ledger (blockchain-style consistency check)
+
+With `ledger: true`, each copy gets an entry in `mirror_ledger`, in delivery order:
+`hash = sha256(prevHash, seq, method, uri, sha256(body), primaryStatus)`, starting from 64 zeros. The copy carries it as
+`X-ScaleGuard-Ledger-Seq`, `X-ScaleGuard-Ledger-Hash` and `X-ScaleGuard-Ledger-Prev`. A backup that stores the last hash
+it applied can refuse a gap or a reordering (`Prev` ≠ its last hash) and ends up with the same chain as ScaleGuard.
+
+`GET /traffic/mirrors/{key}/ledger?last=50` recomputes the whole chain and reports:
+- `intact`: every entry matches its fields and its predecessor, with no gaps. An edited, removed or reordered entry is
+  reported, for example `#2 was altered`.
+- `inSync`: intact, and every entry was delivered with the primary's status class (nothing pending, rejected or dead).
+- the outcome counts, the number diverged, and the head (`headSeq`, `headHash`).
+
+`POST /traffic/mirrors/{key}/ledger-reset` deletes the chain and starts a new one.
+
+What it does not do: it can't make two independent systems commit atomically. The primary has already applied a request
+before the mirror sees it (strict mode turns a mirror failure into a 502, it can't undo the primary). The guarantee is
+that both systems are fed the same writes, in the same order, at least once, keyed for exactly-once application, with a
+tamper-evident record that proves which ones each side took. The ledger is kept by the node that delivers. With Kafka,
+that's whichever node holds the partition, so if the partition moves, each node holds part of the chain.
 
 To move to a new system: mirror writes durably to it, wait until **Waiting** is 0 and nothing is rejected, check reads
 with [record & replay](#traffic-record--replay-migrations), then switch the target's host group.

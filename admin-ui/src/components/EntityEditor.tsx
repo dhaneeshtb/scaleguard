@@ -237,8 +237,27 @@ function CacheRulesEditor({ id, value, onChange }: { id: string; value: any; onC
 const mirrorList = (v: any): any[] => { const l = parseMaybeJSON(v, []); return Array.isArray(l) ? l : []; };
 const isUrl = (x: string) => /^https?:\/\/[^\s/]+/i.test(x.trim());
 
+/** Kafka engines from the Async Engines page, for mirrors delivered through Kafka. */
+function useKafkaEngines() {
+    const { auth } = useAuth() as any;
+    const [engines, setEngines] = useState<{ id: string; name: string; brokers: string }[]>([]);
+    useEffect(() => {
+        axios.get(`${auth.data.host}/asyncengines?scaleguard=true`, { headers: { Authorization: auth.data.token } })
+            .then(r => setEngines(Object.values(r.data || {}).filter((o: any) => o?.type === "kafka")
+                .map((o: any) => ({ id: o.id, name: o.name, brokers: o.payload?.brokers || "" }))))
+            .catch(() => setEngines([]));
+    }, [auth]);
+    return engines;
+}
+
+type Delivery = "direct" | "embedded" | "kafka";
+const deliveryOf = (m: any): Delivery => (!isTrue(m.durable) ? "direct" : asText(m.transport).toLowerCase() === "kafka" ? "kafka" : "embedded");
+
 function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value: any; onChange: (v: any[]) => void; showErrors: boolean }) {
+    const engines = useKafkaEngines();
     const list = mirrorList(value);
+    const setDelivery = (i: number, d: Delivery) => onChange(list.map((x, j) => j === i
+        ? { ...x, durable: d !== "direct", transport: d === "direct" ? undefined : d, ...(d === "direct" ? { ledger: false } : {}) } : x));
     const put = (i: number, k: string, v: any) => onChange(list.map((x, j) => j === i ? { ...x, [k]: v } : x));
     const num = (v: any) => (v === null || v === undefined || v === "" || Number(v) <= 0 ? "" : String(v));
     const names = list.map(m => asText(m.name).trim());
@@ -249,6 +268,8 @@ function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value:
                 const nameErr = showErrors && (!names[i] ? "Name it." : names.indexOf(names[i]) !== i ? "Names must be unique." : undefined);
                 const urlErr = showErrors && !isUrl(asText(m.url)) ? "Use a URL like http://new-system:8080" : undefined;
                 const enabled = !isTrue(m.disabled);
+                const delivery = deliveryOf(m);
+                const kafkaErr = showErrors && delivery === "kafka" && !asText(m.kafkaEngine) ? "Choose a Kafka engine." : undefined;
                 const mode = (["sync", "strict"].includes(asText(m.mode).toLowerCase()) ? asText(m.mode).toLowerCase() : "async") as "async" | "sync" | "strict";
                 return (
                     <div key={i} className={`rounded-2xl border p-3.5 ${enabled ? "border-slate-200 dark:border-white/10" : "border-dashed border-slate-300 opacity-70 dark:border-white/10"}`}>
@@ -285,9 +306,36 @@ function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value:
                             <Toggle id={`${id}-e${i}`} label="Enabled" checked={enabled} onChange={v => put(i, "disabled", !v)} />
                             <Toggle id={`${id}-ok${i}`} label="Only requests the primary accepted" checked={m.onlyIfPrimaryOk !== false && m.onlyIfPrimaryOk !== "false"} onChange={v => put(i, "onlyIfPrimaryOk", v)}
                                 description="Skip requests the primary answered with 400 or more, so the mirror doesn't get writes the primary refused." />
-                            <Toggle id={`${id}-d${i}`} label="Durable: store, deliver in order, retry until delivered" checked={isTrue(m.durable)} onChange={v => put(i, "durable", v)}
-                                description="Copies are kept in DuckDB and sent one at a time in arrival order. If the mirror is down or paused they wait, and it catches up when it's back. Off: fire and forget, like Envoy's shadowing." />
                         </div>
+                        <div className="mt-3">
+                            <Field label="Delivery" htmlFor={`${id}-dl${i}`}
+                                hint={delivery === "kafka" ? "Copies go to a Kafka topic, one partition per mirror, so order holds across every ScaleGuard node. One node at a time delivers them in order, retrying until the mirror takes each one."
+                                    : delivery === "embedded" ? "Copies are kept in this node's DuckDB and sent one at a time in arrival order. If the mirror is down or paused they wait, and it catches up when it's back."
+                                    : "Sent once, not stored, like Envoy's shadowing. Failures are counted, not retried."}>
+                                <Segmented id={`${id}-dl${i}`} value={delivery} onChange={v => setDelivery(i, v)}
+                                    options={[{ value: "direct", label: "Direct", sub: "fire and forget" }, { value: "embedded", label: "Embedded", sub: "DuckDB queue" }, { value: "kafka", label: "Kafka", sub: "topic per mirror" }]} />
+                            </Field>
+                        </div>
+                        {delivery === "kafka" && (
+                            <div className="mt-2 grid grid-cols-2 gap-2">
+                                <Field label="Kafka engine" htmlFor={`${id}-ke${i}`} error={kafkaErr}
+                                    hint={engines.length ? "Brokers come from the engine." : <>No Kafka engine yet: add one on <RouterLink to="/asyncengines" className="font-semibold text-teal-600 hover:underline dark:text-teal-300">Async Engines</RouterLink>.</>}>
+                                    <SelectInput id={`${id}-ke${i}`} value={asText(m.kafkaEngine)} onChange={v => put(i, "kafkaEngine", v)} error={!!kafkaErr}>
+                                        <option value="">Choose…</option>
+                                        {engines.map(e => <option key={e.id} value={e.id}>{e.name}{e.brokers ? ` (${e.brokers})` : ""}</option>)}
+                                    </SelectInput>
+                                </Field>
+                                <Field label="Topic" htmlFor={`${id}-tp${i}`} hint="Blank = one per mirror.">
+                                    <TextInput id={`${id}-tp${i}`} value={asText(m.topic)} onChange={v => put(i, "topic", v)} placeholder="scaleguard-mirror…" mono />
+                                </Field>
+                            </div>
+                        )}
+                        {delivery !== "direct" && (
+                            <div className="mt-2">
+                                <Toggle id={`${id}-lg${i}`} label="Ledger: hash-chained record of every write" checked={isTrue(m.ledger)} onChange={v => put(i, "ledger", v)}
+                                    description={<>Every copy gets a numbered entry chained to the previous one by SHA-256, in delivery order, and carries it to the mirror (<span className="font-mono">X-ScaleGuard-Ledger-Seq/-Hash/-Prev</span>, plus an <span className="font-mono">Idempotency-Key</span>), so it can refuse gaps and drop duplicates. Verify the chain and the sync state on the Mirroring page.</>} />
+                            </div>
+                        )}
                         <div className="mt-2 grid grid-cols-2 gap-2">
                             <Field label="Share of requests" htmlFor={`${id}-pc${i}`}>
                                 <OptionalNumber id={`${id}-pc${i}`} value={num(m.percent)} onChange={v => put(i, "percent", v)} placeholder="100" unit="%" />
@@ -341,6 +389,7 @@ function validate(type: EntityType, o: any): Record<string, string> {
         if (scheme !== "function") need("hostGroupId", "Choose the host group that serves this target.");
         const ms = mirrorList(o.mirrors), names = ms.map((m: any) => asText(m.name).trim());
         if (ms.some((m: any, i: number) => !names[i] || names.indexOf(names[i]) !== i || !isUrl(asText(m.url)))) e.mirrors = "Each mirror needs a unique name and an http(s) URL.";
+        else if (ms.some((m: any) => deliveryOf(m) === "kafka" && !asText(m.kafkaEngine))) e.mirrors = "Choose a Kafka engine for each mirror delivered through Kafka.";
     } else {
         need("host", "Enter the server hostname or IP.");
         port("port");

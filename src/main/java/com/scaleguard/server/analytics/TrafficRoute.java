@@ -34,6 +34,8 @@ import java.util.Set;
  * POST   /traffic/mirrors/{targetId:name}/pause|resume|retry|skip
  * POST   /traffic/mirrors/{targetId:name}/purge?state=pending|rejected|dead
  * GET    /traffic/mirrors/{targetId:name}/queue?state=&amp;after=&amp;limit=
+ * GET    /traffic/mirrors/{targetId:name}/ledger?verify=true|false&amp;after=&amp;limit=&amp;last=   hash-chained ledger and its verification
+ * POST   /traffic/mirrors/{targetId:name}/ledger-reset
  * </pre>
  */
 public class TrafficRoute implements RequestRoute {
@@ -94,15 +96,37 @@ public class TrafficRoute implements RequestRoute {
                     + " FROM mirror_queue WHERE mirror_key = ? AND seq > ? AND (? = '' OR state = ?) ORDER BY seq LIMIT ?",
                     key, longParam(q, "after", 0), state, state, Math.min(500, longParam(q, "limit", 100))));
         }
+        if ("ledger".equals(action) && m.equals("GET")) {
+            if (!MirrorQueueStore.isStarted()) return error("The ledger needs analytics storage (DuckDB), which is not available.");
+            Map<String, Object> out = new LinkedHashMap<>();
+            Map<String, Object> check = "false".equals(q.get("verify")) ? null : MirrorLedger.verify(key);
+            if (check != null) out.put("verify", check);
+            int limit = (int) Math.min(500, longParam(q, "limit", 100));
+            long after = longParam(q, "after", 0);
+            if (q.containsKey("last") && check != null) {   // the newest entries
+                limit = (int) Math.min(500, longParam(q, "last", 50));
+                after = Math.max(0, (long) check.get("headSeq") - limit);
+            }
+            out.put("entries", MirrorLedger.rows(key, after, limit));
+            return ok(out);
+        }
         TrafficMirror.overview();   // makes lanes for configured mirrors
-        TrafficMirror.Lane l = TrafficMirror.existing(key);
+        MirrorLane l = MirrorLane.get(key);
         if (l == null || !m.equals("POST") || action == null) return notFound();
         return switch (action) {
-            case "pause" -> { TrafficMirror.setPaused(l, true); yield ok(Map.of("paused", key)); }
-            case "resume" -> { TrafficMirror.setPaused(l, false); yield ok(Map.of("resumed", key)); }
-            case "retry" -> ok(Map.of("requeued", TrafficMirror.retry(l)));
-            case "skip" -> ok(Map.of("skipped", TrafficMirror.skip(l)));
-            case "purge" -> ok(Map.of("deleted", TrafficMirror.purge(l, q.get("state"))));
+            case "pause" -> { MirrorQueueStore.setPaused(l, true); yield ok(Map.of("paused", key)); }
+            case "resume" -> { MirrorQueueStore.setPaused(l, false); yield ok(Map.of("resumed", key)); }
+            case "retry" -> ok(Map.of("requeued", MirrorQueueStore.retry(l)));
+            case "skip" -> ok(Map.of("skipped", MirrorQueueStore.skip(l)));
+            case "purge" -> ok(Map.of("deleted", MirrorQueueStore.purge(l, q.get("state"))));
+            case "ledger-reset" -> {   // starts a new chain; the old one is gone (audit trail: export it first)
+                int n = MirrorLedger.purge(key);
+                synchronized (l) {
+                    l.ledgerSeq.set(0);
+                    l.ledgerHead = MirrorLedger.GENESIS;
+                }
+                yield ok(Map.of("deleted", n));
+            }
             default -> notFound();
         };
     }

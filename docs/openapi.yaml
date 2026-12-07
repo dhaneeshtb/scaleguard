@@ -146,6 +146,10 @@ components:
               percent: { type: integer, default: 100 }
               onlyIfPrimaryOk: { type: boolean, default: true }
               durable: { type: boolean, default: false }
+              transport: { type: string, enum: [embedded, kafka], default: embedded, description: Durable copies go through the DuckDB queue or Kafka }
+              kafkaEngine: { type: string, description: "kafka: Async Engine id or name" }
+              topic: { type: string }
+              ledger: { type: boolean, description: Hash-chained ledger of every mirrored write }
               mode: { type: string, enum: [async, sync, strict], default: async, description: "async: don't wait; sync: wait, ignore backup failure; strict: wait, 502 when the backup fails" }
               maxAttempts: { type: integer, description: "0 = keep trying" }
               timeoutSeconds: { type: integer, default: 10 }
@@ -652,9 +656,21 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/scaleguard' }
         - { name: key, in: path, required: true, description: 'targetId:name, URL-encoded', schema: { type: string } }
-        - { name: action, in: path, required: true, schema: { type: string, enum: [pause, resume, retry, skip, purge] } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [pause, resume, retry, skip, purge, ledger-reset] } }
         - { name: state, in: query, schema: { type: string, enum: [pending, rejected, dead] } }
       responses: { '200': { description: OK }, '404': { description: Unknown mirror } }
+  /traffic/mirrors/{key}/ledger:
+    get:
+      tags: [Traffic]
+      summary: 'Ledger entries and the chain check: {"verify": {"entries","intact","brokenAt","inSync","diverged","outcomes","headSeq","headHash"}, "entries": []}'
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { name: last, in: query, description: The newest N entries, schema: { type: integer, maximum: 500 } }
+        - { name: after, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 500 } }
+        - { name: verify, in: query, schema: { type: boolean, default: true } }
+      responses: { '200': { description: OK } }
   /traffic/mirrors/{key}/queue:
     get:
       tags: [Traffic]

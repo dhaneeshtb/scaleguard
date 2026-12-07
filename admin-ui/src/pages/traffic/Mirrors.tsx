@@ -2,18 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 import { useToast } from "@chakra-ui/react";
-import { FiCopy, FiPause, FiPlay, FiRotateCcw, FiSkipForward, FiTrash2 } from "react-icons/fi";
+import { FiCopy, FiPause, FiPlay, FiRotateCcw, FiShield, FiSkipForward, FiTrash2 } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, Pill, Stat, ago, fmt } from "../../components/ui/controls";
 
 interface Event { ts: number; method: string; uri: string; primaryStatus: number; mirrorStatus: number; result: string; error?: string }
 interface Mirror {
     key: string; targetId: string; targetName: string; name: string; configured: boolean; url?: string; enabled?: boolean;
-    durable?: boolean; mode?: "async" | "sync" | "strict"; percent?: number; methods?: string; pattern?: string; onlyIfPrimaryOk?: boolean; maxAttempts?: number;
+    durable?: boolean; transport?: "direct" | "embedded" | "kafka"; topic?: string; ledger?: boolean; ledgerSeq?: number; mode?: "async" | "sync" | "strict"; percent?: number; methods?: string; pattern?: string; onlyIfPrimaryOk?: boolean; maxAttempts?: number;
     paused: boolean; pending: number; lagMs: number; rejectedQueued: number; dead: number;
     sent: number; delivered: number; rejected: number; failed: number; mismatched: number; dropped: number; skipped: number; inFlight: number; clientFailures?: number;
     lastError: string | null; lastErrorMs: number; lastDeliveredMs: number; recent: Event[];
 }
+interface LedgerCheck { entries: number; intact: boolean; brokenAt?: string; headSeq: number; headHash: string | null; outcomes: Record<string, number>; diverged: number; inSync: boolean }
+interface LedgerRow { seq: number; ts: number; method: string; uri: string; primaryStatus: number; mirrorStatus: number; outcome: string; prevHash: string; hash: string }
 interface QueueRow { seq: number; ts_ms: number; method: string; uri: string; primary_status: number; state: string; attempts: number; mirror_status: number | null; last_error: string | null }
 
 const btn = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-[12px] font-semibold text-slate-700 hover:border-teal-400/50 disabled:opacity-50 dark:border-white/10 dark:text-slate-200";
@@ -30,8 +32,17 @@ function Num({ label, value, tone }: { label: string; value: React.ReactNode; to
 }
 
 function MirrorCard({ m, act, api, headers }: { m: Mirror; act: (m: Mirror, action: string, q?: string, confirm?: string) => void; api: (p: string, q?: string) => string; headers: any }) {
-    const [open, setOpen] = useState<"recent" | "rejected" | "dead" | null>(null);
+    const [open, setOpen] = useState<"recent" | "rejected" | "dead" | "ledger" | null>(null);
     const [rows, setRows] = useState<QueueRow[]>([]);
+    const [ledger, setLedger] = useState<{ verify: LedgerCheck; entries: LedgerRow[] } | null>(null);
+    const [ledgerErr, setLedgerErr] = useState<string | null>(null);
+    const verify = useCallback(() => {
+        setLedgerErr(null);
+        // verifying reads the whole chain: on opening the tab and on request only, not on every refresh
+        axios.get(api(`/mirrors/${encodeURIComponent(m.key)}/ledger`, "&last=50"), { headers })
+            .then(r => setLedger(r.data)).catch(e => setLedgerErr(errMsg(e, "Couldn't read the ledger.")));
+    }, [api, headers, m.key]);
+    useEffect(() => { if (open === "ledger") verify(); }, [open, verify]);
     useEffect(() => {
         if (open !== "rejected" && open !== "dead") return;
         axios.get(api(`/mirrors/${encodeURIComponent(m.key)}/queue`, `&state=${open}&limit=100`), { headers })
@@ -52,7 +63,8 @@ function MirrorCard({ m, act, api, headers }: { m: Mirror; act: (m: Mirror, acti
                             : stuck ? <Pill tone="bad">Retrying</Pill>
                             : <Pill tone="good">● Mirroring</Pill>}
                         {m.configured && <Pill tone={m.mode === "strict" ? "warn" : "info"}>{m.mode === "strict" ? "Strict: client waits, fails with it" : m.mode === "sync" ? "Sync: client waits" : "Async"}</Pill>}
-                        {m.configured && <Pill tone="info">{m.durable ? "Durable, in order" : "Fire and forget"}</Pill>}
+                        {m.configured && <Pill tone="info">{m.transport === "kafka" ? `Kafka · ${m.topic}` : m.transport === "embedded" ? "Embedded queue, in order" : "Fire and forget"}</Pill>}
+                        {m.ledger && <Pill tone="info">Ledger #{fmt(m.ledgerSeq ?? 0)}</Pill>}
                     </div>
                     <p className="mt-1 truncate font-mono text-[12px] text-slate-500">
                         {m.targetName} → {m.url || "?"}
@@ -97,13 +109,13 @@ function MirrorCard({ m, act, api, headers }: { m: Mirror; act: (m: Mirror, acti
             )}
 
             <div className="mt-3 flex flex-wrap gap-1.5">
-                {(["recent", "rejected", "dead"] as const).map(k => {
-                    const n = k === "recent" ? m.recent.length : k === "rejected" ? m.rejectedQueued : m.dead;
-                    if (k !== "recent" && !n) return null;
+                {(["recent", "rejected", "dead", "ledger"] as const).map(k => {
+                    const n = k === "recent" ? m.recent.length : k === "rejected" ? m.rejectedQueued : k === "dead" ? m.dead : 1;
+                    if (k === "ledger" ? !m.ledger : k !== "recent" && !n) return null;
                     return (
                         <button key={k} type="button" onClick={() => setOpen(o => (o === k ? null : k))}
                             className={`rounded-lg px-2.5 py-1 text-[12px] font-semibold ${open === k ? "bg-teal-500/15 text-teal-700 dark:text-teal-300" : "text-slate-500 hover:bg-slate-500/10"}`}>
-                            {k === "recent" ? `Recent problems (${n})` : k === "rejected" ? `Rejected copies (${fmt(n)})` : `Dead copies (${fmt(n)})`}
+                            {k === "recent" ? `Recent problems (${n})` : k === "rejected" ? `Rejected copies (${fmt(n)})` : k === "dead" ? `Dead copies (${fmt(n)})` : "Ledger"}
                         </button>
                     );
                 })}
@@ -122,6 +134,37 @@ function MirrorCard({ m, act, api, headers }: { m: Mirror; act: (m: Mirror, acti
                         </li>
                     ))}
                 </ul>
+            )}
+            {open === "ledger" && (
+                <div className="mt-2">
+                    {ledgerErr && <p className="text-[12.5px] text-rose-600 dark:text-rose-300">{ledgerErr}</p>}
+                    {ledger && (
+                        <>
+                            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-500/[0.06] px-3 py-2.5">
+                                {ledger.verify.intact ? <Pill tone="good">Chain intact</Pill> : <Pill tone="bad">Chain broken: {ledger.verify.brokenAt}</Pill>}
+                                {ledger.verify.inSync ? <Pill tone="good">Both systems in sync</Pill>
+                                    : <Pill tone="warn">{ledger.verify.diverged ? `${fmt(ledger.verify.diverged)} diverged` : `${fmt(ledger.verify.outcomes.pending ?? 0)} not delivered yet`}</Pill>}
+                                <span className="text-[12px] text-slate-500">
+                                    {fmt(ledger.verify.entries)} entries · {Object.entries(ledger.verify.outcomes).map(([k, v]) => `${fmt(v)} ${k}`).join(" · ")}
+                                </span>
+                                <span className="min-w-0 truncate font-mono text-[11.5px] text-slate-500" title={ledger.verify.headHash || ""}>head #{ledger.verify.headSeq} {ledger.verify.headHash?.slice(0, 16)}…</span>
+                                <button type="button" className={`${btn} ml-auto`} onClick={verify}><FiShield /> Verify again</button>
+                            </div>
+                            <ul className="mt-2">
+                                {ledger.entries.slice().reverse().map(e => (
+                                    <li key={e.seq} className="flex items-center gap-3 border-b border-slate-100 py-1.5 last:border-0 dark:border-white/[0.05]">
+                                        <span className="w-12 shrink-0 font-mono text-[11.5px] tabular-nums text-slate-400">#{e.seq}</span>
+                                        <Pill tone={e.outcome === "delivered" ? "good" : e.outcome === "pending" ? "info" : "warn"}>{e.outcome}</Pill>
+                                        <span className="w-14 shrink-0 font-mono text-[11.5px] font-semibold text-slate-500">{e.method}</span>
+                                        <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-slate-800 dark:text-slate-200">{e.uri}</span>
+                                        <span className="shrink-0 font-mono text-[11px] text-slate-400" title={`hash ${e.hash}\nprev ${e.prevHash}`}>{e.hash.slice(0, 10)}…</span>
+                                        <span className="shrink-0 font-mono text-[12px] tabular-nums text-slate-500">{e.primaryStatus} / {e.mirrorStatus || "—"}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    )}
+                </div>
             )}
             {(open === "rejected" || open === "dead") && (
                 <ul className="mt-2">
@@ -188,7 +231,7 @@ export default function Mirrors() {
             <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
                 <Stat label="Mirrors" value={fmt(mirrors?.length ?? 0)} />
                 <Stat label="Waiting to deliver" value={fmt(sum("pending"))} tone={sum("pending") ? "warn" : undefined} />
-                <Stat label="Furthest behind" value={maxLag ? dur(maxLag) : "In sync"} tone={maxLag > 60_000 ? "warn" : maxLag ? undefined : "good"} />
+                <Stat label="Furthest behind" value={maxLag ? dur(maxLag) : "Caught up"} tone={maxLag > 60_000 ? "warn" : maxLag ? undefined : "good"} />
                 <Stat label="Delivered (since start)" value={fmt(sum("delivered"))} tone="good" />
             </div>
 

@@ -9,6 +9,7 @@ landing-ui/
   css/styles.css      all styles; the last block is the black "mission control" theme (full-viewport hero, uppercase type, hairline grids)
   js/main.js          theme, tabs, copy buttons, request simulator, scroll story (all optional enhancements)
   tools/hero_art.py   generates the hero illustration (two inline SVGs) into index.html
+  tools/build_neuron.sh  regenerates js/neuron-scene.js (the live neuron hero) from the admin UI source
   assets/             screenshots (WebP, 1600 px and 800 px), social card, logo, icons
   install.sh          copy of ../install.sh, served at https://scaleguard.dev/install.sh
   robots.txt  sitemap.xml  llms.txt  site.webmanifest  404.html
@@ -22,6 +23,15 @@ cd landing-ui && python3 -m http.server 4173      # then open http://localhost:4
 ```
 
 (Use a server rather than `file://`: the page uses root-relative URLs such as `/css/styles.css`.)
+
+## The live neuron hero
+
+On screens 1000 px and wider, with WebGL and motion allowed, `js/neuron.js` (a 1 KB boot) loads `js/neuron-scene.js`
+and three.js r160 from `js/vendor/three` (vendored, MIT, its `'three'` imports made relative since the CSP has no inline
+import map). A glowing neuron then fills the hero behind the copy; impulses fire every few seconds and on click. Phones,
+reduced-motion visitors and browsers without WebGL keep the SVG illustration below and download none of it.
+`neuron-scene.js` is generated from the admin UI's `admin-ui/src/landing/NeuralScene.ts` by `tools/build_neuron.sh`, so
+both sites run the same scene. Bump the `?v=` on the stylesheet and script tags in `index.html` when they change.
 
 ## The hero illustration
 

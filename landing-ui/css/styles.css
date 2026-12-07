@@ -744,3 +744,17 @@ html { scroll-padding-top: 72px; }
 @keyframes a-flow { to { stroke-dashoffset: -14; } }
 @keyframes a-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .art .a-flow, .art .a-orb { animation: none; } }
+
+/* live neuron hero (js/neuron.js): wide screens with WebGL and motion allowed. The neuron fills the hero behind the
+   left fade (.hero-shade), the copy is centred in one screen; the SVG illustration stays the fallback everywhere else. */
+.hero-neuron { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; }
+.hero.neuron { min-height: 100svh; justify-content: center; }
+.hero.neuron .hero-art { display: none; }
+.hero.neuron .hero-copy { padding: clamp(96px, 13vh, 140px) 0 clamp(84px, 12vh, 120px); }
+.hero.neuron h1 { font-size: clamp(44px, min(5.6vw, 10.5vh), 96px); }
+.hero.neuron .hero-copy { align-items: flex-start; text-align: left; }
+.hero.neuron .lede { margin-left: 0; max-width: 480px; }
+.hero.neuron .cta-row { justify-content: flex-start; }
+.hero.neuron .install { margin-inline: 0; }
+.hero.neuron .install-note { text-align: left; }
+.hero.neuron .hero-shade { display: block; background: linear-gradient(90deg, #000 0%, rgba(0,0,0,.92) 30%, rgba(0,0,0,.5) 46%, rgba(0,0,0,0) 62%), linear-gradient(0deg, rgba(0,0,0,.9) 0%, rgba(0,0,0,0) 22%), linear-gradient(180deg, rgba(0,0,0,.7) 0%, rgba(0,0,0,0) 16%); }

@@ -1,6 +1,6 @@
 /**
  * "Neural Cathedral": a glowing neuron whose impulses sweep in along its dendrites and out along its axons,
- * rendered into the landing hero's panel canvas. Ported from the supplied Three.js r160 scene; changes for
+ * rendered into a landing hero's canvas (the admin UI's landing page, and scaleguard.dev via landing-ui/js/neuron.js). Ported from the supplied Three.js r160 scene; changes for
  * embedding: sized to the canvas (not the window), pointer measured against the canvas, background and fog
  * tinted to the hero's navy so the panel blends with the page, and everything is disposed on unmount.
  * Loaded lazily (dynamic import) so three.js stays out of the admin bundle.
@@ -115,7 +115,8 @@ const shaderSway = `
 `;
 
 /** Starts the scene on the canvas; returns a function that stops it and frees the GPU resources. */
-export function startNeuralScene(canvas: HTMLCanvasElement, opts: { shiftX?: number } = {}): () => void {
+export function startNeuralScene(canvas: HTMLCanvasElement, opts: { shiftX?: number; background?: number } = {}): () => void {
+    const background = opts.background ?? CONFIG.background; // match the page behind the canvas
     const shiftX = opts.shiftX ?? 0; // share of the width to move the neuron right, clearing room for the text
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const size = () => ({ w: Math.max(1, canvas.clientWidth), h: Math.max(1, canvas.clientHeight) });
@@ -145,8 +146,8 @@ export function startNeuralScene(canvas: HTMLCanvasElement, opts: { shiftX?: num
     };
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(CONFIG.background);
-    scene.fog = new THREE.FogExp2(CONFIG.background, 0.015);
+    scene.background = new THREE.Color(background);
+    scene.fog = new THREE.FogExp2(background, 0.015);
 
     const desktopCameraPosition = new THREE.Vector3(56, 38, 76);
     const mobileCameraPosition = new THREE.Vector3(56, 40, 100);

@@ -33,7 +33,7 @@ export default function Landing() {
           </filter>
           <rect width="100%" height="100%" filter="url(#noise)"></rect>
         </svg>
-        <main className="flex flex-col justify-center h-[90%] static w-screen overflow-hidden grid-rows-[1fr_repeat(3,auto)_1fr] z-[100] pt-[30px] pb-[320px] px-4 md:px-20 md:py-0">
+        <main className="relative z-[100] flex min-h-screen w-full flex-col justify-center overflow-hidden px-6 py-12 md:px-20 md:py-[clamp(24px,6vh,64px)]">
           {/* <motion.svg
             initial={{ opacity: 0, y: 40 }}
             animate={{ opacity: 1, y: 0 }}
@@ -61,10 +61,10 @@ export default function Landing() {
               duration: 0.95,
               ease: [0.165, 0.84, 0.44, 1],
             }}
-            className="block  row-start-2 mb-8 md:mb-6 text-[16vw] md:text-[50px] leading-[0.9] tracking-[-2px]"
+            className="block mb-6 md:mb-[clamp(14px,3vh,32px)] text-[32px] md:text-[40px] leading-none tracking-[-1px]"
             
           >
-            <div className="flex items-center"><img className="h-[100px]" src={`${process.env.PUBLIC_URL}/lb.svg`}></img><p className="font-semibold text-white">Scaleguard</p></div>
+            <div className="flex items-center gap-3"><img className="h-[52px] md:h-[60px]" alt="" src={`${process.env.PUBLIC_URL}/lb.svg`}></img><p className="font-semibold text-white">Scaleguard</p></div>
           </motion.div>
 
           <motion.h1
@@ -75,12 +75,12 @@ export default function Landing() {
               duration: 0.95,
               ease: [0.165, 0.84, 0.44, 1],
             }}
-            className="relative md:ml-[-10px] md:mb-[37px] font-extrabold text-[13vw] md:text-[clamp(44px,6vw,112px)] md:max-w-[46vw] font-inter text-white leading-[0.9] tracking-[-2px] z-[100]"
+            className="relative md:ml-[-6px] mb-6 md:mb-[clamp(16px,3.5vh,37px)] font-extrabold text-[13vw] md:text-[clamp(40px,min(6vw,8vh),112px)] md:max-w-[46vw] font-inter text-white leading-[0.9] tracking-[-2px] z-[100]"
           >
             Scale your infrastructure  <br /> <span className="text-[#22e9ff]">10X</span>
             <span className="font-inter text-[#22e9ff]">.</span>
           </motion.h1>
-          <div className="flex gap-[15px] mt-8 md:mt-0 mb-10">
+          <div className="flex gap-[15px] mb-8 md:mb-[clamp(20px,4vh,40px)]">
             <motion.div
               initial={{ opacity: 0, y: 40 }}
               animate={{ opacity: 1, y: 0 }}
@@ -174,28 +174,28 @@ export default function Landing() {
               duration: 0.95,
               ease: [0.165, 0.84, 0.44, 1],
             }}
-            className="grid grid-cols-2 justify-center z-20 mx-0 mb-0 mt-8 md:mt-0 md:mb-[35px] max-w-2xl gap-3"
+            className="grid grid-cols-2 justify-center z-20 mx-0 mb-0 mt-8 md:mt-0 max-w-2xl gap-3"
           >
 
 
-                  <div className="p-6  rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white ">
-                    <h3 className="text-xl font-semibold mb-4 text-left" >Automatic Certificate Provisioning</h3>
+                  <div className="p-5 md:p-[clamp(14px,2.2vh,24px)] rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white ">
+                    <h3 className="text-lg font-semibold mb-2 text-left" >Automatic Certificate Provisioning</h3>
                     <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Automated provisioning and management of SSL/TLS certificates for secure communication.</p>
                   </div>
 
-                  <div className="p-6 rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
-                    <h3 className="text-xl font-semibold mb-4 text-left">Request Caching</h3>
+                  <div className="p-5 md:p-[clamp(14px,2.2vh,24px)] rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
+                    <h3 className="text-lg font-semibold mb-2 text-left">Request Caching</h3>
                     <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Store frequently requested content at the load balancer level to improve response times and reduce load on backend servers.</p>
                   </div>
 
-                  <div className="p-6 rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
-                    <h3 className="text-xl font-semibold mb-4 text-left">Async API Support</h3>
+                  <div className="p-5 md:p-[clamp(14px,2.2vh,24px)] rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
+                    <h3 className="text-lg font-semibold mb-2 text-left">Async API Support</h3>
                     <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Efficiently handle asynchronous communication patterns for real-time applications or services.</p>
                   </div>
 
 
-<div className="p-6 p-6 rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
-                    <h2 className="text-xl font-semibold mb-4 text-md text-left ">High Scalability</h2>
+<div className="p-5 md:p-[clamp(14px,2.2vh,24px)] rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
+                    <h2 className="text-lg font-semibold mb-2 text-md text-left ">High Scalability</h2>
                     <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Efficiently handle a large number of concurrent connections and scale horizontally as demand increases.</p>
                   </div>
 

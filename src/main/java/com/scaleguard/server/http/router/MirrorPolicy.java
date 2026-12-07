@@ -1,5 +1,7 @@
 package com.scaleguard.server.http.router;
 
+import java.util.Map;
+
 /**
  * A request mirror on a target (Envoy's request_mirror_policies, plus store-and-forward). Every request the target
  * proxies that matches (methods, path regex, percent) is also sent to {@code url}; the client only ever sees the
@@ -99,13 +101,31 @@ public class MirrorPolicy {
     }
     public boolean hasTarget() { return target != null && !target.isBlank(); }
 
+    /** The live target named by {@code target}: by its id or its groupId (the route table is keyed by groupId). */
+    public TargetSystem resolveTarget() {
+        if (!hasTarget()) return null;
+        String k = target.trim();
+        Map<String, TargetSystem> all = RouteTable.getInstance().getTargetSystems();
+        TargetSystem t = all.get(k);
+        if (t != null) return t;
+        for (TargetSystem x : all.values()) if (x != null && (k.equals(x.getId()) || k.equals(x.getGroupId()))) return x;
+        return null;
+    }
+
+    /** Whether this mirror points back at the target it belongs to (every write would be applied twice). */
+    public boolean pointsAt(TargetSystem self) {
+        if (!hasTarget() || self == null) return false;
+        String k = target.trim();
+        return k.equals(self.getId()) || k.equals(self.getGroupId());
+    }
+
     /**
      * Where a copy goes now: the url, or for an existing target its best healthy host (chosen per copy, so the target's
      * load balancing and health checks apply). Throws if the target is gone or has no host: a durable copy then waits.
      */
     public String baseUrl() {
         if (!hasTarget()) return url.trim().replaceAll("/+$", "");
-        TargetSystem t = RouteTable.getInstance().getTargetSystems().get(target.trim());
+        TargetSystem t = resolveTarget();
         if (t == null) throw new IllegalStateException("mirror target " + target + " doesn't exist");
         HostGroup hg = t.getHostGroup();
         if (hg == null || hg.getHost() == null) throw new IllegalStateException("mirror target " + target + " has no available host");

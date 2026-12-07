@@ -161,9 +161,9 @@ public class TrafficMirrorTest {
         com.scaleguard.server.http.router.HostGroup up = new com.scaleguard.server.http.router.HostGroup();
         up.setHost("10.0.0.2"); up.setPort("8081"); up.setScheme("http"); up.setActive(true); up.setReachable(true);
         TargetSystem backup = new TargetSystem();
-        backup.setId("t-backup"); backup.setScheme("http"); backup.setBasePath("/v2/");
+        backup.setId("t-backup"); backup.setGroupId("g-backup"); backup.setScheme("http"); backup.setBasePath("/v2/");
         backup.setHostGroups(new java.util.ArrayList<>(List.of(down, up)));
-        com.scaleguard.server.http.router.RouteTable.getInstance().getTargetSystems().put("t-backup", backup);
+        com.scaleguard.server.http.router.RouteTable.getInstance().getTargetSystems().put("g-backup", backup);   // the live table is keyed by groupId
 
         MirrorPolicy p = new MirrorPolicy();
         p.setName("b");
@@ -172,6 +172,9 @@ public class TrafficMirrorTest {
         assertEquals("http://10.0.0.2:8081/v2", p.baseUrl());
         assertEquals("http://10.0.0.2:8081/v2/orders?x=1", TrafficMirror.request(p, "POST", "/orders?x=1", "[]", new byte[0]).uri().toString());
 
+        p.setTarget("g-backup");
+        assertEquals("http://10.0.0.2:8081/v2", p.baseUrl());
+        assertTrue(p.pointsAt(backup));
         p.setTarget("t-gone");
         try { p.baseUrl(); fail("a missing target must not resolve"); } catch (IllegalStateException expected) { }
     }

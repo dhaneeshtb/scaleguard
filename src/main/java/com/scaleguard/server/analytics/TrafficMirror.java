@@ -141,7 +141,7 @@ public final class TrafficMirror {
         boolean proxied = AccessRecord.PROXIED.equals(r.outcome);
         for (Copy c : cs) {
             // primary failed or never reached (blocked, cached, circuit open): the secondary must not get what the primary didn't
-            if (!proxied || (c.p.onlyIfPrimaryOk() && r.status >= 400)) {
+            if (!proxied || !c.p.mirrors(r.status)) {
                 c.lane.skipped.increment();
                 continue;
             }
@@ -221,7 +221,7 @@ public final class TrafficMirror {
                 continue;
             }
             MirrorLane l = c.lane;
-            if (l.paused || (c.p.onlyIfPrimaryOk() && primaryStatus >= 400)) {   // paused: never hold or fail clients
+            if (l.paused || !c.p.mirrors(primaryStatus)) {   // paused: never hold or fail clients
                 l.skipped.increment();
                 continue;
             }
@@ -339,7 +339,7 @@ public final class TrafficMirror {
                 m.put("percent", p.percent());
                 m.put("methods", p.getMethods());
                 m.put("pattern", p.getPattern());
-                m.put("onlyIfPrimaryOk", p.onlyIfPrimaryOk());
+                m.put("onPrimary", p.onPrimary());
                 m.put("maxAttempts", p.maxAttempts());
             }
             m.put("paused", l.paused);

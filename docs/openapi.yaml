@@ -144,7 +144,8 @@ components:
               methods: { type: string, example: "POST,PUT,DELETE" }
               pattern: { type: string, description: Regex on the path }
               percent: { type: integer, default: 100 }
-              onlyIfPrimaryOk: { type: boolean, default: true }
+              onPrimary: { type: string, enum: [success, accepted, any], default: accepted, description: "Mirror when the primary answered 2xx (success), below 400 (accepted) or anything (any)" }
+              onlyIfPrimaryOk: { type: boolean, deprecated: true, description: "false = onPrimary any" }
               durable: { type: boolean, default: false }
               transport: { type: string, enum: [embedded, kafka], default: embedded, description: Durable copies go through the DuckDB queue or Kafka }
               kafkaEngine: { type: string, description: "kafka: Async Engine id or name" }

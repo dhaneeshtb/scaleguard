@@ -13,7 +13,8 @@ public class MirrorPolicy {
     private Integer percent;           // share of matching requests mirrored (default 100)
     private String methods;            // comma separated, empty = all
     private String pattern;            // regex on the path, empty = all
-    private Boolean onlyIfPrimaryOk;   // mirror only requests the primary answered below 400 (default true)
+    private Boolean onlyIfPrimaryOk;   // legacy: false = onPrimary "any"
+    private String onPrimary;          // which primary answers get a copy: success (2xx), accepted (< 400, default) or any
     private Boolean durable;           // queue in DuckDB, deliver in order with retries (default false = fire and forget)
     private Integer maxAttempts;       // durable: attempts before a copy is set aside as dead (default 0 = keep trying)
     private Integer timeoutSeconds;    // per delivery (default 10)
@@ -52,6 +53,8 @@ public class MirrorPolicy {
     public Boolean getDisabled() { return disabled; }
     public void setDisabled(Boolean v) { this.disabled = v; }
 
+    public String getOnPrimary() { return onPrimary; }
+    public void setOnPrimary(String v) { this.onPrimary = v; }
     public String getMode() { return mode; }
     public void setMode(String v) { this.mode = v; }
 
@@ -73,7 +76,18 @@ public class MirrorPolicy {
     public boolean waits() { return !"async".equals(mode()); }
     public boolean strict() { return "strict".equals(mode()); }
     public int percent() { return percent != null && percent > 0 ? Math.min(100, percent) : 100; }
-    public boolean onlyIfPrimaryOk() { return !Boolean.FALSE.equals(onlyIfPrimaryOk); }
+    public String onPrimary() {
+        if ("success".equalsIgnoreCase(onPrimary) || "any".equalsIgnoreCase(onPrimary) || "accepted".equalsIgnoreCase(onPrimary)) return onPrimary.toLowerCase();
+        return Boolean.FALSE.equals(onlyIfPrimaryOk) ? "any" : "accepted";
+    }
+    /** Whether a request the primary answered with this status gets a copy ("success" keeps the mirror a pure backup of committed writes). */
+    public boolean mirrors(int primaryStatus) {
+        return switch (onPrimary()) {
+            case "success" -> primaryStatus >= 200 && primaryStatus < 300;
+            case "any" -> true;
+            default -> primaryStatus < 400;
+        };
+    }
     public boolean durable() { return Boolean.TRUE.equals(durable); }
     public int maxAttempts() { return maxAttempts != null && maxAttempts > 0 ? maxAttempts : 0; }
     public int timeoutSeconds() { return timeoutSeconds != null && timeoutSeconds > 0 ? Math.min(600, timeoutSeconds) : 10; }

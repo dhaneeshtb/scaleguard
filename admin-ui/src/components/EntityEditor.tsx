@@ -270,6 +270,8 @@ function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value:
                 const enabled = !isTrue(m.disabled);
                 const delivery = deliveryOf(m);
                 const kafkaErr = showErrors && delivery === "kafka" && !asText(m.kafkaEngine) ? "Choose a Kafka engine." : undefined;
+                const onPrimary = (["success", "accepted", "any"].includes(asText(m.onPrimary).toLowerCase()) ? asText(m.onPrimary).toLowerCase()
+                    : m.onlyIfPrimaryOk === false || m.onlyIfPrimaryOk === "false" ? "any" : "accepted") as "success" | "accepted" | "any";
                 const mode = (["sync", "strict"].includes(asText(m.mode).toLowerCase()) ? asText(m.mode).toLowerCase() : "async") as "async" | "sync" | "strict";
                 return (
                     <div key={i} className={`rounded-2xl border p-3.5 ${enabled ? "border-slate-200 dark:border-white/10" : "border-dashed border-slate-300 opacity-70 dark:border-white/10"}`}>
@@ -302,10 +304,17 @@ function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value:
                                     options={[{ value: "async", label: "Async", sub: "don't wait" }, { value: "sync", label: "Sync", sub: "wait, ignore failure" }, { value: "strict", label: "Strict", sub: "wait, fail with it" }]} />
                             </Field>
                         </div>
+                        <div className="mt-3">
+                            <Field label="Send a copy when the primary…" htmlFor={`${id}-op${i}`}
+                                hint={onPrimary === "success" ? "Pure backup: only requests the primary answered with 2xx, so the mirror never gets a write the primary didn't commit (redirects, refusals and errors are skipped)."
+                                    : onPrimary === "accepted" ? "Requests the primary answered below 400 (2xx and redirects); refused and failed ones are skipped."
+                                    : "Every request the primary answered, whatever the status. Requests it never served (blocked, cached, circuit open) are still skipped."}>
+                                <Segmented id={`${id}-op${i}`} value={onPrimary} onChange={v => onChange(list.map((x, j) => j === i ? { ...x, onPrimary: v, onlyIfPrimaryOk: undefined } : x))}
+                                    options={[{ value: "success", label: "Succeeded", sub: "2xx · pure backup" }, { value: "accepted", label: "Accepted", sub: "below 400" }, { value: "any", label: "Any answer", sub: "even errors" }]} />
+                            </Field>
+                        </div>
                         <div className="mt-2 space-y-2">
                             <Toggle id={`${id}-e${i}`} label="Enabled" checked={enabled} onChange={v => put(i, "disabled", !v)} />
-                            <Toggle id={`${id}-ok${i}`} label="Only requests the primary accepted" checked={m.onlyIfPrimaryOk !== false && m.onlyIfPrimaryOk !== "false"} onChange={v => put(i, "onlyIfPrimaryOk", v)}
-                                description="Skip requests the primary answered with 400 or more, so the mirror doesn't get writes the primary refused." />
                         </div>
                         <div className="mt-3">
                             <Field label="Delivery" htmlFor={`${id}-dl${i}`}
@@ -352,7 +361,7 @@ function MirrorsEditor({ id, value, onChange, showErrors }: { id: string; value:
                     </div>
                 );
             })}
-            <button type="button" onClick={() => onChange([...list, { name: list.length ? `mirror-${list.length + 1}` : "new-system", url: "", durable: true, onlyIfPrimaryOk: true }])}
+            <button type="button" onClick={() => onChange([...list, { name: list.length ? `mirror-${list.length + 1}` : "new-system", url: "", durable: true, onPrimary: "success" }])}
                 className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
                 <FiPlus /> Add mirror
             </button>

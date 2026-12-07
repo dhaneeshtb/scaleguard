@@ -131,4 +131,21 @@ public class TrafficMirrorTest {
         java.net.http.HttpRequest own = TrafficMirror.request(p, "POST", "/a", "[[\"Idempotency-Key\",\"client-1\"]]", new byte[0], row.extraHeaders());
         assertEquals(List.of("client-1"), own.headers().allValues("Idempotency-Key"));
     }
+
+    @Test
+    public void onPrimaryDecidesWhichAnswersAreMirrored() {
+        MirrorPolicy p = new MirrorPolicy();
+        assertEquals("accepted", p.onPrimary());
+        assertTrue(p.mirrors(201));
+        assertTrue(p.mirrors(302));
+        assertFalse(p.mirrors(409));
+        p.setOnPrimary("success");   // pure backup: committed writes only
+        assertTrue(p.mirrors(200));
+        assertFalse(p.mirrors(302));
+        assertFalse(p.mirrors(500));
+        p.setOnPrimary(null);
+        p.setOnlyIfPrimaryOk(false);   // legacy config still means "any"
+        assertEquals("any", p.onPrimary());
+        assertTrue(p.mirrors(503));
+    }
 }

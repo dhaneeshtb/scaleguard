@@ -9,7 +9,7 @@ import { Card, PageHeader, Pill, Stat, ago, fmt } from "../../components/ui/cont
 interface Event { ts: number; method: string; uri: string; primaryStatus: number; mirrorStatus: number; result: string; error?: string }
 interface Mirror {
     key: string; targetId: string; targetName: string; name: string; configured: boolean; url?: string; enabled?: boolean;
-    durable?: boolean; transport?: "direct" | "embedded" | "kafka"; topic?: string; ledger?: boolean; ledgerSeq?: number; mode?: "async" | "sync" | "strict"; percent?: number; methods?: string; pattern?: string; onlyIfPrimaryOk?: boolean; maxAttempts?: number;
+    durable?: boolean; transport?: "direct" | "embedded" | "kafka"; topic?: string; ledger?: boolean; ledgerSeq?: number; mode?: "async" | "sync" | "strict"; percent?: number; methods?: string; pattern?: string; onPrimary?: "success" | "accepted" | "any"; maxAttempts?: number;
     paused: boolean; pending: number; lagMs: number; rejectedQueued: number; dead: number;
     sent: number; delivered: number; rejected: number; failed: number; mismatched: number; dropped: number; skipped: number; inFlight: number; clientFailures?: number;
     lastError: string | null; lastErrorMs: number; lastDeliveredMs: number; recent: Event[];
@@ -62,6 +62,7 @@ function MirrorCard({ m, act, api, headers }: { m: Mirror; act: (m: Mirror, acti
                             : m.paused ? <Pill tone="warn">Paused</Pill>
                             : stuck ? <Pill tone="bad">Retrying</Pill>
                             : <Pill tone="good">● Mirroring</Pill>}
+                        {m.configured && m.onPrimary === "success" && <Pill tone="info">Primary 2xx only</Pill>}
                         {m.configured && <Pill tone={m.mode === "strict" ? "warn" : "info"}>{m.mode === "strict" ? "Strict: client waits, fails with it" : m.mode === "sync" ? "Sync: client waits" : "Async"}</Pill>}
                         {m.configured && <Pill tone="info">{m.transport === "kafka" ? `Kafka · ${m.topic}` : m.transport === "embedded" ? "Embedded queue, in order" : "Fire and forget"}</Pill>}
                         {m.ledger && <Pill tone="info">Ledger #{fmt(m.ledgerSeq ?? 0)}</Pill>}

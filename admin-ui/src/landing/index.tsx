@@ -1,6 +1,5 @@
 
 import { AnimatePresence, motion } from "framer-motion";
-import { gradient } from "./Gradient";
 import { useEffect } from "react";
 import React from "react";
 import { Link } from "@chakra-ui/react";
@@ -8,7 +7,12 @@ import { Link } from "@chakra-ui/react";
 
 export default function Landing() {
   useEffect(() => {
-    gradient.initGradient("#gradient-canvas");
+    // the neuron scene is loaded on demand so three.js stays out of the admin bundle
+    let stop: (() => void) | undefined, gone = false;
+    const canvas = document.getElementById("gradient-canvas") as HTMLCanvasElement | null;
+    // the panel is hidden on phones (md breakpoint), so don't spend the GPU there
+    if (canvas && window.matchMedia("(min-width: 768px)").matches) import("./NeuralScene").then(m => { if (!gone) stop = m.startNeuralScene(canvas); }).catch(() => {});
+    return () => { gone = true; stop?.(); };
   }, []);
 
   return (
@@ -60,7 +64,7 @@ export default function Landing() {
             className="block  row-start-2 mb-8 md:mb-6 text-[16vw] md:text-[50px] leading-[0.9] tracking-[-2px]"
             
           >
-            <div className="flex items-center"><img className="h-[100px]" src={`${process.env.PUBLIC_URL}/lb.svg`}></img><p>Scaleguard</p></div>
+            <div className="flex items-center"><img className="h-[100px]" src={`${process.env.PUBLIC_URL}/lb.svg`}></img><p className="font-semibold text-[#1E2B3A]">Scaleguard</p></div>
           </motion.div>
 
           <motion.h1
@@ -71,9 +75,9 @@ export default function Landing() {
               duration: 0.95,
               ease: [0.165, 0.84, 0.44, 1],
             }}
-            className="relative md:ml-[-10px] md:mb-[37px] font-extrabold text-[16vw] md:text-[130px] font-inter text-[#1E2B3A] leading-[0.9] tracking-[-2px] z-[100]"
+            className="relative md:ml-[-10px] md:mb-[37px] font-extrabold text-[13vw] md:text-[clamp(44px,6vw,112px)] md:max-w-[46vw] font-inter text-[#1E2B3A] leading-[0.9] tracking-[-2px] z-[100]"
           >
-            Scale your infrstructure  <br /> <span className="text-[#407BBF]">10X</span>
+            Scale your infrastructure  <br /> <span className="text-[#407BBF]">10X</span>
             <span className="font-inter text-[#407BBF]">.</span>
           </motion.h1>
           <div className="flex gap-[15px] mt-8 md:mt-0 mb-10">
@@ -132,12 +136,12 @@ export default function Landing() {
             >
               <Link
                 href={`${process.env.PUBLIC_URL}/sign-in`}
-                className="group rounded-full px-4 py-2 text-[13px] font-semibold transition-all flex items-center justify-center bg-[#f5f7f9] text-[#1E2B3A] no-underline active:scale-95 scale-100 duration-75"
+                className="group rounded-full px-4 py-2 text-[13px] font-semibold transition-all flex items-center justify-center bg-white text-[#1E2B3A] no-underline active:scale-95 scale-100 duration-75"
                 style={{
                   boxShadow: "0 1px 1px #0c192714, 0 1px 3px #0c192724",
                 }}
               >
-                <span className="mr-2"> Try it out </span>
+                <span className="mr-2" style={{ color: "#1E2B3A" }}> Try it out </span>
                 <svg
                   className="w-5 h-5"
                   viewBox="0 0 24 24"
@@ -174,23 +178,23 @@ export default function Landing() {
           >
 
 
-                  <div className="p-6  rounded-md shadow-md font-semibold text-[1em] text-[#1a2b3b] ">
+                  <div className="p-6  rounded-md shadow-md bg-white/85 backdrop-blur-sm font-semibold text-[1em] text-[#1a2b3b] ">
                     <h3 className="text-xl font-semibold mb-4 text-left" >Automatic Certificate Provisioning</h3>
                     <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">Automated provisioning and management of SSL/TLS certificates for secure communication.</p>
                   </div>
 
-                  <div className="p-6 rounded-md shadow-md font-semibold text-[1em] text-[#1a2b3b]">
+                  <div className="p-6 rounded-md shadow-md bg-white/85 backdrop-blur-sm font-semibold text-[1em] text-[#1a2b3b]">
                     <h3 className="text-xl font-semibold mb-4 text-left">Request Caching</h3>
                     <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">Store frequently requested content at the load balancer level to improve response times and reduce load on backend servers.</p>
                   </div>
 
-                  <div className="p-6 rounded-md shadow-md font-semibold text-[1em] text-[#1a2b3b]">
+                  <div className="p-6 rounded-md shadow-md bg-white/85 backdrop-blur-sm font-semibold text-[1em] text-[#1a2b3b]">
                     <h3 className="text-xl font-semibold mb-4 text-left">Async API Support</h3>
                     <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">Efficiently handle asynchronous communication patterns for real-time applications or services.</p>
                   </div>
 
 
-<div className="p-6 p-6 rounded-md shadow-md font-semibold text-[1em] text-[#1a2b3b]">
+<div className="p-6 p-6 rounded-md shadow-md bg-white/85 backdrop-blur-sm font-semibold text-[1em] text-[#1a2b3b]">
                     <h2 className="text-xl font-semibold mb-4 text-md text-left ">High Scalability</h2>
                     <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">Efficiently handle a large number of concurrent connections and scale horizontally as demand increases.</p>
                   </div>
@@ -219,7 +223,7 @@ export default function Landing() {
         </main>
 
         <div
-          className="fixed top-0 right-0 w-[80%] md:w-1/2 h-screen bg-[#1F2B3A]/20"
+          className="hidden md:block fixed top-0 right-0 w-1/2 h-screen bg-[#1F2B3A]/20"
           style={{
             clipPath:
               "polygon(100px 0,100% 0,calc(100% + 225px) 100%, 480px 100%)",
@@ -243,7 +247,7 @@ export default function Landing() {
           }}
           id="gradient-canvas"
           data-transition-in
-          className="z-50 fixed top-0 right-[-2px] w-[80%] md:w-1/2 h-screen bg-[#c3e4ff]"
+          className="hidden md:block z-50 fixed top-0 right-[-2px] w-1/2 h-screen bg-[#0b1420]"
         ></motion.canvas>
         {/* <div className="h-[60px] bg-[#1D2B3A] fixed bottom-0 z-20 w-full flex flex-row items-center justify-evenly">
           <p className="text-white/80 text-base md:text-lg font-semibold md:leading-[60px] whitespace-nowrap flex flex-row">

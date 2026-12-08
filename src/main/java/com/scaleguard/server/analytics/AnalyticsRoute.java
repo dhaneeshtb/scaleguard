@@ -253,9 +253,21 @@ public class AnalyticsRoute implements RequestRoute {
         List<Object> p = new ArrayList<>();
         String w = filters(range, Map.of("route", q.getOrDefault("route", ""), "node", q.getOrDefault("node", "")), p);
         Map<String, Object> out = SeoAudit.run((sql, params, max) -> store.query(sql, params, max, 15).records(),
-                w, p, (Long) p.get(0), q.get("host"), SeoAudit.HTTP_FETCHER, SeoAudit.local(q.get("host").trim().toLowerCase(Locale.ROOT)));
+                w, p, (Long) p.get(0), q.get("host"), SeoAudit.HTTP_FETCHER, SeoAudit.local(q.get("host").trim().toLowerCase(Locale.ROOT)),
+                AnalyticsRoute::routedHost);
         out.put("range", range);
         return out;
+    }
+
+    /** A host one of this proxy's routes serves (its own sites may be audited before any traffic arrives). */
+    static boolean routedHost(String host) {
+        for (com.scaleguard.server.http.router.SourceSystem s : com.scaleguard.server.http.router.RouteTable.getInstance().getSourceSystsems()) {
+            String h = s.getHost();
+            if (h == null) continue;
+            int colon = h.indexOf(':');
+            if ((colon >= 0 ? h.substring(0, colon) : h).trim().equalsIgnoreCase(host)) return true;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ logs & export

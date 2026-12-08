@@ -58,12 +58,21 @@ final class SeoAudit {
      * site can't be reached from the server (no hairpin NAT, private DNS, firewall).
      */
     static Map<String, Object> run(SeoAnalytics.Query q, String where, List<Object> p, long from, String host, Fetcher f, Fetcher local) throws Exception {
+        return run(q, where, p, from, host, f, local, h -> false);
+    }
+
+    /**
+     * {@code routed} says whether a host is one of this proxy's own sites (a route's host): those can be audited before any
+     * traffic arrives. Any other host must have requests in the access log, so the audit never fetches arbitrary addresses.
+     */
+    static Map<String, Object> run(SeoAnalytics.Query q, String where, List<Object> p, long from, String host, Fetcher f, Fetcher local,
+                                   java.util.function.Predicate<String> routed) throws Exception {
         host = host.trim().toLowerCase(Locale.ROOT);
         List<Object> hp = new ArrayList<>(p);
         hp.add(host);
         String c = SeoAnalytics.classified(where, from, null);
-        if (q.run(c + "SELECT 1 FROM a WHERE host = ? LIMIT 1", hp, 1).isEmpty())
-            throw new IllegalArgumentException("No requests for " + host + " in this time range.");
+        if (!routed.test(host) && q.run(c + "SELECT 1 FROM a WHERE host = ? LIMIT 1", hp, 1).isEmpty())
+            throw new IllegalArgumentException("No requests for " + host + " in this time range, and no route serves it.");
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("host", host);
@@ -104,7 +113,9 @@ final class SeoAudit {
                 if (l.toLowerCase(Locale.ROOT).startsWith("sitemap:")) listed.add(l.substring(8).trim());
             }
         }
-        out.put("robots", Map.of("status", robots.page().status(), "sitemaps", listed));
+        out.put("robots", Map.of("status", robots.page().status(), "sitemaps", List.copyOf(listed)));
+        String robotsTxt = robots.page().status() == 200 ? robots.page().text() : "";
+        boolean sitemapInRobots = !listed.isEmpty();
         Set<String> foreign = new java.util.TreeSet<>();
         for (String sm : listed) if (!sameSite(hostOf(sm), host)) foreign.add(hostOf(sm));
         if (!foreign.isEmpty()) notes.add(issue("error", "robots.txt lists sitemaps on " + String.join(", ", foreign)
@@ -229,7 +240,151 @@ final class SeoAudit {
             for (Future<Map<String, Object>> x : fs) health.add(x.get());
         }
         out.put("health", health);
+
+        // ---- llms.txt (a short guide to the site for AI assistants), then the checklist
+        int llms;
+        try { llms = follow(use, base + "/llms.txt", host).page().status(); } catch (Exception e) { llms = -1; }
+        long searchCrawls = 0, aiCrawls = 0;
+        for (Map<String, Object> s : stats.values()) { searchCrawls += num(s, "search"); aiCrawls += num(s, "ai"); }
+        out.put("checklist", checklist(base, robots.page().status(), robotsTxt, sitemapInRobots, maps, paths.size(), otherHosts,
+                notCrawled.size(), health, llms, searchCrawls, aiCrawls));
         return out;
+    }
+
+    // ------------------------------------------------------------------ checklist
+
+    /** AI crawlers a robots.txt may shut out (their user-agent tokens, lower-case). */
+    static final List<String> AI_AGENTS = List.of("gptbot", "oai-searchbot", "chatgpt-user", "claudebot", "claude-searchbot", "claude-user",
+            "perplexitybot", "google-extended", "applebot-extended", "ccbot", "meta-externalagent");
+
+    /** robots.txt rules: user agent (lower-case) → its Disallow paths. Consecutive User-agent lines share one group. */
+    static Map<String, List<String>> robotsRules(String txt) {
+        Map<String, List<String>> rules = new LinkedHashMap<>();
+        List<String> agents = new ArrayList<>();
+        boolean inRules = false;
+        for (String raw : txt.split("\n")) {
+            String line = raw.replaceAll("#.*", "").trim();
+            int colon = line.indexOf(':');
+            if (colon < 0) continue;
+            String key = line.substring(0, colon).trim().toLowerCase(Locale.ROOT), val = line.substring(colon + 1).trim();
+            if (key.equals("user-agent")) {
+                if (inRules) { agents.clear(); inRules = false; }
+                agents.add(val.toLowerCase(Locale.ROOT));
+                rules.putIfAbsent(val.toLowerCase(Locale.ROOT), new ArrayList<>());
+            } else if (key.equals("disallow") || key.equals("allow")) {
+                inRules = true;
+                if (key.equals("disallow") && !val.isEmpty()) for (String a : agents) rules.get(a).add(val);
+            }
+        }
+        return rules;
+    }
+
+    private static boolean blocksAll(Map<String, List<String>> rules, String agent) {
+        List<String> d = rules.get(agent);
+        return d != null && d.contains("/");
+    }
+
+    /**
+     * A generic SEO and AEO checklist for the site, from what the audit read: each item is pass, warn (worth improving),
+     * fail (keeps pages out of search or AI answers) or skip (couldn't be checked), with what was found and how to fix it.
+     */
+    static List<Map<String, String>> checklist(String base, int robotsStatus, String robotsTxt, boolean sitemapInRobots, List<Map<String, Object>> maps,
+                                               int sitemapUrls, int otherHosts, int notCrawled, List<Map<String, Object>> health, int llms,
+                                               long searchCrawls, long aiCrawls) {
+        List<Map<String, String>> out = new ArrayList<>();
+        Map<String, List<String>> rules = robotsRules(robotsTxt);
+        List<Map<String, Object>> html = health.stream().filter(h -> h.containsKey("title")).toList();
+        String crawl = "Crawling & indexing", pages = "Pages", aeo = "AI answers (AEO)", seen = "Visibility";
+
+        add(out, crawl, "Served over HTTPS", base.startsWith("https://") ? "pass" : "fail",
+                base.startsWith("https://") ? base : "The site answers on " + base + " only",
+                "Turn on HTTPS for the route (auto-TLS under Certificates) and redirect http:// to https://.");
+        add(out, crawl, "robots.txt", robotsStatus == 200 ? "pass" : robotsStatus == 404 ? "warn" : "fail",
+                robotsStatus == 200 ? "Found" : "Returns " + robotsStatus,
+                "Serve /robots.txt with your rules and a Sitemap: line; without it crawlers guess.");
+        add(out, crawl, "Crawling allowed", blocksAll(rules, "*") ? "fail" : "pass",
+                blocksAll(rules, "*") ? "robots.txt has Disallow: / for every crawler" : "robots.txt doesn't block the whole site",
+                "Remove Disallow: / under User-agent: * (it is often left over from a staging site).");
+        add(out, crawl, "Sitemap listed in robots.txt", sitemapInRobots ? "pass" : "warn",
+                sitemapInRobots ? "Listed" : "No Sitemap: line",
+                "Add Sitemap: " + base + "/sitemap.xml to robots.txt so every crawler finds it.");
+        boolean mapBroken = !maps.isEmpty() && maps.stream().allMatch(m -> m.containsKey("error"));
+        add(out, crawl, "Sitemap readable", sitemapUrls > 0 ? "pass" : mapBroken ? "fail" : "warn",
+                sitemapUrls > 0 ? sitemapUrls + " pages listed" : mapBroken ? "The sitemap couldn't be read" : "No pages in the sitemap",
+                "Publish an XML sitemap of every page you want found, and keep it current.");
+        add(out, crawl, "Sitemap uses the site's own domain", otherHosts == 0 ? "pass" : "fail",
+                otherHosts == 0 ? "All entries are on this site" : otherHosts + " entries point at another domain",
+                "Set the site's domain in your website builder so the sitemap lists this address.");
+        pageCheck(out, html.isEmpty() ? health : html, crawl, "Pages answer 200", h -> num(h, "status") >= 400, "fail", "return errors",
+                "Fix or redirect pages that fail; remove them from the sitemap and internal links.", true);
+        pageCheck(out, health, crawl, "No redirects on listed pages", h -> num(h, "status") >= 300 && num(h, "status") < 400, "warn", "redirect",
+                "Link to and list the final address, not one that redirects.", true);
+        pageCheck(out, html, crawl, "Not marked noindex", h -> String.valueOf(h.get("robots")).contains("noindex"), "fail", "are marked noindex",
+                "Remove noindex from pages you want in search results.", false);
+        pageCheck(out, html, crawl, "Canonical points to itself", h -> issueHas(h, "Canonical points to"), "fail", "point their canonical elsewhere",
+                "Give each page a rel=canonical to its own address.", false);
+
+        pageCheck(out, html, pages, "Title", h -> String.valueOf(h.get("title")).isBlank(), "fail", "have no title",
+                "Write a unique title of about 50–60 characters for every page.", false);
+        pageCheck(out, html, pages, "Title length", h -> String.valueOf(h.get("title")).length() > 60, "warn", "have titles over 60 characters",
+                "Keep titles under about 60 characters so they aren't cut off.", false);
+        pageCheck(out, html, pages, "Meta description", h -> { String d = String.valueOf(h.get("description")); return d.isBlank() || d.length() > 160; },
+                "warn", "have no meta description or one over 160 characters",
+                "Add a 120–160 character description that answers what the page offers.", false);
+        pageCheck(out, html, pages, "One H1 heading", h -> num(h, "h1") != 1, "warn", "have no H1 or several",
+                "Use exactly one H1 that names the page's topic.", false);
+        pageCheck(out, html, pages, "Mobile viewport", h -> !Boolean.TRUE.equals(h.get("viewport")), "warn", "have no viewport tag",
+                "Add <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">: Google indexes the mobile version.", false);
+        pageCheck(out, html, pages, "Language set", h -> String.valueOf(h.get("lang")).isBlank(), "warn", "have no lang attribute",
+                "Set <html lang=\"en\"> (or the page's language) so search and AI serve it to the right readers.", false);
+        pageCheck(out, html, pages, "Image alt text", h -> num(h, "imagesNoAlt") > 0, "warn", "have images without alt text",
+                "Describe each meaningful image in an alt attribute; image search and AI read it.", false);
+        pageCheck(out, html, pages, "Enough text", h -> num(h, "words") < 150, "warn", "have under 150 words of text",
+                "Give each page real content in the HTML; text that only appears after JavaScript runs is often missed.", false);
+        pageCheck(out, health, pages, "Fast response", h -> num(h, "ms") > 1000, "warn", "take over a second to answer",
+                "Turn on caching for the route and compress or slim heavy pages.", true);
+        pageCheck(out, html, pages, "Link previews (Open Graph)", h -> !Boolean.TRUE.equals(h.get("openGraph")), "warn", "have no og:title / og:image",
+                "Add og:title, og:description and og:image so shared links show a rich preview.", false);
+
+        pageCheck(out, html, aeo, "Structured data (JSON-LD)", h -> ((List<?>) h.getOrDefault("structuredData", List.of())).isEmpty(), "warn",
+                "have no structured data", "Describe the business and pages with schema.org JSON-LD (Organization, LocalBusiness, Article, FAQPage).", false);
+        add(out, aeo, "llms.txt", llms == 200 ? "pass" : "warn", llms == 200 ? "Found" : llms < 0 ? "Couldn't be fetched" : "Returns " + llms,
+                "Publish /llms.txt: a short Markdown summary of the site and links to its key pages, for AI assistants.");
+        List<String> blockedAi = AI_AGENTS.stream().filter(a -> blocksAll(rules, a)).toList();
+        add(out, aeo, "AI crawlers allowed", blockedAi.isEmpty() ? "pass" : "warn",
+                blockedAi.isEmpty() ? "robots.txt doesn't shut out AI crawlers" : "robots.txt blocks " + String.join(", ", blockedAi),
+                "Blocking AI crawlers keeps the site out of AI answers; allow at least the search and live-fetch agents (OAI-SearchBot, ChatGPT-User, Claude-SearchBot, Claude-User, PerplexityBot).");
+
+        add(out, seen, "Crawled by search engines", searchCrawls > 0 ? "pass" : "warn",
+                searchCrawls > 0 ? searchCrawls + " crawls in 30 days" : "No search-engine crawls in 30 days",
+                "Submit the sitemap in Google Search Console and Bing Webmaster Tools, and link to the site from others.");
+        add(out, seen, "Crawled by AI assistants", aiCrawls > 0 ? "pass" : "warn",
+                aiCrawls > 0 ? aiCrawls + " crawls in 30 days" : "No AI crawls in 30 days",
+                "Allow AI crawlers in robots.txt, publish llms.txt and structured data; Bing indexing feeds ChatGPT and Copilot.");
+        add(out, seen, "Sitemap pages crawled", sitemapUrls == 0 ? "skip" : notCrawled == 0 ? "pass" : "warn",
+                sitemapUrls == 0 ? "No sitemap to compare" : notCrawled == 0 ? "Every sitemap page was crawled" : notCrawled + " of " + sitemapUrls + " never crawled",
+                "Link to uncrawled pages from crawled ones (navigation, related links) and keep them in the sitemap.");
+        return out;
+    }
+
+    private static void add(List<Map<String, String>> out, String group, String item, String status, String detail, String fix) {
+        out.add(Map.of("group", group, "item", item, "status", status, "detail", detail, "fix", fix));
+    }
+
+    /** A check over the audited pages: pass when none is bad, else {@code level} naming the bad pages (first few). */
+    private static void pageCheck(List<Map<String, String>> out, List<Map<String, Object>> pages, String group, String item,
+                                  java.util.function.Predicate<Map<String, Object>> bad, String level, String what, String fix, boolean anyPage) {
+        List<Map<String, Object>> checked = anyPage ? pages.stream().filter(h -> h.containsKey("status")).toList() : pages;
+        if (checked.isEmpty()) { add(out, group, item, "skip", "No HTML page could be checked", fix); return; }
+        List<String> hit = checked.stream().filter(bad).map(h -> String.valueOf(h.get("path"))).toList();
+        add(out, group, item, hit.isEmpty() ? "pass" : level,
+                hit.isEmpty() ? "All " + checked.size() + " checked pages" : hit.size() + " of " + checked.size() + " pages " + what + ": "
+                        + String.join(", ", hit.stream().limit(4).toList()) + (hit.size() > 4 ? ", …" : ""), fix);
+    }
+
+    private static boolean issueHas(Map<String, Object> h, String text) {
+        Object is = h.get("issues");
+        return is instanceof List<?> l && l.stream().anyMatch(i -> String.valueOf(i).contains(text));
     }
 
     // ------------------------------------------------------------------ page health
@@ -240,6 +395,7 @@ final class SeoAudit {
     private static final Pattern LD = Pattern.compile("(?is)<script[^>]*application/ld\\+json[^>]*>(.*?)</script>");
     private static final Pattern LD_TYPE = Pattern.compile("\"@type\"\\s*:\\s*(\\[[^\\]]*\\]|\"[^\"]+\")");
     private static final Pattern H1 = Pattern.compile("(?i)<h1[\\s>]");
+    private static final Pattern IMG = Pattern.compile("(?is)<img\\b([^>]*)>");
     private static final Pattern NOT_TEXT = Pattern.compile("(?is)<!--.*?-->|<(head|script|style|noscript|template|svg)\\b.*?</\\1>");
 
     /** What a crawler gets for one page, and what to fix (issues: level "error" or "warn"). */
@@ -262,6 +418,7 @@ final class SeoAudit {
             Matcher t = TITLE.matcher(html);
             String title = t.find() ? clean(t.group(1)) : "";
             String desc = "", robots = "", canonical = "", lang = "";
+            boolean viewport = false, og = false;
             Matcher m = TAG.matcher(html);
             while (m.find()) {
                 Map<String, String> a = attrs(m.group(2));
@@ -270,6 +427,9 @@ final class SeoAudit {
                         String name = a.getOrDefault("name", "").toLowerCase(Locale.ROOT);
                         if (name.equals("description")) desc = clean(a.getOrDefault("content", ""));
                         if (name.equals("robots") || name.equals("googlebot")) robots += " " + a.getOrDefault("content", "").toLowerCase(Locale.ROOT);
+                        if (name.equals("viewport")) viewport = true;
+                        String prop = a.getOrDefault("property", name).toLowerCase(Locale.ROOT);
+                        if (prop.equals("og:title") || prop.equals("og:image")) og = true;
                     }
                     case "link" -> {
                         if (a.getOrDefault("rel", "").toLowerCase(Locale.ROOT).contains("canonical")) canonical = a.getOrDefault("href", "");
@@ -285,6 +445,11 @@ final class SeoAudit {
             }
             int h1 = 0;
             for (Matcher x = H1.matcher(html); x.find(); ) h1++;
+            int images = 0, noAlt = 0;
+            for (Matcher x = IMG.matcher(NOT_TEXT.matcher(html).replaceAll(" ")); x.find(); ) {
+                images++;
+                if (!attrs(x.group(1)).containsKey("alt")) noAlt++;
+            }
             String text = clean(NOT_TEXT.matcher(html).replaceAll(" ").replaceAll("(?s)<[^>]*>", " "));
             int words = text.isBlank() ? 0 : text.split("\\s+").length;
             h.put("title", title);
@@ -295,6 +460,10 @@ final class SeoAudit {
             h.put("h1", h1);
             h.put("structuredData", types);
             h.put("words", words);
+            h.put("viewport", viewport);
+            h.put("openGraph", og);
+            h.put("images", images);
+            h.put("imagesNoAlt", noAlt);
 
             if ((robots + " " + xRobots).contains("noindex")) issues.add(issue("error", "Marked noindex: search engines will drop this page"));
             if (!canonical.isBlank()) {
@@ -309,6 +478,9 @@ final class SeoAudit {
             else if (h1 > 1) issues.add(issue("warn", h1 + " H1 headings: use one for the page's topic"));
             if (types.isEmpty()) issues.add(issue("warn", "No structured data (JSON-LD): rich results and AI answers rely on it"));
             if (words < 150) issues.add(issue("warn", "Only " + words + " words of text: thin content, or the text needs JavaScript to appear"));
+            if (!viewport) issues.add(issue("warn", "No mobile viewport tag: Google indexes the mobile version"));
+            if (lang.isBlank()) issues.add(issue("warn", "No lang attribute on <html>"));
+            if (noAlt > 0) issues.add(issue("warn", noAlt + " of " + images + " images have no alt text"));
         } else if (pg.status() == 200) {
             if (xRobots.contains("noindex")) issues.add(issue("error", "Marked noindex (X-Robots-Tag)"));
         }

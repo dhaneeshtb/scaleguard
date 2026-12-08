@@ -35,7 +35,7 @@ export default function Seo() {
     const host = auth.data.host;
     const [range, setRange] = useState<Range>("24h");
     const [route, setRoute] = useState("");
-    const [routes, setRoutes] = useState<{ id: string; name: string }[]>([]);
+    const [routes, setRoutes] = useState<{ id: string; name: string; host: string }[]>([]);
     const [platform, setPlatform] = useState("");
     const [platforms, setPlatforms] = useState<string[]>([]);
     const [goals, setGoalsState] = useState(() => localStorage.getItem("sg.seo.goals") || "");
@@ -60,7 +60,7 @@ export default function Seo() {
     useEffect(() => { load(); }, [load]);
     useEffect(() => {
         axios.get(`${host}/config/sourcesystems?scaleguard=true`, { headers })
-            .then(r => setRoutes((r.data?.sourcesystems || []).map((s: any) => ({ id: s.id, name: s.name || s.host || s.id }))))
+            .then(r => setRoutes((r.data?.sourcesystems || []).map((s: any) => ({ id: s.id, name: s.name || s.host || s.id, host: String(s.host || "").split(":")[0].trim().toLowerCase() }))))
             .catch(() => setRoutes([]));
     }, [host, headers]);
 
@@ -94,14 +94,14 @@ export default function Seo() {
                     <span>Showing only <b>{platform}</b>: its crawlers and the visitors its search engine or assistant sends you.</span>
                 </div>
             )}
-            {error ? <ErrorCard message={error} /> : !data ? <Skeleton /> : <Report d={data} range={range} onPlatform={setPlatform} goals={goals} onGoals={setGoals}
+            {error ? <ErrorCard message={error} /> : !data ? <Skeleton /> : <Report d={data} range={range} routeHosts={routes.filter(r => !route || r.id === route).map(r => r.host).filter(h => h && h !== "*")} onPlatform={setPlatform} goals={goals} onGoals={setGoals}
                 audit={(site: string) => axios.get(`${host}/analytics/seoaudit?scaleguard=true&range=30d&host=${encodeURIComponent(site)}${route ? `&route=${encodeURIComponent(route)}` : ""}`, { headers }).then(r => r.data)} />}
         </div>
     );
 }
 
-function Report({ d, range, onPlatform, goals, onGoals, audit }: {
-    d: any; range: Range; onPlatform: (p: string) => void; goals: string; onGoals: (g: string) => void; audit: (site: string) => Promise<any>;
+function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
+    d: any; range: Range; routeHosts: string[]; onPlatform: (p: string) => void; goals: string; onGoals: (g: string) => void; audit: (site: string) => Promise<any>;
 }) {
     const t = d.totals || {};
     const pv = d.previous || {};
@@ -113,12 +113,17 @@ function Report({ d, range, onPlatform, goals, onGoals, audit }: {
     if (d.status && !d.status.available) {
         return <ErrorCard message={`Request analytics is off or unavailable (${d.status.reason || "disabled"}). SEO & AEO reports are built from it: turn it on under Analytics → Settings.`} />;
     }
+    // every routed site can be audited, with or without traffic
+    const sites = Array.from(new Set<string>([...(d.content || []).map((r: any) => r.host), ...routeHosts].filter(Boolean)));
     if (!t.requests) {
         return (
+            <div className="space-y-5">
             <div className="sg-card p-10 text-center">
                 <FiCompass className="mx-auto mb-3 text-2xl text-slate-400" />
                 <p className="text-[14px] font-semibold text-slate-800 dark:text-slate-100">No requests in this time range</p>
-                <p className="mt-1 text-[13px] text-slate-500">Crawlers and visitors show up here once traffic reaches your routes.</p>
+                <p className="mt-1 text-[13px] text-slate-500">Crawlers and visitors show up here once traffic reaches your routes. You can still audit a site below.</p>
+            </div>
+            <SiteAudit sites={sites} audit={audit} />
             </div>
         );
     }
@@ -149,7 +154,7 @@ function Report({ d, range, onPlatform, goals, onGoals, audit }: {
 
             <Leads l={d.leads} goals={goals} onGoals={onGoals} range={range} />
 
-            <SiteAudit sites={Array.from(new Set<string>((d.content || []).map((r: any) => r.host).filter(Boolean)))} audit={audit} />
+            <SiteAudit sites={sites} audit={audit} />
 
             {!d.platform && <Platforms rows={d.platforms || []} range={range} onPick={onPlatform} />}
 
@@ -527,7 +532,7 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
             right={
                 <div className="flex shrink-0 items-center gap-2">
                     <select aria-label="Site" value={chosen} onChange={e => { setSite(e.target.value); setR(null); }} title={chosen} className={`${inputCls} h-8 !w-56`}>
-                        {!sites.length && <option value="">No sites in this range</option>}
+                        {!sites.length && <option value="">No routed sites</option>}
                         {sites.map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
                     <button onClick={run} disabled={!chosen || busy} className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white disabled:opacity-40">
@@ -543,6 +548,7 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
                         <Kpi label="Crawled by AI" value={pct(cov.crawledByAi, cov.urls)} sub={`${fmt(cov.crawledByAi)} of ${fmt(cov.urls)} in 30 days`} />
                         <Kpi label="Never crawled" value={fmt(cov.notCrawledCount)} sub="in the sitemap, fetched by nobody" tone={cov.notCrawledCount ? "warn" : undefined} />
                     </div>
+                    <Checklist items={r.checklist || []} />
                     {(r.notes || []).length || cov.sitemaps.some((m: any) => m.error) || !r.robots.sitemaps.length ? (
                         <ul className="space-y-1.5 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3 text-[12.5px] text-slate-700 dark:text-slate-200">
                             {(r.notes || []).map((n: any) => (
@@ -586,6 +592,44 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
                 </div>
             )}
         </Card>
+    );
+}
+
+const CHECK: Record<string, { tone: "good" | "bad" | "warn" | "muted"; label: string }> = {
+    pass: { tone: "good", label: "Pass" }, warn: { tone: "warn", label: "Improve" }, fail: { tone: "bad", label: "Fix" }, skip: { tone: "muted", label: "N/A" },
+};
+
+/** The generic SEO & AEO checklist, grouped, failures first within each group. */
+function Checklist({ items }: { items: any[] }) {
+    if (!items.length) return null;
+    const order = ["fail", "warn", "skip", "pass"];
+    const groups = Array.from(new Set<string>(items.map(i => i.group)));
+    const n = (s: string) => items.filter(i => i.status === s).length;
+    return (
+        <div>
+            <p className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-slate-800 dark:text-slate-100">
+                SEO & AEO checklist <span className="text-[12px] font-normal text-slate-500">{fmt(n("pass"))} pass · {fmt(n("warn"))} to improve · {fmt(n("fail"))} to fix{n("skip") ? ` · ${fmt(n("skip"))} not checked` : ""}</span>
+            </p>
+            <div className="grid gap-4 xl:grid-cols-2">
+                {groups.map(g => (
+                    <div key={g} className="rounded-xl border border-slate-200 p-3 dark:border-white/[0.07]">
+                        <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">{g}</p>
+                        <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                            {items.filter(i => i.group === g).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status)).map(i => (
+                                <li key={i.item} className="flex items-start gap-2 py-1.5 text-[12.5px]">
+                                    <span className="w-16 shrink-0"><Pill tone={(CHECK[i.status] || CHECK.skip).tone}>{(CHECK[i.status] || CHECK.skip).label}</Pill></span>
+                                    <span className="min-w-0">
+                                        <span className="font-medium text-slate-800 dark:text-slate-100">{i.item}</span>
+                                        <span className="text-slate-500 [overflow-wrap:anywhere]"> · {i.detail}</span>
+                                        {i.status !== "pass" && i.status !== "skip" && <span className="block text-slate-600 dark:text-slate-300">{i.fix}</span>}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                ))}
+            </div>
+        </div>
     );
 }
 

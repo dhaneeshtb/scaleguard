@@ -103,7 +103,7 @@ public class SeoAuditTest {
     }
 
     static final String GOOD = "<html lang=en><head><title>Civil law services</title><meta name=\"description\" content=\"Help with civil cases.\">"
-            + "<link rel=\"canonical\" href=\"https://site.test/services/civil/\"><script type=\"application/ld+json\">{\"@type\":[\"LegalService\",\"Organization\"]}</script>"
+            + "<meta name=viewport content=\"width=device-width\"><link rel=\"canonical\" href=\"https://site.test/services/civil/\"><script type=\"application/ld+json\">{\"@type\":[\"LegalService\",\"Organization\"]}</script>"
             + "</head><body><h1>Civil law</h1><p>" + "word ".repeat(200) + "</p><script>var hidden = 'not text';</script></body></html>";
 
     @Test
@@ -174,7 +174,62 @@ public class SeoAuditTest {
             assertEquals(false, health.get(3).get("inSitemap"));
 
             assertThrows(IllegalArgumentException.class, () -> SeoAudit.run(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, "evil.test", f, null));
+
+            Map<String, String> c = status((List<Map<String, String>>) r.get("checklist"));
+            assertEquals("pass", c.get("Served over HTTPS"));
+            assertEquals("pass", c.get("Crawling allowed"));
+            assertEquals("pass", c.get("Sitemap listed in robots.txt"));
+            assertEquals("fail", c.get("Sitemap uses the site's own domain"));
+            assertEquals("pass", c.get("Title"));
+            assertEquals("pass", c.get("Mobile viewport"));
+            assertEquals("warn", c.get("Link previews (Open Graph)"));
+            assertEquals("GOOD answers /llms.txt too", "pass", c.get("llms.txt"));
+            assertEquals("pass", c.get("Crawled by AI assistants"));
+            assertEquals("warn", c.get("Sitemap pages crawled"));
         }
+    }
+
+    private static Map<String, String> status(List<Map<String, String>> checklist) {
+        Map<String, String> m = new HashMap<>();
+        checklist.forEach(i -> m.put(i.get("item"), i.get("status")));
+        return m;
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void aRoutedSiteWithNoTrafficIsAuditedWithAChecklist() throws Exception {
+        try (Connection db = db()) {
+            Map<String, SeoAudit.Page> site = new HashMap<>();
+            site.put("https://new.test/robots.txt", page(200, "text/plain",
+                    "User-agent: GPTBot\nUser-agent: CCBot\nDisallow: /\n\nUser-agent: *\nDisallow: /admin # private\n"));
+            site.put("https://new.test/llms.txt", page(404, "text/plain", ""));
+            site.put("https://new.test/", page(200, "text/html", "<html><head><title>New</title></head><body><img src=a.png><h1>Hi</h1></body></html>"));
+            SeoAudit.Fetcher f = url -> site.getOrDefault(url, page(404, "text/plain", ""));
+
+            assertThrows(IllegalArgumentException.class, () -> SeoAudit.run(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, "new.test", f, null));
+            Map<String, Object> r = SeoAudit.run(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, "new.test", f, null, h -> h.equals("new.test"));
+            Map<String, String> c = status((List<Map<String, String>>) r.get("checklist"));
+            assertEquals("pass", c.get("Crawling allowed"));
+            assertEquals("warn", c.get("AI crawlers allowed"));
+            assertTrue(((List<Map<String, String>>) r.get("checklist")).stream()
+                    .anyMatch(i -> i.get("detail").equals("robots.txt blocks gptbot, ccbot")));
+            assertEquals("warn", c.get("Sitemap listed in robots.txt"));
+            assertEquals("warn", c.get("llms.txt"));
+            assertEquals("warn", c.get("Mobile viewport"));
+            assertEquals("warn", c.get("Language set"));
+            assertEquals("warn", c.get("Image alt text"));
+            assertEquals("warn", c.get("Crawled by search engines"));
+            assertEquals("skip", c.get("Sitemap pages crawled"));
+            assertFalse(c.containsValue(null));
+        }
+    }
+
+    @Test
+    public void robotsRulesGroupAgentsAndIgnoreComments() {
+        Map<String, List<String>> r = SeoAudit.robotsRules("User-agent: A\nUser-agent: B\nDisallow: /\nUser-agent: C\nAllow: /\nDisallow:\n# Disallow: /x\n");
+        assertEquals(List.of("/"), r.get("a"));
+        assertEquals(List.of("/"), r.get("b"));
+        assertEquals(List.of(), r.get("c"));
     }
 
     @SuppressWarnings("unchecked")

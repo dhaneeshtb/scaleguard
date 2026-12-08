@@ -2,7 +2,7 @@
 
 > ScaleGuard is a free, open-source (MIT), self-hosted application gateway: a load balancer and reverse proxy, web application firewall, rate limiter, automatic HTTPS, authoritative DNS server, SSH tunnels (SafeExpose), request analytics and sandboxed cloud functions in one Java process, configured live from a web UI or REST API. Home: https://scaleguard.dev/
 
-ScaleGuard replaces the separate load balancer, reverse proxy, certificate client, WAF, rate limiter, DNS server, log stack and tunnel service that a team usually runs in front of its services. It runs as a single JAR (Java 21+) or in Docker. The configuration store is SQLite by default or PostgreSQL; the response cache and analytics use embedded DuckDB.
+ScaleGuard replaces the separate load balancer, reverse proxy, certificate client, WAF, rate limiter, DNS server, log stack and tunnel service that a team usually runs in front of its services. It runs as a single JAR (Java 25+) or in Docker. The configuration store is SQLite by default or PostgreSQL; the response cache and analytics use embedded DuckDB.
 
 ## Key facts
 - Protocols: HTTP/1.1, HTTP/2, HTTP/3 over QUIC, gRPC (unary and streaming), WebSocket, raw TCP.
@@ -16,7 +16,7 @@ ScaleGuard replaces the separate load balancer, reverse proxy, certificate clien
 - Not a single-sign-on provider for people: human access is limited by network address, API access by scoped OAuth 2.0 tokens.
 
 ## Install
-- macOS / Linux: `curl -fsSL https://scaleguard.dev/install.sh | sh` (needs Java 21), then open http://localhost:8080/adminui/
+- macOS / Linux: `curl -fsSL https://scaleguard.dev/install.sh | sh` (needs Java 25), then open http://localhost:8080/adminui/
 - Docker: `./scaleguard-docker.sh` (add `--postgres` for PostgreSQL, `--dns` for the DNS server)
 - A strong admin password is generated; there is no default login.
 

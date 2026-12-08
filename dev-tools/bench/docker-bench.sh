@@ -10,12 +10,12 @@
 #   ./docker-bench.sh down
 #
 # Env: PROXY_CPUS (2-9), LOAD_CPUS (0-1), C connections (16 per proxy core), DUR seconds (15), SG_HEAP (2g),
-#      SG_JAR (../../target/scaleguard-1.0-SNAPSHOT.jar), IMG (eclipse-temurin:21-jdk; any JDK 21 image with taskset).
+#      SG_JAR (../../target/scaleguard-1.0-SNAPSHOT.jar), IMG (eclipse-temurin:25-jdk; any JDK 25 image with taskset).
 # With few LOAD_CPUS the load generator caps req/s for both proxies: compare cpu_us/req then. Take medians of the rounds.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd); W=$HERE/run-docker
 PROXY_CPUS=${PROXY_CPUS:-2-9}; LOAD_CPUS=${LOAD_CPUS:-0-1}; DUR=${DUR:-15}; SG_HEAP=${SG_HEAP:-2g}
-IMG=${IMG:-eclipse-temurin:21-jdk}; SG_JAR=${SG_JAR:-$HERE/../../target/scaleguard-1.0-SNAPSHOT.jar}
+IMG=${IMG:-eclipse-temurin:25-jdk}; SG_JAR=${SG_JAR:-$HERE/../../target/scaleguard-1.0-SNAPSHOT.jar}
 
 cpus() { local out=() a b; IFS=, read -ra parts <<< "$1"; for p in "${parts[@]}"; do a=${p%-*}; b=${p#*-}; for ((c=a; c<=b; c++)); do out+=($c); done; done; echo "${out[@]}"; }
 CORES=($(cpus "$PROXY_CPUS")); N=${#CORES[@]}; C=${C:-$((N * 16))}
@@ -78,7 +78,7 @@ run() {
   case $k in
     sg|sg-pinned)
       local pin=""; [ "$k" = sg-pinned ] && pin="-Dscaleguard.pinThreads=true"
-      docker exec -d -e SCALEGUARD_IO_THREADS=$N sgbench sh -c "exec taskset -c $PROXY_CPUS java -Xms$SG_HEAP -Xmx$SG_HEAP -XX:+UseParallelGC -XX:ParallelGCThreads=2 $pin \
+      docker exec -d -e SCALEGUARD_IO_THREADS=$N sgbench sh -c "exec taskset -c $PROXY_CPUS java --enable-native-access=ALL-UNNAMED -Xms$SG_HEAP -Xmx$SG_HEAP -XX:+UseParallelGC -XX:ParallelGCThreads=2 $pin \
         -Duser.home=/b/home -Dport=8085 -Dsport=8445 -Dscaleguard.http3=false -Dscaleguard.rateLimit=2000000000 -Dscaleguard.analytics=false \
         -DadminUser=admin -DadminPassword=TestPass123 -Dhost.health.interval.seconds=3600 -cp /b/cls:/sg.jar LbHarness 127.0.0.1:9200 > /b/sg.log 2>&1"
       port=8080; warm=20; sleep 2; pid=$(docker exec sgbench pgrep -f LbHarness | head -1)

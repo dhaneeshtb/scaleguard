@@ -8,8 +8,8 @@
     <artifactId>scaleguard</artifactId>
     <version>1.0-SNAPSHOT</version>
   <properties>
-    <maven.compiler.source>21</maven.compiler.source>
-    <maven.compiler.target>21</maven.compiler.target>
+    <maven.compiler.source>25</maven.compiler.source>
+    <maven.compiler.target>25</maven.compiler.target>
     <netty.version>4.2.18.Final</netty.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <io.jsonwebtoken.jjwt.version>0.2</io.jsonwebtoken.jjwt.version>
@@ -251,8 +251,8 @@
         <artifactId>maven-compiler-plugin</artifactId>
         <version>3.13.0</version>
         <configuration>
-          <source>21</source>
-          <target>21</target>
+          <source>25</source>
+          <target>25</target>
           <!-- Enforce no raw-thread new Thread() via custom warnings -->
           <compilerArgs>
             <arg>-Xlint:all</arg>
@@ -276,7 +276,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>
-        <version>3.2.4</version>
+        <version>3.6.0</version>
         <configuration>
           <filters>
             <filter>
@@ -292,6 +292,10 @@
             <!-- add Main-Class to manifest file -->
             <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
               <mainClass>com.scaleguard.server.http.reverse.AppServer</mainClass>
+              <manifestEntries>
+                <!-- native libraries (Netty epoll/io_uring/QUIC, DuckDB, SQLite) and FFM thread pinning, without JDK warnings -->
+                <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+              </manifestEntries>
             </transformer>
             <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
               <resource>reference.conf</resource>

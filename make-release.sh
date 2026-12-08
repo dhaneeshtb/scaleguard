@@ -2,7 +2,7 @@
 # Builds the package the one-line installer downloads: dist/scaleguard.tar.gz (+ .sha256) holding scaleguard.jar and adminui/.
 # Upload both files to a GitHub release (Releases -> Draft a new release -> attach), then
 #   curl -fsSL https://raw.githubusercontent.com/dhaneeshtb/scaleguard/main/install.sh | sh
-# installs it on any macOS/Linux machine with Java 21.
+# installs it on any macOS/Linux machine with Java 25.
 # Usage: ./make-release.sh [TAG]. With GH_TOKEN set it then uploads the package to that GitHub release (publish-release.sh).
 set -eu
 cd "$(dirname "$0")"

@@ -10,7 +10,7 @@ import java.util.concurrent.ThreadFactory;
 /**
  * Central virtual-thread infrastructure for ScaleGuard.
  *
- * Java 21 virtual threads (Project Loom) are used for ALL blocking work:
+ * Java virtual threads (Project Loom) are used for ALL blocking work:
  *   - DNS setup, SSH, Kafka consumers, cert renewal
  *   - Async request processing (handleAsync / handleSubSystem)
  *   - Any blocking DB / config I/O

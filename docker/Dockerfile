@@ -20,7 +20,7 @@ COPY admin-ui/ ./
 RUN sh build.sh
 
 # ── Stage 1: Build ───────────────────────────────────────────
-FROM ghcr.io/graalvm/graalvm-community:21 AS build
+FROM ghcr.io/graalvm/graalvm-community:25 AS build
 
 WORKDIR /build
 
@@ -41,10 +41,10 @@ RUN if [ "$BUILD_MODE" = "native" ]; then \
     fi
 
 # ── Stage 2a: JVM Runtime ────────────────────────────────────
-FROM ghcr.io/graalvm/graalvm-community:21 AS jvm-runtime
+FROM ghcr.io/graalvm/graalvm-community:25 AS jvm-runtime
 
 LABEL maintainer="dhaneeshtnair@gmail.com"
-LABEL description="ScaleGuard - High-performance load balancer (JVM mode, JDK 21 + virtual threads)"
+LABEL description="ScaleGuard - High-performance load balancer (JVM mode, JDK 25 + virtual threads)"
 
 RUN microdnf install -y curl && microdnf clean all
 

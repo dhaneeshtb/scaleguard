@@ -11,7 +11,7 @@
 #           --user NAME    admin user (default scaleguard)
 #           --service      also register it to start at login/boot (systemd on Linux, launchd on macOS)
 #           --no-start     install only
-#           --from-source  build even when not run from a checkout (needs git, Maven, Java 21)
+#           --from-source  build even when not run from a checkout (needs git, Maven, Java 25)
 #           --uninstall [--purge]   remove it (--purge also deletes ~/.scaleguard: settings, login and data)
 # Everything ScaleGuard keeps is in ~/.scaleguard (set SCALEGUARD_HOME to use <dir>/.scaleguard instead).
 # Environment: SCALEGUARD_URL (tarball location), SCALEGUARD_ADMIN_PASSWORD (otherwise asked, or generated).
@@ -69,16 +69,16 @@ fi
 # ------------------------------------------------------------------------------------------------ java
 java_major() { java -version 2>&1 | awk -F'[".]' '/version/ { print ($2 == "1") ? $3 : $2; exit }'; }
 java_help() {
-  echo "  macOS:          brew install openjdk@21        (then: sudo ln -sfn \$(brew --prefix openjdk@21)/libexec/openjdk.jdk /Library/Java/JavaVirtualMachines/openjdk-21.jdk)"
-  echo "  Debian/Ubuntu:  sudo apt install openjdk-21-jre-headless"
-  echo "  Fedora/RHEL:    sudo dnf install java-21-openjdk-headless"
+  echo "  macOS:          brew install openjdk@25        (then: sudo ln -sfn \$(brew --prefix openjdk@25)/libexec/openjdk.jdk /Library/Java/JavaVirtualMachines/openjdk-25.jdk)"
+  echo "  Debian/Ubuntu:  sudo apt install openjdk-25-jre-headless"
+  echo "  Fedora/RHEL:    sudo dnf install java-25-openjdk-headless"
   echo "  Anywhere:       https://adoptium.net"
 }
 JAVA_OK=yes
 if ! command -v java >/dev/null 2>&1; then
-  JAVA_OK=no; warn "Java was not found. ScaleGuard needs Java 21 or newer. Install it, for example:"; java_help >&2
-elif [ "$(java_major)" -lt 21 ] 2>/dev/null; then
-  JAVA_OK=no; warn "Java $(java_major) found, but ScaleGuard needs Java 21 or newer. Install a newer one, for example:"; java_help >&2
+  JAVA_OK=no; warn "Java was not found. ScaleGuard needs Java 25 or newer. Install it, for example:"; java_help >&2
+elif [ "$(java_major)" -lt 25 ] 2>/dev/null; then
+  JAVA_OK=no; warn "Java $(java_major) found, but ScaleGuard needs Java 25 or newer. Install a newer one, for example:"; java_help >&2
 else
   say "Java $(java_major) found"
 fi
@@ -90,7 +90,7 @@ sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk
 build_from() {                      # $1 = checkout directory
   src="$1"
   command -v mvn >/dev/null 2>&1 || die "Maven is needed to build from source (https://maven.apache.org). Or install a release: curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh"
-  [ "$JAVA_OK" = yes ] || die "building needs Java 21 (see above)"
+  [ "$JAVA_OK" = yes ] || die "building needs Java 25 (see above)"
   jar="$(ls "$src"/target/scaleguard-*-SNAPSHOT.jar 2>/dev/null | head -n1 || true)"
   if [ -z "$jar" ] || [ -n "$(find "$src/src" "$src/pom.xml" -newer "$jar" -print -quit 2>/dev/null)" ]; then
     say "Building the jar (a few minutes the first time)"
@@ -192,7 +192,7 @@ mkdir -p "\$DATA"
 is_running() { [ -f "\$PID" ] && kill -0 "\$(cat "\$PID")" 2>/dev/null; }
 
 java_cmd() {
-  command -v java >/dev/null 2>&1 || { echo "scaleguard: Java 21 or newer is required but was not found (macOS: brew install openjdk@21, Debian/Ubuntu: sudo apt install openjdk-21-jre-headless, Fedora: sudo dnf install java-21-openjdk-headless, or https://adoptium.net)" >&2; exit 1; }
+  command -v java >/dev/null 2>&1 || { echo "scaleguard: Java 25 or newer is required but was not found (macOS: brew install openjdk@25, Debian/Ubuntu: sudo apt install openjdk-25-jre-headless, Fedora: sudo dnf install java-25-openjdk-headless, or https://adoptium.net)" >&2; exit 1; }
   export adminUser="\$SCALEGUARD_ADMIN_USER" adminPassword="\$SCALEGUARD_ADMIN_PASSWORD"
   cd "\$APP"                                   # the admin UI is served from ./adminui
   if [ "\${SCALEGUARD_CACHE_BACKEND:-duckdb}" = duckdb ]; then CACHE="-Dcache.backend=duckdb -Dduckdb.cache.path=\$DATA/cache.duckdb"; else CACHE="-Dcache.backend=memory"; fi
@@ -273,5 +273,5 @@ echo "    Admin UI : http://localhost:${port:-8080}/adminui/"
 echo "    Login    : $(getv SCALEGUARD_ADMIN_USER) / (scaleguard password)"
 echo "    Control  : scaleguard start | stop | restart | status | logs | password"
 echo "    Folder   : $DATA   (settings in scaleguard.env, DuckDB cache.duckdb + analytics.duckdb, SQLite, certificates)"
-[ "$JAVA_OK" = yes ] || echo "    Install Java 21 (see above), then run: scaleguard start"
+[ "$JAVA_OK" = yes ] || echo "    Install Java 25 (see above), then run: scaleguard start"
 if [ "${port:-8080}" -ge 1024 ] 2>/dev/null; then echo "    Ports    : using ${port:-8080}; ports below 1024 need root (re-run with sudo, or put a port-forward / --port 80 under sudo)"; fi

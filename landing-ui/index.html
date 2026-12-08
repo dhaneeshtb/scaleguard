@@ -63,7 +63,7 @@
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Load balancer, reverse proxy and web application firewall",
       "operatingSystem": "Linux, macOS, Windows (via Docker)",
-      "softwareRequirements": "Java 21 or newer, or Docker",
+      "softwareRequirements": "Java 25 or newer, or Docker",
       "description": "ScaleGuard is a self-hosted application gateway in a single JAR. It combines an HTTP/1.1, HTTP/2, HTTP/3 and gRPC load balancer and reverse proxy with a web application firewall, per-client rate limiting, automatic Let's Encrypt certificates, an authoritative DNS server, SSH tunnels, request analytics and sandboxed Groovy cloud functions, all configured live from a web UI or a REST API.",
       "url": "https://scaleguard.dev/",
       "downloadUrl": "https://github.com/dhaneeshtb/scaleguard",
@@ -115,7 +115,7 @@
       "name": "How to install ScaleGuard and put a service behind it",
       "description": "Install the ScaleGuard gateway with one command and route traffic to a backend.",
       "totalTime": "PT5M",
-      "tool": [{ "@type": "HowToTool", "name": "Java 21 or Docker" }],
+      "tool": [{ "@type": "HowToTool", "name": "Java 25 or Docker" }],
       "step": [
         { "@type": "HowToStep", "position": 1, "name": "Install", "text": "Run: curl -fsSL https://scaleguard.dev/install.sh | sh. On Docker, run ./scaleguard-docker.sh from a clone of the repository instead." },
         { "@type": "HowToStep", "position": 2, "name": "Open the admin UI", "text": "Open http://localhost:8080/adminui/ and sign in with the admin user and the password the installer printed." },
@@ -128,7 +128,7 @@
       "mainEntity": [
         {"@type": "Question", "name": "What is ScaleGuard?", "acceptedAnswer": {"@type": "Answer", "text": "A free, open-source application gateway in one Java process: load balancer, reverse proxy, WAF, rate limiting, automatic HTTPS, DNS, tunnels, analytics and cloud functions, configured from a web UI or REST API."}},
         {"@type": "Question", "name": "How do I install ScaleGuard?", "acceptedAnswer": {"@type": "Answer", "text": "On macOS or Linux run curl -fsSL https://scaleguard.dev/install.sh | sh. With Docker, run ./scaleguard-docker.sh from a clone. Both generate an admin password and serve the admin UI at /adminui."}},
-        {"@type": "Question", "name": "What does it need to run?", "acceptedAnswer": {"@type": "Answer", "text": "Java 21 or newer, or Docker. SQLite by default, PostgreSQL optional. Cache and analytics use embedded DuckDB, so there is no other server to run."}},
+        {"@type": "Question", "name": "What does it need to run?", "acceptedAnswer": {"@type": "Answer", "text": "Java 25 or newer, or Docker. SQLite by default, PostgreSQL optional. Cache and analytics use embedded DuckDB, so there is no other server to run."}},
         {"@type": "Question", "name": "Is ScaleGuard free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. MIT license, no paid tier."}},
         {"@type": "Question", "name": "How does it compare with NGINX and HAProxy?", "acceptedAnswer": {"@type": "Answer", "text": "About 93% of NGINX throughput in one-core small-response benchmarks. NGINX and HAProxy are ahead on tail latency, memory and hardening. ScaleGuard adds a UI, WAF, analytics, DNS, tunnels, clustering and functions without extra modules."}},
         {"@type": "Question", "name": "Can I use it for internal apps?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Each app gets a named HTTPS route with IP allow-lists, scoped OAuth tokens, a WAF, rate limits and a request log. It is not a single-sign-on provider for people."}},
@@ -461,7 +461,7 @@
   <div class="wrap">
     <p class="eyebrow">Get started</p>
     <h2 id="start-h">From nothing to serving traffic in three steps.</h2>
-    <p class="sub">Java 21 or Docker. No config files.</p>
+    <p class="sub">Java 25 or Docker. No config files.</p>
 
     <ol class="steps">
       <li class="step">
@@ -470,7 +470,7 @@
         <p>One command. It generates your admin password.</p>
         <div class="term" role="img" aria-label="Terminal output of the installer">
 <pre><code><span class="p">$</span> curl -fsSL https://scaleguard.dev/install.sh | sh
-<span class="d">==&gt; Java 21 found</span>
+<span class="d">==&gt; Java 25 found</span>
 <span class="d">==&gt; Downloading release</span>
 <span class="d">==&gt; Checksum OK</span>
 <span class="d">==&gt; Generated an admin password: ••••••••••••••••••••</span>
@@ -847,7 +847,7 @@ scaleguard status</code></pre>
       <details><summary><h3>How do I install ScaleGuard?</h3></summary>
         <p>On macOS or Linux run <code>curl -fsSL https://scaleguard.dev/install.sh | sh</code>. With Docker, run <code>./scaleguard-docker.sh</code> from a clone. Both generate an admin password and serve the admin UI at <code>/adminui</code>.</p></details>
       <details><summary><h3>What does it need to run?</h3></summary>
-        <p>Java 21 or newer, or Docker. SQLite by default, PostgreSQL optional. Cache and analytics use embedded DuckDB, so there is no other server to run.</p></details>
+        <p>Java 25 or newer, or Docker. SQLite by default, PostgreSQL optional. Cache and analytics use embedded DuckDB, so there is no other server to run.</p></details>
       <details><summary><h3>Is ScaleGuard free?</h3></summary>
         <p>Yes. MIT license, no paid tier.</p></details>
       <details><summary><h3>How does it compare with NGINX and HAProxy?</h3></summary>

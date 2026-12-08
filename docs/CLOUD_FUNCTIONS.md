@@ -123,7 +123,7 @@ Layers, all enabled together (`functions/SandboxCompiler`, `SandboxPolicy`, `Gua
 
 Honest limits:
 
-- **It is not a security boundary like a process or container.** The scripts share the gateway's JVM. Java 21 has no usable SecurityManager,
+- **It is not a security boundary like a process or container.** The scripts share the gateway's JVM. Java 25 has no SecurityManager,
   and Groovy is a dynamic language: the allowlist is the defence, and a bug in it, in Groovy, or in a Java API we allowed would be an escape.
   Treat function authors as trusted staff (admin-level), not as tenants.
 - A script stuck inside host code that ignores interrupts (e.g. a pathological regex) cannot be stopped. The client still gets `504` at the

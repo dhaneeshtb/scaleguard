@@ -225,10 +225,10 @@ final class SeoAnalytics {
                 FROM c WHERE kind IS NOT NULL GROUP BY ALL ORDER BY visits DESC""", p, 40));
         out.put("aiLanding", q.run(c + """
                 SELECT path, count(*) AS visits, string_agg(DISTINCT source, ', ' ORDER BY source) AS sources
-                FROM c WHERE kind = 'ai' GROUP BY path ORDER BY visits DESC LIMIT 15""", p, 15));
+                FROM c WHERE kind = 'ai' GROUP BY path ORDER BY visits DESC, path LIMIT 15""", p, 15));
         out.put("searchLanding", q.run(c + """
                 SELECT path, count(*) AS visits, string_agg(DISTINCT source, ', ' ORDER BY source) AS sources
-                FROM c WHERE kind = 'search' GROUP BY path ORDER BY visits DESC LIMIT 15""", p, 15));
+                FROM c WHERE kind = 'search' GROUP BY path ORDER BY visits DESC, path LIMIT 15""", p, 15));
         return out;
     }
 }

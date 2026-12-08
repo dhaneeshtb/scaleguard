@@ -9,7 +9,7 @@ One process replaces the five or six tools you put in front of your services tod
 
 [![Build Status](https://github.com/dhaneeshtb/scaleguard/actions/workflows/ci.yml/badge.svg)](https://github.com/dhaneeshtb/scaleguard/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Java 21+](https://img.shields.io/badge/Java-21%2B-blue.svg)](https://openjdk.org/)
+[![Java 25+](https://img.shields.io/badge/Java-25%2B-blue.svg)](https://openjdk.org/)
 [![Netty 4.2](https://img.shields.io/badge/Netty-4.2%20·%20io__uring-0aa.svg)](https://netty.io/)
 [![OpenAPI](https://img.shields.io/badge/API-OpenAPI%203-6ba539.svg)](docs/openapi.yaml)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](http://makeapullrequest.com)
@@ -59,7 +59,7 @@ flowchart LR
 
 ## ⚡ Quick start
 
-Requires **Java 21+** (the installer tells you how to get it if it is missing).
+Requires **Java 25+** (the installer tells you how to get it if it is missing).
 
 **One command on macOS or Linux** (no Docker):
 
@@ -72,7 +72,7 @@ It installs the server and the admin UI under `~/.local/share/scaleguard`, asks 
 the settings in `~/.scaleguard/scaleguard.env` (readable only by you), and starts it on port 8080. Everything ScaleGuard keeps is in that one
 folder, `~/.scaleguard`: the settings, the DuckDB files (`cache.duckdb`, `analytics.duckdb`), the SQLite store, certificates and the log. Options: `--port`,
 `--https-port`, `--user`, `--service` (start at login/boot via systemd or launchd), `--uninstall [--purge]`. From a checkout,
-`./install.sh` builds the jar and UI itself (needs Java 21, Maven and Node.js). Maintainers: `./make-release.sh` builds
+`./install.sh` builds the jar and UI itself (needs Java 25, Maven and Node.js). Maintainers: `./make-release.sh` builds
 `dist/scaleguard.tar.gz` (+ checksum) to attach to a GitHub release, which is what the one-liner downloads.
 
 Or by hand:
@@ -241,7 +241,7 @@ your own hardware, see `dev-tools/bench` (`PROXY_CPUS=0-3`).
   uses the cores the process may run on, so `taskset -c 2-5` or Docker's `--cpuset-cpus=2-5` is enough. Leave one core
   outside the set for GC and background threads. It stops core migrations and most forced context switches, but in our
   tests throughput and latency stayed within run-to-run noise, so it is off by default: measure before turning it on.
-  Needs `taskset` (util-linux); elsewhere it logs one warning and does nothing.
+  It calls `sched_setaffinity` directly (Java FFM, no extra tools); elsewhere it logs one warning and does nothing.
 - **JVM and Netty:** Parallel GC, and Netty's leak detection and per-access buffer checks off. Turn them back on with
   `-Dio.netty.leakDetection.level=SIMPLE` / `-Dio.netty.buffer.checkAccessible=true` when debugging.
 - **Response streaming:** backend responses go to the client as they arrive instead of being buffered whole.

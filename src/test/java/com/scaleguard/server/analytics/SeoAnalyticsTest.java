@@ -99,7 +99,10 @@ public class SeoAnalyticsTest {
 
             List<Map<String, Object>> errors = (List<Map<String, Object>>) r.get("crawlErrors");
             assertTrue(errors.stream().anyMatch(e -> "/old".equals(e.get("path")) && ((Number) e.get("status")).intValue() == 404));
-            assertEquals("ChatGPT visitors landed on /pricing", "/pricing", ((List<Map<String, Object>>) r.get("aiLanding")).get(0).get("path"));
+            // /docs and /pricing both have 2 AI visits: ties sort by path
+            List<Map<String, Object>> aiLanding = (List<Map<String, Object>>) r.get("aiLanding");
+            assertEquals(List.of("/docs", "/pricing"), aiLanding.stream().map(l -> l.get("path")).toList());
+            assertEquals("ChatGPT visitors landed on /pricing", "ChatGPT", aiLanding.get(1).get("sources"));
         }
     }
 

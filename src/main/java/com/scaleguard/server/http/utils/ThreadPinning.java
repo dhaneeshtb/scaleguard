@@ -3,12 +3,20 @@ package com.scaleguard.server.http.utils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemoryLayout;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.StructLayout;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.VarHandle;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -19,6 +27,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>Cores are taken from the ones this process may run on ({@code Cpus_allowed_list}), so it composes with
  * {@code taskset} and Docker's {@code --cpuset-cpus}; {@code -Dscaleguard.pinCpus=2-5} (or {@code SCALEGUARD_PIN_CPUS=2-5}) picks them explicitly. With more
  * loops than cores, loops wrap around. Leave a core outside the set for GC and background threads.
+ *
+ * <p>Pinning calls {@code sched_setaffinity} through the FFM API; the jar's manifest has
+ * {@code Enable-Native-Access: ALL-UNNAMED}, so add {@code --enable-native-access=ALL-UNNAMED} only when running
+ * from a classpath instead of {@code java -jar}.
  */
 public final class ThreadPinning {
 
@@ -65,7 +77,7 @@ public final class ThreadPinning {
         if (!ENABLED) return tf;
         List<Integer> cores = cores();
         if (cores.isEmpty()) {
-            warnOnce("Thread pinning is on but has no effect here: it needs Linux (/proc and taskset)");
+            warnOnce("Thread pinning is on but has no effect here: it needs Linux");
             return tf;
         }
         AtomicInteger next = new AtomicInteger();
@@ -78,21 +90,48 @@ public final class ThreadPinning {
         };
     }
 
-    /** Pins the calling thread to one core with taskset (Java has no affinity API). Returns whether it worked. */
+    /** Pins the calling thread to one core with sched_setaffinity(2), called through FFM. Returns whether it worked. */
     static boolean pinCurrentThread(int core) {
-        try {
-            String tid = Files.readSymbolicLink(Path.of("/proc/thread-self")).getFileName().toString();
-            Process p = new ProcessBuilder("taskset", "-p", "-c", String.valueOf(core), tid).redirectErrorStream(true).start();
-            p.getInputStream().readAllBytes();
-            if (p.waitFor(5, TimeUnit.SECONDS) && p.exitValue() == 0) {
+        try (Arena arena = Arena.ofConfined()) {
+            MethodHandle setAffinity = Affinity.SET;
+            if (setAffinity == null) {
+                warnOnce("Thread pinning is on but has no effect here: sched_setaffinity needs Linux");
+                return false;
+            }
+            MemorySegment state = arena.allocate(Affinity.STATE);
+            MemorySegment mask = arena.allocate(Affinity.MASK_BYTES);           // cpu_set_t, zeroed: 1024 cores
+            mask.set(ValueLayout.JAVA_BYTE, core / 8, (byte) (1 << (core % 8)));
+            int rc = (int) setAffinity.invokeExact(state, 0, (long) Affinity.MASK_BYTES, mask);   // pid 0 = this thread
+            if (rc == 0) {
                 LOG.info("{} pinned to CPU {}", Thread.currentThread().getName(), core);
                 return true;
             }
-            warnOnce("Couldn't pin " + Thread.currentThread().getName() + " to CPU " + core + " (taskset exit " + p.exitValue() + ")");
+            warnOnce("Couldn't pin " + Thread.currentThread().getName() + " to CPU " + core
+                    + " (sched_setaffinity errno " + (int) Affinity.ERRNO.get(state, 0L) + ")");
         } catch (Throwable e) {
-            warnOnce("Couldn't pin I/O threads to CPUs: " + e);   // taskset missing (util-linux), or not Linux
+            warnOnce("Couldn't pin I/O threads to CPUs: " + e);
         }
         return false;
+    }
+
+    /** Looked up on first use, so the restricted FFM call (and its native-access warning) only happens with pinning on. */
+    private static final class Affinity {
+        static final int MASK_BYTES = 128;
+        static final StructLayout STATE = Linker.Option.captureStateLayout();
+        static final VarHandle ERRNO = STATE.varHandle(MemoryLayout.PathElement.groupElement("errno"));
+        static final MethodHandle SET = lookup();
+
+        private static MethodHandle lookup() {
+            try {
+                Linker linker = Linker.nativeLinker();
+                // int sched_setaffinity(pid_t pid, size_t cpusetsize, const cpu_set_t *mask)
+                return linker.defaultLookup().find("sched_setaffinity").map(fn -> linker.downcallHandle(fn,
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS),
+                        Linker.Option.captureCallState("errno"))).orElse(null);
+            } catch (Throwable e) {
+                return null;   // not Linux, or native access denied
+            }
+        }
     }
 
     private static void warnOnce(String msg) {

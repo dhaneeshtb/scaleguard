@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  * GET  /analytics/summary?range=1h[&route=id]          KPIs, time series, top routes/paths/clients/backends, status codes
  * GET  /analytics/logs?range=&route=&status=&outcome=&ip=&q=&trace=&method=&limit=&before=   newest first
  * GET  /analytics/export?format=csv|ndjson&...same filters   up to 100,000 rows
- * GET  /analytics/seo?range=24h[&route=id]             SEO / AEO: search and AI crawlers, crawl errors, visits from search and AI
+ * GET  /analytics/seo?range=24h[&route=id][&platform=]  SEO / AEO: crawlers, crawl errors, visits from search and AI, per page/section/platform
  * POST /analytics/query {"sql":"SELECT ... FROM access_log ..."}   read-only SQL console (1,000 rows, 15 s)
  * GET  /analytics/settings · POST /analytics/settings {"enabled","retentionDays"}
  * </pre>
@@ -128,7 +128,9 @@ public class AnalyticsRoute implements RequestRoute {
             case "summary" -> RequestRoutingResponse.later(() -> ok(summary(store, range, q.get("route"), q.get("node"))));
             case "logs" -> RequestRoutingResponse.later(() -> ok(logs(store, range, q, Math.min(500, Math.max(1, intParam(q, "limit", 100))))));
             case "export" -> RequestRoutingResponse.later(() -> export(store, range, q));
-            case "seo" -> RequestRoutingResponse.later(() -> ok(seo(store, range, q)));
+            case "seo" -> notBlank(q.get("platform")) && !SeoAnalytics.PLATFORMS.contains(q.get("platform").trim())
+                    ? error("Unknown platform: " + q.get("platform"))
+                    : RequestRoutingResponse.later(() -> ok(seo(store, range, q)));
             default -> RequestRoutingResponse.response(404, JSON.toString(Map.of("message", "Unknown analytics endpoint")));
         };
     }
@@ -218,9 +220,11 @@ public class AnalyticsRoute implements RequestRoute {
     static Map<String, Object> seo(AccessLogStore store, String range, Map<String, String> q) throws Exception {
         List<Object> p = new ArrayList<>();
         String w = filters(range, Map.of("route", q.getOrDefault("route", ""), "node", q.getOrDefault("node", "")), p);
-        long now = System.currentTimeMillis();
+        long now = System.currentTimeMillis(), span = RANGES.get(range)[0], from = (Long) p.get(0);
+        p.set(0, from - span);   // read the previous period too, for trends
+        String platform = notBlank(q.get("platform")) ? q.get("platform").trim() : null;
         Map<String, Object> out = SeoAnalytics.report((sql, params, max) -> store.query(sql, params, max, 15).records(),
-                w, p, now - RANGES.get(range)[0], now, RANGES.get(range)[1]);
+                w, p, from, now, RANGES.get(range)[1], platform);
         out.put("range", range);
         out.put("status", store.status());
         return out;

@@ -193,7 +193,7 @@ function Overview({ s, loading, onRefresh }: { s: any; loading: boolean; onRefre
                     { label: "5xx", num: true, render: (r: any) => <span className={r.errors ? "text-rose-600 dark:text-rose-300" : ""}>{pct(r.errors, r.requests)}</span> },
                     { label: "p95", num: true, render: (r: any) => ms(r.p95) }]} />
                 <TopTable title="Paths" rows={s.paths} cols={[
-                    { label: "Path", render: (r: any) => <span className="font-mono text-[12px]" title={r.host}>{r.path}</span> },
+                    { label: "Path", render: (r: any) => <span className="font-mono text-[12px]" title={`${r.host || ""}${r.path}`}>{r.path}</span> },
                     { label: "Requests", num: true, render: (r: any) => fmt(r.requests) },
                     { label: "4xx/5xx", num: true, render: (r: any) => pct(r.errors, r.requests) },
                     { label: "p95", num: true, render: (r: any) => ms(r.p95) }]} />
@@ -202,7 +202,7 @@ function Overview({ s, loading, onRefresh }: { s: any; loading: boolean; onRefre
                     { label: "Requests", num: true, render: (r: any) => fmt(r.requests) },
                     { label: "Blocked", num: true, render: (r: any) => r.blocked ? <Pill tone="warn">{fmt(r.blocked)}</Pill> : "0" }]} />
                 <TopTable title="Backends" rows={s.backends} empty="No proxied requests yet." cols={[
-                    { label: "Backend", render: (r: any) => <span className="font-mono text-[12px]">{r.backend}</span> },
+                    { label: "Backend", render: (r: any) => <span className="font-mono text-[12px]" title={r.backend}>{r.backend}</span> },
                     { label: "Requests", num: true, render: (r: any) => fmt(r.requests) },
                     { label: "5xx", num: true, render: (r: any) => pct(r.errors, r.requests) },
                     { label: "p95", num: true, render: (r: any) => ms(r.p95) }]} />
@@ -212,7 +212,7 @@ function Overview({ s, loading, onRefresh }: { s: any; loading: boolean; onRefre
                 <Breakdown title="Status codes" rows={s.statuses} label={(r: any) => <Pill tone={statusTone(r.status)}>{r.status}</Pill>} />
                 <Breakdown title="Outcomes" rows={s.outcomes} label={(r: any) => OUTCOME_LABEL[r.outcome] || r.outcome} />
                 <Breakdown title="Protocols" rows={s.protocols} label={(r: any) => r.protocol} />
-                <Breakdown title="Firewall rules matched" rows={s.wafRules} label={(r: any) => <span className="font-mono text-[12px]">{r.rule}</span>} empty="No rules matched." />
+                <Breakdown title="Firewall rules matched" rows={s.wafRules} label={(r: any) => <span className="font-mono text-[12px]" title={r.rule}>{r.rule}</span>} empty="No rules matched." />
             </div>
         </div>
     );

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { FiAlertTriangle, FiCompass, FiCpu, FiFileText, FiRefreshCw, FiTrendingUp, FiUsers } from "react-icons/fi";
+import { FiAlertTriangle, FiArrowLeft, FiCompass, FiCpu, FiFileText, FiFolder, FiGlobe, FiLayers, FiRefreshCw, FiTarget, FiTrendingUp, FiUsers } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, Pill, Segmented, ago, fmt, inputCls } from "../../components/ui/controls";
 import { Bucket, SeriesDef, StackedBars, fillBuckets } from "../../components/charts/TimeCharts";
@@ -36,6 +36,8 @@ export default function Seo() {
     const [range, setRange] = useState<Range>("24h");
     const [route, setRoute] = useState("");
     const [routes, setRoutes] = useState<{ id: string; name: string }[]>([]);
+    const [platform, setPlatform] = useState("");
+    const [platforms, setPlatforms] = useState<string[]>([]);
     const [data, setData] = useState<any>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
@@ -43,14 +45,15 @@ export default function Seo() {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const r = await axios.get(`${host}/analytics/seo?scaleguard=true&range=${range}${route ? `&route=${encodeURIComponent(route)}` : ""}`, { headers });
+            const r = await axios.get(`${host}/analytics/seo?scaleguard=true&range=${range}${route ? `&route=${encodeURIComponent(route)}` : ""}${platform ? `&platform=${encodeURIComponent(platform)}` : ""}`, { headers });
             setData(r.data);
+            if (!platform) setPlatforms((r.data?.platforms || []).map((x: any) => x.platform));
             setError(null);
         } catch (e: any) {
             setError(e?.response?.status === 404 ? "This ScaleGuard server doesn't have SEO & AEO analytics yet. Update the server to the latest build."
                 : e?.response?.data?.message || "Couldn't load the SEO & AEO report.");
         } finally { setLoading(false); }
-    }, [host, headers, range, route]);
+    }, [host, headers, range, route, platform]);
 
     useEffect(() => { load(); }, [load]);
     useEffect(() => {
@@ -65,6 +68,12 @@ export default function Seo() {
                 description="How search engines and AI assistants see your sites: which crawlers fetch them, what they get back, whether they read robots.txt, sitemaps and llms.txt, and how many people they send you. Built from the access log; nothing extra runs per request." />
 
             <div className="mb-5 flex flex-wrap items-center justify-end gap-2">
+                <div className="w-44">
+                    <select aria-label="Platform" value={platform} onChange={e => setPlatform(e.target.value)} className={`${inputCls} h-9`}>
+                        <option value="">All platforms</option>
+                        {(platform && !platforms.includes(platform) ? [...platforms, platform] : platforms).map(p => <option key={p} value={p}>{p}</option>)}
+                    </select>
+                </div>
                 <div className="w-48">
                     <select aria-label="Route" value={route} onChange={e => setRoute(e.target.value)} className={`${inputCls} h-9`}>
                         <option value="">All routes</option>
@@ -77,13 +86,20 @@ export default function Seo() {
                 </button>
             </div>
 
-            {error ? <ErrorCard message={error} /> : !data ? <Skeleton /> : <Report d={data} />}
+            {platform && (
+                <div className="mb-4 flex items-center gap-3 rounded-xl border border-violet-500/20 bg-violet-500/[0.06] px-4 py-2.5 text-[13px] text-slate-700 dark:text-slate-200">
+                    <button onClick={() => setPlatform("")} className="flex items-center gap-1 font-medium text-violet-700 hover:underline dark:text-violet-300"><FiArrowLeft /> All platforms</button>
+                    <span>Showing only <b>{platform}</b>: its crawlers and the visitors its search engine or assistant sends you.</span>
+                </div>
+            )}
+            {error ? <ErrorCard message={error} /> : !data ? <Skeleton /> : <Report d={data} range={range} onPlatform={setPlatform} />}
         </div>
     );
 }
 
-function Report({ d }: { d: any }) {
+function Report({ d, range, onPlatform }: { d: any; range: Range; onPlatform: (p: string) => void }) {
     const t = d.totals || {};
+    const pv = d.previous || {};
     const ai = (t.aiSearch || 0) + (t.aiUser || 0) + (t.aiTraining || 0);
     const referred = (t.searchVisits || 0) + (t.aiVisits || 0);
     const buckets: Bucket[] = useMemo(() => fillBuckets(d.series || [], d.from, d.to, d.bucketMs,
@@ -110,8 +126,8 @@ function Report({ d }: { d: any }) {
                 <Kpi label="Search crawls" value={fmt(t.search)} sub={`${fmt(t.seoTools)} by SEO tools`} />
                 <Kpi label="AI crawls" value={fmt(ai)} sub={`${fmt(t.aiSearch)} search · ${fmt(t.aiUser)} live · ${fmt(t.aiTraining)} training`} />
                 <Kpi label="Crawl errors" value={pct(t.crawlErrors, t.crawls)} sub={`${fmt(t.crawlErrors)} × 4xx/5xx to crawlers`} tone={crawlErrorPct > 0.05 ? "bad" : crawlErrorPct > 0.01 ? "warn" : undefined} />
-                <Kpi label="Visits from search" value={fmt(t.searchVisits)} sub="people, by referrer" />
-                <Kpi label="Visits from AI" value={fmt(t.aiVisits)} sub="ChatGPT, Perplexity, Claude, …" />
+                <Kpi label="Visits from search" value={fmt(t.searchVisits)} sub={`${trendText(t.searchVisits, pv.searchVisits)} vs previous ${range}`} />
+                <Kpi label="Visits from AI" value={fmt(t.aiVisits)} sub={`${trendText(t.aiVisits, pv.aiVisits)} vs previous ${range}`} />
                 <Kpi label="AI share of referrals" value={pct(t.aiVisits, referred)} sub="of search + AI visits" />
             </div>
 
@@ -123,6 +139,12 @@ function Report({ d }: { d: any }) {
                     <StackedBars buckets={buckets} series={VISIT_SERIES} bucketMs={d.bucketMs} unit="visits" />
                 </Card>
             </div>
+
+            <Focus rows={d.content || []} range={range} />
+
+            {!d.platform && <Platforms rows={d.platforms || []} range={range} onPick={onPlatform} />}
+
+            <ContentTable rows={d.content || []} sections={d.sections || []} range={range} />
 
             <Card title="Crawlers" description="Who fetched your pages. Many IPs for one crawler is normal for Google and Bing; a big name on one odd IP may be an impostor using its user agent.">
                 {!d.bots?.length ? <p className="text-[13px] text-slate-500">No crawlers in this time range.</p> : (
@@ -140,7 +162,9 @@ function Report({ d }: { d: any }) {
                                     const c = CATEGORY[b.category] || { label: b.category, tone: "muted" as const, hint: "" };
                                     return (
                                         <tr key={b.bot} className="border-t border-slate-100 dark:border-white/[0.05]">
-                                            <td className="py-2 pr-3"><span className="font-medium text-slate-800 dark:text-slate-100">{b.bot}</span> <span className="text-[11.5px] text-slate-500">{b.owner}</span></td>
+                                            <td className="py-2 pr-3"><span className="font-medium text-slate-800 dark:text-slate-100">{b.bot}</span>{" "}
+                                                {d.platform ? <span className="text-[11.5px] text-slate-500">{b.owner}</span>
+                                                    : <button onClick={() => onPlatform(b.owner)} title={`Show only ${b.owner}`} className="text-[11.5px] text-slate-500 hover:text-violet-600 hover:underline">{b.owner}</button>}</td>
                                             <td className="py-2 pr-3"><span title={c.hint}><Pill tone={c.tone}>{c.label}</Pill></span></td>
                                             <Num>{fmt(b.requests)}</Num>
                                             <Num>{fmt(b.ips)}</Num>
@@ -166,8 +190,8 @@ function Report({ d }: { d: any }) {
                             {d.crawlErrors.map((e: any, i: number) => (
                                 <li key={i} className="flex items-center justify-between gap-3 py-2 text-[13px]">
                                     <span className="min-w-0">
-                                        <span className="block truncate font-mono text-[12px] text-slate-800 dark:text-slate-100">{e.path}</span>
-                                        <span className="block truncate text-[11.5px] text-slate-500">{e.bots}</span>
+                                        <span className="block truncate font-mono text-[12px] text-slate-800 dark:text-slate-100" title={e.path}>{e.path}</span>
+                                        <span className="block truncate text-[11.5px] text-slate-500" title={e.bots}>{e.bots}</span>
                                     </span>
                                     <span className="flex shrink-0 items-center gap-2"><Pill tone={statusTone(e.status)}>{e.status}</Pill><span className="font-mono text-[12px] tabular-nums">{fmt(e.requests)}</span></span>
                                 </li>
@@ -180,7 +204,7 @@ function Report({ d }: { d: any }) {
                         <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                             {d.discovery.map((x: any, i: number) => (
                                 <li key={i} className="flex items-center justify-between gap-3 py-2 text-[13px]">
-                                    <span className="min-w-0 truncate"><span className="font-mono text-[12px] text-slate-800 dark:text-slate-100">{x.path}</span> <span className="text-slate-500">· {x.bot}</span></span>
+                                    <span className="min-w-0 truncate" title={`${x.path} · ${x.bot}`}><span className="font-mono text-[12px] text-slate-800 dark:text-slate-100">{x.path}</span> <span className="text-slate-500">· {x.bot}</span></span>
                                     <span className="flex shrink-0 items-center gap-2 text-[11.5px] text-slate-500"><Pill tone={statusTone(x.lastStatus)}>{x.lastStatus}</Pill>{fmt(x.requests)} × · {ago(x.lastSeen)}</span>
                                 </li>
                             ))}
@@ -198,15 +222,15 @@ function Report({ d }: { d: any }) {
 
             <div className="grid gap-5 lg:grid-cols-3">
                 <TopTable title="Most crawled pages" rows={d.pages} empty="No pages crawled yet." cols={[
-                    { label: "Page", render: (r: any) => <span className="font-mono text-[12px]">{r.path}</span> },
+                    { label: "Page", render: (r: any) => <span className="font-mono text-[12px]" title={r.path}>{r.path}</span> },
                     { label: "Search", num: true, render: (r: any) => fmt(r.search) },
                     { label: "AI", num: true, render: (r: any) => fmt(r.ai) },
                     { label: "Errors", num: true, render: (r: any) => <span className={r.errors ? "text-rose-600 dark:text-rose-300" : ""}>{fmt(r.errors)}</span> }]} />
                 <TopTable title="Landing pages from AI" rows={(d.aiLanding || []).map((r: any) => ({ ...r, requests: r.visits }))} empty="No visits from AI assistants yet." cols={[
-                    { label: "Page", render: (r: any) => <span className="font-mono text-[12px]" title={r.sources}>{r.path}</span> },
+                    { label: "Page", render: (r: any) => <span className="font-mono text-[12px]" title={`${r.path}\nfrom ${r.sources}`}>{r.path}</span> },
                     { label: "Visits", num: true, render: (r: any) => fmt(r.visits) }]} />
                 <TopTable title="Landing pages from search" rows={(d.searchLanding || []).map((r: any) => ({ ...r, requests: r.visits }))} empty="No visits from search engines yet." cols={[
-                    { label: "Page", render: (r: any) => <span className="font-mono text-[12px]" title={r.sources}>{r.path}</span> },
+                    { label: "Page", render: (r: any) => <span className="font-mono text-[12px]" title={`${r.path}\nfrom ${r.sources}`}>{r.path}</span> },
                     { label: "Visits", num: true, render: (r: any) => fmt(r.visits) }]} />
             </div>
 
@@ -221,4 +245,178 @@ function Report({ d }: { d: any }) {
 function Num({ children, warn, bad }: { children: React.ReactNode; warn?: boolean; bad?: boolean }) {
     const c = bad ? "text-rose-600 dark:text-rose-300" : warn ? "text-amber-600 dark:text-amber-300" : "text-slate-700 dark:text-slate-200";
     return <td className={`py-2 pl-3 text-right font-mono text-[12px] tabular-nums ${c}`}>{children}</td>;
+}
+
+// ------------------------------------------------------------------ content insights
+
+const visits = (r: any) => (r.searchVisits || 0) + (r.aiVisits || 0);
+const crawls = (r: any) => (r.searchCrawls || 0) + (r.aiCrawls || 0);
+
+/** "+40%", "−25%", "new", "gone" or "no change" for this period against the previous one. */
+function trendText(cur = 0, prev = 0) {
+    if (!prev) return cur ? "new" : "no change";
+    if (!cur) return "gone";
+    const p = Math.round(100 * (cur - prev) / prev);
+    return p === 0 ? "no change" : `${p > 0 ? "+" : "−"}${Math.abs(p)}%`;
+}
+
+function Trend({ cur, prev }: { cur: number; prev: number }) {
+    const txt = trendText(cur, prev);
+    const c = !prev && cur ? "text-emerald-600 dark:text-emerald-300" : !cur && prev ? "text-rose-600 dark:text-rose-300"
+        : cur > prev * 1.2 ? "text-emerald-600 dark:text-emerald-300" : cur < prev * 0.8 ? "text-rose-600 dark:text-rose-300" : "text-slate-500";
+    return <span className={c} title={`${fmt(cur)} now, ${fmt(prev)} in the previous period`}>{!cur && !prev ? "–" : txt}</span>;
+}
+
+/** What a page's numbers suggest doing; the same rules drive the Focus card and the page table's filter. */
+const SIGNALS: { key: string; label: string; tone: "good" | "bad" | "warn" | "info"; what: string; test: (r: any) => boolean; rank: (r: any) => number; metric: (r: any) => string }[] = [
+    { key: "errors", label: "Fix errors", tone: "bad", what: "Crawlers got an error. Fix or redirect these first: an error page drops out of search results and AI answers.",
+        test: r => r.crawlErrors > 0, rank: r => r.crawlErrors, metric: r => `${fmt(r.crawlErrors)} errors` },
+    { key: "ai", label: "Used by AI", tone: "good", what: "AI assistants fetch these live for people's questions, or send visitors from them. Keep them accurate and current, and write more like them.",
+        test: r => r.aiLive > 0 || r.aiVisits > 0, rank: r => 3 * r.aiLive + r.aiVisits, metric: r => `${fmt(r.aiLive)} live · ${fmt(r.aiVisits)} visits` },
+    { key: "noclicks", label: "Crawled, no clicks", tone: "warn", what: "Search and AI crawlers read these, but nobody arrives from them. Improve the title and description, and answer the question in the first lines.",
+        test: r => crawls(r) >= 3 && !visits(r) && !r.prevVisits && !r.crawlErrors, rank: r => crawls(r), metric: r => `${fmt(crawls(r))} crawls · 0 visits` },
+    { key: "stale", label: "Not recrawled", tone: "info", what: "People find these from search or AI, but search crawlers didn't come back this period. Add them to the sitemap and link to them from other pages.",
+        test: r => visits(r) > 0 && !r.searchCrawls, rank: r => visits(r), metric: r => `${fmt(visits(r))} visits · 0 search crawls` },
+    { key: "losing", label: "Losing visits", tone: "bad", what: "Fewer visitors from search and AI than the previous period. Check whether the content is out of date or a competitor now ranks above it.",
+        test: r => r.prevVisits >= 2 && visits(r) <= r.prevVisits / 2, rank: r => r.prevVisits - visits(r), metric: r => `${fmt(visits(r))} now · ${fmt(r.prevVisits)} before` },
+    { key: "growing", label: "Growing", tone: "good", what: "More visitors than the previous period. Build on these: related pages, internal links, fresher detail.",
+        test: r => r.prevVisits > 0 && visits(r) >= 2 && visits(r) >= 1.5 * r.prevVisits, rank: r => visits(r) - (r.prevVisits || 0), metric: r => `${fmt(visits(r))} now · ${fmt(r.prevVisits)} before` },
+];
+
+function PagePath({ path }: { path: string }) {
+    return <span className="block truncate font-mono text-[12px] text-slate-800 dark:text-slate-100" title={path}>{path}</span>;
+}
+
+function Focus({ rows, range }: { rows: any[]; range: Range }) {
+    const groups = SIGNALS.map(s => ({ s, rows: rows.filter(s.test).sort((a, b) => s.rank(b) - s.rank(a)) })).filter(g => g.rows.length);
+    return (
+        <Card icon={FiTarget} title="What to work on" description={`Pages grouped by what their crawls and visits suggest, compared with the previous ${range}. Hover a page for its full path.`}>
+            {!groups.length ? <p className="text-[13px] text-slate-500">Nothing stands out yet. Pages show up here once crawlers and visitors reach them.</p> : (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {groups.map(({ s, rows }) => (
+                        <div key={s.key} className="rounded-xl border border-slate-200 p-4 dark:border-white/[0.07]">
+                            <div className="mb-1 flex items-center justify-between gap-2"><Pill tone={s.tone}>{s.label}</Pill><span className="text-[11.5px] text-slate-500">{fmt(rows.length)} {rows.length === 1 ? "page" : "pages"}</span></div>
+                            <p className="mb-3 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">{s.what}</p>
+                            <ul className="space-y-1.5">
+                                {rows.slice(0, 5).map(r => (
+                                    <li key={r.path} className="flex items-center justify-between gap-3 text-[12.5px]">
+                                        <span className="min-w-0"><PagePath path={r.path} /></span>
+                                        <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-slate-500">{s.metric(r)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </Card>
+    );
+}
+
+function Platforms({ rows, range, onPick }: { rows: any[]; range: Range; onPick: (p: string) => void }) {
+    return (
+        <Card icon={FiGlobe} title="By platform" description={`Each company's crawlers and the visitors its search engine or assistant sends you (Google = Googlebot + Google search + Gemini; OpenAI = GPTBot, OAI-SearchBot, ChatGPT-User + ChatGPT). Click one for its own report.`}>
+            {!rows.length ? <p className="text-[13px] text-slate-500">No search or AI platform reached your sites in this time range.</p> : (
+                <div className="overflow-x-auto">
+                    <table className="w-full text-[13px]">
+                        <thead>
+                            <tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
+                                <th className="pb-2 font-medium">Platform</th>
+                                {["Search crawls", "AI crawls", "AI live fetches", "Visits", `vs previous ${range}`, "Visitors", "Pages", "Crawl errors"].map(h => <th key={h} className="pb-2 pl-3 text-right font-medium">{h}</th>)}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {rows.map(r => (
+                                <tr key={r.platform} onClick={() => onPick(r.platform)} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50 dark:border-white/[0.05] dark:hover:bg-white/[0.03]">
+                                    <td className="py-2 pr-3 font-medium text-violet-700 dark:text-violet-300">{r.platform}</td>
+                                    <Num>{fmt(r.searchCrawls)}</Num>
+                                    <Num>{fmt(r.aiCrawls)}</Num>
+                                    <Num>{fmt(r.aiLive)}</Num>
+                                    <Num>{fmt(visits(r))}</Num>
+                                    <Num><Trend cur={visits(r)} prev={r.prevVisits} /></Num>
+                                    <Num>{fmt(r.visitors)}</Num>
+                                    <Num>{fmt(r.pages)}</Num>
+                                    <Num bad={r.crawlErrors > 0}>{fmt(r.crawlErrors)}</Num>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </Card>
+    );
+}
+
+type View = "pages" | "sections";
+
+function ContentTable({ rows, sections, range }: { rows: any[]; sections: any[]; range: Range }) {
+    const [view, setView] = useState<View>("pages");
+    const [filter, setFilter] = useState("all");
+    const [q, setQ] = useState("");
+    const [all, setAll] = useState(false);
+    const base = view === "pages" ? rows : sections;
+    const key = view === "pages" ? "path" : "section";
+    const sig = SIGNALS.find(s => s.key === filter);
+    const shown = base.filter(r => (!sig || sig.test(r)) && (!q || String(r[key]).toLowerCase().includes(q.toLowerCase())));
+    const list = all ? shown : shown.slice(0, 25);
+    return (
+        <Card icon={view === "pages" ? FiLayers : FiFolder} title="Content performance"
+            description={`Every page (or section: the first part of the path) with its crawls and visits, and the change against the previous ${range}. Hover a path for the full text.`}
+            right={<Segmented id="seo-content-view" size="sm" value={view} onChange={v => { setView(v); setAll(false); }} options={[{ value: "pages", label: "Pages" }, { value: "sections", label: "Sections" }]} />}>
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+                <input aria-label="Filter by path" placeholder="Filter by path" value={q} onChange={e => setQ(e.target.value)} className={`${inputCls} h-8 w-56`} />
+                <div className="flex flex-wrap gap-1">
+                    {[{ key: "all", label: "All" }, ...SIGNALS].map(s => (
+                        <button key={s.key} onClick={() => setFilter(s.key)} aria-pressed={filter === s.key}
+                            className={`rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium ${filter === s.key ? "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300" : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5"}`}>
+                            {s.label}
+                        </button>
+                    ))}
+                </div>
+            </div>
+            {!shown.length ? <p className="text-[13px] text-slate-500">No {view} match.</p> : (
+                <div className="overflow-x-auto">
+                    <table className="w-full table-fixed text-[13px]">
+                        <thead>
+                            <tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
+                                <th className="w-[30%] pb-2 font-medium">{view === "pages" ? "Page" : "Section"}</th>
+                                {view === "sections" && <th className="pb-2 pl-3 text-right font-medium">Pages</th>}
+                                {[["Search crawls", "Googlebot, Bingbot, …"], ["AI crawls", "AI search indexes and training crawlers"], ["AI live", "Fetched by an AI assistant for someone's question right now"],
+                                    ["From search", "Visits from search engines"], ["From AI", "Visits from AI assistants"], ["Trend", `Visits against the previous ${range}`],
+                                    ["Errors", "Error answers to crawlers"], ["Last crawled", "Last search-engine crawl"]].map(([h, tip]) =>
+                                    <th key={h} title={tip} className="pb-2 pl-3 text-right font-medium">{h}</th>)}
+                                {view === "pages" && <th className="w-[16%] pb-2 pl-3 font-medium">Signals</th>}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {list.map(r => (
+                                <tr key={r[key]} className="border-t border-slate-100 dark:border-white/[0.05]">
+                                    <td className="py-2 pr-3"><PagePath path={r[key]} /></td>
+                                    {view === "sections" && <Num>{fmt(r.pages)}</Num>}
+                                    <Num>{fmt(r.searchCrawls)}</Num>
+                                    <Num>{fmt(r.aiCrawls)}</Num>
+                                    <Num>{fmt(r.aiLive)}</Num>
+                                    <Num>{fmt(r.searchVisits)}</Num>
+                                    <Num>{fmt(r.aiVisits)}</Num>
+                                    <Num><Trend cur={visits(r)} prev={r.prevVisits} /></Num>
+                                    <Num bad={r.crawlErrors > 0}>{fmt(r.crawlErrors)}</Num>
+                                    <Num>{r.lastSearchCrawl ? ago(r.lastSearchCrawl) : "–"}</Num>
+                                    {view === "pages" && (
+                                        <td className="py-2 pl-3"><div className="flex flex-wrap gap-1">
+                                            {SIGNALS.filter(s => s.test(r)).map(s => <span key={s.key} title={s.what}><Pill tone={s.tone}>{s.label}</Pill></span>)}
+                                        </div></td>
+                                    )}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+            {shown.length > 25 && (
+                <button onClick={() => setAll(!all)} className="mt-3 text-[12.5px] font-medium text-violet-700 hover:underline dark:text-violet-300">
+                    {all ? "Show fewer" : `Show all ${fmt(shown.length)}`}
+                </button>
+            )}
+        </Card>
+    );
 }

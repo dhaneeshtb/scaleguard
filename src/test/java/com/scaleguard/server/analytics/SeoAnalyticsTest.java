@@ -54,6 +54,13 @@ public class SeoAnalyticsTest {
             row(db, t, "9.0.0.8", "/", 200, CHROME, "https://notgoogle.com/", null);
             // a crawler with a search referrer is still a crawler, not a visit
             row(db, t, "66.249.66.1", "/docs", 200, "Googlebot/2.1", "https://www.google.com/", null);
+            // assets are not content
+            row(db, t, "66.249.66.1", "/static/app.js", 200, "Googlebot/2.1", null, null);
+            // the previous period: /guide/old had 2 visits from Google and none now; /docs had 1
+            long before = 100_000;
+            row(db, before, "9.1.0.1", "/guide/old", 200, CHROME, "https://www.google.com/", null);
+            row(db, before, "9.1.0.2", "/guide/old", 200, CHROME, "https://www.google.com/", null);
+            row(db, before, "9.1.0.3", "/docs", 200, CHROME, "https://chatgpt.com/", null);
 
             SeoAnalytics.Query q = (sql, params, max) -> {
                 try (PreparedStatement ps = db.prepareStatement(sql)) {
@@ -69,11 +76,12 @@ public class SeoAnalyticsTest {
                     return rows;
                 }
             };
-            Map<String, Object> r = SeoAnalytics.report(q, " WHERE ts_ms >= ? AND route_id = ?", List.of(0L, "r1"), 0, t, 60_000);
+            long from = 500_000;   // this period: [500k, 1M]; the rows at 100k are the previous one
+            Map<String, Object> r = SeoAnalytics.report(q, " WHERE ts_ms >= ? AND route_id = ?", List.of(0L, "r1"), from, t, 60_000, null);
 
             Map<String, Object> tot = (Map<String, Object>) r.get("totals");
-            assertEquals(20L, ((Number) tot.get("requests")).longValue());
-            assertEquals("Googlebot ×4 (one with a referrer) + Bingbot", 5L, ((Number) tot.get("search")).longValue());
+            assertEquals(21L, ((Number) tot.get("requests")).longValue());
+            assertEquals("Googlebot ×5 (one with a referrer, one asset) + Bingbot", 6L, ((Number) tot.get("search")).longValue());
             assertEquals("OAI-SearchBot, Claude-SearchBot, PerplexityBot", 3L, ((Number) tot.get("aiSearch")).longValue());
             assertEquals(1L, ((Number) tot.get("aiUser")).longValue());
             assertEquals("GPTBot, ClaudeBot", 2L, ((Number) tot.get("aiTraining")).longValue());
@@ -103,6 +111,50 @@ public class SeoAnalyticsTest {
             List<Map<String, Object>> aiLanding = (List<Map<String, Object>>) r.get("aiLanding");
             assertEquals(List.of("/docs", "/pricing"), aiLanding.stream().map(l -> l.get("path")).toList());
             assertEquals("ChatGPT visitors landed on /pricing", "ChatGPT", aiLanding.get(1).get("sources"));
+
+            Map<String, Object> prev = (Map<String, Object>) r.get("previous");
+            assertEquals(2L, ((Number) prev.get("searchVisits")).longValue());
+            assertEquals(1L, ((Number) prev.get("aiVisits")).longValue());
+
+            // content: per page, this period and the one before; assets are left out
+            Map<String, Map<String, Object>> content = new LinkedHashMap<>();
+            ((List<Map<String, Object>>) r.get("content")).forEach(x -> content.put((String) x.get("path"), x));
+            assertFalse(content.containsKey("/static/app.js"));
+            assertFalse("discovery files are not content", content.containsKey("/robots.txt"));
+            Map<String, Object> pricing = content.get("/pricing");
+            assertEquals("ChatGPT-User fetched it live", 1L, ((Number) pricing.get("aiLive")).longValue());
+            assertEquals(2L, ((Number) pricing.get("aiVisits")).longValue());
+            assertEquals(1L, ((Number) pricing.get("crawlErrors")).longValue());
+            Map<String, Object> docs = content.get("/docs");
+            assertEquals("Googlebot ×2, Bingbot", 3L, ((Number) docs.get("searchCrawls")).longValue());
+            assertEquals("GPTBot, ClaudeBot, Claude-SearchBot, PerplexityBot", 4L, ((Number) docs.get("aiCrawls")).longValue());
+            assertEquals(1L, ((Number) docs.get("prevVisits")).longValue());
+            Map<String, Object> lost = content.get("/guide/old");
+            assertEquals("a page that only had visits before still shows", 0L, ((Number) lost.get("searchVisits")).longValue());
+            assertEquals(2L, ((Number) lost.get("prevVisits")).longValue());
+
+            Map<String, Map<String, Object>> sections = new LinkedHashMap<>();
+            ((List<Map<String, Object>>) r.get("sections")).forEach(x -> sections.put((String) x.get("section"), x));
+            assertEquals(2L, ((Number) sections.get("/guide").get("prevVisits")).longValue());
+
+            Map<String, Map<String, Object>> platforms = new LinkedHashMap<>();
+            ((List<Map<String, Object>>) r.get("platforms")).forEach(x -> platforms.put((String) x.get("platform"), x));
+            Map<String, Object> openai = platforms.get("OpenAI");
+            assertEquals("GPTBot + OAI-SearchBot on content (llms.txt is discovery)", 1L, ((Number) openai.get("aiCrawls")).longValue());
+            assertEquals(1L, ((Number) openai.get("aiLive")).longValue());
+            assertEquals(2L, ((Number) openai.get("aiVisits")).longValue());
+            assertEquals(1L, ((Number) openai.get("prevVisits")).longValue());
+            assertEquals("google.co.uk now", 1L, ((Number) platforms.get("Google").get("searchVisits")).longValue());
+            assertEquals("2 to /guide/old before", 2L, ((Number) platforms.get("Google").get("prevVisits")).longValue());
+
+            // one platform: only OpenAI's crawlers and the visits ChatGPT sent
+            Map<String, Object> o = SeoAnalytics.report(q, " WHERE ts_ms >= ? AND route_id = ?", List.of(0L, "r1"), from, t, 60_000, "OpenAI");
+            Map<String, Object> ot = (Map<String, Object>) o.get("totals");
+            assertEquals("GPTBot, OAI-SearchBot, ChatGPT-User + 2 ChatGPT visits", 5L, ((Number) ot.get("requests")).longValue());
+            assertEquals(2L, ((Number) ot.get("aiVisits")).longValue());
+            assertEquals(0L, ((Number) ot.get("searchVisits")).longValue());
+            assertTrue(((List<Map<String, Object>>) o.get("bots")).stream().allMatch(b -> "OpenAI".equals(b.get("owner"))));
+            assertThrows(IllegalArgumentException.class, () -> SeoAnalytics.report(q, "", List.of(), from, t, 60_000, "x' OR 1=1 --"));
         }
     }
 

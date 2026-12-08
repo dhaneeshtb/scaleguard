@@ -14,7 +14,12 @@ import java.util.stream.Collectors;
  * <p>Nothing extra is done per request: crawlers are recognised from the stored user agent and visits from the stored
  * referrer (and ChatGPT's {@code utm_source}) when the report is asked for. User agents can be faked; the report shows
  * how many distinct IPs each crawler used, so an impostor with a crawler's name stands out.
- * <pre>GET /analytics/seo?range=24h[&amp;route=id][&amp;node=name]</pre>
+ *
+ * <p>Content: per page and per section (first path segment), crawls by search and AI crawlers, live AI fetches, visits
+ * from search and AI, and the previous period's visits, so the UI can point at pages to improve, fix or build on.
+ * Platform: {@code &platform=OpenAI} narrows the whole report to one company's crawlers and the visits its products
+ * send (OpenAI = GPTBot, OAI-SearchBot, ChatGPT-User and visits from ChatGPT).
+ * <pre>GET /analytics/seo?range=24h[&amp;route=id][&amp;node=name][&amp;platform=OpenAI]</pre>
  */
 final class SeoAnalytics {
 
@@ -98,34 +103,38 @@ final class SeoAnalytics {
             new Bot("pinterestbot", "Pinterestbot", "social", "Pinterest"));
 
     /** A visit's source, from the referrer's host (the domain or any subdomain of it) or a utm_source value. */
-    record Source(String name, String kind, List<String> domains, List<String> utm) {}
+    record Source(String name, String kind, String owner, List<String> domains, List<String> utm) {}
 
     /** AI first: gemini.google.com must not count as Google search. */
     static final List<Source> SOURCES = List.of(
-            new Source("ChatGPT", "ai", List.of("chatgpt.com", "chat.openai.com"), List.of("chatgpt.com", "chatgpt")),
-            new Source("Perplexity", "ai", List.of("perplexity.ai"), List.of("perplexity")),
-            new Source("Claude", "ai", List.of("claude.ai"), List.of("claude.ai", "claude")),
-            new Source("Gemini", "ai", List.of("gemini.google.com", "bard.google.com"), List.of("gemini")),
-            new Source("Copilot", "ai", List.of("copilot.microsoft.com", "copilot.cloud.microsoft"), List.of("copilot.com", "copilot")),
-            new Source("Le Chat", "ai", List.of("chat.mistral.ai"), List.of()),
-            new Source("DeepSeek", "ai", List.of("chat.deepseek.com"), List.of()),
-            new Source("Meta AI", "ai", List.of("meta.ai"), List.of()),
-            new Source("Grok", "ai", List.of("grok.com"), List.of("grok")),
-            new Source("You.com", "ai", List.of("you.com"), List.of()),
-            new Source("Phind", "ai", List.of("phind.com"), List.of()),
-            new Source("Google", "search", List.of(), List.of()),   // google.<any TLD>, matched by pattern below
-            new Source("Bing", "search", List.of("bing.com"), List.of()),
-            new Source("DuckDuckGo", "search", List.of("duckduckgo.com"), List.of()),
-            new Source("Yahoo", "search", List.of("search.yahoo.com", "yahoo.com"), List.of()),
-            new Source("Yandex", "search", List.of("yandex.ru", "yandex.com"), List.of()),
-            new Source("Baidu", "search", List.of("baidu.com"), List.of()),
-            new Source("Ecosia", "search", List.of("ecosia.org"), List.of()),
-            new Source("Brave Search", "search", List.of("search.brave.com"), List.of()),
-            new Source("Startpage", "search", List.of("startpage.com"), List.of()),
-            new Source("Qwant", "search", List.of("qwant.com"), List.of()),
-            new Source("Kagi", "search", List.of("kagi.com"), List.of()),
-            new Source("Naver", "search", List.of("search.naver.com", "naver.com"), List.of()),
-            new Source("Seznam", "search", List.of("seznam.cz"), List.of()));
+            new Source("ChatGPT", "ai", "OpenAI", List.of("chatgpt.com", "chat.openai.com"), List.of("chatgpt.com", "chatgpt")),
+            new Source("Perplexity", "ai", "Perplexity", List.of("perplexity.ai"), List.of("perplexity")),
+            new Source("Claude", "ai", "Anthropic", List.of("claude.ai"), List.of("claude.ai", "claude")),
+            new Source("Gemini", "ai", "Google", List.of("gemini.google.com", "bard.google.com"), List.of("gemini")),
+            new Source("Copilot", "ai", "Microsoft", List.of("copilot.microsoft.com", "copilot.cloud.microsoft"), List.of("copilot.com", "copilot")),
+            new Source("Le Chat", "ai", "Mistral", List.of("chat.mistral.ai"), List.of()),
+            new Source("DeepSeek", "ai", "DeepSeek", List.of("chat.deepseek.com"), List.of()),
+            new Source("Meta AI", "ai", "Meta", List.of("meta.ai"), List.of()),
+            new Source("Grok", "ai", "xAI", List.of("grok.com"), List.of("grok")),
+            new Source("You.com", "ai", "You.com", List.of("you.com"), List.of()),
+            new Source("Phind", "ai", "Phind", List.of("phind.com"), List.of()),
+            new Source("Google", "search", "Google", List.of(), List.of()),   // google.<any TLD>, matched by pattern below
+            new Source("Bing", "search", "Microsoft", List.of("bing.com"), List.of()),
+            new Source("DuckDuckGo", "search", "DuckDuckGo", List.of("duckduckgo.com"), List.of()),
+            new Source("Yahoo", "search", "Yahoo", List.of("search.yahoo.com", "yahoo.com"), List.of()),
+            new Source("Yandex", "search", "Yandex", List.of("yandex.ru", "yandex.com"), List.of()),
+            new Source("Baidu", "search", "Baidu", List.of("baidu.com"), List.of()),
+            new Source("Ecosia", "search", "Ecosia", List.of("ecosia.org"), List.of()),
+            new Source("Brave Search", "search", "Brave", List.of("search.brave.com"), List.of()),
+            new Source("Startpage", "search", "Startpage", List.of("startpage.com"), List.of()),
+            new Source("Qwant", "search", "Qwant", List.of("qwant.com"), List.of()),
+            new Source("Kagi", "search", "Kagi", List.of("kagi.com"), List.of()),
+            new Source("Naver", "search", "Naver", List.of("search.naver.com", "naver.com"), List.of()),
+            new Source("Seznam", "search", "Seznam", List.of("seznam.cz"), List.of()));
+
+    /** Every platform (company) a crawler or visit source belongs to; the only values ?platform= accepts. */
+    static final java.util.Set<String> PLATFORMS = java.util.stream.Stream.concat(BOTS.stream().map(Bot::owner), SOURCES.stream().map(Source::owner))
+            .collect(Collectors.toCollection(java.util.TreeSet::new));
 
     private static String lit(String s) {
         if (s.contains("'")) throw new IllegalArgumentException(s);   // constants only, never user input
@@ -158,25 +167,36 @@ final class SeoAnalytics {
     }
 
     /**
-     * The classified requests in the filtered window, as CTE "c": ts_ms, client_ip, path, status, duration_ms,
-     * bot, category, owner (crawlers), source, kind (people arriving from search or AI; NULL for crawlers).
+     * The classified requests, as CTEs "a" (the whole filtered window: this period and the one before, for trends) and
+     * "c" (this period, from {@code from}): ts_ms, client_ip, path, status, duration_ms, bot, category (crawlers),
+     * source, kind (people arriving from search or AI; NULL for crawlers), owner (the platform of either). With a
+     * platform, only that platform's rows.
      */
-    static String classified(String where) {
+    static String classified(String where, long from, String platform) {
         List<String[]> bots = BOTS.stream().map(x -> new String[]{x.name(), x.category(), x.owner()}).toList();
-        List<String[]> srcs = SOURCES.stream().map(s -> new String[]{s.name(), s.kind()}).toList();
+        List<String[]> srcs = SOURCES.stream().map(s -> new String[]{s.name(), s.kind(), s.owner()}).toList();
         return "WITH r AS (SELECT ts_ms, client_ip, path, status, duration_ms, " + botCase() + " AS bot, " + sourceCase() + " AS src"
                 + " FROM (SELECT ts_ms, client_ip, path, status, duration_ms, lower(coalesce(user_agent, '')) AS ua,"
                 + " regexp_extract(lower(coalesce(referer, '')), '^[a-z][a-z0-9+.-]*://([^/:?#]+)', 1) AS rh, lower(coalesce(query, '')) AS lq"
                 + " FROM access_log_raw" + where + ")),"
                 + " k(bot, category, owner) AS (VALUES " + values(bots) + "),"
-                + " s(src, kind) AS (VALUES " + values(srcs) + "),"
-                + " c AS (SELECT r.ts_ms, r.client_ip, r.path, r.status, r.duration_ms, r.bot, k.category, k.owner,"
-                + " CASE WHEN r.bot IS NULL THEN r.src END AS source, CASE WHEN r.bot IS NULL THEN s.kind END AS kind"
-                + " FROM r LEFT JOIN k ON k.bot = r.bot LEFT JOIN s ON s.src = r.src) ";
+                + " s(src, kind, sowner) AS (VALUES " + values(srcs) + "),"
+                + " a AS (SELECT * FROM (SELECT r.ts_ms, r.client_ip, r.path, r.status, r.duration_ms, r.bot, k.category,"
+                + " CASE WHEN r.bot IS NULL THEN r.src END AS source, CASE WHEN r.bot IS NULL THEN s.kind END AS kind,"
+                + " CASE WHEN r.bot IS NULL THEN s.sowner ELSE k.owner END AS owner"
+                + " FROM r LEFT JOIN k ON k.bot = r.bot LEFT JOIN s ON s.src = r.src)"
+                + (platform == null ? "" : " WHERE owner = " + lit(platform)) + "),"
+                + " c AS (SELECT * FROM a WHERE ts_ms >= " + from + ") ";
     }
 
     static final String AI = "category IN ('ai_search', 'ai_user', 'ai_training')";
     static final String CRAWL = "category IN ('search', 'ai_search', 'ai_user', 'ai_training')";
+    /** Pages people read: not discovery files, scripts, styles, images or fonts. */
+    static final String CONTENT_PAGE = "NOT %s AND NOT regexp_matches(lower(path), '\\.(js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf|eot|mp4|webm|mp3|wasm)$')"
+            + " AND NOT starts_with(path, '/_next/') AND NOT starts_with(path, '/static/') AND NOT starts_with(path, '/assets/')";
+    /** A page's section: its first path segment ("/docs/install" → "/docs"). */
+    static final String SECTION = "CASE WHEN path = '/' THEN '/' ELSE coalesce(nullif(regexp_extract(path, '^(/[^/?#]+)', 1), ''), path) END";
+
     static final String DISCOVERY = "(path IN ('/robots.txt', '/llms.txt', '/llms-full.txt', '/ai.txt', '/.well-known/ai.txt') OR path ILIKE '%sitemap%.xml' OR path ILIKE '%sitemap%.xml.gz')";
 
     /** Runs a query and returns its rows as maps (lets the report run on the store or, in tests, on any DuckDB). */
@@ -184,12 +204,45 @@ final class SeoAnalytics {
         List<Map<String, Object>> run(String sql, List<Object> params, int maxRows) throws Exception;
     }
 
-    static Map<String, Object> report(Query q, String where, List<Object> p, long from, long to, long bucket) throws Exception {
-        String c = classified(where);
+    /**
+     * Crawls and visits per {@code key} (a column or expression, returned as {@code alias}) for content pages, with the
+     * previous period's visits and crawls; rows only seen in the previous period are kept, so lost pages show up.
+     */
+    static String content(String c, long from, String key, String alias, String filter, int limit) {
+        String rows = "(" + CRAWL + " OR kind IS NOT NULL) AND " + CONTENT_PAGE.formatted(DISCOVERY) + filter;
+        return c + """
+                , cur AS (SELECT %1$s AS %2$s, count(DISTINCT path) AS pages,
+                       count_if(category = 'search') AS searchCrawls, count_if(category IN ('ai_search', 'ai_training')) AS aiCrawls,
+                       count_if(category = 'ai_user') AS aiLive, count_if(kind = 'search') AS searchVisits, count_if(kind = 'ai') AS aiVisits,
+                       count(DISTINCT client_ip) FILTER (WHERE kind IS NOT NULL) AS visitors,
+                       count_if(bot IS NOT NULL AND status >= 400) AS crawlErrors,
+                       max(ts_ms) FILTER (WHERE category = 'search') AS lastSearchCrawl,
+                       max(ts_ms) FILTER (WHERE category IN ('ai_search', 'ai_training', 'ai_user')) AS lastAiCrawl
+                  FROM c WHERE %3$s GROUP BY 1),
+                  prev AS (SELECT %1$s AS %2$s, count_if(kind IS NOT NULL) AS prevVisits, count_if(bot IS NOT NULL) AS prevCrawls
+                  FROM a WHERE ts_ms < %4$d AND %3$s GROUP BY 1)
+                SELECT %2$s, coalesce(pages, 0) AS pages, coalesce(searchCrawls, 0) AS searchCrawls, coalesce(aiCrawls, 0) AS aiCrawls,
+                       coalesce(aiLive, 0) AS aiLive, coalesce(searchVisits, 0) AS searchVisits, coalesce(aiVisits, 0) AS aiVisits,
+                       coalesce(visitors, 0) AS visitors, coalesce(crawlErrors, 0) AS crawlErrors, lastSearchCrawl, lastAiCrawl,
+                       coalesce(prevVisits, 0) AS prevVisits, coalesce(prevCrawls, 0) AS prevCrawls
+                FROM cur FULL JOIN prev USING (%2$s)
+                ORDER BY 5 * (coalesce(searchVisits, 0) + coalesce(aiVisits, 0)) + 3 * coalesce(aiLive, 0)
+                         + coalesce(searchCrawls, 0) + coalesce(aiCrawls, 0) + coalesce(prevVisits, 0) DESC, %2$s
+                LIMIT %5$d""".formatted(key, alias, rows, from, limit);
+    }
+
+    /**
+     * The report for [from, to). {@code where} must start at the previous period ({@code from - (to - from)}) so pages
+     * and platforms can show their trend; every other figure covers [from, to). {@code platform} (nullable) narrows it.
+     */
+    static Map<String, Object> report(Query q, String where, List<Object> p, long from, long to, long bucket, String platform) throws Exception {
+        if (platform != null && !PLATFORMS.contains(platform)) throw new IllegalArgumentException("Unknown platform: " + platform);
+        String c = classified(where, from, platform);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("from", from);
         out.put("to", to);
         out.put("bucketMs", bucket);
+        out.put("platform", platform);
         out.put("totals", q.run(c + """
                 SELECT count(*) AS requests,
                        count_if(category = 'search') AS search, count_if(category = 'ai_search') AS aiSearch,
@@ -198,6 +251,13 @@ final class SeoAnalytics {
                        count_if(kind = 'search') AS searchVisits, count_if(kind = 'ai') AS aiVisits,
                        count_if(%s AND status >= 400) AS crawlErrors, count_if(%s) AS crawls
                 FROM c""".formatted(CRAWL, CRAWL), p, 1).get(0));
+        out.put("previous", q.run(c + """
+                SELECT coalesce(count_if(%s), 0) AS crawls, coalesce(count_if(category = 'ai_user'), 0) AS aiUser,
+                       coalesce(count_if(kind = 'search'), 0) AS searchVisits, coalesce(count_if(kind = 'ai'), 0) AS aiVisits
+                FROM a WHERE ts_ms < %d""".formatted(CRAWL, from), p, 1).get(0));
+        out.put("platforms", q.run(content(c, from, "owner", "platform", " AND owner IS NOT NULL", 40), p, 40));
+        out.put("sections", q.run(content(c, from, SECTION, "section", "", 30), p, 30));
+        out.put("content", q.run(content(c, from, "path", "path", "", 300), p, 300));
         out.put("series", q.run(c + """
                 SELECT (ts_ms // %d) * %d AS t,
                        count_if(category = 'search') AS search, count_if(category = 'ai_search') AS aiSearch,

@@ -525,12 +525,12 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
         <Card icon={FiMap} title="Site audit"
             description="Reads the site's robots.txt and sitemaps, compares them with the last 30 days of crawls, and fetches its main pages the way a crawler does to find what keeps them out of search results and AI answers."
             right={
-                <div className="flex items-center gap-2">
-                    <select aria-label="Site" value={chosen} onChange={e => { setSite(e.target.value); setR(null); }} className={`${inputCls} h-8 w-56`}>
+                <div className="flex shrink-0 items-center gap-2">
+                    <select aria-label="Site" value={chosen} onChange={e => { setSite(e.target.value); setR(null); }} title={chosen} className={`${inputCls} h-8 !w-56`}>
                         {!sites.length && <option value="">No sites in this range</option>}
                         {sites.map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
-                    <button onClick={run} disabled={!chosen || busy} className="flex h-8 items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white disabled:opacity-40">
+                    <button onClick={run} disabled={!chosen || busy} className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white disabled:opacity-40">
                         <FiRefreshCw className={busy ? "animate-spin" : ""} />{busy ? "Auditing…" : r ? "Run again" : "Run audit"}
                     </button>
                 </div>}>

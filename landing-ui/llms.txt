@@ -18,6 +18,7 @@ ScaleGuard replaces the separate load balancer, reverse proxy, certificate clien
 ## Install
 - macOS / Linux: `curl -fsSL https://scaleguard.dev/install.sh | sh` (needs Java 25), then open http://localhost:8080/adminui/
 - Update: `curl -fsSL https://scaleguard.dev/update.sh | sh` (keeps settings and data; rolls back if the new version doesn't start)
+- Both register ScaleGuard as a service that starts at boot: systemd on Linux (system-wide as root, else a user service), launchd on macOS. `--no-service` to skip.
 - Docker: `./scaleguard-docker.sh` (add `--postgres` for PostgreSQL, `--dns` for the DNS server)
 - A strong admin password is generated; there is no default login.
 

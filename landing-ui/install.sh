@@ -9,7 +9,9 @@
 #           --bin DIR      where the `scaleguard` command goes (default ~/.local/bin)
 #           --port N --https-port N   (defaults 8080/8443; 80/443 when run as root)
 #           --user NAME    admin user (default scaleguard)
-#           --service      also register it to start at login/boot (systemd on Linux, launchd on macOS)
+#           --no-service   don't register it as a service. By default it is one, so it starts at boot and restarts if it
+#                          stops: on Linux a systemd service (system-wide when run as root, else a user service),
+#                          on macOS a launchd service. Without systemd it runs as a background process.
 #           --no-start     install only
 #           --from-source  build even when not run from a checkout (needs git, Maven, Java 25)
 #           --uninstall [--purge]   remove it (--purge also deletes ~/.scaleguard: settings, login and data)
@@ -25,7 +27,7 @@ HOME_DIR="${SCALEGUARD_HOME:-$HOME}"
 DATA="$HOME_DIR/.scaleguard"
 CONF_DIR="$DATA"
 URL="${SCALEGUARD_URL:-https://github.com/$REPO/releases/latest/download/scaleguard.tar.gz}"
-ADMIN_USER="scaleguard"; HTTP_PORT=""; HTTPS_PORT=""; SERVICE=no; START=yes; FROM_SOURCE=no; UNINSTALL=no; PURGE=no
+ADMIN_USER="scaleguard"; HTTP_PORT=""; HTTPS_PORT=""; SERVICE=auto; START=yes; FROM_SOURCE=no; UNINSTALL=no; PURGE=no
 
 say()  { printf '==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
@@ -39,11 +41,12 @@ while [ $# -gt 0 ]; do
     --https-port) HTTPS_PORT="$2"; shift ;;
     --user) ADMIN_USER="$2"; shift ;;
     --service) SERVICE=yes ;;
+    --no-service) SERVICE=no ;;
     --no-start) START=no ;;
     --from-source) FROM_SOURCE=yes ;;
     --uninstall) UNINSTALL=yes ;;
     --purge) PURGE=yes ;;
-    -h|--help) sed -n '2,17p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $1 (try --help)" ;;
   esac
   shift
@@ -53,14 +56,34 @@ OS="$(uname -s)"
 case "$OS" in Linux|Darwin) ;; *) die "this installer supports macOS and Linux (found $OS); on Windows or elsewhere use Docker: ./scaleguard-docker.sh" ;; esac
 APP="$PREFIX/app"
 SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd || echo .)"
-UNIT_LINUX="$HOME/.config/systemd/user/scaleguard.service"
-PLIST="$HOME/Library/LaunchAgents/io.scaleguard.plist"
+UNIT_USER="$HOME/.config/systemd/user/scaleguard.service"
+UNIT_SYS="/etc/systemd/system/scaleguard.service"
+PLIST_GUI="$HOME/Library/LaunchAgents/io.scaleguard.plist"
+PLIST_SYS="/Library/LaunchDaemons/io.scaleguard.plist"
+ROOT=no; [ "$(id -u)" = 0 ] && ROOT=yes
+
+# which service manager can run it here: systemd-system, systemd-user, launchd-system, launchd-gui, or none
+service_kind() {
+  if [ "$OS" = Linux ]; then
+    if ! [ -d /run/systemd/system ] || ! command -v systemctl >/dev/null 2>&1; then echo none
+    elif [ "$ROOT" = yes ]; then echo systemd-system
+    elif systemctl --user show-environment >/dev/null 2>&1; then echo systemd-user
+    else echo none; fi
+  elif [ "$ROOT" = yes ]; then echo launchd-system
+  else echo launchd-gui; fi
+}
+# unregister any ScaleGuard service this user (or root) set up
+remove_services() {
+  if [ -f "$UNIT_USER" ]; then systemctl --user disable --now scaleguard >/dev/null 2>&1 || true; rm -f "$UNIT_USER"; systemctl --user daemon-reload >/dev/null 2>&1 || true; fi
+  if [ "$ROOT" = yes ] && [ -f "$UNIT_SYS" ]; then systemctl disable --now scaleguard >/dev/null 2>&1 || true; rm -f "$UNIT_SYS"; systemctl daemon-reload >/dev/null 2>&1 || true; fi
+  if [ -f "$PLIST_GUI" ]; then launchctl bootout "gui/$(id -u)/io.scaleguard" >/dev/null 2>&1 || true; rm -f "$PLIST_GUI"; fi
+  if [ "$ROOT" = yes ] && [ -f "$PLIST_SYS" ]; then launchctl bootout system/io.scaleguard >/dev/null 2>&1 || true; rm -f "$PLIST_SYS"; fi
+}
 
 # ------------------------------------------------------------------------------------------------ uninstall
 if [ "$UNINSTALL" = yes ]; then
   [ -x "$BIN_DIR/scaleguard" ] && "$BIN_DIR/scaleguard" stop 2>/dev/null || true
-  if [ "$OS" = Linux ] && [ -f "$UNIT_LINUX" ]; then systemctl --user disable --now scaleguard 2>/dev/null || true; rm -f "$UNIT_LINUX"; fi
-  if [ "$OS" = Darwin ] && [ -f "$PLIST" ]; then launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true; rm -f "$PLIST"; fi
+  remove_services
   rm -rf "$APP"; rmdir "$PREFIX" 2>/dev/null || true; rm -f "$BIN_DIR/scaleguard"
   if [ "$PURGE" = yes ]; then rm -rf "$DATA"; say "Removed ScaleGuard and everything in $DATA"; else say "Removed ScaleGuard (settings, login and data in $DATA are kept; add --purge to delete them)"; fi
   exit 0
@@ -140,6 +163,11 @@ else
   [ -f "$APP.new/scaleguard.jar" ] || die "the download does not contain scaleguard.jar"
 fi
 [ -x "$BIN_DIR/scaleguard" ] && "$BIN_DIR/scaleguard" stop >/dev/null 2>&1 || true      # stop the old version before replacing it
+# older versions ran from the program folder and kept these there: move them to the data folder so they survive updates
+# (a lost user.key means a new Let's Encrypt account on every update; a lost hostkey.ser a new SSH host key)
+for f in user.key domain.key hostkey.ser postgres.properties; do
+  [ -f "$APP/$f" ] && [ ! -f "$DATA/$f" ] && cp -p "$APP/$f" "$DATA/$f"
+done
 rm -rf "$APP.old"; [ -d "$APP" ] && mv "$APP" "$APP.old"
 mv "$APP.new" "$APP"; rm -rf "$APP.old"
 say "Installed to $APP"
@@ -176,6 +204,24 @@ else
   [ -n "$HTTPS_PORT" ] && sed "s/^SCALEGUARD_HTTPS_PORT=.*/SCALEGUARD_HTTPS_PORT=$HTTPS_PORT/" "$ENV_FILE" > "$ENV_FILE.tmp" && cat "$ENV_FILE.tmp" > "$ENV_FILE" && rm -f "$ENV_FILE.tmp"
 fi
 
+# ------------------------------------------------------------------------------------------------ service: decide how it runs (the command below drives it)
+SVC=none; UNIT=""; DOMAIN=""
+if [ "$SERVICE" = no ]; then
+  remove_services
+else
+  SVC="$(service_kind)"
+  if [ "$SVC" = none ]; then
+    [ "$SERVICE" = yes ] && die "--service: no systemd here (or no systemd user session; run as root for a system service)"
+    warn "No systemd here (or no systemd user session), so ScaleGuard runs as a background process and won't start at boot. Run the installer as root for a system service."
+  fi
+fi
+case "$SVC" in
+  systemd-user) UNIT="$UNIT_USER" ;;
+  systemd-system) UNIT="$UNIT_SYS" ;;
+  launchd-gui) UNIT="$PLIST_GUI"; DOMAIN="gui/$(id -u)" ;;
+  launchd-system) UNIT="$PLIST_SYS"; DOMAIN="system" ;;
+esac
+
 # ------------------------------------------------------------------------------------------------ the `scaleguard` command
 cat > "$BIN_DIR/scaleguard" <<EOF
 #!/bin/sh
@@ -183,6 +229,9 @@ cat > "$BIN_DIR/scaleguard" <<EOF
 set -eu
 APP="$APP"
 ENV_FILE="$ENV_FILE"
+SVC="$SVC"     # how it runs: systemd-system, systemd-user, launchd-system, launchd-gui, or none (a background process)
+UNIT="$UNIT"
+DOMAIN="$DOMAIN"
 [ -f "\$ENV_FILE" ] || { echo "scaleguard: settings not found (\$ENV_FILE). Re-run the installer." >&2; exit 1; }
 set -a; . "\$ENV_FILE"; set +a
 HOME_DIR="$HOME_DIR"
@@ -190,12 +239,20 @@ DATA="$DATA"
 PID="\$DATA/scaleguard.pid"; LOG="\$DATA/scaleguard.log"
 mkdir -p "\$DATA"
 
-is_running() { [ -f "\$PID" ] && kill -0 "\$(cat "\$PID")" 2>/dev/null; }
+pid_running() { [ -f "\$PID" ] && kill -0 "\$(cat "\$PID")" 2>/dev/null; }
+is_running() {
+  case "\$SVC" in
+    systemd-system) systemctl is-active --quiet scaleguard ;;
+    systemd-user) systemctl --user is-active --quiet scaleguard ;;
+    launchd-*) launchctl print "\$DOMAIN/io.scaleguard" 2>/dev/null | grep -q "state = running" ;;
+    *) pid_running ;;
+  esac
+}
 
 java_cmd() {
   command -v java >/dev/null 2>&1 || { echo "scaleguard: Java 25 or newer is required but was not found (macOS: brew install openjdk@25, Debian/Ubuntu: sudo apt install openjdk-25-jre-headless, Fedora: sudo dnf install java-25-openjdk-headless, or https://adoptium.net)" >&2; exit 1; }
   export adminUser="\$SCALEGUARD_ADMIN_USER" adminPassword="\$SCALEGUARD_ADMIN_PASSWORD"
-  cd "\$APP"                                   # the admin UI is served from ./adminui
+  cd "\$DATA"                                  # it keeps user.key, domain.key and hostkey.ser in its working folder: keep them across updates
   if [ "\${SCALEGUARD_CACHE_BACKEND:-duckdb}" = duckdb ]; then CACHE="-Dcache.backend=duckdb -Dduckdb.cache.path=\$DATA/cache.duckdb"; else CACHE="-Dcache.backend=memory"; fi
   # shellcheck disable=SC2086
   exec java \${SCALEGUARD_JAVA_OPTS:--XX:+UseParallelGC} -XX:InitialRAMPercentage=50 -XX:MaxRAMPercentage=50 \\
@@ -207,65 +264,87 @@ java_cmd() {
 case "\${1:-status}" in
   run) java_cmd ;;                                  # foreground (used by the service)
   start)
-    if is_running; then echo "ScaleGuard is already running (PID \$(cat "\$PID"))"; exit 0; fi
-    ( java_cmd >>"\$LOG" 2>&1 & echo \$! >"\$PID" )
-    sleep 3
-    if is_running; then echo "ScaleGuard started (PID \$(cat "\$PID")). Admin UI: http://localhost:\$SCALEGUARD_HTTP_PORT/adminui/   Log: \$LOG"
-    else echo "ScaleGuard did not start; last log lines:" >&2; tail -n 15 "\$LOG" >&2; rm -f "\$PID"; exit 1; fi ;;
+    if is_running; then echo "ScaleGuard is already running"; exit 0; fi
+    case "\$SVC" in
+      systemd-system) systemctl start scaleguard ;;
+      systemd-user) systemctl --user start scaleguard ;;
+      launchd-*) launchctl bootstrap "\$DOMAIN" "\$UNIT" 2>/dev/null || launchctl kickstart "\$DOMAIN/io.scaleguard" ;;
+      *) ( java_cmd >>"\$LOG" 2>&1 & echo \$! >"\$PID" ) ;;
+    esac
+    sleep 4
+    if is_running; then
+      how="PID \$(cat "\$PID" 2>/dev/null || true)"; [ "\$SVC" = none ] || how="\$SVC service"
+      echo "ScaleGuard started (\$how). Admin UI: http://localhost:\$SCALEGUARD_HTTP_PORT/adminui/   Log: \$LOG"
+    else
+      echo "ScaleGuard did not start; last log lines:" >&2; tail -n 15 "\$LOG" >&2 || true; [ "\$SVC" = none ] && rm -f "\$PID"; exit 1
+    fi ;;
   stop)
-    if is_running; then kill "\$(cat "\$PID")"; for _ in 1 2 3 4 5 6 7 8 9 10; do is_running || break; sleep 1; done; is_running && kill -9 "\$(cat "\$PID")" || true; rm -f "\$PID"; echo "ScaleGuard stopped"
-    else rm -f "\$PID"; echo "ScaleGuard is not running"; fi ;;
+    case "\$SVC" in
+      systemd-system) systemctl stop scaleguard 2>/dev/null || true ;;
+      systemd-user) systemctl --user stop scaleguard 2>/dev/null || true ;;
+      launchd-*) launchctl bootout "\$DOMAIN/io.scaleguard" 2>/dev/null || true; for _ in 1 2 3 4 5 6 7 8 9 10; do is_running || break; sleep 1; done ;;
+    esac
+    if pid_running; then kill "\$(cat "\$PID")"; for _ in 1 2 3 4 5 6 7 8 9 10; do pid_running || break; sleep 1; done; pid_running && kill -9 "\$(cat "\$PID")" || true; fi
+    rm -f "\$PID"; echo "ScaleGuard stopped" ;;
   restart) "\$0" stop; "\$0" start ;;
-  status) if is_running; then echo "ScaleGuard is running (PID \$(cat "\$PID")), http://localhost:\$SCALEGUARD_HTTP_PORT/adminui/"; else echo "ScaleGuard is not running"; exit 3; fi ;;
+  status)
+    how="PID \$(cat "\$PID" 2>/dev/null || true)"; [ "\$SVC" = none ] || how="\$SVC service"
+    if is_running; then echo "ScaleGuard is running (\$how), http://localhost:\$SCALEGUARD_HTTP_PORT/adminui/"; else echo "ScaleGuard is not running"; exit 3; fi ;;
   logs) tail -n 100 -f "\$LOG" ;;
   password) echo "user: \$SCALEGUARD_ADMIN_USER"; echo "password: \$SCALEGUARD_ADMIN_PASSWORD" ;;
   version) ls -l "\$APP/scaleguard.jar" ;;
-  *) echo "usage: scaleguard start|stop|restart|status|logs|run|password" >&2; exit 2 ;;
+  *) echo "usage: scaleguard start|stop|restart|status|logs|run|password|version" >&2; exit 2 ;;
 esac
 EOF
 chmod +x "$BIN_DIR/scaleguard"
 
-# ------------------------------------------------------------------------------------------------ optional service
-if [ "$SERVICE" = yes ]; then
-  if [ "$OS" = Linux ]; then
-    command -v systemctl >/dev/null 2>&1 || die "--service needs systemd on Linux"
-    mkdir -p "$(dirname "$UNIT_LINUX")"
-    cat > "$UNIT_LINUX" <<EOF
+# ------------------------------------------------------------------------------------------------ register the service (starts at boot/login, restarted if it stops)
+LOG_FILE="$DATA/scaleguard.log"
+case "$SVC" in
+  systemd-*)
+    if [ "$SVC" = systemd-system ]; then want=multi-user.target; limits="LimitNOFILE=1048576"; sysd="systemctl"
+    else want=default.target; limits=""; sysd="systemctl --user"; fi
+    mkdir -p "$(dirname "$UNIT")"
+    cat > "$UNIT" <<EOF
 [Unit]
 Description=ScaleGuard
 After=network-online.target
+Wants=network-online.target
 
 [Service]
-ExecStart=$BIN_DIR/scaleguard run
+ExecStart=/bin/sh -c 'exec "$BIN_DIR/scaleguard" run >>"$LOG_FILE" 2>&1'
 Restart=on-failure
 RestartSec=5
+# java exits 143 on SIGTERM: a normal stop, not a failure
+SuccessExitStatus=143
+$limits
 
 [Install]
-WantedBy=default.target
+WantedBy=$want
 EOF
-    systemctl --user daemon-reload && systemctl --user enable --now scaleguard && say "Service enabled (systemd --user). To start at boot without logging in: sudo loginctl enable-linger $USER"
-    START=no
-  else
-    mkdir -p "$(dirname "$PLIST")"
-    cat > "$PLIST" <<EOF
+    $sysd daemon-reload && $sysd enable scaleguard >/dev/null 2>&1 || die "could not register the systemd service ($UNIT)"
+    if [ "$SVC" = systemd-system ]; then say "Registered the systemd service scaleguard: starts at boot"
+    elif loginctl enable-linger "$(id -un)" >/dev/null 2>&1; then say "Registered the systemd user service scaleguard: starts at boot"
+    else say "Registered the systemd user service scaleguard: starts when you log in"; warn "To start it at boot without logging in: sudo loginctl enable-linger $(id -un)"; fi ;;
+  launchd-*)
+    mkdir -p "$(dirname "$UNIT")"
+    cat > "$UNIT" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>io.scaleguard</string>
   <key>ProgramArguments</key><array><string>$BIN_DIR/scaleguard</string><string>run</string></array>
   <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>$HOME/.scaleguard/scaleguard.log</string>
-  <key>StandardErrorPath</key><string>$HOME/.scaleguard/scaleguard.log</string>
+  <key>StandardOutPath</key><string>$LOG_FILE</string>
+  <key>StandardErrorPath</key><string>$LOG_FILE</string>
 </dict></plist>
 EOF
-    launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
-    launchctl bootstrap "gui/$(id -u)" "$PLIST" && say "Service enabled (launchd): starts at login"
-    START=no
-  fi
-fi
+    [ "$SVC" = launchd-system ] && say "Registered the launchd service io.scaleguard: starts at boot" || say "Registered the launchd service io.scaleguard: starts when you log in" ;;
+esac
 
 # ------------------------------------------------------------------------------------------------ start and summarise
-if [ "$START" = yes ] && [ "$JAVA_OK" = yes ]; then "$BIN_DIR/scaleguard" start || true; fi
+# restart so the new version (and service definition) is what runs
+if [ "$START" = yes ] && [ "$JAVA_OK" = yes ]; then "$BIN_DIR/scaleguard" stop >/dev/null 2>&1 || true; "$BIN_DIR/scaleguard" start || true; fi
 case ":$PATH:" in *":$BIN_DIR:"*) ;; *) warn "$BIN_DIR is not on your PATH. Add it:  export PATH=\"$BIN_DIR:\$PATH\"" ;; esac
 port="$(getv SCALEGUARD_HTTP_PORT)"
 echo
@@ -273,6 +352,7 @@ say "ScaleGuard is installed"
 echo "    Admin UI : http://localhost:${port:-8080}/adminui/"
 echo "    Login    : $(getv SCALEGUARD_ADMIN_USER) / (scaleguard password)"
 echo "    Control  : scaleguard start | stop | restart | status | logs | password"
+case "$SVC" in none) echo "    Service  : none (background process; scaleguard start after a reboot)" ;; *) echo "    Service  : $SVC ($UNIT)" ;; esac
 echo "    Folder   : $DATA   (settings in scaleguard.env, DuckDB cache.duckdb + analytics.duckdb, SQLite, certificates)"
 [ "$JAVA_OK" = yes ] || echo "    Install Java 25 (see above), then run: scaleguard start"
 if [ "${port:-8080}" -ge 1024 ] 2>/dev/null; then echo "    Ports    : using ${port:-8080}; ports below 1024 need root (re-run with sudo, or put a port-forward / --port 80 under sudo)"; fi

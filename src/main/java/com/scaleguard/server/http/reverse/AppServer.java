@@ -132,7 +132,12 @@ public class AppServer implements Server{
         AppServer server= new AppServer();
         EventSubscriber subscriber = new EventSubscriber(server);
         ConfigManager.getPublisher().subscribe(subscriber);
-        AcmeUtils.getContext();
+        try {
+            AcmeUtils.getContext();
+        } catch (Exception e) {
+            // e.g. Let's Encrypt unreachable or rate-limited: serve anyway; certificates ask for the account again when needed
+            logger.warn("Let's Encrypt account not ready ({}); certificates will be requested when it is", e.getMessage());
+        }
         // Use a virtual thread for blocking hostname/DNS probing at startup
         VirtualThreads.submit("sg-hostname-probe", () -> {
             if(parameters.containsKey("hostname")){

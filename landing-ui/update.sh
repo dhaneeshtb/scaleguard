@@ -5,8 +5,9 @@
 #   curl -fsSL https://raw.githubusercontent.com/dhaneeshtb/scaleguard/main/update.sh | sh      (the same file)
 #   ./update.sh                   from a checkout: builds this checkout and installs it instead
 #
-# Settings, login and data in ~/.scaleguard are kept. It restarts ScaleGuard the way it runs now (background,
-# systemd or launchd), and if the new version doesn't start it puts the previous one back.
+# Settings, login and data in ~/.scaleguard are kept. Like install.sh it registers ScaleGuard as a service (systemd on
+# Linux, launchd on macOS; --no-service to skip). If it was running it is restarted on the new version, and if that
+# doesn't start the previous version is put back; if it was stopped it stays stopped.
 # Options are passed to install.sh (e.g. --from-source); the install location is found from the `scaleguard` command.
 # Environment: SCALEGUARD_URL (tarball location), SCALEGUARD_INSTALLER (install.sh location).
 set -eu
@@ -29,18 +30,15 @@ PREFIX="$(dirname "$APP")"; BIN_DIR="$(dirname "$CMD")"
 HOME_DIR="$(sed -n 's/^HOME_DIR="\(.*\)"$/\1/p' "$CMD" | head -n1)"
 [ -n "$HOME_DIR" ] && export SCALEGUARD_HOME="$HOME_DIR"
 
-# ---- how it runs now, so it comes back the same way
+# ---- is it running now (as a service, from the scaleguard command, or a java process started by hand)?
 OS="$(uname -s)"
-UNIT_LINUX="$HOME/.config/systemd/user/scaleguard.service"
-PLIST="$HOME/Library/LaunchAgents/io.scaleguard.plist"
-# java processes running this installation's jar, however they were started (pid file or not)
 jar_pids() { command -v pgrep >/dev/null 2>&1 && pgrep -f "$APP/scaleguard.jar" 2>/dev/null || true; }
-MODE=stopped
-if [ "$OS" = Linux ] && [ -f "$UNIT_LINUX" ] && systemctl --user is-active --quiet scaleguard 2>/dev/null; then MODE=systemd
-elif [ "$OS" = Darwin ] && [ -f "$PLIST" ] && launchctl print "gui/$(id -u)/io.scaleguard" 2>/dev/null | grep -q "state = running"; then MODE=launchd
-elif "$CMD" status >/dev/null 2>&1 || [ -n "$(jar_pids)" ]; then MODE=background
+RUNNING=no
+if "$CMD" status >/dev/null 2>&1 || [ -n "$(jar_pids)" ]; then RUNNING=yes
+elif [ "$OS" = Linux ] && command -v systemctl >/dev/null 2>&1 && { systemctl is-active --quiet scaleguard 2>/dev/null || systemctl --user is-active --quiet scaleguard 2>/dev/null; }; then RUNNING=yes
+elif [ "$OS" = Darwin ] && { launchctl print "gui/$(id -u)/io.scaleguard" 2>/dev/null || launchctl print system/io.scaleguard 2>/dev/null; } | grep -q "state = running"; then RUNNING=yes
 fi
-[ "$MODE" = stopped ] && say "Updating ScaleGuard in $APP (not running: it stays stopped)" || say "Updating ScaleGuard in $APP (running: $MODE; it restarts after the update)"
+[ "$RUNNING" = yes ] && say "Updating ScaleGuard in $APP (running: it restarts on the new version)" || say "Updating ScaleGuard in $APP (not running: it stays stopped)"
 
 # ---- keep the current version until the new one is up
 rm -rf "$PREFIX/app.prev"; cp -R "$APP" "$PREFIX/app.prev"
@@ -60,27 +58,22 @@ else
   (cd "$tmp" && sh ./install.sh --prefix "$PREFIX" --bin "$BIN_DIR" --no-start "$@") || failed
 fi
 
-# ---- restart, and roll back if the new version doesn't come up
+# ---- restart (the new scaleguard command drives the service), and roll back if the new version doesn't come up
 restart() {
-  case "$MODE" in
-    systemd) systemctl --user restart scaleguard; sleep 5; systemctl --user is-active --quiet scaleguard ;;
-    launchd) launchctl kickstart -k "gui/$(id -u)/io.scaleguard"; sleep 5; launchctl print "gui/$(id -u)/io.scaleguard" 2>/dev/null | grep -q "state = running" ;;
-    background)
-      "$CMD" stop >/dev/null 2>&1 || true
-      # one started without the command (no pid file) still holds the ports: stop it too
-      pids="$(jar_pids)"
-      if [ -n "$pids" ]; then
-        kill $pids 2>/dev/null || true
-        for _ in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(jar_pids)" ] && break; sleep 1; done
-        pids="$(jar_pids)"; [ -z "$pids" ] || kill -9 $pids 2>/dev/null || true
-      fi
-      "$CMD" start ;;
-    stopped) true ;;
-  esac
+  [ "$RUNNING" = yes ] || return 0
+  "$CMD" stop >/dev/null 2>&1 || true
+  # one started by hand (no pid file, no service) still holds the ports: stop it too
+  pids="$(jar_pids)"
+  if [ -n "$pids" ]; then
+    kill $pids 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(jar_pids)" ] && break; sleep 1; done
+    pids="$(jar_pids)"; [ -z "$pids" ] || kill -9 $pids 2>/dev/null || true
+  fi
+  "$CMD" start
 }
 if restart; then
   rm -rf "$PREFIX/app.prev"
-  [ "$MODE" = stopped ] && say "Updated. ScaleGuard wasn't running; start it with: scaleguard start" || say "Updated and restarted"
+  [ "$RUNNING" = yes ] && say "Updated and restarted" || say "Updated. ScaleGuard wasn't running; start it with: scaleguard start"
 else
   say "The new version didn't start; putting the previous one back (log: ~/.scaleguard/scaleguard.log)"
   rm -rf "$APP"; mv "$PREFIX/app.prev" "$APP"

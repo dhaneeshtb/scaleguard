@@ -1,7 +1,8 @@
 #!/bin/sh
 # ScaleGuard updater for macOS and Linux: replaces the program with the latest release and restarts it.
 #
-#   curl -fsSL https://raw.githubusercontent.com/dhaneeshtb/scaleguard/main/update.sh | sh
+#   curl -fsSL https://scaleguard.dev/update.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/dhaneeshtb/scaleguard/main/update.sh | sh      (the same file)
 #   ./update.sh                   from a checkout: builds this checkout and installs it instead
 #
 # Settings, login and data in ~/.scaleguard are kept. It restarts ScaleGuard the way it runs now (background,

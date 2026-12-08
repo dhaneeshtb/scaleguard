@@ -128,6 +128,7 @@
       "mainEntity": [
         {"@type": "Question", "name": "What is ScaleGuard?", "acceptedAnswer": {"@type": "Answer", "text": "A free, open-source application gateway in one Java process: load balancer, reverse proxy, WAF, rate limiting, automatic HTTPS, DNS, tunnels, analytics and cloud functions, configured from a web UI or REST API."}},
         {"@type": "Question", "name": "How do I install ScaleGuard?", "acceptedAnswer": {"@type": "Answer", "text": "On macOS or Linux run curl -fsSL https://scaleguard.dev/install.sh | sh. With Docker, run ./scaleguard-docker.sh from a clone. Both generate an admin password and serve the admin UI at /adminui."}},
+        {"@type": "Question", "name": "How do I update ScaleGuard?", "acceptedAnswer": {"@type": "Answer", "text": "Run curl -fsSL https://scaleguard.dev/update.sh | sh. It installs the latest release over the current one, keeps your settings, login and data, restarts ScaleGuard the way it was running, and puts the previous version back if the new one does not start."}},
         {"@type": "Question", "name": "What does it need to run?", "acceptedAnswer": {"@type": "Answer", "text": "Java 25 or newer, or Docker. SQLite by default, PostgreSQL optional. Cache and analytics use embedded DuckDB, so there is no other server to run."}},
         {"@type": "Question", "name": "Is ScaleGuard free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. MIT license, no paid tier."}},
         {"@type": "Question", "name": "How does it compare with NGINX and HAProxy?", "acceptedAnswer": {"@type": "Answer", "text": "About 93% of NGINX throughput in one-core small-response benchmarks. NGINX and HAProxy are ahead on tail latency, memory and hardening. ScaleGuard adds a UI, WAF, analytics, DNS, tunnels, clustering and functions without extra modules."}},
@@ -260,7 +261,7 @@
         <code><span class="prompt">$</span> ./scaleguard-docker.sh up --postgres</code>
         <button class="copy" type="button" data-copy="./scaleguard-docker.sh up --postgres" aria-label="Copy command"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
       </div>
-      <p class="install-note">Then open <code>localhost:8080/adminui</code>. Admin password is generated.</p>
+      <p class="install-note">Then open <code>localhost:8080/adminui</code>. Admin password is generated. Already installed? Update with <code>curl -fsSL https://scaleguard.dev/update.sh | sh</code></p>
     </div>
   </div>
 
@@ -509,7 +510,8 @@
         <h3>Install script</h3>
         <p>macOS and Linux.</p>
         <pre><code>curl -fsSL https://scaleguard.dev/install.sh | sh
-scaleguard status</code></pre>
+scaleguard status
+curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
       </article>
       <article class="path">
         <svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg>

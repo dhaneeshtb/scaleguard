@@ -12,6 +12,7 @@ landing-ui/
   tools/build_neuron.sh  regenerates js/neuron-scene.js (the live neuron hero) from the admin UI source
   assets/             screenshots (WebP, 1600 px and 800 px), social card, logo, icons
   install.sh          copy of ../install.sh, served at https://scaleguard.dev/install.sh
+  update.sh           copy of ../update.sh, served at https://scaleguard.dev/update.sh
   robots.txt  sitemap.xml  llms.txt  site.webmanifest  404.html
   CNAME  .nojekyll  _headers      hosting files
 ```
@@ -62,8 +63,9 @@ floods bounce off the rate limiter (429).
 
 Or from a terminal: `cd landing-ui && npx vercel` (first run links the project), then `npx vercel --prod`.
 
-Because the Vercel root is this folder it cannot see `../install.sh`, so **keep the copy here current**: `cp ../install.sh install.sh`
-(check with `cmp install.sh ../install.sh`). The page advertises `curl -fsSL https://scaleguard.dev/install.sh | sh`.
+Because the Vercel root is this folder it cannot see `../install.sh` and `../update.sh`, so **keep the copies here current**:
+`cp ../install.sh ../update.sh .` (check with `cmp install.sh ../install.sh && cmp update.sh ../update.sh`). The page advertises
+`curl -fsSL https://scaleguard.dev/install.sh | sh` and `curl -fsSL https://scaleguard.dev/update.sh | sh`.
 
 `_headers`, `CNAME` and `.nojekyll` are for other hosts and are ignored by Vercel (and listed in `.vercelignore`).
 

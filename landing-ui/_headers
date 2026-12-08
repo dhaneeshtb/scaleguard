@@ -16,6 +16,9 @@
 /install.sh
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=300
+/update.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300
 /llms.txt
   Content-Type: text/plain; charset=utf-8
 /robots.txt

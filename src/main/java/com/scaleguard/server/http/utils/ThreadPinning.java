@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@code SCALEGUARD_PIN_THREADS=true}; Linux only (elsewhere it logs once and does nothing).
  *
  * <p>Cores are taken from the ones this process may run on ({@code Cpus_allowed_list}), so it composes with
- * {@code taskset} and Docker's {@code --cpuset-cpus}; {@code -Dscaleguard.pinCpus=2-5} picks them explicitly. With more
+ * {@code taskset} and Docker's {@code --cpuset-cpus}; {@code -Dscaleguard.pinCpus=2-5} (or {@code SCALEGUARD_PIN_CPUS=2-5}) picks them explicitly. With more
  * loops than cores, loops wrap around. Leave a core outside the set for GC and background threads.
  */
 public final class ThreadPinning {
@@ -46,9 +46,9 @@ public final class ThreadPinning {
         return out;
     }
 
-    /** The cores to pin to: -Dscaleguard.pinCpus, else those this process is allowed to use (empty if unknown). */
+    /** The cores to pin to: -Dscaleguard.pinCpus / SCALEGUARD_PIN_CPUS, else those this process is allowed to use (empty if unknown). */
     static List<Integer> cores() {
-        String explicit = System.getProperty("scaleguard.pinCpus");
+        String explicit = System.getProperty("scaleguard.pinCpus", System.getenv("SCALEGUARD_PIN_CPUS"));
         if (explicit != null && !explicit.isBlank()) return parseCpuList(explicit);
         try {
             for (String line : Files.readAllLines(Path.of("/proc/self/status"))) {

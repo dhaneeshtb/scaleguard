@@ -26,6 +26,7 @@
 #   SCALEGUARD_JAVA_OPTS       Extra JVM flags (default: -XX:+UseParallelGC, the fastest collector for a proxy)
 #   SCALEGUARD_IO_THREADS      Event-loop threads (default: one per CPU core)
 #   SCALEGUARD_PIN_THREADS     true = pin each event loop to its own core (Linux; default: false)
+#   SCALEGUARD_PIN_CPUS        cores to pin to, e.g. 2-5 or 0-3,6 (default: the cores the process may use)
 #   SCALEGUARD_MAX_BODY_BYTES  Max HTTP body in bytes  (default: 10485760 = 10 MB)
 #   SCALEGUARD_RATE_LIMIT      Req/min per client IP   (default: 10000)
 #   SCALEGUARD_POOL_MAX_CONNS  Outbound pool per upstream (default: 512)

@@ -1,7 +1,8 @@
 # Cloud functions
 
 Small Groovy programs that answer a route directly, instead of proxying to a host group. Create them under
-**Platform → Cloud functions**, then pick a route and press *Use for this route*. A function target is an ordinary target
+**Platform → Cloud functions**, then pick a route and press *Use for this route*, or open the route and choose
+**Send traffic to → Cloud function** in its Routing section. A function target is an ordinary target
 (`scheme: function`, `host: <function id>`): the request has already passed IP lists, rate limiting, the WAF and
 OAuth / client authentication, CORS and per-route protocols apply, and the response is written to the access log with the
 usual trace headers. The route's host and base path are the function's URL; the function's *methods* setting decides which

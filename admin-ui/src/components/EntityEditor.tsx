@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
     FiAlertCircle, FiArrowLeft, FiArrowRight, FiCheck, FiChevronDown, FiCornerDownLeft, FiLayers,
     FiLock, FiPlus, FiRotateCcw, FiServer, FiShield, FiTrash2, FiZap, FiGitBranch, FiRadio, FiClock, FiCopy,
+    FiCode, FiExternalLink, FiRefreshCw, FiSearch,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
 import { formatData, getBaseSchema, updateSource } from "./sourceupdate";
@@ -338,6 +339,107 @@ const deliveryOf = (m: any): Delivery => (!isTrue(m.durable) ? "direct" : asText
 const mirrorsToTarget = (m: any) => m.target !== undefined && m.target !== null;
 const mirrorDestOk = (m: any) => mirrorsToTarget(m) ? !!asText(m.target).trim() : isUrl(asText(m.url));
 
+/**
+ * Where a route sends its traffic: one of the existing target systems (by group ID) or a cloud function. A function
+ * runs through its own target (scheme "function"), which the server creates the first time it is picked.
+ */
+function TargetPicker({ value, onChange, targets, functions, error, onPickFunction, onReload }: {
+    value: string; onChange: (groupId: string) => void; targets: any[]; functions: { id: string; name: string }[]; error?: string;
+    onPickFunction: (fn: { id: string; name: string }) => Promise<void>; onReload: () => void;
+}) {
+    const isFnTarget = (t: any) => asText(t.scheme).toLowerCase() === "function";
+    const current = targets.find(t => (t.groupId || t.id) === value);
+    const [mode, setMode] = useState<"target" | "function">(current && isFnTarget(current) ? "function" : "target");
+    const [q, setQ] = useState("");
+    const [busy, setBusy] = useState("");
+    const currentIsFn = current ? isFnTarget(current) : null;
+    useEffect(() => { if (currentIsFn !== null) setMode(currentIsFn ? "function" : "target"); }, [currentIsFn]);
+
+    // targets that share a group ID are one destination (the route balances across them)
+    const groups = useMemo(() => {
+        const m = new Map<string, any[]>();
+        targets.filter(t => !isFnTarget(t)).forEach(t => { const g = t.groupId || t.id; if (g) m.set(g, [...(m.get(g) || []), t]); });
+        return Array.from(m.entries()).map(([groupId, members]) => ({ groupId, members }));
+    }, [targets]);
+    const match = (text: string) => !q || text.toLowerCase().includes(q.toLowerCase());
+    const shownGroups = groups.filter(g => match(g.groupId + " " + g.members.map(t => `${t.name} ${t.hostGroupId} ${t.basePath}`).join(" ")));
+    const fnGroup = (f: { id: string }) => targets.find(t => isFnTarget(t) && asText(t.host) === f.id)?.groupId;
+    const shownFns = functions.filter(f => match(`${f.name} ${f.id}`));
+    const row = (selected: boolean) => `flex w-full items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${selected
+        ? "border-teal-400/60 bg-teal-400/[0.07] ring-1 ring-teal-400/30" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:hover:border-white/20 dark:hover:bg-white/[0.03]"}`;
+    const unknown = value && !current;
+
+    return (
+        <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <Segmented id="f-target-mode" value={mode} onChange={v => { setMode(v); setQ(""); }} options={[
+                    { value: "target", label: "Target system", sub: "Proxy to your servers" }, { value: "function", label: "Cloud function", sub: "Answer with a script" },
+                ]} />
+                <div className="flex items-center gap-1">
+                    <button type="button" onClick={onReload} title="Reload the list" aria-label="Reload targets and functions" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"><FiRefreshCw /></button>
+                    <RouterLink to={mode === "target" ? "/managehost/targetsystems/new" : "/functions"} target="_blank"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5">
+                        <FiPlus /> {mode === "target" ? "New target" : "New function"} <FiExternalLink className="text-[11px] opacity-60" />
+                    </RouterLink>
+                </div>
+            </div>
+            <div className="relative">
+                <FiSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input aria-label={mode === "target" ? "Search targets" : "Search functions"} value={q} onChange={e => setQ(e.target.value)}
+                    placeholder={mode === "target" ? "Search targets by name, group or backend" : "Search functions"}
+                    className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-[13px] outline-none focus:border-teal-400 dark:border-white/10 dark:bg-white/[0.03]" />
+            </div>
+            <div role="radiogroup" aria-label={mode === "target" ? "Target systems" : "Cloud functions"} className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
+                {mode === "target" ? (
+                    !groups.length ? <p className="py-3 text-[13px] text-slate-500">No target systems yet. Create one with <b>New target</b>, then reload.</p>
+                        : !shownGroups.length ? <p className="py-3 text-[13px] text-slate-500">No target matches “{q}”.</p>
+                        : shownGroups.map(g => {
+                            const selected = g.groupId === value, t = g.members[0];
+                            return (
+                                <div key={g.groupId} className="flex items-stretch gap-1.5">
+                                    <button type="button" role="radio" aria-checked={selected} onClick={() => onChange(g.groupId)} className={row(selected)}>
+                                        <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-teal-500 bg-teal-500 text-white" : "border-slate-300 dark:border-white/20"}`}>{selected && <FiCheck className="text-[10px]" />}</span>
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block text-[13px] font-semibold text-slate-900 dark:text-white">{t.name || g.groupId}{g.members.length > 1 && <span className="ml-1.5 text-[11.5px] font-normal text-slate-500">+{g.members.length - 1} more in this group</span>}</span>
+                                            <span className="block font-mono text-[11.5px] text-slate-500 [overflow-wrap:anywhere]">
+                                                {asText(t.scheme) || "https"} → {t.hostGroupId ? `backends ${t.hostGroupId}` : "no backends"}{t.basePath && t.basePath !== "/" ? ` · ${t.basePath}` : ""} · group {g.groupId}
+                                            </span>
+                                        </span>
+                                    </button>
+                                    <RouterLink to={`/managehost/targetsystems/${t.id}`} target="_blank" title="Open this target in a new tab" aria-label={`Edit ${t.name || g.groupId}`}
+                                        className="flex items-center rounded-xl border border-slate-200 px-2.5 text-slate-400 hover:text-slate-700 dark:border-white/10 dark:hover:text-slate-200"><FiExternalLink /></RouterLink>
+                                </div>
+                            );
+                        })
+                ) : (
+                    !functions.length ? <p className="py-3 text-[13px] text-slate-500">No cloud functions yet. Write one with <b>New function</b>, then reload.</p>
+                        : !shownFns.length ? <p className="py-3 text-[13px] text-slate-500">No function matches “{q}”.</p>
+                        : shownFns.map(f => {
+                            const g = fnGroup(f), selected = !!g && g === value;
+                            return (
+                                <button key={f.id} type="button" role="radio" aria-checked={selected} disabled={!!busy}
+                                    onClick={async () => { if (g) { onChange(g); return; } setBusy(f.id); try { await onPickFunction(f); } finally { setBusy(""); } }}
+                                    className={row(selected)}>
+                                    <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-teal-500 bg-teal-500 text-white" : "border-slate-300 dark:border-white/20"}`}>{selected && <FiCheck className="text-[10px]" />}</span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-900 dark:text-white"><FiCode className="text-slate-400" />{f.name}</span>
+                                        <span className="block font-mono text-[11.5px] text-slate-500">{busy === f.id ? "Connecting…" : g ? `runs as target ${g}` : "first use creates its target"}</span>
+                                    </span>
+                                </button>
+                            );
+                        })
+                )}
+            </div>
+            {unknown && <p className="text-[12px] text-amber-600 dark:text-amber-300">No target system has the group ID <span className="font-mono">{value}</span>, so this route can't forward traffic yet. Pick one above.</p>}
+            {error && <p className="text-[12px] text-rose-600 dark:text-rose-300">{error}</p>}
+            <details className="text-[12px] text-slate-500">
+                <summary className="cursor-pointer select-none">Type a group ID instead</summary>
+                <div className="mt-2 max-w-sm"><TextInput id="f-target" value={value} onChange={onChange} placeholder="t-my-service" mono error={!!error} /></div>
+            </details>
+        </div>
+    );
+}
+
 function MirrorsEditor({ id, value, onChange, showErrors, targets, hostGroups, selfId }: { id: string; value: any; onChange: (v: any[]) => void; showErrors: boolean; targets: any[]; hostGroups: any[]; selfId?: string }) {
     // HTTP targets other than this one (a target mirrored to itself would apply every write twice), by name
     const choices = targets.filter(t => t?.id && t.id !== selfId && ["http", "https"].includes(asText(t.scheme).toLowerCase()))
@@ -573,6 +675,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
     const [engines, setEngines] = useState<any[]>([]);
     const [apps, setApps] = useState<any[]>([]);
     const [targets, setTargets] = useState<any[]>([]);
+    const [functions, setFunctions] = useState<{ id: string; name: string }[]>([]);
     const [hostGroups, setHostGroups] = useState<any[]>([]);
 
     const headers = useMemo(() => ({ Authorization: auth?.data?.token }), [auth]);
@@ -610,6 +713,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             get("/asyncengines").then(d => d && setEngines(Object.values(d)));
             get("/apps").then(d => Array.isArray(d) && setApps(d));
             get("/config/targetsystems").then(d => setTargets(d?.targetsystems || []));
+            get("/functions").then(d => setFunctions(d?.functions || []));
         }
         if (type === "targetsystems" || type === "hostgroups") {
             get("/config/hostgroups").then(d => setHostGroups(d?.hostgroups || []));
@@ -618,6 +722,23 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
     }, [type, host, headers]);
 
     const set = useCallback((k: string, v: any) => setDraft((d: any) => ({ ...d, [k]: v })), []);
+
+    // the route's target picker: reload after creating a target or function in another tab; a picked function gets its target
+    const reloadRouting = useCallback(() => {
+        const get = (path: string) => axios.get(`${host}${path}?scaleguard=true`, { headers }).then(r => r.data).catch(() => null);
+        get("/config/targetsystems").then(d => d && setTargets(d.targetsystems || []));
+        get("/functions").then(d => d && setFunctions(d.functions || []));
+    }, [host, headers]);
+    const pickFunction = useCallback(async (fn: { id: string; name: string }) => {
+        try {
+            const r = await axios.post(`${host}/functions/${encodeURIComponent(fn.id)}/target?scaleguard=true`, {}, { headers });
+            const t = await axios.get(`${host}/config/targetsystems?scaleguard=true`, { headers });
+            setTargets(t.data?.targetsystems || []);
+            set("target", r.data.groupId);
+        } catch (e: any) {
+            toast({ title: `Couldn't connect ${fn.name}`, description: e?.response?.data?.message || "Check that the control plane is reachable.", status: "error", duration: 4000, isClosable: true, position: "top-right" });
+        }
+    }, [host, headers, set, toast]);
     const setScheme = (s: string) => setDraft((d: any) => {
         const next = { ...d, scheme: s };
         // Keep the port sensible when switching between http and https.
@@ -762,16 +883,11 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             </Section>
 
             <Section id="sec-routing" icon={FiArrowRight} title="Routing" description="Where matched traffic is forwarded.">
-                <Field label="Target group" required htmlFor="f-target" error={err("target")} span={2}
-                    hint={targets.length ? "Pick a target system's group ID, or type one." : "The group ID of the target system that should receive this traffic."}>
-                    <TextInput id="f-target" list="dl-targets" value={draft.target} onChange={v => set("target", v)} placeholder="t-my-service" mono error={!!err("target")} />
-                    <datalist id="dl-targets">
-                        {Array.from(new Set(targets.map((t: any) => t.groupId || t.id).filter(Boolean))).map((g: any) => {
-                            const t = targets.find((x: any) => (x.groupId || x.id) === g);
-                            return <option key={g} value={g}>{t?.name || g}</option>;
-                        })}
-                    </datalist>
-                </Field>
+                <div className="sm:col-span-2">
+                    <p className="mb-2 text-[13px] font-medium text-slate-700 dark:text-slate-200">Send traffic to <span className="text-rose-500">*</span></p>
+                    <TargetPicker value={asText(draft.target)} onChange={v => set("target", v)} targets={targets} functions={functions}
+                        error={err("target")} onPickFunction={pickFunction} onReload={reloadRouting} />
+                </div>
                 <Field label="Group ID" htmlFor="f-group" hint="Optional label to group related sources.">
                     <TextInput id="f-group" value={draft.groupId} onChange={v => set("groupId", v)} placeholder="s-public" mono />
                 </Field>
@@ -1088,7 +1204,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             : `${scheme}://<${asText(draft.hostGroupId) || "host group"}>${isHttp ? asText(draft.basePath) || "/" : ""}`;
 
     const flow = type === "sourcesystems"
-        ? [{ k: "Clients", v: isHttp ? `${listenUrl}  ·  ${protocolChips.filter(c => c.on).map(c => c.label).join(", ")}` : listenUrl }, { k: "ScaleGuard", v: isTrue(draft.async) ? `queued via ${asText(draft.asyncEngine) || "engine"}` : "route & balance" }, { k: "Target", v: asText(draft.target) || "not set" }]
+        ? [{ k: "Clients", v: isHttp ? `${listenUrl}  ·  ${protocolChips.filter(c => c.on).map(c => c.label).join(", ")}` : listenUrl }, { k: "ScaleGuard", v: isTrue(draft.async) ? `queued via ${asText(draft.asyncEngine) || "engine"}` : "route & balance" }, { k: "Target", v: (() => { const t = targets.find((x: any) => (x.groupId || x.id) === asText(draft.target)); return !asText(draft.target) ? "not set" : t ? `${t.name || t.groupId}${asText(t.scheme) === "function" ? "" : ` (${t.groupId || t.id})`}` : asText(draft.target); })() }]
         : type === "targetsystems"
             ? [{ k: "Sources", v: asText(draft.groupId) ? `route to ${draft.groupId}` : "group ID not set" }, { k: "ScaleGuard", v: isTrue(draft.enableCache) ? "cache + balance" : "balance" }, { k: "Host group", v: `${asText(draft.hostGroupId) || "not set"}${isHttp ? `  ·  HTTP/1.1, gRPC over ${scheme === "https" ? "h2" : "h2c"}${isTrue(draft.tlsVerify) && scheme === "https" ? ", TLS verified" : ""}` : ""}` }]
             : [{ k: "Host group", v: asText(draft.groupId) || "not set" }, { k: "This server", v: listenUrl }, { k: "Role", v: `${(asText(draft.type) || "active").toLowerCase() === "standby" ? "backup" : "active"}${draft.active === false ? " · down" : ""}${Number(draft.maxConns) > 0 ? ` · max ${draft.maxConns} conns` : ""}` }];

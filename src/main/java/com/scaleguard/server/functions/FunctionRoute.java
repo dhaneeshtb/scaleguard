@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit;
  * POST   /functions/{id}/test       {"method","path","query","headers","body"} → runs the saved function
  * GET    /functions/{id}/runs       last runs with logs (this node)
  * POST   /functions/{id}/attach     {"sourceId"} → makes the function that route's target
+ * POST   /functions/{id}/target     → the function's target (created if missing): {"groupId"}, for a route's target field
  * POST   /functions/{id}/cache      {"enabled","ttl","methods","pattern","keyHeaders"} → response caching on the function's target(s)
  * PUT    /functions/secrets/{name}  {"value"} (write-only)      DELETE /functions/secrets/{name}
  * </pre>
@@ -96,6 +97,8 @@ public class FunctionRoute implements RequestRoute {
                 return cache(d, body);
             } else if (p[2].equals("attach") && m.equals("POST")) {
                 return attach(d, body);
+            } else if (p[2].equals("target") && m.equals("POST")) {
+                return ok(Map.of("groupId", functionTarget(d).getGroupId()));
             }
         }
         return err(404, "unknown functions endpoint");
@@ -257,11 +260,8 @@ public class FunctionRoute implements RequestRoute {
         return ok(Map.of("cache", cacheView(d.id)));
     }
 
-    private RequestRoutingResponse attach(FunctionDef d, String body) throws Exception {
-        JsonNode n = FunctionApi.JSON.readTree(body);
-        String sourceId = n == null ? null : n.path("sourceId").asText(null);
-        SourceSystem src = RouteTable.getInstance().getSourceSystsems().stream().filter(s -> s.getId() != null && s.getId().equals(sourceId)).findFirst().orElse(null);
-        if (src == null) return err(404, "route not found");
+    /** The target that runs this function (scheme function, host = its id), created the first time it is needed. */
+    private static TargetSystem functionTarget(FunctionDef d) throws Exception {
         TargetSystem target = RouteTable.getInstance().getTargetSystems().values().stream()
                 .filter(t -> "function".equalsIgnoreCase(t.getScheme()) && d.id.equals(t.getHost())).findFirst().orElse(null);
         if (target == null) {
@@ -272,7 +272,15 @@ public class FunctionRoute implements RequestRoute {
             target.setHost(d.id);
             ConfigManager.update(target);
         }
-        src.setTarget(target.getGroupId());
+        return target;
+    }
+
+    private RequestRoutingResponse attach(FunctionDef d, String body) throws Exception {
+        JsonNode n = FunctionApi.JSON.readTree(body);
+        String sourceId = n == null ? null : n.path("sourceId").asText(null);
+        SourceSystem src = RouteTable.getInstance().getSourceSystsems().stream().filter(s -> s.getId() != null && s.getId().equals(sourceId)).findFirst().orElse(null);
+        if (src == null) return err(404, "route not found");
+        src.setTarget(functionTarget(d).getGroupId());
         ConfigManager.update(src);     // the live object itself: ConfigManager.copy only skips nulls, so nothing else on the route changes
         return ok(Map.of("routes", routes(d.id)));
     }

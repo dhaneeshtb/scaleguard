@@ -33,12 +33,14 @@ HOME_DIR="$(sed -n 's/^HOME_DIR="\(.*\)"$/\1/p' "$CMD" | head -n1)"
 OS="$(uname -s)"
 UNIT_LINUX="$HOME/.config/systemd/user/scaleguard.service"
 PLIST="$HOME/Library/LaunchAgents/io.scaleguard.plist"
+# java processes running this installation's jar, however they were started (pid file or not)
+jar_pids() { command -v pgrep >/dev/null 2>&1 && pgrep -f "$APP/scaleguard.jar" 2>/dev/null || true; }
 MODE=stopped
-if [ "$OS" = Linux ] && [ -f "$UNIT_LINUX" ] && systemctl --user is-enabled scaleguard >/dev/null 2>&1; then MODE=systemd
-elif [ "$OS" = Darwin ] && [ -f "$PLIST" ]; then MODE=launchd
-elif "$CMD" status >/dev/null 2>&1; then MODE=background
+if [ "$OS" = Linux ] && [ -f "$UNIT_LINUX" ] && systemctl --user is-active --quiet scaleguard 2>/dev/null; then MODE=systemd
+elif [ "$OS" = Darwin ] && [ -f "$PLIST" ] && launchctl print "gui/$(id -u)/io.scaleguard" 2>/dev/null | grep -q "state = running"; then MODE=launchd
+elif "$CMD" status >/dev/null 2>&1 || [ -n "$(jar_pids)" ]; then MODE=background
 fi
-say "Updating ScaleGuard in $APP (running: $MODE)"
+[ "$MODE" = stopped ] && say "Updating ScaleGuard in $APP (not running: it stays stopped)" || say "Updating ScaleGuard in $APP (running: $MODE; it restarts after the update)"
 
 # ---- keep the current version until the new one is up
 rm -rf "$PREFIX/app.prev"; cp -R "$APP" "$PREFIX/app.prev"
@@ -63,7 +65,16 @@ restart() {
   case "$MODE" in
     systemd) systemctl --user restart scaleguard; sleep 5; systemctl --user is-active --quiet scaleguard ;;
     launchd) launchctl kickstart -k "gui/$(id -u)/io.scaleguard"; sleep 5; launchctl print "gui/$(id -u)/io.scaleguard" 2>/dev/null | grep -q "state = running" ;;
-    background) "$CMD" stop >/dev/null 2>&1 || true; "$CMD" start ;;
+    background)
+      "$CMD" stop >/dev/null 2>&1 || true
+      # one started without the command (no pid file) still holds the ports: stop it too
+      pids="$(jar_pids)"
+      if [ -n "$pids" ]; then
+        kill $pids 2>/dev/null || true
+        for _ in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(jar_pids)" ] && break; sleep 1; done
+        pids="$(jar_pids)"; [ -z "$pids" ] || kill -9 $pids 2>/dev/null || true
+      fi
+      "$CMD" start ;;
     stopped) true ;;
   esac
 }

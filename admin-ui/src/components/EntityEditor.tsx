@@ -339,6 +339,66 @@ const deliveryOf = (m: any): Delivery => (!isTrue(m.durable) ? "direct" : asText
 const mirrorsToTarget = (m: any) => m.target !== undefined && m.target !== null;
 const mirrorDestOk = (m: any) => mirrorsToTarget(m) ? !!asText(m.target).trim() : isUrl(asText(m.url));
 
+type PickItem = { key: string; title: React.ReactNode; sub?: React.ReactNode; search: string; editTo?: string; editLabel?: string; onPick?: () => void | Promise<void> };
+
+/** A searchable list of existing records to click instead of typing an ID; the chosen one is ticked. */
+function PickList({ items, value, onChange, label, searchPlaceholder, empty }: {
+    items: PickItem[]; value: string; onChange: (key: string) => void; label: string; searchPlaceholder: string; empty: React.ReactNode;
+}) {
+    const [q, setQ] = useState("");
+    const [busy, setBusy] = useState("");
+    const shown = items.filter(i => !q || i.search.toLowerCase().includes(q.toLowerCase()));
+    return (
+        <div className="space-y-2">
+            {items.length > 5 && (
+                <div className="relative">
+                    <FiSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input aria-label={searchPlaceholder} value={q} onChange={e => setQ(e.target.value)} placeholder={searchPlaceholder}
+                        className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-[13px] outline-none focus:border-teal-400 dark:border-white/10 dark:bg-white/[0.03]" />
+                </div>
+            )}
+            <div role="radiogroup" aria-label={label} className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
+                {!items.length ? <p className="py-3 text-[13px] text-slate-500">{empty}</p>
+                    : !shown.length ? <p className="py-3 text-[13px] text-slate-500">Nothing matches “{q}”.</p>
+                    : shown.map(i => {
+                        const selected = i.key === value;
+                        return (
+                            <div key={i.key} className="flex items-stretch gap-1.5">
+                                <button type="button" role="radio" aria-checked={selected} disabled={!!busy}
+                                    onClick={async () => { if (!i.onPick) { onChange(i.key); return; } setBusy(i.key); try { await i.onPick(); } finally { setBusy(""); } }}
+                                    className={`flex w-full items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${selected
+                                        ? "border-teal-400/60 bg-teal-400/[0.07] ring-1 ring-teal-400/30" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:hover:border-white/20 dark:hover:bg-white/[0.03]"}`}>
+                                    <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-teal-500 bg-teal-500 text-white" : "border-slate-300 dark:border-white/20"}`}>{selected && <FiCheck className="text-[10px]" />}</span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block text-[13px] font-semibold text-slate-900 dark:text-white">{i.title}</span>
+                                        {(i.sub || busy === i.key) && <span className="block font-mono text-[11.5px] text-slate-500 [overflow-wrap:anywhere]">{busy === i.key ? "Connecting…" : i.sub}</span>}
+                                    </span>
+                                </button>
+                                {i.editTo && (
+                                    <RouterLink to={i.editTo} target="_blank" title="Open in a new tab" aria-label={i.editLabel || "Open in a new tab"}
+                                        className="flex items-center rounded-xl border border-slate-200 px-2.5 text-slate-400 hover:text-slate-700 dark:border-white/10 dark:hover:text-slate-200"><FiExternalLink /></RouterLink>
+                                )}
+                            </div>
+                        );
+                    })}
+            </div>
+        </div>
+    );
+}
+
+/** Reload + "New …" (opens in a new tab, so the form being edited is kept). */
+function PickActions({ newTo, newLabel, onReload }: { newTo?: string; newLabel: string; onReload: () => void }) {
+    return (
+        <div className="flex items-center gap-1">
+            <button type="button" onClick={onReload} title="Reload the list" aria-label="Reload the list" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"><FiRefreshCw /></button>
+            {newTo && <RouterLink to={newTo} target="_blank"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5">
+                <FiPlus /> {newLabel} <FiExternalLink className="text-[11px] opacity-60" />
+            </RouterLink>}
+        </div>
+    );
+}
+
 /**
  * Where a route sends its traffic: one of the existing target systems (by group ID) or a cloud function. A function
  * runs through its own target (scheme "function"), which the server creates the first time it is picked.
@@ -350,91 +410,84 @@ function TargetPicker({ value, onChange, targets, functions, error, onPickFuncti
     const isFnTarget = (t: any) => asText(t.scheme).toLowerCase() === "function";
     const current = targets.find(t => (t.groupId || t.id) === value);
     const [mode, setMode] = useState<"target" | "function">(current && isFnTarget(current) ? "function" : "target");
-    const [q, setQ] = useState("");
-    const [busy, setBusy] = useState("");
     const currentIsFn = current ? isFnTarget(current) : null;
     useEffect(() => { if (currentIsFn !== null) setMode(currentIsFn ? "function" : "target"); }, [currentIsFn]);
 
     // targets that share a group ID are one destination (the route balances across them)
-    const groups = useMemo(() => {
+    const targetItems: PickItem[] = useMemo(() => {
         const m = new Map<string, any[]>();
         targets.filter(t => !isFnTarget(t)).forEach(t => { const g = t.groupId || t.id; if (g) m.set(g, [...(m.get(g) || []), t]); });
-        return Array.from(m.entries()).map(([groupId, members]) => ({ groupId, members }));
+        return Array.from(m.entries()).map(([g, members]) => {
+            const t = members[0];
+            return {
+                key: g, editTo: `/managehost/targetsystems/${t.id}`, editLabel: `Edit ${t.name || g}`,
+                search: g + " " + members.map(x => `${x.name} ${x.hostGroupId} ${x.basePath}`).join(" "),
+                title: <>{t.name || g}{members.length > 1 && <span className="ml-1.5 text-[11.5px] font-normal text-slate-500">+{members.length - 1} more in this group</span>}</>,
+                sub: `${asText(t.scheme) || "https"} → ${t.hostGroupId ? `backends ${t.hostGroupId}` : "no backends"}${t.basePath && t.basePath !== "/" ? ` · ${t.basePath}` : ""} · group ${g}`,
+            };
+        });
     }, [targets]);
-    const match = (text: string) => !q || text.toLowerCase().includes(q.toLowerCase());
-    const shownGroups = groups.filter(g => match(g.groupId + " " + g.members.map(t => `${t.name} ${t.hostGroupId} ${t.basePath}`).join(" ")));
-    const fnGroup = (f: { id: string }) => targets.find(t => isFnTarget(t) && asText(t.host) === f.id)?.groupId;
-    const shownFns = functions.filter(f => match(`${f.name} ${f.id}`));
-    const row = (selected: boolean) => `flex w-full items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${selected
-        ? "border-teal-400/60 bg-teal-400/[0.07] ring-1 ring-teal-400/30" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:hover:border-white/20 dark:hover:bg-white/[0.03]"}`;
-    const unknown = value && !current;
+    const fnItems: PickItem[] = functions.map(f => {
+        const g = targets.find(t => isFnTarget(t) && asText(t.host) === f.id)?.groupId;
+        return {
+            key: g || `fn:${f.id}`, search: `${f.name} ${f.id}`, onPick: g ? undefined : () => onPickFunction(f),
+            title: <span className="flex items-center gap-1.5"><FiCode className="text-slate-400" />{f.name}</span>,
+            sub: g ? `runs as target ${g}` : "first use creates its target",
+        };
+    });
 
     return (
         <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <Segmented id="f-target-mode" value={mode} onChange={v => { setMode(v); setQ(""); }} options={[
+                <Segmented id="f-target-mode" value={mode} onChange={setMode} options={[
                     { value: "target", label: "Target system", sub: "Proxy to your servers" }, { value: "function", label: "Cloud function", sub: "Answer with a script" },
                 ]} />
-                <div className="flex items-center gap-1">
-                    <button type="button" onClick={onReload} title="Reload the list" aria-label="Reload targets and functions" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"><FiRefreshCw /></button>
-                    <RouterLink to={mode === "target" ? "/managehost/targetsystems/new" : "/functions"} target="_blank"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5">
-                        <FiPlus /> {mode === "target" ? "New target" : "New function"} <FiExternalLink className="text-[11px] opacity-60" />
-                    </RouterLink>
-                </div>
+                <PickActions newTo={mode === "target" ? "/managehost/targetsystems/new" : "/functions"} newLabel={mode === "target" ? "New target" : "New function"} onReload={onReload} />
             </div>
-            <div className="relative">
-                <FiSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input aria-label={mode === "target" ? "Search targets" : "Search functions"} value={q} onChange={e => setQ(e.target.value)}
-                    placeholder={mode === "target" ? "Search targets by name, group or backend" : "Search functions"}
-                    className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-[13px] outline-none focus:border-teal-400 dark:border-white/10 dark:bg-white/[0.03]" />
-            </div>
-            <div role="radiogroup" aria-label={mode === "target" ? "Target systems" : "Cloud functions"} className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
-                {mode === "target" ? (
-                    !groups.length ? <p className="py-3 text-[13px] text-slate-500">No target systems yet. Create one with <b>New target</b>, then reload.</p>
-                        : !shownGroups.length ? <p className="py-3 text-[13px] text-slate-500">No target matches “{q}”.</p>
-                        : shownGroups.map(g => {
-                            const selected = g.groupId === value, t = g.members[0];
-                            return (
-                                <div key={g.groupId} className="flex items-stretch gap-1.5">
-                                    <button type="button" role="radio" aria-checked={selected} onClick={() => onChange(g.groupId)} className={row(selected)}>
-                                        <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-teal-500 bg-teal-500 text-white" : "border-slate-300 dark:border-white/20"}`}>{selected && <FiCheck className="text-[10px]" />}</span>
-                                        <span className="min-w-0 flex-1">
-                                            <span className="block text-[13px] font-semibold text-slate-900 dark:text-white">{t.name || g.groupId}{g.members.length > 1 && <span className="ml-1.5 text-[11.5px] font-normal text-slate-500">+{g.members.length - 1} more in this group</span>}</span>
-                                            <span className="block font-mono text-[11.5px] text-slate-500 [overflow-wrap:anywhere]">
-                                                {asText(t.scheme) || "https"} → {t.hostGroupId ? `backends ${t.hostGroupId}` : "no backends"}{t.basePath && t.basePath !== "/" ? ` · ${t.basePath}` : ""} · group {g.groupId}
-                                            </span>
-                                        </span>
-                                    </button>
-                                    <RouterLink to={`/managehost/targetsystems/${t.id}`} target="_blank" title="Open this target in a new tab" aria-label={`Edit ${t.name || g.groupId}`}
-                                        className="flex items-center rounded-xl border border-slate-200 px-2.5 text-slate-400 hover:text-slate-700 dark:border-white/10 dark:hover:text-slate-200"><FiExternalLink /></RouterLink>
-                                </div>
-                            );
-                        })
-                ) : (
-                    !functions.length ? <p className="py-3 text-[13px] text-slate-500">No cloud functions yet. Write one with <b>New function</b>, then reload.</p>
-                        : !shownFns.length ? <p className="py-3 text-[13px] text-slate-500">No function matches “{q}”.</p>
-                        : shownFns.map(f => {
-                            const g = fnGroup(f), selected = !!g && g === value;
-                            return (
-                                <button key={f.id} type="button" role="radio" aria-checked={selected} disabled={!!busy}
-                                    onClick={async () => { if (g) { onChange(g); return; } setBusy(f.id); try { await onPickFunction(f); } finally { setBusy(""); } }}
-                                    className={row(selected)}>
-                                    <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-teal-500 bg-teal-500 text-white" : "border-slate-300 dark:border-white/20"}`}>{selected && <FiCheck className="text-[10px]" />}</span>
-                                    <span className="min-w-0 flex-1">
-                                        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-900 dark:text-white"><FiCode className="text-slate-400" />{f.name}</span>
-                                        <span className="block font-mono text-[11.5px] text-slate-500">{busy === f.id ? "Connecting…" : g ? `runs as target ${g}` : "first use creates its target"}</span>
-                                    </span>
-                                </button>
-                            );
-                        })
-                )}
-            </div>
-            {unknown && <p className="text-[12px] text-amber-600 dark:text-amber-300">No target system has the group ID <span className="font-mono">{value}</span>, so this route can't forward traffic yet. Pick one above.</p>}
+            {mode === "target"
+                ? <PickList key="t" items={targetItems} value={value} onChange={onChange} label="Target systems" searchPlaceholder="Search targets by name, group or backend"
+                    empty={<>No target systems yet. Create one with <b>New target</b>, then reload.</>} />
+                : <PickList key="f" items={fnItems} value={value} onChange={onChange} label="Cloud functions" searchPlaceholder="Search functions"
+                    empty={<>No cloud functions yet. Write one with <b>New function</b>, then reload.</>} />}
+            {value && !current && <p className="text-[12px] text-amber-600 dark:text-amber-300">No target system has the group ID <span className="font-mono">{value}</span>, so this route can't forward traffic yet. Pick one above.</p>}
             {error && <p className="text-[12px] text-rose-600 dark:text-rose-300">{error}</p>}
             <details className="text-[12px] text-slate-500">
                 <summary className="cursor-pointer select-none">Type a group ID instead</summary>
                 <div className="mt-2 max-w-sm"><TextInput id="f-target" value={value} onChange={onChange} placeholder="t-my-service" mono error={!!error} /></div>
+            </details>
+        </div>
+    );
+}
+
+/** A host group to pick: the servers (host groups records) that share a group ID, with their addresses. */
+function HostGroupPicker({ id, value, onChange, hostGroups, error, onReload, newGroup, placeholder, newServer = true }: {
+    id: string; value: string; onChange: (groupId: string) => void; hostGroups: any[]; error?: string; onReload: () => void;
+    newGroup: string; placeholder: string; newServer?: boolean;
+}) {
+    const items: PickItem[] = useMemo(() => {
+        const m = new Map<string, any[]>();
+        hostGroups.forEach(h => { if (h?.groupId) m.set(h.groupId, [...(m.get(h.groupId) || []), h]); });
+        return Array.from(m.entries()).map(([g, members]) => {
+            const active = members.filter(h => h.active !== false && h.active !== "false");
+            return {
+                key: g, editTo: `/managehost/hostgroups/${members[0].id}`, editLabel: `Edit a server in ${g}`,
+                search: g + " " + members.map(h => `${h.name || ""} ${h.host}:${h.port}`).join(" "),
+                title: <>{g}<span className="ml-1.5 text-[11.5px] font-normal text-slate-500">{members.length} server{members.length > 1 ? "s" : ""}{active.length < members.length ? `, ${members.length - active.length} disabled` : ""}</span></>,
+                sub: members.slice(0, 4).map(h => `${asText(h.scheme) ? h.scheme + "://" : ""}${h.host}${h.port ? ":" + h.port : ""}`).join("  ·  ") + (members.length > 4 ? `  · +${members.length - 4} more` : ""),
+            };
+        });
+    }, [hostGroups]);
+    const unknown = value && !items.some(i => i.key === value);
+    return (
+        <div className="space-y-3">
+            <div className="flex justify-end"><PickActions newTo={newServer ? "/managehost/hostgroups/new" : undefined} newLabel="New server" onReload={onReload} /></div>
+            <PickList items={items} value={value} onChange={onChange} label="Host groups" searchPlaceholder="Search groups by ID or server address"
+                empty={<>No host groups yet. Add a server with <b>New server</b>, then reload.</>} />
+            {unknown && <p className="text-[12px] text-amber-600 dark:text-amber-300">No server is in the group <span className="font-mono">{value}</span> yet.</p>}
+            {error && <p className="text-[12px] text-rose-600 dark:text-rose-300">{error}</p>}
+            <details className="text-[12px] text-slate-500" open={!items.length || !!unknown}>
+                <summary className="cursor-pointer select-none">{newGroup}</summary>
+                <div className="mt-2 max-w-sm"><TextInput id={id} value={value} onChange={onChange} placeholder={placeholder} mono error={!!error} /></div>
             </details>
         </div>
     );
@@ -729,6 +782,9 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
         get("/config/targetsystems").then(d => d && setTargets(d.targetsystems || []));
         get("/functions").then(d => d && setFunctions(d.functions || []));
     }, [host, headers]);
+    const reloadHostGroups = useCallback(() => {
+        axios.get(`${host}/config/hostgroups?scaleguard=true`, { headers }).then(r => setHostGroups(r.data?.hostgroups || [])).catch(() => {});
+    }, [host, headers]);
     const pickFunction = useCallback(async (fn: { id: string; name: string }) => {
         try {
             const r = await axios.post(`${host}/functions/${encodeURIComponent(fn.id)}/target?scaleguard=true`, {}, { headers });
@@ -1003,7 +1059,6 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
         </>
     );
 
-    const groupIds: string[] = Array.from(new Set(hostGroups.map((h: any) => h.groupId).filter(Boolean))) as string[];
 
     const targetSections = (
         <>
@@ -1023,11 +1078,13 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                     ]} />
                 </Field>
                 )}
-                {!isFn && <Field label="Host group" required htmlFor="f-hg" error={err("hostGroupId")}
-                    hint={groupIds.length ? `${groupIds.length} host group${groupIds.length > 1 ? "s" : ""} available. Pick one or type a new ID.` : "The group of servers that handle this route."}>
-                    <TextInput id="f-hg" list="dl-hg" value={draft.hostGroupId} onChange={v => set("hostGroupId", v)} placeholder="h-orders" mono error={!!err("hostGroupId")} />
-                    <datalist id="dl-hg">{groupIds.map(g => <option key={g} value={g} />)}</datalist>
-                </Field>}
+                {!isFn && (
+                    <div className="sm:col-span-2">
+                        <p className="mb-2 text-[13px] font-medium text-slate-700 dark:text-slate-200">Host group <span className="text-rose-500">*</span> <span className="font-normal text-slate-500">· the servers that handle this target</span></p>
+                        <HostGroupPicker id="f-hg" value={asText(draft.hostGroupId)} onChange={v => set("hostGroupId", v)} hostGroups={hostGroups}
+                            error={err("hostGroupId")} onReload={reloadHostGroups} newGroup="Type a group ID instead" placeholder="h-orders" />
+                    </div>
+                )}
                 <Field label="Group ID" htmlFor="f-group" hint="Sources route here using this ID.">
                     <TextInput id="f-group" value={draft.groupId} onChange={v => set("groupId", v)} placeholder="t-orders" mono />
                 </Field>
@@ -1152,11 +1209,11 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             </Section>
 
             <Section id="sec-group" icon={FiGitBranch} title="Group & role" description="Which group this server joins and whether it takes traffic now.">
-                <Field label="Host group" required htmlFor="f-group" error={err("groupId")} span={2}
-                    hint={groupIds.length ? "Pick an existing group or type a new ID to start one." : "Servers with the same group ID are balanced together."}>
-                    <TextInput id="f-group" list="dl-hg" value={draft.groupId} onChange={v => set("groupId", v)} placeholder="h-orders" mono error={!!err("groupId")} />
-                    <datalist id="dl-hg">{groupIds.map(g => <option key={g} value={g} />)}</datalist>
-                </Field>
+                <div className="sm:col-span-2">
+                    <p className="mb-2 text-[13px] font-medium text-slate-700 dark:text-slate-200">Host group <span className="text-rose-500">*</span> <span className="font-normal text-slate-500">· servers in the same group are balanced together</span></p>
+                    <HostGroupPicker id="f-group" value={asText(draft.groupId)} onChange={v => set("groupId", v)} hostGroups={hostGroups}
+                        error={err("groupId")} onReload={reloadHostGroups} newGroup="Start a new group" placeholder="h-orders" newServer={false} />
+                </div>
                 <Field label="Role" required htmlFor="f-type" span={2}>
                     <Segmented id="f-type" value={(asText(draft.type) || "active").toLowerCase()} onChange={v => set("type", v)} options={[
                         { value: "active", label: "Active", sub: "Takes traffic" }, { value: "standby", label: "Backup", sub: "Only when actives can't" },

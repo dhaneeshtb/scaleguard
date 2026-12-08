@@ -91,14 +91,7 @@ build_from() {                      # $1 = checkout directory
   src="$1"
   command -v mvn >/dev/null 2>&1 || die "Maven is needed to build from source (https://maven.apache.org). Or install a release: curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh"
   [ "$JAVA_OK" = yes ] || die "building needs Java 25 (see above)"
-  jar="$(ls "$src"/target/scaleguard-*-SNAPSHOT.jar 2>/dev/null | head -n1 || true)"
-  if [ -z "$jar" ] || [ -n "$(find "$src/src" "$src/pom.xml" -newer "$jar" -print -quit 2>/dev/null)" ]; then
-    say "Building the jar (a few minutes the first time)"
-    (cd "$src" && mvn -q -DskipTests package) || die "the Maven build failed"
-    jar="$(ls "$src"/target/scaleguard-*-SNAPSHOT.jar | head -n1)"
-  else
-    say "Jar is up to date: $jar"
-  fi
+  # the admin UI first: the jar build puts it inside the jar
   if [ -f "$src/adminui/index.html" ] && [ -z "$(find "$src/admin-ui/src" "$src/admin-ui/package.json" -newer "$src/adminui/index.html" -print -quit 2>/dev/null)" ]; then
     say "Admin UI is up to date"
   elif command -v npm >/dev/null 2>&1; then
@@ -107,9 +100,17 @@ build_from() {                      # $1 = checkout directory
   else
     warn "npm not found: the admin UI is not built (install Node.js and re-run, or use a release)"
   fi
+  jar="$(ls "$src"/target/scaleguard-*-SNAPSHOT.jar 2>/dev/null | head -n1 || true)"
+  if [ -z "$jar" ] || [ -n "$(find "$src/src" "$src/pom.xml" "$src/adminui" -newer "$jar" -print -quit 2>/dev/null)" ]; then
+    say "Building the jar (a few minutes the first time)"
+    (cd "$src" && mvn -q -DskipTests package) || die "the Maven build failed"
+    jar="$(ls "$src"/target/scaleguard-*-SNAPSHOT.jar | head -n1)"
+  else
+    say "Jar is up to date: $jar"
+  fi
   rm -rf "$APP.new"; mkdir -p "$APP.new"
   cp "$jar" "$APP.new/scaleguard.jar"
-  [ -d "$src/adminui" ] && cp -R "$src/adminui" "$APP.new/adminui"
+  return 0                          # the admin UI is inside the jar
 }
 
 if [ "$FROM_SOURCE" = no ] && [ -f "$SCRIPT_DIR/pom.xml" ] && [ -d "$SCRIPT_DIR/src" ]; then

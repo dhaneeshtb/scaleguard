@@ -12,6 +12,8 @@
     <maven.compiler.target>25</maven.compiler.target>
     <netty.version>4.2.18.Final</netty.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- the built admin UI (admin-ui/build.sh puts it here) goes into the jar; -Dui.dir=none builds without it -->
+    <ui.dir>${project.basedir}/adminui</ui.dir>
     <io.jsonwebtoken.jjwt.version>0.2</io.jsonwebtoken.jjwt.version>
     <graalvm.version>0.10.2</graalvm.version>
   </properties>
@@ -245,6 +247,10 @@
   </dependencies>
 
   <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <resource><directory>${ui.dir}</directory><targetPath>adminui</targetPath></resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

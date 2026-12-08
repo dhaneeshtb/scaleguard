@@ -63,7 +63,17 @@ public class HttpStaticFileServerHandler extends SimpleChannelInboundHandler<Ful
 
         File file = new File(path);
         if (file.isHidden() || !file.exists()) {
-            sendError(ctx, NOT_FOUND);
+            // no adminui/ folder next to the server: serve the copy built into the jar
+            byte[] embedded = embedded(defaulttHtml != null ? defaulttHtml : uri);
+            if (embedded == null) { sendError(ctx, NOT_FOUND); return; }
+            FullHttpResponse res = new DefaultFullHttpResponse(HTTP_1_1, OK, Unpooled.wrappedBuffer(embedded));
+            HttpUtil.setContentLength(res, embedded.length);
+            setContentTypeHeader(res, new File(path));
+            // hashed static/ files never change; index.html and the rest must be re-read after an update
+            res.headers().set(HttpHeaderNames.CACHE_CONTROL, uri.contains("/static/") ? "public, max-age=31536000, immutable" : "no-cache");
+            if (!keepAlive) res.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
+            ChannelFuture f = ctx.writeAndFlush(res);
+            if (!keepAlive) f.addListener(ChannelFutureListener.CLOSE);
             return;
         }
 
@@ -176,6 +186,23 @@ public class HttpStaticFileServerHandler extends SimpleChannelInboundHandler<Ful
         if (ctx.channel().isActive()) {
             sendError(ctx, INTERNAL_SERVER_ERROR);
         }
+    }
+
+    private static final java.util.concurrent.ConcurrentHashMap<String, byte[]> EMBEDDED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final byte[] MISSING = new byte[0];
+
+    /** The admin UI file built into the jar (under adminui/), or null. Only adminui/ paths, never "..". */
+    static byte[] embedded(String uriOrPath) {
+        String p = uriOrPath.split("[?#]", 2)[0];
+        try { p = URLDecoder.decode(p, "UTF-8"); } catch (Exception e) { return null; }
+        p = p.replaceFirst("^/+", "");
+        if (!p.startsWith("adminui/") || p.contains("..") || p.contains("\\")) return null;
+        byte[] b = EMBEDDED.computeIfAbsent(p, k -> {
+            try (java.io.InputStream in = HttpStaticFileServerHandler.class.getClassLoader().getResourceAsStream(k)) {
+                return in == null ? MISSING : in.readAllBytes();
+            } catch (java.io.IOException e) { return MISSING; }
+        });
+        return b.length == 0 ? null : b;
     }
 
     private static final Pattern INSECURE_URI = Pattern.compile(".*[<>&\"].*");

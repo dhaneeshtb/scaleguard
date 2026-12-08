@@ -535,7 +535,7 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
                     </button>
                 </div>}>
             {err && <p className="mb-3 text-[13px] text-rose-600 dark:text-rose-300">{err}</p>}
-            {!r ? <p className="text-[13px] text-slate-500">{busy ? `Fetching ${chosen}'s sitemaps and pages; this can take up to a minute.` : "Pick a site and run the audit. It fetches up to 40 pages, so it runs only when you ask."}</p> : (
+            {r?.error ? <p className="text-[13px] text-rose-600 [overflow-wrap:anywhere] dark:text-rose-300">{r.error}</p> : !r ? <p className="text-[13px] text-slate-500">{busy ? `Fetching ${chosen}'s sitemaps and pages; this can take up to a minute.` : "Pick a site and run the audit. It fetches up to 40 pages, so it runs only when you ask."}</p> : (
                 <div className="space-y-5">
                     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                         <Kpi label="Pages in sitemaps" value={fmt(cov.urls)} sub={`${fmt(cov.sitemaps.length)} sitemap${cov.sitemaps.length === 1 ? "" : "s"} · robots.txt ${r.robots.status}`} />
@@ -543,10 +543,13 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
                         <Kpi label="Crawled by AI" value={pct(cov.crawledByAi, cov.urls)} sub={`${fmt(cov.crawledByAi)} of ${fmt(cov.urls)} in 30 days`} />
                         <Kpi label="Never crawled" value={fmt(cov.notCrawledCount)} sub="in the sitemap, fetched by nobody" tone={cov.notCrawledCount ? "warn" : undefined} />
                     </div>
-                    {cov.sitemaps.some((m: any) => m.error) || !r.robots.sitemaps.length ? (
-                        <ul className="space-y-1 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3 text-[12.5px] text-slate-700 dark:text-slate-200">
+                    {(r.notes || []).length || cov.sitemaps.some((m: any) => m.error) || !r.robots.sitemaps.length ? (
+                        <ul className="space-y-1.5 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3 text-[12.5px] text-slate-700 dark:text-slate-200">
+                            {(r.notes || []).map((n: any) => (
+                                <li key={n.text} className="flex items-start gap-2"><Pill tone={n.level === "error" ? "bad" : "warn"}>{n.level === "error" ? "Fix" : "Note"}</Pill><span className="[overflow-wrap:anywhere]">{n.text}</span></li>
+                            ))}
                             {!r.robots.sitemaps.length && <li>robots.txt lists no sitemap: add <code>Sitemap: {r.base}/sitemap.xml</code> so every crawler finds it.</li>}
-                            {cov.sitemaps.filter((m: any) => m.error).map((m: any) => <li key={m.url} className="[overflow-wrap:anywhere]"><span className="font-mono">{m.url}</span>: {m.error}</li>)}
+                            {cov.sitemaps.filter((m: any) => m.error).map((m: any) => <li key={m.url} className="[overflow-wrap:anywhere]"><span className="font-mono">{m.readFrom || m.url}</span>: {m.error}</li>)}
                         </ul>
                     ) : null}
                     <div className="grid gap-5 xl:grid-cols-3">

@@ -155,23 +155,83 @@ public class SeoAuditTest {
                 return p != null ? p : page(200, "text/html", GOOD);
             };
 
-            Map<String, Object> r = SeoAudit.run(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, "SITE.test", f);
+            Map<String, Object> r = SeoAudit.run(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, "SITE.test", f, null);
             Map<String, Object> cov = (Map<String, Object>) r.get("coverage");
-            assertEquals(4, cov.get("urls"));
+            assertEquals("other.test/x counts by its path", 5, cov.get("urls"));
             assertEquals(1, cov.get("otherHosts"));
             assertEquals(1, cov.get("crawledBySearch"));
             assertEquals(2, cov.get("crawledByAi"));
-            assertEquals(List.of("/", "/services/criminal"), ((List<Map<String, Object>>) cov.get("notCrawled")).stream().map(x -> x.get("path")).toList());
+            assertEquals(List.of("/", "/services/criminal", "/x"), ((List<Map<String, Object>>) cov.get("notCrawled")).stream().map(x -> x.get("path")).toList());
             assertEquals(List.of("/blog/a"), ((List<Map<String, Object>>) cov.get("noSearch")).stream().map(x -> x.get("path")).toList());
             assertEquals(List.of("/promo"), ((List<Map<String, Object>>) cov.get("notInSitemap")).stream().map(x -> x.get("path")).toList());
-            assertFalse("never follows a sitemap on another host", fetched.stream().anyMatch(u -> u.contains("169.254")));
+            assertFalse("never fetches another host", fetched.stream().anyMatch(u -> u.contains("169.254") || u.contains("other.test")));
+            assertTrue("reads it from this site instead", fetched.contains("https://site.test/latest.xml"));
+            assertTrue(r.get("notes").toString().contains("listed under other.test"));
 
             List<Map<String, Object>> health = (List<Map<String, Object>>) r.get("health");
             assertEquals("home first, then crawled pages, then sitemap pages nobody crawls",
-                    List.of("/", "/services/civil", "/blog/a", "/promo", "/services/criminal"), health.stream().map(h -> h.get("path")).toList());
+                    List.of("/", "/services/civil", "/blog/a", "/promo", "/services/criminal", "/x"), health.stream().map(h -> h.get("path")).toList());
             assertEquals(false, health.get(3).get("inSitemap"));
 
-            assertThrows(IllegalArgumentException.class, () -> SeoAudit.run(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, "evil.test", f));
+            assertThrows(IllegalArgumentException.class, () -> SeoAudit.run(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, "evil.test", f, null));
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void proxiedSitesWithRedirectsAndUpstreamAddressesAreAudited() throws Exception {
+        try (Connection db = db()) {
+            row(db, 1000, "66.249.66.1", "GET", "/services/civil-laws", GOOGLEBOT, null);
+            // like a Framer site behind the proxy: http redirects to https and www, and robots.txt and the sitemap
+            // name the upstream's own domain
+            Map<String, SeoAudit.Page> site = new HashMap<>();
+            site.put("http://site.test/robots.txt", new SeoAudit.Page(301, Map.of("location", "https://www.site.test/robots.txt"), new byte[0], 1));
+            site.put("https://www.site.test/robots.txt", page(200, "text/plain", "Sitemap: https://x-659802.framer.app/sitemap.xml"));
+            site.put("https://www.site.test/sitemap.xml", page(200, "application/xml",
+                    "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>https://x-659802.framer.app/</loc></url>"
+                            + "<url><loc>https://x-659802.framer.app/services/civil-laws</loc></url></urlset>"));
+            List<String> fetched = java.util.Collections.synchronizedList(new ArrayList<>());
+            SeoAudit.Fetcher unreachable = url -> { throw new java.net.ConnectException("Connection refused"); };
+            SeoAudit.Fetcher viaProxy = url -> {
+                fetched.add(url);
+                SeoAudit.Page p = site.get(url);
+                if (p == null && url.startsWith("https://site.test")) throw new javax.net.ssl.SSLHandshakeException("no certificate for site.test");
+                return p != null ? p : page(200, "text/html", GOOD);
+            };
+
+            Map<String, Object> r = SeoAudit.run(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, "site.test", unreachable, viaProxy);
+            assertEquals("followed the redirect to www over https", "https://www.site.test", r.get("base"));
+            Map<String, Object> cov = (Map<String, Object>) r.get("coverage");
+            assertEquals(2, cov.get("urls"));
+            assertEquals(1, cov.get("crawledBySearch"));
+            assertTrue(fetched.contains("https://www.site.test/sitemap.xml"));
+            assertFalse(fetched.stream().anyMatch(u -> u.contains("framer.app")));
+            String notes = r.get("notes").toString();
+            assertTrue(notes, notes.contains("fetched through this proxy"));
+            assertTrue(notes, notes.contains("robots.txt lists sitemaps on x-659802.framer.app"));
+            assertTrue(notes, notes.contains("2 sitemap pages are listed under x-659802.framer.app"));
+
+            Map<String, Object> down = SeoAudit.run(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, "site.test", unreachable, unreachable);
+            assertTrue(down.get("error").toString().contains("Connection refused"));
+        }
+    }
+
+    @Test
+    public void redirectsToAnotherSiteAreNotFollowed() {
+        SeoAudit.Fetcher f = url -> new SeoAudit.Page(302, Map.of("location", "http://169.254.169.254/"), new byte[0], 1);
+        Exception e = assertThrows(java.io.IOException.class, () -> SeoAudit.follow(f, "https://site.test/robots.txt", "site.test"));
+        assertTrue(e.getMessage().contains("another site"));
+        assertTrue(SeoAudit.sameSite("www.site.test", "site.test"));
+        assertFalse(SeoAudit.sameSite("evil-site.test", "site.test"));
+    }
+
+    @Test
+    public void parsesRawResponsesIncludingChunked() throws Exception {
+        String raw = "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n<urls\r\n4\r\net/>\r\n0\r\n\r\n";
+        SeoAudit.Page p = SeoAudit.parse(raw.getBytes(StandardCharsets.ISO_8859_1), 3);
+        assertEquals(200, p.status());
+        assertEquals("<urlset/>", p.text());
+        assertEquals("text/xml", p.header("content-type"));
+        assertThrows(java.io.IOException.class, () -> SeoAudit.parse("garbage".getBytes(StandardCharsets.ISO_8859_1), 1));
     }
 }

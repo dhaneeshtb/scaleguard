@@ -53,7 +53,11 @@ final class SeoAudit {
         Page get(String url) throws Exception;
     }
 
-    static Map<String, Object> run(SeoAnalytics.Query q, String where, List<Object> p, long from, String host, Fetcher f) throws Exception {
+    /**
+     * {@code f} fetches public addresses; {@code local} (nullable) fetches through this proxy on loopback, used when the
+     * site can't be reached from the server (no hairpin NAT, private DNS, firewall).
+     */
+    static Map<String, Object> run(SeoAnalytics.Query q, String where, List<Object> p, long from, String host, Fetcher f, Fetcher local) throws Exception {
         host = host.trim().toLowerCase(Locale.ROOT);
         List<Object> hp = new ArrayList<>(p);
         hp.add(host);
@@ -63,58 +67,88 @@ final class SeoAudit {
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("host", host);
-        String base = "https://" + host;
-        Page robots;
-        try {
-            robots = f.get(base + "/robots.txt");
-        } catch (Exception e) {
-            base = "http://" + host;   // no TLS on this site
-            robots = f.get(base + "/robots.txt");
+        List<Map<String, String>> notes = new ArrayList<>();
+        out.put("notes", notes);
+
+        // ---- reach the site: its public address (https, then http), else through this proxy on loopback
+        String base = null;
+        Fetcher use = f;
+        Fetched robots = null;
+        List<String> tried = new ArrayList<>();
+        for (Object[] way : local == null ? new Object[][]{{f, "https"}, {f, "http"}} : new Object[][]{{f, "https"}, {f, "http"}, {local, "https"}, {local, "http"}}) {
+            Fetcher x = (Fetcher) way[0];
+            String b = way[1] + "://" + host;
+            try {
+                robots = follow(x, b + "/robots.txt", host);
+                use = x;
+                base = robots.origin();
+                if (x == local) notes.add(issue("warn", "Couldn't reach " + host + " from this server (" + String.join("; ", tried)
+                        + "), so pages were fetched through this proxy directly. Crawlers on the internet reach it the normal way."));
+                break;
+            } catch (Exception e) {
+                tried.add(b + ": " + reason(e));
+            }
+        }
+        if (robots == null) {
+            out.put("error", "Couldn't reach " + host + ": " + String.join("; ", tried));
+            return out;
         }
         out.put("base", base);
 
-        // ---- robots.txt and sitemaps
+        // ---- robots.txt and sitemaps. A sitemap or page address on another host (the upstream's own domain, such as
+        // site.framer.app) is read from this site at the same path: the proxy serves the same file there.
         List<String> listed = new ArrayList<>();
-        if (robots.status() == 200) {
-            for (String line : robots.text().split("\n")) {
+        if (robots.page().status() == 200) {
+            for (String line : robots.page().text().split("\n")) {
                 String l = line.trim();
                 if (l.toLowerCase(Locale.ROOT).startsWith("sitemap:")) listed.add(l.substring(8).trim());
             }
         }
-        out.put("robots", Map.of("status", robots.status(), "sitemaps", listed));
+        out.put("robots", Map.of("status", robots.page().status(), "sitemaps", listed));
+        Set<String> foreign = new java.util.TreeSet<>();
+        for (String sm : listed) if (!sameSite(hostOf(sm), host)) foreign.add(hostOf(sm));
+        if (!foreign.isEmpty()) notes.add(issue("error", "robots.txt lists sitemaps on " + String.join(", ", foreign)
+                + ", not on " + host + ". Search engines only trust a sitemap on the site's own domain: point it to " + base + "/sitemap.xml."));
         if (listed.isEmpty()) listed.add(base + "/sitemap.xml");
 
         Set<String> paths = new LinkedHashSet<>();
         List<Map<String, Object>> maps = new ArrayList<>();
+        Set<String> locHosts = new java.util.TreeSet<>();
         int otherHosts = 0;
         Deque<String> queue = new ArrayDeque<>(listed);
         Set<String> seen = new java.util.HashSet<>();
         while (!queue.isEmpty() && maps.size() < MAX_SITEMAPS) {
             String url = queue.poll();
-            if (!seen.add(url)) continue;
+            String own = onSite(url, base, host);
+            if (!seen.add(own)) continue;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("url", url);
+            if (!own.equals(url)) m.put("readFrom", own);
             maps.add(m);
-            if (!host.equals(hostOf(url))) { m.put("error", "On another host: not read"); continue; }
             try {
-                Page sm = f.get(url);
+                Page sm = follow(use, own, host).page();
                 m.put("status", sm.status());
                 if (sm.status() != 200) { m.put("error", "Returns " + sm.status()); continue; }
                 String xml = xml(sm.body());
                 List<String> locs = locs(xml);
                 if (xml.contains("<sitemapindex")) { queue.addAll(locs); m.put("sitemaps", locs.size()); continue; }
+                if (!xml.contains("<urlset")) { m.put("error", "Not a sitemap (no <urlset> or <sitemapindex>)"); continue; }
                 int n = 0;
                 for (String loc : locs) {
-                    if (!host.equals(hostOf(loc))) { otherHosts++; continue; }
+                    String lh = hostOf(loc);
+                    if (!sameSite(lh, host)) { otherHosts++; if (!lh.isEmpty()) locHosts.add(lh); }
                     if (paths.size() >= MAX_URLS) break;
                     paths.add(pathOf(loc));
                     n++;
                 }
                 m.put("urls", n);
             } catch (Exception e) {
-                m.put("error", "Couldn't read it: " + e.getMessage());
+                m.put("error", "Couldn't read it: " + reason(e));
             }
         }
+        if (otherHosts > 0) notes.add(issue("error", otherHosts + " sitemap " + (otherHosts == 1 ? "page is" : "pages are") + " listed under "
+                + String.join(", ", locHosts) + " instead of " + host + ": search engines index that address, not yours. Set the site's"
+                + " domain in the website builder, or rewrite the sitemap. Coverage below compares them by path."));
 
         // ---- what crawlers and visitors did, per page of this host
         Map<String, Map<String, Object>> stats = new HashMap<>();
@@ -170,6 +204,7 @@ final class SeoAudit {
         notCrawled.stream().limit(MAX_PAGES).forEach(s -> pick.add((String) s.get("path")));
         List<String> audit = pick.stream().limit(MAX_PAGES).toList();
         String b = base;
+        Fetcher u = use;
         List<Map<String, Object>> health = new ArrayList<>();
         try (ExecutorService ex = Executors.newFixedThreadPool(6, Thread.ofVirtual().name("seo-audit-", 0).factory())) {
             List<Future<Map<String, Object>>> fs = new ArrayList<>();
@@ -177,7 +212,7 @@ final class SeoAudit {
                 fs.add(ex.submit(() -> {
                     Map<String, Object> h;
                     try {
-                        h = health(path, f.get(b + path), b);
+                        h = health(path, u.get(b + path), b);
                     } catch (Exception e) {
                         h = new LinkedHashMap<>();
                         h.put("path", path);
@@ -359,6 +394,126 @@ final class SeoAudit {
     }
 
     // ------------------------------------------------------------------ fetching
+
+    /** A page and the origin (scheme://host) it finally came from. */
+    record Fetched(Page page, String origin) {}
+
+    /**
+     * GET, following up to 5 redirects within the site (http ↔ https, www. ↔ bare domain, other paths). A redirect to
+     * another site is not followed: it is an error for robots.txt and sitemaps.
+     */
+    static Fetched follow(Fetcher f, String url, String host) throws Exception {
+        for (int hop = 0; ; hop++) {
+            Page pg = f.get(url);
+            String loc = pg.header("location");
+            if (pg.status() < 300 || pg.status() >= 400 || loc.isBlank()) return new Fetched(pg, origin(url));
+            String next = URI.create(url).resolve(loc.trim()).toString();
+            if (!sameSite(hostOf(next), host)) throw new java.io.IOException("redirects to another site: " + next);
+            if (hop == 4) throw new java.io.IOException("too many redirects");
+            url = next;
+        }
+    }
+
+    /** The same site: equal, or one is the other with "www.". */
+    static boolean sameSite(String a, String b) {
+        String x = a.startsWith("www.") ? a.substring(4) : a, y = b.startsWith("www.") ? b.substring(4) : b;
+        return !x.isEmpty() && x.equals(y);
+    }
+
+    /** The URL on this site: a URL on another host becomes the same path and query here. */
+    static String onSite(String url, String base, String host) {
+        if (sameSite(hostOf(url), host)) return url;
+        URI u = URI.create(url.trim());
+        return base + (u.getRawPath() == null || u.getRawPath().isEmpty() ? "/" : u.getRawPath()) + (u.getRawQuery() == null ? "" : "?" + u.getRawQuery());
+    }
+
+    private static String origin(String url) {
+        URI u = URI.create(url);
+        return u.getScheme() + "://" + u.getRawAuthority();
+    }
+
+    private static String reason(Throwable e) {
+        while (e.getCause() != null && (e.getMessage() == null || e.getMessage().isBlank())) e = e.getCause();
+        String m = e.getMessage();
+        return m == null || m.isBlank() ? e.getClass().getSimpleName() : m;
+    }
+
+    /**
+     * Fetches through this proxy on loopback, with the site's Host header (and SNI for https), so it gets what the
+     * proxy serves for that site. Ports: the host's own port, else -Dport / -Dsport (80 / 443). HTTP/1.0 keeps the
+     * response unchunked; the TLS certificate isn't checked because the peer is this process.
+     */
+    static Fetcher local(String host) {
+        URI h = URI.create("http://" + host);
+        int http = h.getPort() > 0 ? h.getPort() : Integer.parseInt(System.getProperty("port", "80"));
+        int https = h.getPort() > 0 ? h.getPort() : Integer.parseInt(System.getProperty("sport", "443"));
+        return url -> {
+            URI u = URI.create(url);
+            String target = (u.getRawPath() == null || u.getRawPath().isEmpty() ? "/" : u.getRawPath()) + (u.getRawQuery() == null ? "" : "?" + u.getRawQuery());
+            boolean tls = "https".equals(u.getScheme());
+            return raw(h.getHost(), host, tls ? https : http, tls, target);
+        };
+    }
+
+    private static Page raw(String name, String hostHeader, int port, boolean tls, String target) throws Exception {
+        long t0 = System.nanoTime();
+        java.net.Socket s = new java.net.Socket();
+        s.connect(new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), port), 3000);
+        s.setSoTimeout(10_000);
+        if (tls) {
+            javax.net.ssl.SSLContext ctx = javax.net.ssl.SSLContext.getInstance("TLS");
+            ctx.init(null, new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager() {
+                public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a) {}
+                public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a) {}
+                public java.security.cert.X509Certificate[] getAcceptedIssuers() { return new java.security.cert.X509Certificate[0]; }
+            }}, null);
+            javax.net.ssl.SSLSocket ss = (javax.net.ssl.SSLSocket) ctx.getSocketFactory().createSocket(s, name, port, true);
+            if (!name.matches("[0-9.]+|.*:.*")) {
+                javax.net.ssl.SSLParameters sp = ss.getSSLParameters();
+                sp.setServerNames(List.of(new javax.net.ssl.SNIHostName(name)));
+                ss.setSSLParameters(sp);
+            }
+            ss.startHandshake();
+            s = ss;
+        }
+        try (java.net.Socket sock = s) {
+            sock.getOutputStream().write(("GET " + target + " HTTP/1.0\r\nHost: " + hostHeader + "\r\nUser-Agent: " + UA
+                    + "\r\nAccept: text/html,application/xml;q=0.9,*/*;q=0.8\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            byte[] all = sock.getInputStream().readNBytes(MAX_BYTES + 65_536);
+            return parse(all, (System.nanoTime() - t0) / 1_000_000);
+        }
+    }
+
+    /** An HTTP/1.x response: status line, headers, body (de-chunked if needed). */
+    static Page parse(byte[] all, long ms) throws java.io.IOException {
+        int i = -1;
+        for (int k = 0; k + 3 < all.length; k++) if (all[k] == '\r' && all[k + 1] == '\n' && all[k + 2] == '\r' && all[k + 3] == '\n') { i = k; break; }
+        if (i < 0) throw new java.io.IOException("no HTTP response");
+        String[] lines = new String(all, 0, i, StandardCharsets.ISO_8859_1).split("\r\n");
+        String[] sl = lines[0].split(" ");
+        if (sl.length < 2 || !sl[0].startsWith("HTTP/")) throw new java.io.IOException("no HTTP response");
+        Map<String, String> headers = new HashMap<>();
+        for (int k = 1; k < lines.length; k++) {
+            int c = lines[k].indexOf(':');
+            if (c > 0) headers.merge(lines[k].substring(0, c).trim().toLowerCase(Locale.ROOT), lines[k].substring(c + 1).trim(), (a, b) -> a + ", " + b);
+        }
+        byte[] body = java.util.Arrays.copyOfRange(all, i + 4, all.length);
+        if (headers.getOrDefault("transfer-encoding", "").toLowerCase(Locale.ROOT).contains("chunked")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            int at = 0;
+            while (at < body.length) {
+                int e = at;
+                while (e + 1 < body.length && !(body[e] == '\r' && body[e + 1] == '\n')) e++;
+                int size = Integer.parseInt(new String(body, at, e - at, StandardCharsets.ISO_8859_1).split(";")[0].trim(), 16);
+                if (size == 0) break;
+                out.write(body, e + 2, Math.min(size, body.length - e - 2));
+                at = e + 2 + size + 2;
+            }
+            body = out.toByteArray();
+        }
+        if (body.length > MAX_BYTES) body = java.util.Arrays.copyOf(body, MAX_BYTES);
+        return new Page(Integer.parseInt(sl[1]), headers, body, ms);
+    }
 
     private static final HttpClient HTTP = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(Duration.ofSeconds(5)).build();

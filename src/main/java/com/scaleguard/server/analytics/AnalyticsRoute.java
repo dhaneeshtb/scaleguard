@@ -253,7 +253,7 @@ public class AnalyticsRoute implements RequestRoute {
         List<Object> p = new ArrayList<>();
         String w = filters(range, Map.of("route", q.getOrDefault("route", ""), "node", q.getOrDefault("node", "")), p);
         Map<String, Object> out = SeoAudit.run((sql, params, max) -> store.query(sql, params, max, 15).records(),
-                w, p, (Long) p.get(0), q.get("host"), SeoAudit.HTTP_FETCHER);
+                w, p, (Long) p.get(0), q.get("host"), SeoAudit.HTTP_FETCHER, SeoAudit.local(q.get("host").trim().toLowerCase(Locale.ROOT)));
         out.put("range", range);
         return out;
     }

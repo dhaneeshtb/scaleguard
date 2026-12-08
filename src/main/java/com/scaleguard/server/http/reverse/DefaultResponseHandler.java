@@ -47,13 +47,14 @@ public class DefaultResponseHandler {
         return jsonStr;
     }
 
-    public void handle(final ChannelHandlerContext ctx, SourceSystem sourceSystem, Object msg) {
+    /** Answers requests no route matched. Returns true when nothing here served it either (the welcome fallback). */
+    public boolean handle(final ChannelHandlerContext ctx, SourceSystem sourceSystem, Object msg) {
         if (msg instanceof HttpRequest) {
             HttpRequest request = (HttpRequest) msg;
 
             if (request.method().name().equalsIgnoreCase("options")) {
                 handleSuccess(ctx,"{}");
-                return;
+                return false;
 
             }
             String body =null;
@@ -74,7 +75,7 @@ public class DefaultResponseHandler {
                 handleResponse(ctx, com.scaleguard.server.security.oauth.OAuthServer.handle(request.method().name(),
                         request.uri(), request.headers(), reqBody,
                         com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel())));
-                return;
+                return false;
             }
             if(uri.startsWith("/adminui")){
 
@@ -89,27 +90,27 @@ public class DefaultResponseHandler {
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 }
-                return;
+                return false;
 
             }else if (uri.equals("/healthz")) {
                 handleHealthz(ctx);
-                return;
+                return false;
             } else if (uri.startsWith("/health")) {
                 handleHealth(ctx, sourceSystem);
-                return;
+                return false;
             } else if (uri.equals("/metrics")) {
                 handleMetrics(ctx);
-                return;
+                return false;
             } else if (uri.startsWith("/info")) {
                 handleInfo(ctx, sourceSystem);
-                return;
+                return false;
             } else if (uri.startsWith("/stats")) {
                 handleStats(ctx, sourceSystem);
-                return;
+                return false;
             }  else if (uri.startsWith("/config")) {
                 if(!isValidToken){
                     handleFailure(ctx,"no valid auth token",HttpResponseStatus.FORBIDDEN);
-                    return;
+                    return false;
                 }
                 String type = null;
                 if (uri.contains("sourcesystems")) {
@@ -128,7 +129,7 @@ public class DefaultResponseHandler {
                         request.uri(), body, request.headers().get("X-ScaleGuard-Forwarded-By"));
                 if (onMaster != null) {
                     handleResponse(ctx, onMaster);
-                    return;
+                    return false;
                 }
                 com.fasterxml.jackson.databind.JsonNode saved = null;
                 if (request.method().name().equalsIgnoreCase("post")||request.method().name().equalsIgnoreCase("delete")) {
@@ -136,16 +137,16 @@ public class DefaultResponseHandler {
                         saved = ConfigManager.update(type,request.method().name(),params, body);
                     } catch (Exception e) {
                         handleFailure(ctx, e.getMessage());
-                        return;
+                        return false;
                     }
 
                 } else {
                     handleConfig(ctx,type,params);
-                    return;
+                    return false;
                 }
                 // Return the saved record (with its generated id) so API clients don't have to re-list to find it.
                 handleSuccess(ctx, saved != null ? saved.toString() : "{}");
-                return;
+                return false;
             }else {
 
                 if(params.length>1 && RequestRoutingContexts.routesMap.containsKey(params[1])){
@@ -154,7 +155,7 @@ public class DefaultResponseHandler {
                     RequestRoute rr = RequestRoutingContexts.routesMap.get(params[1]);
                     if(rr.isAuthNeeded() && !isValidToken){
                         handleFailure(ctx, "no valid auth token", HttpResponseStatus.FORBIDDEN);
-                        return;
+                        return false;
                     }
 
                     if (isValidToken) {
@@ -162,16 +163,16 @@ public class DefaultResponseHandler {
                                 request.uri(), body, request.headers().get("X-ScaleGuard-Forwarded-By"));
                         if (onMaster != null) {
                             handleResponse(ctx, onMaster);
-                            return;
+                            return false;
                         }
                     }
                     try {
                       RequestRoutingResponse resp =   rr.handle(request.method().name(), rr.receivesQueryString() ? request.uri() : uri, body);
                       handleResponse(ctx,resp);
-                      return;
+                      return false;
                     }catch (Exception e){
                         handleFailure(ctx,e.getMessage());
-                        return;
+                        return false;
                     }
                 }
             }
@@ -192,7 +193,7 @@ public class DefaultResponseHandler {
                 }
             }
         });
-
+        return true;
     }
 
     public void handleHealth(final ChannelHandlerContext ctx, SourceSystem sourceSystem) {

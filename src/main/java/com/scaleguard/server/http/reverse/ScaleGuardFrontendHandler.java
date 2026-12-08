@@ -73,6 +73,17 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     r.mirrors = mir;
     r.traceId = TraceContext.traceId(h.get("traceparent"));
     if (TraceContext.HEADERS) h.set("traceparent", TraceContext.traceparent(r.traceId));
+    fill(r, ctx, req, clientIp);
+    if (ts.getSourceSystem() != null) {
+      r.routeId = ts.getSourceSystem().getId();
+      r.routeName = ts.getSourceSystem().getName() != null ? ts.getSourceSystem().getName() : ts.getSourceSystem().getHost();
+    }
+    return r;
+  }
+
+  /** The request's own fields: client, method, host, path, protocol, agent, referrer, size. */
+  private static AccessRecord fill(AccessRecord r, ChannelHandlerContext ctx, HttpRequest req, String clientIp) {
+    io.netty.handler.codec.http.HttpHeaders h = req.headers();
     r.clientIp = clientIp;
     r.method = req.method().name();
     r.host = h.get(io.netty.handler.codec.http.HttpHeaderNames.HOST);
@@ -82,11 +93,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     r.tls = com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel());
     r.userAgent = h.get(io.netty.handler.codec.http.HttpHeaderNames.USER_AGENT);
     r.referer = h.get(io.netty.handler.codec.http.HttpHeaderNames.REFERER);
-    if (msg instanceof FullHttpRequest full) r.bytesIn = full.content().readableBytes();
-    if (ts.getSourceSystem() != null) {
-      r.routeId = ts.getSourceSystem().getId();
-      r.routeName = ts.getSourceSystem().getName() != null ? ts.getSourceSystem().getName() : ts.getSourceSystem().getHost();
-    }
+    if (req instanceof FullHttpRequest full) r.bytesIn = full.content().readableBytes();
     return r;
   }
 
@@ -213,7 +220,12 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
 
       if (ts == null) {
         // No matching route — serve internal response (admin UI, health, ACME, etc.)
-        DefaultResponseHandler.getInstance().handle(ctx, null, msg);
+        AccessRecord unrouted = msg instanceof HttpRequest req && ACCESS_LOG.isRecording() ? fill(new AccessRecord(), ctx, req, inAddress) : null;
+        if (DefaultResponseHandler.getInstance().handle(ctx, null, msg) && unrouted != null) {
+          // nothing answered it but the fallback: a host or path with no route (a wrong hostname, a scanner, a crawler
+          // following an old link) — logged so it shows in analytics and SEO; the admin UI and API are never logged
+          unrouted.finish(200, AccessRecord.NO_ROUTE);
+        }
       } else {
         com.scaleguard.server.security.oauth.OAuthGuard.Result auth = ScaleguardClientAuthHandler.check(ts);
         if (!auth.ok()) {

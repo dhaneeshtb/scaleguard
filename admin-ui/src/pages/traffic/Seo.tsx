@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { FiAlertTriangle, FiArrowLeft, FiCompass, FiCpu, FiFileText, FiFolder, FiGlobe, FiLayers, FiRefreshCw, FiTarget, FiTrendingUp, FiUsers } from "react-icons/fi";
+import { FiAlertTriangle, FiArrowLeft, FiCheckCircle, FiCompass, FiCpu, FiFileText, FiFolder, FiGlobe, FiLayers, FiMap, FiRefreshCw, FiTarget, FiTrendingUp, FiUserCheck, FiUsers } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, Pill, Segmented, ago, fmt, inputCls } from "../../components/ui/controls";
 import { Bucket, SeriesDef, StackedBars, fillBuckets } from "../../components/charts/TimeCharts";
@@ -38,6 +38,8 @@ export default function Seo() {
     const [routes, setRoutes] = useState<{ id: string; name: string }[]>([]);
     const [platform, setPlatform] = useState("");
     const [platforms, setPlatforms] = useState<string[]>([]);
+    const [goals, setGoalsState] = useState(() => localStorage.getItem("sg.seo.goals") || "");
+    const setGoals = (g: string) => { localStorage.setItem("sg.seo.goals", g); setGoalsState(g); };
     const [data, setData] = useState<any>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
@@ -45,7 +47,7 @@ export default function Seo() {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const r = await axios.get(`${host}/analytics/seo?scaleguard=true&range=${range}${route ? `&route=${encodeURIComponent(route)}` : ""}${platform ? `&platform=${encodeURIComponent(platform)}` : ""}`, { headers });
+            const r = await axios.get(`${host}/analytics/seo?scaleguard=true&range=${range}${route ? `&route=${encodeURIComponent(route)}` : ""}${platform ? `&platform=${encodeURIComponent(platform)}` : ""}${goals ? `&goals=${encodeURIComponent(goals)}` : ""}`, { headers });
             setData(r.data);
             if (!platform) setPlatforms((r.data?.platforms || []).map((x: any) => x.platform));
             setError(null);
@@ -53,7 +55,7 @@ export default function Seo() {
             setError(e?.response?.status === 404 ? "This ScaleGuard server doesn't have SEO & AEO analytics yet. Update the server to the latest build."
                 : e?.response?.data?.message || "Couldn't load the SEO & AEO report.");
         } finally { setLoading(false); }
-    }, [host, headers, range, route, platform]);
+    }, [host, headers, range, route, platform, goals]);
 
     useEffect(() => { load(); }, [load]);
     useEffect(() => {
@@ -92,12 +94,15 @@ export default function Seo() {
                     <span>Showing only <b>{platform}</b>: its crawlers and the visitors its search engine or assistant sends you.</span>
                 </div>
             )}
-            {error ? <ErrorCard message={error} /> : !data ? <Skeleton /> : <Report d={data} range={range} onPlatform={setPlatform} />}
+            {error ? <ErrorCard message={error} /> : !data ? <Skeleton /> : <Report d={data} range={range} onPlatform={setPlatform} goals={goals} onGoals={setGoals}
+                audit={(site: string) => axios.get(`${host}/analytics/seoaudit?scaleguard=true&range=30d&host=${encodeURIComponent(site)}${route ? `&route=${encodeURIComponent(route)}` : ""}`, { headers }).then(r => r.data)} />}
         </div>
     );
 }
 
-function Report({ d, range, onPlatform }: { d: any; range: Range; onPlatform: (p: string) => void }) {
+function Report({ d, range, onPlatform, goals, onGoals, audit }: {
+    d: any; range: Range; onPlatform: (p: string) => void; goals: string; onGoals: (g: string) => void; audit: (site: string) => Promise<any>;
+}) {
     const t = d.totals || {};
     const pv = d.previous || {};
     const ai = (t.aiSearch || 0) + (t.aiUser || 0) + (t.aiTraining || 0);
@@ -141,6 +146,10 @@ function Report({ d, range, onPlatform }: { d: any; range: Range; onPlatform: (p
             </div>
 
             <Focus rows={d.content || []} range={range} />
+
+            <Leads l={d.leads} goals={goals} onGoals={onGoals} range={range} />
+
+            <SiteAudit sites={Array.from(new Set<string>((d.content || []).map((r: any) => r.host).filter(Boolean)))} audit={audit} />
 
             {!d.platform && <Platforms rows={d.platforms || []} range={range} onPick={onPlatform} />}
 
@@ -425,5 +434,177 @@ function ContentTable({ rows, sections, range }: { rows: any[]; sections: any[];
                 </button>
             )}
         </Card>
+    );
+}
+
+/** Leads (goal requests: a form sent, a thank-you page) by where the visitor first came from. */
+function Leads({ l, goals, onGoals, range }: { l: any; goals: string; onGoals: (g: string) => void; range: Range }) {
+    const [draft, setDraft] = useState(goals);
+    useEffect(() => setDraft(goals), [goals]);
+    const t = l?.totals || {};
+    const rows = (l?.bySource || []) as any[];
+    const editor = (
+        <form onSubmit={e => { e.preventDefault(); onGoals(draft.trim()); }} className="flex flex-wrap items-center gap-2">
+            <input aria-label="Goals" value={draft} onChange={e => setDraft(e.target.value)} placeholder="POST /contact, /thank-you"
+                title="Requests that mean a lead, separated by commas: a path (/thank-you), a method and path (POST /contact), or a prefix (/book/*)"
+                className={`${inputCls} h-8 w-72 font-mono text-[12px]`} />
+            <button type="submit" disabled={draft.trim() === goals} className="h-8 rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white disabled:opacity-40">Save goals</button>
+        </form>
+    );
+    return (
+        <Card icon={FiUserCheck} title="Leads by source" right={editor}
+            description={`Which search engines and AI assistants send people who become leads. A lead is a visitor who reaches a goal (sends the contact form, sees the thank-you page) after arriving from that source in this ${range}.`}>
+            {!l ? (
+                <p className="text-[13px] text-slate-500">Set your goals to start: the request a visitor makes when they become a lead, such as <code>POST /contact</code> (the form is sent) or <code>/thank-you</code>. Saved in this browser.</p>
+            ) : (
+                <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
+                    <div>
+                        <div className="mb-3 grid grid-cols-3 gap-3">
+                            <Kpi label="Leads" value={fmt(t.leads)} sub="all visitors who reached a goal" />
+                            <Kpi label="From search & AI" value={fmt(t.fromSearchAndAi)} sub={pct(t.fromSearchAndAi, t.leads) + " of leads"} />
+                            <Kpi label="Conversion" value={pct(t.fromSearchAndAi, t.visitors)} sub={`of ${fmt(t.visitors)} search & AI visitors`} />
+                        </div>
+                        {!rows.length ? <p className="text-[13px] text-slate-500">No visitors from search engines or AI assistants in this time range.</p> : (
+                            <table className="w-full text-[13px]">
+                                <thead><tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
+                                    <th className="pb-2 font-medium">Source</th>
+                                    {["Visitors", "Leads", "Conversion"].map(h => <th key={h} className="pb-2 pl-3 text-right font-medium">{h}</th>)}
+                                </tr></thead>
+                                <tbody>
+                                    {rows.map(r => (
+                                        <tr key={r.source} className="border-t border-slate-100 dark:border-white/[0.05]">
+                                            <td className="py-2 pr-3"><span className="font-medium text-slate-800 dark:text-slate-100">{r.source}</span>{" "}
+                                                <Pill tone={r.kind === "ai" ? "good" : "info"}>{r.kind === "ai" ? "AI" : "Search"}</Pill></td>
+                                            <Num>{fmt(r.visitors)}</Num>
+                                            <Num>{fmt(r.leads)}</Num>
+                                            <Num>{pct(r.leads, r.visitors)}</Num>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}
+                    </div>
+                    <div>
+                        <p className="mb-2 text-[12px] font-medium text-slate-500 dark:text-slate-400">Pages where leads started</p>
+                        {!l.byLanding?.length ? <p className="text-[13px] text-slate-500">No leads from search or AI yet.</p> : (
+                            <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                                {l.byLanding.map((r: any) => (
+                                    <li key={r.host + r.path} className="flex items-start justify-between gap-3 py-2 text-[13px]">
+                                        <PagePath host={r.host} path={r.path} note={`from ${r.sources}`} />
+                                        <span className="shrink-0 font-mono text-[12px] tabular-nums">{fmt(r.leads)} of {fmt(r.visitors)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                </div>
+            )}
+            <p className="mt-3 text-[11.5px] text-slate-500">A visitor is one IP address, credited to the first search engine or AI assistant that sent them in this period. People sharing an office or mobile network IP count as one.</p>
+        </Card>
+    );
+}
+
+/** Sitemap coverage and page health for one site, run on demand (it fetches the site's pages). */
+function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) => Promise<any> }) {
+    const [site, setSite] = useState("");
+    const [r, setR] = useState<any>(null);
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState<string | null>(null);
+    const chosen = site || sites[0] || "";
+    const run = async () => {
+        setBusy(true); setErr(null);
+        try { setR(await audit(chosen)); }
+        catch (e: any) { setErr(e?.response?.status === 404 ? "This ScaleGuard server doesn't have the site audit yet. Update the server to the latest build." : e?.response?.data?.message || "The audit failed."); }
+        finally { setBusy(false); }
+    };
+    const cov = r?.coverage;
+    const issues = (r?.health || []).filter((h: any) => h.issues?.length)
+        .sort((a: any, b: any) => errors(b) - errors(a) || (b.search + b.ai + 5 * b.visits) - (a.search + a.ai + 5 * a.visits));
+    const clean = (r?.health || []).length - issues.length;
+    return (
+        <Card icon={FiMap} title="Site audit"
+            description="Reads the site's robots.txt and sitemaps, compares them with the last 30 days of crawls, and fetches its main pages the way a crawler does to find what keeps them out of search results and AI answers."
+            right={
+                <div className="flex items-center gap-2">
+                    <select aria-label="Site" value={chosen} onChange={e => { setSite(e.target.value); setR(null); }} className={`${inputCls} h-8 w-56`}>
+                        {!sites.length && <option value="">No sites in this range</option>}
+                        {sites.map(s => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                    <button onClick={run} disabled={!chosen || busy} className="flex h-8 items-center gap-1.5 rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white disabled:opacity-40">
+                        <FiRefreshCw className={busy ? "animate-spin" : ""} />{busy ? "Auditing…" : r ? "Run again" : "Run audit"}
+                    </button>
+                </div>}>
+            {err && <p className="mb-3 text-[13px] text-rose-600 dark:text-rose-300">{err}</p>}
+            {!r ? <p className="text-[13px] text-slate-500">{busy ? `Fetching ${chosen}'s sitemaps and pages; this can take up to a minute.` : "Pick a site and run the audit. It fetches up to 40 pages, so it runs only when you ask."}</p> : (
+                <div className="space-y-5">
+                    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                        <Kpi label="Pages in sitemaps" value={fmt(cov.urls)} sub={`${fmt(cov.sitemaps.length)} sitemap${cov.sitemaps.length === 1 ? "" : "s"} · robots.txt ${r.robots.status}`} />
+                        <Kpi label="Crawled by search" value={pct(cov.crawledBySearch, cov.urls)} sub={`${fmt(cov.crawledBySearch)} of ${fmt(cov.urls)} in 30 days`} tone={cov.urls && cov.crawledBySearch / cov.urls < 0.5 ? "warn" : undefined} />
+                        <Kpi label="Crawled by AI" value={pct(cov.crawledByAi, cov.urls)} sub={`${fmt(cov.crawledByAi)} of ${fmt(cov.urls)} in 30 days`} />
+                        <Kpi label="Never crawled" value={fmt(cov.notCrawledCount)} sub="in the sitemap, fetched by nobody" tone={cov.notCrawledCount ? "warn" : undefined} />
+                    </div>
+                    {cov.sitemaps.some((m: any) => m.error) || !r.robots.sitemaps.length ? (
+                        <ul className="space-y-1 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3 text-[12.5px] text-slate-700 dark:text-slate-200">
+                            {!r.robots.sitemaps.length && <li>robots.txt lists no sitemap: add <code>Sitemap: {r.base}/sitemap.xml</code> so every crawler finds it.</li>}
+                            {cov.sitemaps.filter((m: any) => m.error).map((m: any) => <li key={m.url} className="[overflow-wrap:anywhere]"><span className="font-mono">{m.url}</span>: {m.error}</li>)}
+                        </ul>
+                    ) : null}
+                    <div className="grid gap-5 xl:grid-cols-3">
+                        <PathList title="In the sitemap, never crawled" hint="Nobody fetched these in 30 days: link them from crawled pages and check they're worth indexing." rows={cov.notCrawled} total={cov.notCrawledCount} />
+                        <PathList title="Crawled by AI, not by search" hint="AI crawlers read these but search engines don't: check internal links and that the page is indexable." rows={cov.noSearch} total={cov.noSearchCount} />
+                        <PathList title="Crawled, but not in the sitemap" hint="Crawlers found these elsewhere. Add the ones that matter to the sitemap, and redirect or remove the rest." rows={cov.notInSitemap} total={cov.notInSitemap.length} />
+                    </div>
+                    <div>
+                        <p className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-slate-800 dark:text-slate-100">
+                            Page health <span className="text-[12px] font-normal text-slate-500">{fmt(issues.length)} with issues · {fmt(clean)} clean, of {fmt((r.health || []).length)} checked</span>
+                        </p>
+                        {!issues.length ? <p className="flex items-center gap-2 text-[13px] text-emerald-700 dark:text-emerald-300"><FiCheckCircle /> Every checked page looks right to crawlers.</p> : (
+                            <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                                {issues.map((h: any) => (
+                                    <li key={h.path} className="grid gap-2 py-2.5 text-[13px] md:grid-cols-[2fr_3fr]">
+                                        <span className="min-w-0">
+                                            <PagePath path={h.path} note={[h.title ? `“${h.title}”` : null, h.status ? `${h.status} · ${fmt(h.ms)} ms` : null,
+                                                `${fmt(h.search)} search · ${fmt(h.ai)} AI crawls · ${fmt(h.visits)} visits`, h.inSitemap ? "in sitemap" : "not in sitemap"].filter(Boolean).join(" · ")} />
+                                        </span>
+                                        <ul className="space-y-1">
+                                            {h.issues.map((i: any) => (
+                                                <li key={i.text} className="flex items-start gap-2 text-[12.5px]">
+                                                    <Pill tone={i.level === "error" ? "bad" : "warn"}>{i.level === "error" ? "Fix" : "Improve"}</Pill>
+                                                    <span className="text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{i.text}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                    <p className="text-[11.5px] text-slate-500">Fetched from {r.base} as “ScaleGuard-SEO-Audit”, which these reports don't count as a crawler. Sites that serve crawlers different pages may look different to Googlebot.</p>
+                </div>
+            )}
+        </Card>
+    );
+}
+
+const errors = (h: any) => (h.issues || []).filter((i: any) => i.level === "error").length;
+
+function PathList({ title, hint, rows, total }: { title: string; hint: string; rows: any[]; total: number }) {
+    const [all, setAll] = useState(false);
+    return (
+        <div className="rounded-xl border border-slate-200 p-4 dark:border-white/[0.07]">
+            <div className="mb-1 flex items-center justify-between gap-2"><span className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">{title}</span><span className="text-[11.5px] text-slate-500">{fmt(total)}</span></div>
+            <p className="mb-2 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">{hint}</p>
+            {!rows.length ? <p className="text-[12.5px] text-emerald-700 dark:text-emerald-300">None.</p> : (
+                <ul className="space-y-1.5">
+                    {(all ? rows : rows.slice(0, 8)).map(r => (
+                        <li key={r.path} className="flex items-start justify-between gap-3 text-[12.5px]">
+                            <PagePath path={r.path} />
+                            {(r.search || r.ai || r.visits) ? <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-slate-500" title="search crawls · AI crawls · visits">{fmt(r.search)} · {fmt(r.ai)} · {fmt(r.visits)}</span> : null}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {rows.length > 8 && <button onClick={() => setAll(!all)} className="mt-2 text-[12px] font-medium text-violet-700 hover:underline dark:text-violet-300">{all ? "Show fewer" : `Show ${fmt(rows.length - 8)} more`}{total > rows.length ? ` (first ${fmt(rows.length)} of ${fmt(total)})` : ""}</button>}
+        </div>
     );
 }

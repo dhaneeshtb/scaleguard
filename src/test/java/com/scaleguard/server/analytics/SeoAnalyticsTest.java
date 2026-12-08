@@ -31,7 +31,7 @@ public class SeoAnalyticsTest {
     public void classifiesCrawlersAndVisitsFromSearchAndAi() throws Exception {
         try (Connection db = DriverManager.getConnection("jdbc:duckdb:")) {
             db.createStatement().execute("CREATE TABLE access_log_raw (ts_ms BIGINT, client_ip VARCHAR, path VARCHAR, status INTEGER, duration_ms DOUBLE,"
-                    + " user_agent VARCHAR, referer VARCHAR, query VARCHAR, route_id VARCHAR, node VARCHAR, host VARCHAR DEFAULT 'Example.com')");
+                    + " user_agent VARCHAR, referer VARCHAR, query VARCHAR, route_id VARCHAR, node VARCHAR, host VARCHAR DEFAULT 'Example.com', method VARCHAR DEFAULT 'GET')");
             long t = 1_000_000;
             row(db, t, "66.249.66.1", "/docs", 200, "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", null, null);
             row(db, t, "66.249.66.2", "/old", 404, "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Googlebot/2.1; +http://www.google.com/bot.html) Chrome/131.0 Safari/537.36", null, null);
@@ -63,7 +63,7 @@ public class SeoAnalyticsTest {
             row(db, before, "9.1.0.2", "/guide/old", 200, CHROME, "https://www.google.com/", null);
             row(db, before, "9.1.0.3", "/docs", 200, CHROME, "https://chatgpt.com/", null);
             // the same path on another site of the route is another page
-            db.createStatement().execute("INSERT INTO access_log_raw VALUES (" + before + ", '9.1.0.4', '/docs', 200, 5.0, '" + CHROME
+            db.createStatement().execute("INSERT INTO access_log_raw (ts_ms, client_ip, path, status, duration_ms, user_agent, referer, query, route_id, node, host) VALUES (" + before + ", '9.1.0.4', '/docs', 200, 5.0, '" + CHROME
                     + "', 'https://www.google.com/', NULL, 'r1', 'n1', 'blog.example.com')");
 
             SeoAnalytics.Query q = (sql, params, max) -> {

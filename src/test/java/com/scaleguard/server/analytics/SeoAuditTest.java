@@ -1,0 +1,177 @@
+package com.scaleguard.server.analytics;
+
+import org.junit.Test;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.GZIPOutputStream;
+
+import static org.junit.Assert.*;
+
+/** Leads by source, sitemap coverage and page health. */
+public class SeoAuditTest {
+
+    static final String CHROME = SeoAnalyticsTest.CHROME;
+    static final String GOOGLEBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+    static final String GPTBOT = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot";
+
+    private static Connection db() throws Exception {
+        Connection db = DriverManager.getConnection("jdbc:duckdb:");
+        db.createStatement().execute("CREATE TABLE access_log_raw (ts_ms BIGINT, client_ip VARCHAR, method VARCHAR, host VARCHAR, path VARCHAR,"
+                + " status INTEGER, duration_ms DOUBLE, user_agent VARCHAR, referer VARCHAR, query VARCHAR, route_id VARCHAR, node VARCHAR)");
+        return db;
+    }
+
+    private static void row(Connection db, long ts, String ip, String method, String path, String ua, String ref) throws Exception {
+        try (PreparedStatement ps = db.prepareStatement("INSERT INTO access_log_raw VALUES (?, ?, ?, 'site.test', ?, 200, 5.0, ?, ?, NULL, 'r1', 'n1')")) {
+            ps.setLong(1, ts); ps.setString(2, ip); ps.setString(3, method); ps.setString(4, path); ps.setString(5, ua); ps.setString(6, ref);
+            ps.executeUpdate();
+        }
+    }
+
+    private static SeoAnalytics.Query query(Connection db) {
+        return (sql, params, max) -> {
+            try (PreparedStatement ps = db.prepareStatement(sql)) {
+                for (int i = 0; i < params.size(); i++) ps.setObject(i + 1, params.get(i));
+                List<Map<String, Object>> rows = new ArrayList<>();
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next() && rows.size() < max) {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        for (int i = 1; i <= rs.getMetaData().getColumnCount(); i++) m.put(rs.getMetaData().getColumnLabel(i), rs.getObject(i));
+                        rows.add(m);
+                    }
+                }
+                return rows;
+            }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void leadsAreCreditedToWhereTheVisitorFirstCameFrom() throws Exception {
+        try (Connection db = db()) {
+            row(db, 1000, "1.1.1.1", "GET", "/services/civil", CHROME, "https://www.google.com/");
+            row(db, 1500, "1.1.1.1", "GET", "/contact", CHROME, null);
+            row(db, 1600, "1.1.1.1", "POST", "/contact", CHROME, null);                 // lead from Google, landed on /services/civil
+            row(db, 1000, "2.2.2.2", "GET", "/services/criminal", CHROME, "https://chatgpt.com/");
+            row(db, 1200, "2.2.2.2", "GET", "/thank-you/form", CHROME, null);           // lead from ChatGPT (prefix goal)
+            row(db, 1000, "3.3.3.3", "GET", "/services/civil", CHROME, "https://www.google.com/");
+            row(db, 1100, "3.3.3.3", "GET", "/contact", CHROME, null);                  // looked at the form, didn't send it
+            row(db, 1000, "4.4.4.4", "POST", "/contact", CHROME, null);                 // direct: a lead, not from search or AI
+            row(db, 1000, "5.5.5.5", "POST", "/contact", GOOGLEBOT, null);              // crawlers are never leads
+            row(db, 900, "6.6.6.6", "POST", "/contact", CHROME, null);
+            row(db, 1000, "6.6.6.6", "GET", "/", CHROME, "https://www.bing.com/");       // goal before the visit: not credited
+
+            List<SeoAnalytics.Goal> goals = List.of(SeoAnalytics.Goal.parse("post /contact"), SeoAnalytics.Goal.parse("/thank-you/*"));
+            assertEquals("POST", goals.get(0).method());
+            assertNull(SeoAnalytics.Goal.parse("contact"));
+            assertEquals("% and _ are literal", "/a\\_b\\%c", SeoAnalytics.Goal.parse("/a_b%c").like());
+
+            Map<String, Object> l = SeoAnalytics.leads(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, null, goals);
+            Map<String, Long> bySource = new HashMap<>(), visitors = new HashMap<>();
+            ((List<Map<String, Object>>) l.get("bySource")).forEach(r -> {
+                bySource.put((String) r.get("source"), ((Number) r.get("leads")).longValue());
+                visitors.put((String) r.get("source"), ((Number) r.get("visitors")).longValue());
+            });
+            assertEquals(Long.valueOf(1), bySource.get("Google"));
+            assertEquals(Long.valueOf(2), visitors.get("Google"));
+            assertEquals(Long.valueOf(1), bySource.get("ChatGPT"));
+            assertEquals(Long.valueOf(0), bySource.get("Bing"));
+            Map<String, Object> tot = (Map<String, Object>) l.get("totals");
+            assertEquals("1.1.1.1, 2.2.2.2, 4.4.4.4, 6.6.6.6", 4L, ((Number) tot.get("leads")).longValue());
+            assertEquals(2L, ((Number) tot.get("fromSearchAndAi")).longValue());
+            List<Map<String, Object>> landing = (List<Map<String, Object>>) l.get("byLanding");
+            assertEquals(List.of("/services/civil", "/services/criminal"), landing.stream().map(r -> r.get("path")).sorted().toList());
+
+            Map<String, Object> openai = SeoAnalytics.leads(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, "OpenAI", goals);
+            assertEquals(List.of("ChatGPT"), ((List<Map<String, Object>>) openai.get("bySource")).stream().map(r -> r.get("source")).toList());
+            assertNull(SeoAnalytics.leads(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, null, List.of()));
+        }
+    }
+
+    static SeoAudit.Page page(int status, String type, String body) {
+        return new SeoAudit.Page(status, Map.of("content-type", type), body.getBytes(StandardCharsets.UTF_8), 20);
+    }
+
+    static final String GOOD = "<html lang=en><head><title>Civil law services</title><meta name=\"description\" content=\"Help with civil cases.\">"
+            + "<link rel=\"canonical\" href=\"https://site.test/services/civil/\"><script type=\"application/ld+json\">{\"@type\":[\"LegalService\",\"Organization\"]}</script>"
+            + "</head><body><h1>Civil law</h1><p>" + "word ".repeat(200) + "</p><script>var hidden = 'not text';</script></body></html>";
+
+    @Test
+    public void pageHealthFindsWhatHurtsIndexing() {
+        Map<String, Object> good = SeoAudit.health("/services/civil", page(200, "text/html", GOOD), "https://site.test");
+        assertEquals(List.of(), good.get("issues"));
+        assertEquals("Civil law services", good.get("title"));
+        assertEquals(List.of("LegalService", "Organization"), good.get("structuredData"));
+        assertEquals("body text only: the H1 and 200 words", 202, good.get("words"));
+
+        String bad = "<html><head><meta name='robots' content='noindex, follow'><link rel=canonical href=/other></head><body><h1>a</h1><h1>b</h1><div id=root></div></body></html>";
+        String issues = SeoAudit.health("/x", page(200, "text/html; charset=utf-8", bad), "https://site.test").get("issues").toString();
+        for (String s : List.of("noindex", "Canonical points to /other", "No title", "No meta description", "2 H1", "No structured data", "Only 2 words"))
+            assertTrue(s + " in " + issues, issues.contains(s));
+
+        assertTrue(SeoAudit.health("/gone", page(404, "text/html", ""), "https://site.test").get("issues").toString().contains("Returns 404"));
+        SeoAudit.Page moved = new SeoAudit.Page(301, Map.of("location", "https://site.test/new"), new byte[0], 5);
+        assertTrue(SeoAudit.health("/old", moved, "https://site.test").get("issues").toString().contains("Redirects to https://site.test/new"));
+        SeoAudit.Page pdf = new SeoAudit.Page(200, Map.of("content-type", "application/pdf", "x-robots-tag", "noindex"), new byte[0], 5);
+        assertTrue(SeoAudit.health("/a.pdf", pdf, "https://site.test").get("issues").toString().contains("X-Robots-Tag"));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void sitemapCoverageComparesTheSitemapWithCrawls() throws Exception {
+        try (Connection db = db()) {
+            row(db, 1000, "66.249.66.1", "GET", "/services/civil", GOOGLEBOT, null);
+            row(db, 1000, "20.1.1.1", "GET", "/services/civil", GPTBOT, null);
+            row(db, 1000, "20.1.1.1", "GET", "/blog/a", GPTBOT, null);
+            row(db, 1000, "66.249.66.1", "GET", "/promo", GOOGLEBOT, null);             // crawled, missing from the sitemap
+
+            ByteArrayOutputStream gz = new ByteArrayOutputStream();
+            try (GZIPOutputStream z = new GZIPOutputStream(gz)) {
+                z.write("<urlset><url><loc>https://site.test/blog/a</loc></url><url><loc>https://other.test/x</loc></url></urlset>".getBytes(StandardCharsets.UTF_8));
+            }
+            Map<String, SeoAudit.Page> site = new HashMap<>();
+            site.put("https://site.test/robots.txt", page(200, "text/plain", "User-agent: *\nSitemap: https://site.test/sitemap_index.xml\n"));
+            site.put("https://site.test/sitemap_index.xml", page(200, "application/xml",
+                    "<sitemapindex><sitemap><loc>https://site.test/pages.xml</loc></sitemap><sitemap><loc>https://site.test/blog.xml.gz</loc></sitemap>"
+                            + "<sitemap><loc>http://169.254.169.254/latest.xml</loc></sitemap></sitemapindex>"));
+            site.put("https://site.test/pages.xml", page(200, "application/xml",
+                    "<urlset><url><loc>https://site.test/</loc></url><url><loc><![CDATA[https://site.test/services/civil]]></loc></url>"
+                            + "<url><loc>https://site.test/services/criminal</loc></url></urlset>"));
+            site.put("https://site.test/blog.xml.gz", new SeoAudit.Page(200, Map.of(), gz.toByteArray(), 5));
+            List<String> fetched = java.util.Collections.synchronizedList(new ArrayList<>());
+            SeoAudit.Fetcher f = url -> {
+                fetched.add(url);
+                SeoAudit.Page p = site.get(url);
+                return p != null ? p : page(200, "text/html", GOOD);
+            };
+
+            Map<String, Object> r = SeoAudit.run(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, "SITE.test", f);
+            Map<String, Object> cov = (Map<String, Object>) r.get("coverage");
+            assertEquals(4, cov.get("urls"));
+            assertEquals(1, cov.get("otherHosts"));
+            assertEquals(1, cov.get("crawledBySearch"));
+            assertEquals(2, cov.get("crawledByAi"));
+            assertEquals(List.of("/", "/services/criminal"), ((List<Map<String, Object>>) cov.get("notCrawled")).stream().map(x -> x.get("path")).toList());
+            assertEquals(List.of("/blog/a"), ((List<Map<String, Object>>) cov.get("noSearch")).stream().map(x -> x.get("path")).toList());
+            assertEquals(List.of("/promo"), ((List<Map<String, Object>>) cov.get("notInSitemap")).stream().map(x -> x.get("path")).toList());
+            assertFalse("never follows a sitemap on another host", fetched.stream().anyMatch(u -> u.contains("169.254")));
+
+            List<Map<String, Object>> health = (List<Map<String, Object>>) r.get("health");
+            assertEquals("home first, then crawled pages, then sitemap pages nobody crawls",
+                    List.of("/", "/services/civil", "/blog/a", "/promo", "/services/criminal"), health.stream().map(h -> h.get("path")).toList());
+            assertEquals(false, health.get(3).get("inSitemap"));
+
+            assertThrows(IllegalArgumentException.class, () -> SeoAudit.run(query(db), " WHERE ts_ms >= ?", List.of(0L), 0, "evil.test", f));
+        }
+    }
+}

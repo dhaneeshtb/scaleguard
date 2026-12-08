@@ -21,7 +21,9 @@ import java.util.regex.Pattern;
  * GET  /analytics/summary?range=1h[&route=id]          KPIs, time series, top routes/paths/clients/backends, status codes
  * GET  /analytics/logs?range=&route=&status=&outcome=&ip=&q=&trace=&method=&limit=&before=   newest first
  * GET  /analytics/export?format=csv|ndjson&...same filters   up to 100,000 rows
- * GET  /analytics/seo?range=24h[&route=id][&platform=]  SEO / AEO: crawlers, crawl errors, visits from search and AI, per page/section/platform
+ * GET  /analytics/seo?range=24h[&route=id][&platform=][&goals=POST /contact,/thanks]  SEO / AEO: crawlers, crawl errors, visits
+ *      from search and AI, per page/section/platform; with goals, leads by the source visitors came from
+ * GET  /analytics/seoaudit?host=example.com&range=30d[&route=id]  sitemap coverage and page health for one site
  * POST /analytics/query {"sql":"SELECT ... FROM access_log ..."}   read-only SQL console (1,000 rows, 15 s)
  * GET  /analytics/settings · POST /analytics/settings {"enabled","retentionDays"}
  * </pre>
@@ -131,6 +133,14 @@ public class AnalyticsRoute implements RequestRoute {
             case "seo" -> notBlank(q.get("platform")) && !SeoAnalytics.PLATFORMS.contains(q.get("platform").trim())
                     ? error("Unknown platform: " + q.get("platform"))
                     : RequestRoutingResponse.later(() -> ok(seo(store, range, q)));
+            case "seoaudit" -> !notBlank(q.get("host")) ? error("Choose a site to audit.")
+                    : RequestRoutingResponse.later(() -> {
+                        try {
+                            return ok(seoAudit(store, range, q));
+                        } catch (IllegalArgumentException e) {
+                            return error(e.getMessage());
+                        }
+                    });
             default -> RequestRoutingResponse.response(404, JSON.toString(Map.of("message", "Unknown analytics endpoint")));
         };
     }
@@ -225,8 +235,26 @@ public class AnalyticsRoute implements RequestRoute {
         String platform = notBlank(q.get("platform")) ? q.get("platform").trim() : null;
         Map<String, Object> out = SeoAnalytics.report((sql, params, max) -> store.query(sql, params, max, 15).records(),
                 w, p, from, now, RANGES.get(range)[1], platform);
+        List<SeoAnalytics.Goal> goals = new ArrayList<>();
+        if (notBlank(q.get("goals"))) {
+            for (String g : q.get("goals").split("[,\n]")) {
+                SeoAnalytics.Goal x = g.isBlank() ? null : SeoAnalytics.Goal.parse(g);
+                if (x != null && goals.size() < 10) goals.add(x);
+            }
+        }
+        out.put("leads", SeoAnalytics.leads((sql, params, max) -> store.query(sql, params, max, 15).records(), w, p, from, platform, goals));
         out.put("range", range);
         out.put("status", store.status());
+        return out;
+    }
+
+    /** Sitemap coverage and page health for one site (fetches its robots.txt, sitemaps and top pages). */
+    static Map<String, Object> seoAudit(AccessLogStore store, String range, Map<String, String> q) throws Exception {
+        List<Object> p = new ArrayList<>();
+        String w = filters(range, Map.of("route", q.getOrDefault("route", ""), "node", q.getOrDefault("node", "")), p);
+        Map<String, Object> out = SeoAudit.run((sql, params, max) -> store.query(sql, params, max, 15).records(),
+                w, p, (Long) p.get(0), q.get("host"), SeoAudit.HTTP_FETCHER);
+        out.put("range", range);
         return out;
     }
 

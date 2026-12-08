@@ -168,20 +168,20 @@ final class SeoAnalytics {
 
     /**
      * The classified requests, as CTEs "a" (the whole filtered window: this period and the one before, for trends) and
-     * "c" (this period, from {@code from}): ts_ms, client_ip, host, path, status, duration_ms, bot, category (crawlers),
+     * "c" (this period, from {@code from}): ts_ms, client_ip, method, host, path, status, duration_ms, bot, category (crawlers),
      * source, kind (people arriving from search or AI; NULL for crawlers), owner (the platform of either). With a
      * platform, only that platform's rows.
      */
     static String classified(String where, long from, String platform) {
         List<String[]> bots = BOTS.stream().map(x -> new String[]{x.name(), x.category(), x.owner()}).toList();
         List<String[]> srcs = SOURCES.stream().map(s -> new String[]{s.name(), s.kind(), s.owner()}).toList();
-        return "WITH r AS (SELECT ts_ms, client_ip, host, path, status, duration_ms, " + botCase() + " AS bot, " + sourceCase() + " AS src"
-                + " FROM (SELECT ts_ms, client_ip, lower(coalesce(host, '')) AS host, path, status, duration_ms, lower(coalesce(user_agent, '')) AS ua,"
+        return "WITH r AS (SELECT ts_ms, client_ip, method, host, path, status, duration_ms, " + botCase() + " AS bot, " + sourceCase() + " AS src"
+                + " FROM (SELECT ts_ms, client_ip, upper(coalesce(method, 'GET')) AS method, lower(coalesce(host, '')) AS host, path, status, duration_ms, lower(coalesce(user_agent, '')) AS ua,"
                 + " regexp_extract(lower(coalesce(referer, '')), '^[a-z][a-z0-9+.-]*://([^/:?#]+)', 1) AS rh, lower(coalesce(query, '')) AS lq"
                 + " FROM access_log_raw" + where + ")),"
                 + " k(bot, category, owner) AS (VALUES " + values(bots) + "),"
                 + " s(src, kind, sowner) AS (VALUES " + values(srcs) + "),"
-                + " a AS (SELECT * FROM (SELECT r.ts_ms, r.client_ip, r.host, r.path, r.status, r.duration_ms, r.bot, k.category,"
+                + " a AS (SELECT * FROM (SELECT r.ts_ms, r.client_ip, r.method, r.host, r.path, r.status, r.duration_ms, r.bot, k.category,"
                 + " CASE WHEN r.bot IS NULL THEN r.src END AS source, CASE WHEN r.bot IS NULL THEN s.kind END AS kind,"
                 + " CASE WHEN r.bot IS NULL THEN s.sowner ELSE k.owner END AS owner"
                 + " FROM r LEFT JOIN k ON k.bot = r.bot LEFT JOIN s ON s.src = r.src)"
@@ -230,6 +230,62 @@ final class SeoAnalytics {
                 ORDER BY 5 * (coalesce(searchVisits, 0) + coalesce(aiVisits, 0)) + 3 * coalesce(aiLive, 0)
                          + coalesce(searchCrawls, 0) + coalesce(aiCrawls, 0) + coalesce(prevVisits, 0) DESC, %2$s
                 LIMIT %5$d""".formatted(select, keys, rows, from, limit);
+    }
+
+    /** A goal: a request that means a lead (a form sent, a thank-you page). Method null = any; path ending in * = prefix. */
+    record Goal(String method, String path) {
+        /** "POST /contact", "/thank-you" or "/book/*"; null if it isn't one. */
+        static Goal parse(String s) {
+            String[] w = s.trim().split("\\s+");
+            if (w.length == 1 && w[0].startsWith("/")) return new Goal(null, w[0]);
+            if (w.length == 2 && w[0].matches("[A-Za-z]{3,7}") && w[1].startsWith("/")) return new Goal(w[0].toUpperCase(java.util.Locale.ROOT), w[1]);
+            return null;
+        }
+
+        /** The path as a LIKE pattern: % and _ taken literally, a trailing * matches the rest. */
+        String like() {
+            boolean prefix = path.endsWith("*");
+            String p = (prefix ? path.substring(0, path.length() - 1) : path).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+            return prefix ? p + "%" : p;
+        }
+    }
+
+    /**
+     * Leads by where the visitor first came from: per source (search engines, AI assistants), the visitors it sent in
+     * [from, to) and how many of them later reached a goal; and the landing pages those leads started on. A visitor is a
+     * client IP (shortcut: IPs shared behind one NAT count as one visitor; a first-party cookie would be exact).
+     * Goals by people with no search or AI visit count as other leads (direct, links, ads).
+     */
+    static Map<String, Object> leads(Query q, String where, List<Object> p, long from, String platform, List<Goal> goals) throws Exception {
+        if (goals.isEmpty()) return null;
+        List<Object> params = new ArrayList<>(p);
+        StringBuilder cond = new StringBuilder();
+        for (Goal g : goals) {
+            if (cond.length() > 0) cond.append(" OR ");
+            cond.append("(path LIKE ? ESCAPE '\\'");
+            params.add(g.like());
+            if (g.method() != null) { cond.append(" AND method = ?"); params.add(g.method()); }
+            cond.append(")");
+        }
+        String base = classified(where, from, null) + """
+                , v AS (SELECT client_ip, arg_min(source, ts_ms) AS source, arg_min(kind, ts_ms) AS kind, arg_min(owner, ts_ms) AS owner,
+                               arg_min(host, ts_ms) AS host, arg_min(path, ts_ms) AS landing, min(ts_ms) AS first
+                        FROM c WHERE kind IS NOT NULL GROUP BY client_ip),
+                  g AS (SELECT client_ip, max(ts_ms) AS last, count(*) AS hits FROM c WHERE bot IS NULL AND (%s) GROUP BY client_ip),
+                  j AS (SELECT v.*, g.last IS NOT NULL AND g.last >= v.first AS lead FROM v LEFT JOIN g USING (client_ip) %s)
+                """.formatted(cond, platform == null ? "" : "WHERE v.owner = " + lit(platform));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("goals", goals.stream().map(g -> (g.method() == null ? "" : g.method() + " ") + g.path()).toList());
+        out.put("bySource", q.run(base + """
+                SELECT source, kind, count(*) AS visitors, count_if(lead) AS leads FROM j GROUP BY ALL ORDER BY leads DESC, visitors DESC, source""", params, 40));
+        out.put("byLanding", q.run(base + """
+                SELECT host, landing AS path, count(*) AS visitors, count_if(lead) AS leads,
+                       string_agg(DISTINCT source, ', ' ORDER BY source) FILTER (WHERE lead) AS sources
+                FROM j GROUP BY host, landing HAVING count_if(lead) > 0 ORDER BY leads DESC, visitors DESC, host, path LIMIT 20""", params, 20));
+        out.put("totals", q.run(base + """
+                SELECT (SELECT count(*) FROM g) AS leads, (SELECT count_if(lead) FROM j) AS fromSearchAndAi,
+                       (SELECT count(*) FROM v) AS visitors""", params, 1).get(0));
+        return out;
     }
 
     /**

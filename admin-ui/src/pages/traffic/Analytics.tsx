@@ -242,7 +242,7 @@ export function TopTable({ title, rows, cols, empty = "No data." }: { title: str
                         {rows.map((r, i) => (
                             <tr key={i} className="border-t border-slate-100 align-top dark:border-white/[0.05]">
                                 <td className="py-2 pr-3">
-                                    <div className="truncate text-slate-800 dark:text-slate-100">{cols[0].render(r)}</div>
+                                    <div className="text-slate-800 [overflow-wrap:anywhere] dark:text-slate-100">{cols[0].render(r)}</div>
                                     <div className="mt-1.5"><InlineBar value={r.requests || 0} max={max} /></div>
                                 </td>
                                 {cols.slice(1).map(c => <td key={c.label} className="py-2 text-right font-mono text-[12px] tabular-nums text-slate-700 dark:text-slate-200">{c.render(r)}</td>)}

@@ -190,8 +190,8 @@ function Report({ d, range, onPlatform }: { d: any; range: Range; onPlatform: (p
                             {d.crawlErrors.map((e: any, i: number) => (
                                 <li key={i} className="flex items-center justify-between gap-3 py-2 text-[13px]">
                                     <span className="min-w-0">
-                                        <span className="block truncate font-mono text-[12px] text-slate-800 dark:text-slate-100" title={e.path}>{e.path}</span>
-                                        <span className="block truncate text-[11.5px] text-slate-500" title={e.bots}>{e.bots}</span>
+                                        <PagePath host={e.host} path={e.path} />
+                                        <span className="block text-[11.5px] text-slate-500">{e.bots}</span>
                                     </span>
                                     <span className="flex shrink-0 items-center gap-2"><Pill tone={statusTone(e.status)}>{e.status}</Pill><span className="font-mono text-[12px] tabular-nums">{fmt(e.requests)}</span></span>
                                 </li>
@@ -204,7 +204,7 @@ function Report({ d, range, onPlatform }: { d: any; range: Range; onPlatform: (p
                         <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                             {d.discovery.map((x: any, i: number) => (
                                 <li key={i} className="flex items-center justify-between gap-3 py-2 text-[13px]">
-                                    <span className="min-w-0 truncate" title={`${x.path} · ${x.bot}`}><span className="font-mono text-[12px] text-slate-800 dark:text-slate-100">{x.path}</span> <span className="text-slate-500">· {x.bot}</span></span>
+                                    <span className="min-w-0"><PagePath host={x.host} path={x.path} /><span className="block text-[11.5px] text-slate-500">{x.bot}</span></span>
                                     <span className="flex shrink-0 items-center gap-2 text-[11.5px] text-slate-500"><Pill tone={statusTone(x.lastStatus)}>{x.lastStatus}</Pill>{fmt(x.requests)} × · {ago(x.lastSeen)}</span>
                                 </li>
                             ))}
@@ -220,17 +220,17 @@ function Report({ d, range, onPlatform }: { d: any; range: Range; onPlatform: (p
                     empty="No visits from search engines in this time range." />
             </div>
 
-            <div className="grid gap-5 lg:grid-cols-3">
-                <TopTable title="Most crawled pages" rows={d.pages} empty="No pages crawled yet." cols={[
-                    { label: "Page", render: (r: any) => <span className="font-mono text-[12px]" title={r.path}>{r.path}</span> },
+            <TopTable title="Most crawled pages" rows={d.pages} empty="No pages crawled yet." cols={[
+                    { label: "Page", render: (r: any) => <PagePath host={r.host} path={r.path} /> },
                     { label: "Search", num: true, render: (r: any) => fmt(r.search) },
                     { label: "AI", num: true, render: (r: any) => fmt(r.ai) },
                     { label: "Errors", num: true, render: (r: any) => <span className={r.errors ? "text-rose-600 dark:text-rose-300" : ""}>{fmt(r.errors)}</span> }]} />
+            <div className="grid gap-5 lg:grid-cols-2">
                 <TopTable title="Landing pages from AI" rows={(d.aiLanding || []).map((r: any) => ({ ...r, requests: r.visits }))} empty="No visits from AI assistants yet." cols={[
-                    { label: "Page", render: (r: any) => <span className="font-mono text-[12px]" title={`${r.path}\nfrom ${r.sources}`}>{r.path}</span> },
+                    { label: "Page", render: (r: any) => <PagePath host={r.host} path={r.path} note={`from ${r.sources}`} /> },
                     { label: "Visits", num: true, render: (r: any) => fmt(r.visits) }]} />
                 <TopTable title="Landing pages from search" rows={(d.searchLanding || []).map((r: any) => ({ ...r, requests: r.visits }))} empty="No visits from search engines yet." cols={[
-                    { label: "Page", render: (r: any) => <span className="font-mono text-[12px]" title={`${r.path}\nfrom ${r.sources}`}>{r.path}</span> },
+                    { label: "Page", render: (r: any) => <PagePath host={r.host} path={r.path} note={`from ${r.sources}`} /> },
                     { label: "Visits", num: true, render: (r: any) => fmt(r.visits) }]} />
             </div>
 
@@ -283,14 +283,20 @@ const SIGNALS: { key: string; label: string; tone: "good" | "bad" | "warn" | "in
         test: r => r.prevVisits > 0 && visits(r) >= 2 && visits(r) >= 1.5 * r.prevVisits, rank: r => visits(r) - (r.prevVisits || 0), metric: r => `${fmt(visits(r))} now · ${fmt(r.prevVisits)} before` },
 ];
 
-function PagePath({ path }: { path: string }) {
-    return <span className="block truncate font-mono text-[12px] text-slate-800 dark:text-slate-100" title={path}>{path}</span>;
+/** A page as its site and full path; long paths wrap instead of being cut off. */
+function PagePath({ host, path, note }: { host?: string; path: string; note?: string }) {
+    return (
+        <span className="block min-w-0" title={`${host || ""}${path}${note ? `\n${note}` : ""}`}>
+            {host && <span className="block text-[11px] text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{host}</span>}
+            <span className="block font-mono text-[12px] text-slate-800 [overflow-wrap:anywhere] dark:text-slate-100">{path}</span>
+        </span>
+    );
 }
 
 function Focus({ rows, range }: { rows: any[]; range: Range }) {
     const groups = SIGNALS.map(s => ({ s, rows: rows.filter(s.test).sort((a, b) => s.rank(b) - s.rank(a)) })).filter(g => g.rows.length);
     return (
-        <Card icon={FiTarget} title="What to work on" description={`Pages grouped by what their crawls and visits suggest, compared with the previous ${range}. Hover a page for its full path.`}>
+        <Card icon={FiTarget} title="What to work on" description={`Pages grouped by what their crawls and visits suggest, compared with the previous ${range}. Each page shows its site above the path.`}>
             {!groups.length ? <p className="text-[13px] text-slate-500">Nothing stands out yet. Pages show up here once crawlers and visitors reach them.</p> : (
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {groups.map(({ s, rows }) => (
@@ -299,8 +305,8 @@ function Focus({ rows, range }: { rows: any[]; range: Range }) {
                             <p className="mb-3 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">{s.what}</p>
                             <ul className="space-y-1.5">
                                 {rows.slice(0, 5).map(r => (
-                                    <li key={r.path} className="flex items-center justify-between gap-3 text-[12.5px]">
-                                        <span className="min-w-0"><PagePath path={r.path} /></span>
+                                    <li key={r.host + r.path} className="flex items-start justify-between gap-3 text-[12.5px]">
+                                        <PagePath host={r.host} path={r.path} />
                                         <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-slate-500">{s.metric(r)}</span>
                                     </li>
                                 ))}
@@ -357,14 +363,14 @@ function ContentTable({ rows, sections, range }: { rows: any[]; sections: any[];
     const base = view === "pages" ? rows : sections;
     const key = view === "pages" ? "path" : "section";
     const sig = SIGNALS.find(s => s.key === filter);
-    const shown = base.filter(r => (!sig || sig.test(r)) && (!q || String(r[key]).toLowerCase().includes(q.toLowerCase())));
+    const shown = base.filter(r => (!sig || sig.test(r)) && (!q || `${r.host || ""}${r[key]}`.toLowerCase().includes(q.toLowerCase())));
     const list = all ? shown : shown.slice(0, 25);
     return (
         <Card icon={view === "pages" ? FiLayers : FiFolder} title="Content performance"
-            description={`Every page (or section: the first part of the path) with its crawls and visits, and the change against the previous ${range}. Hover a path for the full text.`}
+            description={`Every page (or section: the first part of the path) with its crawls and visits, and the change against the previous ${range}. Each row shows the site above the path.`}
             right={<Segmented id="seo-content-view" size="sm" value={view} onChange={v => { setView(v); setAll(false); }} options={[{ value: "pages", label: "Pages" }, { value: "sections", label: "Sections" }]} />}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
-                <input aria-label="Filter by path" placeholder="Filter by path" value={q} onChange={e => setQ(e.target.value)} className={`${inputCls} h-8 w-56`} />
+                <input aria-label="Filter by site or path" placeholder="Filter by site or path" value={q} onChange={e => setQ(e.target.value)} className={`${inputCls} h-8 w-56`} />
                 <div className="flex flex-wrap gap-1">
                     {[{ key: "all", label: "All" }, ...SIGNALS].map(s => (
                         <button key={s.key} onClick={() => setFilter(s.key)} aria-pressed={filter === s.key}
@@ -390,8 +396,8 @@ function ContentTable({ rows, sections, range }: { rows: any[]; sections: any[];
                         </thead>
                         <tbody>
                             {list.map(r => (
-                                <tr key={r[key]} className="border-t border-slate-100 dark:border-white/[0.05]">
-                                    <td className="py-2 pr-3"><PagePath path={r[key]} /></td>
+                                <tr key={r.host + r[key]} className="border-t border-slate-100 align-top dark:border-white/[0.05]">
+                                    <td className="py-2 pr-3"><PagePath host={r.host} path={r[key]} /></td>
                                     {view === "sections" && <Num>{fmt(r.pages)}</Num>}
                                     <Num>{fmt(r.searchCrawls)}</Num>
                                     <Num>{fmt(r.aiCrawls)}</Num>

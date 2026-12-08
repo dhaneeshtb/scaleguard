@@ -18,7 +18,8 @@ public class SeoAnalyticsTest {
     static final String CHROME = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     private static void row(Connection db, long ts, String ip, String path, int status, String ua, String ref, String query) throws Exception {
-        try (PreparedStatement ps = db.prepareStatement("INSERT INTO access_log_raw VALUES (?, ?, ?, ?, 5.0, ?, ?, ?, 'r1', 'n1')")) {
+        try (PreparedStatement ps = db.prepareStatement("INSERT INTO access_log_raw (ts_ms, client_ip, path, status, duration_ms, user_agent, referer, query, route_id, node)"
+                + " VALUES (?, ?, ?, ?, 5.0, ?, ?, ?, 'r1', 'n1')")) {
             ps.setLong(1, ts); ps.setString(2, ip); ps.setString(3, path); ps.setInt(4, status);
             ps.setString(5, ua); ps.setString(6, ref); ps.setString(7, query);
             ps.executeUpdate();
@@ -30,7 +31,7 @@ public class SeoAnalyticsTest {
     public void classifiesCrawlersAndVisitsFromSearchAndAi() throws Exception {
         try (Connection db = DriverManager.getConnection("jdbc:duckdb:")) {
             db.createStatement().execute("CREATE TABLE access_log_raw (ts_ms BIGINT, client_ip VARCHAR, path VARCHAR, status INTEGER, duration_ms DOUBLE,"
-                    + " user_agent VARCHAR, referer VARCHAR, query VARCHAR, route_id VARCHAR, node VARCHAR)");
+                    + " user_agent VARCHAR, referer VARCHAR, query VARCHAR, route_id VARCHAR, node VARCHAR, host VARCHAR DEFAULT 'Example.com')");
             long t = 1_000_000;
             row(db, t, "66.249.66.1", "/docs", 200, "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", null, null);
             row(db, t, "66.249.66.2", "/old", 404, "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Googlebot/2.1; +http://www.google.com/bot.html) Chrome/131.0 Safari/537.36", null, null);
@@ -61,6 +62,9 @@ public class SeoAnalyticsTest {
             row(db, before, "9.1.0.1", "/guide/old", 200, CHROME, "https://www.google.com/", null);
             row(db, before, "9.1.0.2", "/guide/old", 200, CHROME, "https://www.google.com/", null);
             row(db, before, "9.1.0.3", "/docs", 200, CHROME, "https://chatgpt.com/", null);
+            // the same path on another site of the route is another page
+            db.createStatement().execute("INSERT INTO access_log_raw VALUES (" + before + ", '9.1.0.4', '/docs', 200, 5.0, '" + CHROME
+                    + "', 'https://www.google.com/', NULL, 'r1', 'n1', 'blog.example.com')");
 
             SeoAnalytics.Query q = (sql, params, max) -> {
                 try (PreparedStatement ps = db.prepareStatement(sql)) {
@@ -106,36 +110,37 @@ public class SeoAnalyticsTest {
             assertTrue(discovery.stream().anyMatch(d -> "/robots.txt".equals(d.get("path")) && "Googlebot".equals(d.get("bot"))));
 
             List<Map<String, Object>> errors = (List<Map<String, Object>>) r.get("crawlErrors");
-            assertTrue(errors.stream().anyMatch(e -> "/old".equals(e.get("path")) && ((Number) e.get("status")).intValue() == 404));
+            assertTrue(errors.stream().anyMatch(e -> "/old".equals(e.get("path")) && "example.com".equals(e.get("host")) && ((Number) e.get("status")).intValue() == 404));
             // /docs and /pricing both have 2 AI visits: ties sort by path
             List<Map<String, Object>> aiLanding = (List<Map<String, Object>>) r.get("aiLanding");
             assertEquals(List.of("/docs", "/pricing"), aiLanding.stream().map(l -> l.get("path")).toList());
             assertEquals("ChatGPT visitors landed on /pricing", "ChatGPT", aiLanding.get(1).get("sources"));
 
             Map<String, Object> prev = (Map<String, Object>) r.get("previous");
-            assertEquals(2L, ((Number) prev.get("searchVisits")).longValue());
+            assertEquals(3L, ((Number) prev.get("searchVisits")).longValue());
             assertEquals(1L, ((Number) prev.get("aiVisits")).longValue());
 
             // content: per page, this period and the one before; assets are left out
             Map<String, Map<String, Object>> content = new LinkedHashMap<>();
-            ((List<Map<String, Object>>) r.get("content")).forEach(x -> content.put((String) x.get("path"), x));
-            assertFalse(content.containsKey("/static/app.js"));
-            assertFalse("discovery files are not content", content.containsKey("/robots.txt"));
-            Map<String, Object> pricing = content.get("/pricing");
+            ((List<Map<String, Object>>) r.get("content")).forEach(x -> content.put(x.get("host") + "" + x.get("path"), x));
+            assertFalse(content.containsKey("example.com/static/app.js"));
+            assertFalse("discovery files are not content", content.containsKey("example.com/robots.txt"));
+            Map<String, Object> pricing = content.get("example.com/pricing");
             assertEquals("ChatGPT-User fetched it live", 1L, ((Number) pricing.get("aiLive")).longValue());
             assertEquals(2L, ((Number) pricing.get("aiVisits")).longValue());
             assertEquals(1L, ((Number) pricing.get("crawlErrors")).longValue());
-            Map<String, Object> docs = content.get("/docs");
+            Map<String, Object> docs = content.get("example.com/docs");
             assertEquals("Googlebot ×2, Bingbot", 3L, ((Number) docs.get("searchCrawls")).longValue());
             assertEquals("GPTBot, ClaudeBot, Claude-SearchBot, PerplexityBot", 4L, ((Number) docs.get("aiCrawls")).longValue());
             assertEquals(1L, ((Number) docs.get("prevVisits")).longValue());
-            Map<String, Object> lost = content.get("/guide/old");
+            assertEquals("hosts are lower-cased and kept apart", 1L, ((Number) content.get("blog.example.com/docs").get("prevVisits")).longValue());
+            Map<String, Object> lost = content.get("example.com/guide/old");
             assertEquals("a page that only had visits before still shows", 0L, ((Number) lost.get("searchVisits")).longValue());
             assertEquals(2L, ((Number) lost.get("prevVisits")).longValue());
 
             Map<String, Map<String, Object>> sections = new LinkedHashMap<>();
-            ((List<Map<String, Object>>) r.get("sections")).forEach(x -> sections.put((String) x.get("section"), x));
-            assertEquals(2L, ((Number) sections.get("/guide").get("prevVisits")).longValue());
+            ((List<Map<String, Object>>) r.get("sections")).forEach(x -> sections.put(x.get("host") + "" + x.get("section"), x));
+            assertEquals(2L, ((Number) sections.get("example.com/guide").get("prevVisits")).longValue());
 
             Map<String, Map<String, Object>> platforms = new LinkedHashMap<>();
             ((List<Map<String, Object>>) r.get("platforms")).forEach(x -> platforms.put((String) x.get("platform"), x));
@@ -145,7 +150,7 @@ public class SeoAnalyticsTest {
             assertEquals(2L, ((Number) openai.get("aiVisits")).longValue());
             assertEquals(1L, ((Number) openai.get("prevVisits")).longValue());
             assertEquals("google.co.uk now", 1L, ((Number) platforms.get("Google").get("searchVisits")).longValue());
-            assertEquals("2 to /guide/old before", 2L, ((Number) platforms.get("Google").get("prevVisits")).longValue());
+            assertEquals("2 to /guide/old and 1 to the blog before", 3L, ((Number) platforms.get("Google").get("prevVisits")).longValue());
 
             // one platform: only OpenAI's crawlers and the visits ChatGPT sent
             Map<String, Object> o = SeoAnalytics.report(q, " WHERE ts_ms >= ? AND route_id = ?", List.of(0L, "r1"), from, t, 60_000, "OpenAI");

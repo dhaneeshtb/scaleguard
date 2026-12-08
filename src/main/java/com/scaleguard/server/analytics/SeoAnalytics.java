@@ -168,20 +168,20 @@ final class SeoAnalytics {
 
     /**
      * The classified requests, as CTEs "a" (the whole filtered window: this period and the one before, for trends) and
-     * "c" (this period, from {@code from}): ts_ms, client_ip, path, status, duration_ms, bot, category (crawlers),
+     * "c" (this period, from {@code from}): ts_ms, client_ip, host, path, status, duration_ms, bot, category (crawlers),
      * source, kind (people arriving from search or AI; NULL for crawlers), owner (the platform of either). With a
      * platform, only that platform's rows.
      */
     static String classified(String where, long from, String platform) {
         List<String[]> bots = BOTS.stream().map(x -> new String[]{x.name(), x.category(), x.owner()}).toList();
         List<String[]> srcs = SOURCES.stream().map(s -> new String[]{s.name(), s.kind(), s.owner()}).toList();
-        return "WITH r AS (SELECT ts_ms, client_ip, path, status, duration_ms, " + botCase() + " AS bot, " + sourceCase() + " AS src"
-                + " FROM (SELECT ts_ms, client_ip, path, status, duration_ms, lower(coalesce(user_agent, '')) AS ua,"
+        return "WITH r AS (SELECT ts_ms, client_ip, host, path, status, duration_ms, " + botCase() + " AS bot, " + sourceCase() + " AS src"
+                + " FROM (SELECT ts_ms, client_ip, lower(coalesce(host, '')) AS host, path, status, duration_ms, lower(coalesce(user_agent, '')) AS ua,"
                 + " regexp_extract(lower(coalesce(referer, '')), '^[a-z][a-z0-9+.-]*://([^/:?#]+)', 1) AS rh, lower(coalesce(query, '')) AS lq"
                 + " FROM access_log_raw" + where + ")),"
                 + " k(bot, category, owner) AS (VALUES " + values(bots) + "),"
                 + " s(src, kind, sowner) AS (VALUES " + values(srcs) + "),"
-                + " a AS (SELECT * FROM (SELECT r.ts_ms, r.client_ip, r.path, r.status, r.duration_ms, r.bot, k.category,"
+                + " a AS (SELECT * FROM (SELECT r.ts_ms, r.client_ip, r.host, r.path, r.status, r.duration_ms, r.bot, k.category,"
                 + " CASE WHEN r.bot IS NULL THEN r.src END AS source, CASE WHEN r.bot IS NULL THEN s.kind END AS kind,"
                 + " CASE WHEN r.bot IS NULL THEN s.sowner ELSE k.owner END AS owner"
                 + " FROM r LEFT JOIN k ON k.bot = r.bot LEFT JOIN s ON s.src = r.src)"
@@ -205,22 +205,23 @@ final class SeoAnalytics {
     }
 
     /**
-     * Crawls and visits per {@code key} (a column or expression, returned as {@code alias}) for content pages, with the
-     * previous period's visits and crawls; rows only seen in the previous period are kept, so lost pages show up.
+     * Crawls and visits per key for content pages, with the previous period's visits and crawls; rows only seen in the
+     * previous period are kept, so lost pages show up. {@code select} names the key columns ("host, path"), {@code keys}
+     * the same columns as returned ("host, path").
      */
-    static String content(String c, long from, String key, String alias, String filter, int limit) {
+    static String content(String c, long from, String select, String keys, String filter, int limit) {
         String rows = "(" + CRAWL + " OR kind IS NOT NULL) AND " + CONTENT_PAGE.formatted(DISCOVERY) + filter;
         return c + """
-                , cur AS (SELECT %1$s AS %2$s, count(DISTINCT path) AS pages,
+                , cur AS (SELECT %1$s, count(DISTINCT path) AS pages,
                        count_if(category = 'search') AS searchCrawls, count_if(category IN ('ai_search', 'ai_training')) AS aiCrawls,
                        count_if(category = 'ai_user') AS aiLive, count_if(kind = 'search') AS searchVisits, count_if(kind = 'ai') AS aiVisits,
                        count(DISTINCT client_ip) FILTER (WHERE kind IS NOT NULL) AS visitors,
                        count_if(bot IS NOT NULL AND status >= 400) AS crawlErrors,
                        max(ts_ms) FILTER (WHERE category = 'search') AS lastSearchCrawl,
                        max(ts_ms) FILTER (WHERE category IN ('ai_search', 'ai_training', 'ai_user')) AS lastAiCrawl
-                  FROM c WHERE %3$s GROUP BY 1),
-                  prev AS (SELECT %1$s AS %2$s, count_if(kind IS NOT NULL) AS prevVisits, count_if(bot IS NOT NULL) AS prevCrawls
-                  FROM a WHERE ts_ms < %4$d AND %3$s GROUP BY 1)
+                  FROM c WHERE %3$s GROUP BY ALL),
+                  prev AS (SELECT %1$s, count_if(kind IS NOT NULL) AS prevVisits, count_if(bot IS NOT NULL) AS prevCrawls
+                  FROM a WHERE ts_ms < %4$d AND %3$s GROUP BY ALL)
                 SELECT %2$s, coalesce(pages, 0) AS pages, coalesce(searchCrawls, 0) AS searchCrawls, coalesce(aiCrawls, 0) AS aiCrawls,
                        coalesce(aiLive, 0) AS aiLive, coalesce(searchVisits, 0) AS searchVisits, coalesce(aiVisits, 0) AS aiVisits,
                        coalesce(visitors, 0) AS visitors, coalesce(crawlErrors, 0) AS crawlErrors, lastSearchCrawl, lastAiCrawl,
@@ -228,7 +229,7 @@ final class SeoAnalytics {
                 FROM cur FULL JOIN prev USING (%2$s)
                 ORDER BY 5 * (coalesce(searchVisits, 0) + coalesce(aiVisits, 0)) + 3 * coalesce(aiLive, 0)
                          + coalesce(searchCrawls, 0) + coalesce(aiCrawls, 0) + coalesce(prevVisits, 0) DESC, %2$s
-                LIMIT %5$d""".formatted(key, alias, rows, from, limit);
+                LIMIT %5$d""".formatted(select, keys, rows, from, limit);
     }
 
     /**
@@ -255,9 +256,9 @@ final class SeoAnalytics {
                 SELECT coalesce(count_if(%s), 0) AS crawls, coalesce(count_if(category = 'ai_user'), 0) AS aiUser,
                        coalesce(count_if(kind = 'search'), 0) AS searchVisits, coalesce(count_if(kind = 'ai'), 0) AS aiVisits
                 FROM a WHERE ts_ms < %d""".formatted(CRAWL, from), p, 1).get(0));
-        out.put("platforms", q.run(content(c, from, "owner", "platform", " AND owner IS NOT NULL", 40), p, 40));
-        out.put("sections", q.run(content(c, from, SECTION, "section", "", 30), p, 30));
-        out.put("content", q.run(content(c, from, "path", "path", "", 300), p, 300));
+        out.put("platforms", q.run(content(c, from, "owner AS platform", "platform", " AND owner IS NOT NULL", 40), p, 40));
+        out.put("sections", q.run(content(c, from, "host, " + SECTION + " AS section", "host, section", "", 30), p, 30));
+        out.put("content", q.run(content(c, from, "host, path", "host, path", "", 300), p, 300));
         out.put("series", q.run(c + """
                 SELECT (ts_ms // %d) * %d AS t,
                        count_if(category = 'search') AS search, count_if(category = 'ai_search') AS aiSearch,
@@ -271,24 +272,24 @@ final class SeoAnalytics {
                        quantile_cont(duration_ms, 0.95) AS p95, max(ts_ms) AS lastSeen
                 FROM c WHERE bot IS NOT NULL GROUP BY ALL ORDER BY requests DESC LIMIT 60""", p, 60));
         out.put("crawlErrors", q.run(c + """
-                SELECT path, status, count(*) AS requests, string_agg(DISTINCT bot, ', ' ORDER BY bot) AS bots, max(ts_ms) AS lastSeen
-                FROM c WHERE %s AND status >= 400 GROUP BY path, status ORDER BY requests DESC LIMIT 25""".formatted(CRAWL), p, 25));
+                SELECT host, path, status, count(*) AS requests, string_agg(DISTINCT bot, ', ' ORDER BY bot) AS bots, max(ts_ms) AS lastSeen
+                FROM c WHERE %s AND status >= 400 GROUP BY host, path, status ORDER BY requests DESC LIMIT 25""".formatted(CRAWL), p, 25));
         out.put("pages", q.run(c + """
-                SELECT path, count_if(category = 'search') AS search, count_if(%s) AS ai, count(*) AS requests,
+                SELECT host, path, count_if(category = 'search') AS search, count_if(%s) AS ai, count(*) AS requests,
                        count_if(status >= 400) AS errors, max(ts_ms) AS lastSeen
-                FROM c WHERE %s AND NOT %s GROUP BY path ORDER BY requests DESC LIMIT 20""".formatted(AI, CRAWL, DISCOVERY), p, 20));
+                FROM c WHERE %s AND NOT %s GROUP BY host, path ORDER BY requests DESC LIMIT 20""".formatted(AI, CRAWL, DISCOVERY), p, 20));
         out.put("discovery", q.run(c + """
-                SELECT path, bot, count(*) AS requests, arg_max(status, ts_ms) AS lastStatus, max(ts_ms) AS lastSeen
-                FROM c WHERE bot IS NOT NULL AND %s GROUP BY path, bot ORDER BY path, requests DESC LIMIT 100""".formatted(DISCOVERY), p, 100));
+                SELECT host, path, bot, count(*) AS requests, arg_max(status, ts_ms) AS lastStatus, max(ts_ms) AS lastSeen
+                FROM c WHERE bot IS NOT NULL AND %s GROUP BY host, path, bot ORDER BY host, path, requests DESC LIMIT 100""".formatted(DISCOVERY), p, 100));
         out.put("sources", q.run(c + """
                 SELECT source, kind, count(*) AS visits, count(DISTINCT client_ip) AS visitors, count(DISTINCT path) AS pages
                 FROM c WHERE kind IS NOT NULL GROUP BY ALL ORDER BY visits DESC""", p, 40));
         out.put("aiLanding", q.run(c + """
-                SELECT path, count(*) AS visits, string_agg(DISTINCT source, ', ' ORDER BY source) AS sources
-                FROM c WHERE kind = 'ai' GROUP BY path ORDER BY visits DESC, path LIMIT 15""", p, 15));
+                SELECT host, path, count(*) AS visits, string_agg(DISTINCT source, ', ' ORDER BY source) AS sources
+                FROM c WHERE kind = 'ai' GROUP BY host, path ORDER BY visits DESC, host, path LIMIT 15""", p, 15));
         out.put("searchLanding", q.run(c + """
-                SELECT path, count(*) AS visits, string_agg(DISTINCT source, ', ' ORDER BY source) AS sources
-                FROM c WHERE kind = 'search' GROUP BY path ORDER BY visits DESC, path LIMIT 15""", p, 15));
+                SELECT host, path, count(*) AS visits, string_agg(DISTINCT source, ', ' ORDER BY source) AS sources
+                FROM c WHERE kind = 'search' GROUP BY host, path ORDER BY visits DESC, host, path LIMIT 15""", p, 15));
         return out;
     }
 }

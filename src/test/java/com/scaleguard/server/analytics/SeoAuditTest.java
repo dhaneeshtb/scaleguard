@@ -240,6 +240,35 @@ public class SeoAuditTest {
         assertEquals("unknown", SeoAudit.score(List.of(item.apply("skip"))).get("verdict"));
     }
 
+    @SuppressWarnings("unchecked")
+    @Test
+    public void keywordsAreRankedByWhereTheyAppear() {
+        String civil = "<html><head><title>Civil law services</title><meta name=description content=\"Civil law help in Kochi\"></head>"
+                + "<body><h1>Civil law</h1><p>Our civil law team handles property disputes. " + "Divorce. ".repeat(3) + "the and of</p></body></html>";
+        String criminal = "<html><head><title>Criminal law</title></head><body><h1>Criminal defence</h1><p>Bail and civil law advice.</p></body></html>";
+        List<Map<String, Object>> health = new ArrayList<>(List.of(
+                SeoAudit.health("/services/civil-law", page(200, "text/html", civil), "https://site.test"),
+                SeoAudit.health("/criminal", page(200, "text/html", criminal), "https://site.test"),
+                SeoAudit.health("/gone", page(404, "text/html", "x"), "https://site.test")));
+        List<Map<String, Object>> k = SeoAudit.keywords(health);
+        Map<String, Map<String, Object>> by = new HashMap<>();
+        k.forEach(x -> by.put((String) x.get("keyword"), x));
+
+        assertEquals("the phrase in title, H1, URL, description and body on one page, and body on another, ranks first", "civil law", k.get(0).get("keyword"));
+        assertEquals(100L, k.get(0).get("relevance"));
+        assertEquals(2, by.get("civil law").get("pages"));
+        assertEquals(1, by.get("civil law").get("inTitle"));
+        assertEquals(1, by.get("civil law").get("inUrl"));
+        assertEquals(List.of("/services/civil-law", "/criminal"), by.get("civil law").get("topPages"));
+        assertTrue(((Number) by.get("criminal").get("relevance")).longValue() > ((Number) by.get("divorce").get("relevance")).longValue());
+        assertEquals(3, by.get("divorce").get("bodyUses"));
+        assertFalse("stop words never become keywords", by.containsKey("the") || by.containsKey("and"));
+        assertFalse("used once in a body only: noise", by.containsKey("bail"));
+        assertEquals(List.of("kochi", "lawyers", "kochi lawyers"), SeoAudit.terms("Kochi lawyers in 2024"));
+        assertEquals("a phrase never spans a stop word", List.of("help", "kochi"), SeoAudit.terms("help in Kochi"));
+        assertEquals(List.of(), SeoAudit.keywords(List.of()));
+    }
+
     @Test
     public void robotsRulesGroupAgentsAndIgnoreComments() {
         Map<String, List<String>> r = SeoAudit.robotsRules("User-agent: A\nUser-agent: B\nDisallow: /\nUser-agent: C\nAllow: /\nDisallow:\n# Disallow: /x\n");

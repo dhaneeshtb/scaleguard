@@ -543,6 +543,7 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
             {r?.error ? <p className="text-[13px] text-rose-600 [overflow-wrap:anywhere] dark:text-rose-300">{r.error}</p> : !r ? <p className="text-[13px] text-slate-500">{busy ? `Fetching ${chosen}'s sitemaps and pages; this can take up to a minute.` : "Pick a site and run the audit. It fetches up to 40 pages, so it runs only when you ask."}</p> : (
                 <div className="space-y-5">
                     <Compliance score={r.score} items={r.checklist || []} />
+                    <Keywords rows={r.keywords || []} pages={(r.health || []).filter((h: any) => h.title !== undefined).length} />
                     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                         <Kpi label="Pages in sitemaps" value={fmt(cov.urls)} sub={`${fmt(cov.sitemaps.length)} sitemap${cov.sitemaps.length === 1 ? "" : "s"} · robots.txt ${r.robots.status}`} />
                         <Kpi label="Crawled by search" value={pct(cov.crawledBySearch, cov.urls)} sub={`${fmt(cov.crawledBySearch)} of ${fmt(cov.urls)} in 30 days`} tone={cov.urls && cov.crawledBySearch / cov.urls < 0.5 ? "warn" : undefined} />
@@ -598,6 +599,58 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
 const CHECK: Record<string, { tone: "good" | "bad" | "warn" | "muted"; label: string }> = {
     pass: { tone: "good", label: "Pass" }, warn: { tone: "warn", label: "Improve" }, fail: { tone: "bad", label: "Fix" }, skip: { tone: "muted", label: "N/A" },
 };
+
+/** The site's own keywords, ranked by relevance (where on the checked pages each one appears). */
+function Keywords({ rows, pages }: { rows: any[]; pages: number }) {
+    const [all, setAll] = useState(false);
+    if (!rows.length) return null;
+    const shown = all ? rows : rows.slice(0, 15);
+    const where = (k: any) => [["Title", k.inTitle], ["H1", k.inH1], ["URL", k.inUrl], ["Description", k.inDescription]].filter(([, n]) => n > 0);
+    return (
+        <div className="rounded-xl border border-slate-200 p-4 dark:border-white/[0.07]">
+            <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">Keywords <span className="text-[12px] font-normal text-slate-500">ranked by relevance, from {fmt(pages)} checked page{pages === 1 ? "" : "s"}</span></p>
+            <p className="mb-3 mt-0.5 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">
+                What the site tells search engines and AI it's about. A word or phrase scores by where it appears on each page (title 5, H1 4, URL 3, description 3, each body use 1 up to 10), summed over pages; the top one is 100.
+                Search engines don't share the queries people type, so this is the site's own wording, not search rankings.
+            </p>
+            <div className="overflow-x-auto">
+                <table className="min-w-full text-left text-[12.5px]">
+                    <thead><tr className="text-[11px] uppercase tracking-wide text-slate-500">
+                        <th className="py-1.5 pr-3 font-medium">#</th><th className="py-1.5 pr-3 font-medium">Keyword</th><th className="py-1.5 pr-3 font-medium">Relevance</th>
+                        <th className="py-1.5 pr-3 font-medium">Pages</th><th className="py-1.5 pr-3 font-medium">Appears in</th><th className="py-1.5 pr-3 font-medium">Body uses</th><th className="py-1.5 font-medium">Strongest pages</th>
+                    </tr></thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                        {shown.map((k: any, i: number) => (
+                            <tr key={k.keyword} className="align-top text-slate-700 dark:text-slate-200">
+                                <td className="py-2 pr-3 tabular-nums text-slate-400">{i + 1}</td>
+                                <td className="py-2 pr-3 font-medium text-slate-800 dark:text-slate-100">{k.keyword}</td>
+                                <td className="py-2 pr-3">
+                                    <span className="flex items-center gap-2">
+                                        <span className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10"><span className="block h-full rounded-full bg-violet-500" style={{ width: `${k.relevance}%` }} /></span>
+                                        <span className="tabular-nums">{k.relevance}</span>
+                                    </span>
+                                </td>
+                                <td className="py-2 pr-3 tabular-nums">{fmt(k.pages)}</td>
+                                <td className="py-2 pr-3">
+                                    <span className="flex flex-wrap gap-1">
+                                        {where(k).map(([w, n]) => <Pill key={w} tone="info">{w}{n > 1 ? ` ×${n}` : ""}</Pill>)}
+                                        {!k.inTitle && !k.inH1 && <span title="Only in the text: if this is what the site is about, put it in a title or H1"><Pill tone="warn">Not in a title or H1</Pill></span>}
+                                    </span>
+                                </td>
+                                <td className="py-2 pr-3 tabular-nums">
+                                    {fmt(k.bodyUses)} <span className="text-slate-500">· {k.density}%</span>
+                                    {k.density > 3 && <span className="ml-1" title="Over 3% of the words: reads as keyword stuffing"><Pill tone="bad">Overused</Pill></span>}
+                                </td>
+                                <td className="py-2 font-mono text-[11.5px] text-slate-500 [overflow-wrap:anywhere]">{(k.topPages || []).join(", ")}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            {rows.length > 15 && <button onClick={() => setAll(!all)} className="mt-2 text-[12.5px] font-medium text-violet-700 hover:underline dark:text-violet-300">{all ? "Show the top 15" : `Show all ${rows.length}`}</button>}
+        </div>
+    );
+}
 
 const VERDICT: Record<string, { label: string; text: string; ring: string }> = {
     compliant: { label: "Compliant", text: "Every SEO & AEO check passes.", ring: "text-emerald-500" },

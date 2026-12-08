@@ -239,6 +239,8 @@ final class SeoAudit {
             }
             for (Future<Map<String, Object>> x : fs) health.add(x.get());
         }
+        out.put("keywords", keywords(health));
+        health.forEach(h -> { h.remove("_text"); h.remove("_h1"); });   // only for keywords: too big to send back
         out.put("health", health);
 
         // ---- llms.txt (a short guide to the site for AI assistants), then the checklist
@@ -416,6 +418,7 @@ final class SeoAudit {
     private static final Pattern LD = Pattern.compile("(?is)<script[^>]*application/ld\\+json[^>]*>(.*?)</script>");
     private static final Pattern LD_TYPE = Pattern.compile("\"@type\"\\s*:\\s*(\\[[^\\]]*\\]|\"[^\"]+\")");
     private static final Pattern H1 = Pattern.compile("(?i)<h1[\\s>]");
+    private static final Pattern H1_TEXT = Pattern.compile("(?is)<h1\\b[^>]*>(.*?)</h1>");
     private static final Pattern IMG = Pattern.compile("(?is)<img\\b([^>]*)>");
     private static final Pattern NOT_TEXT = Pattern.compile("(?is)<!--.*?-->|<(head|script|style|noscript|template|svg)\\b.*?</\\1>");
 
@@ -485,6 +488,10 @@ final class SeoAudit {
             h.put("openGraph", og);
             h.put("images", images);
             h.put("imagesNoAlt", noAlt);
+            StringBuilder h1s = new StringBuilder();
+            for (Matcher x = H1_TEXT.matcher(html); x.find(); ) h1s.append(' ').append(clean(x.group(1).replaceAll("(?s)<[^>]*>", " ")));
+            h.put("_h1", h1s.toString());
+            h.put("_text", text);
 
             if ((robots + " " + xRobots).contains("noindex")) issues.add(issue("error", "Marked noindex: search engines will drop this page"));
             if (!canonical.isBlank()) {
@@ -508,6 +515,81 @@ final class SeoAudit {
         if (pg.ms() > 1000) issues.add(issue("warn", "Slow: " + pg.ms() + " ms to answer"));
         h.put("issues", issues);
         return h;
+    }
+
+    // ------------------------------------------------------------------ keywords
+
+    private static final Set<String> STOP = Set.of(("a about above after again all also am an and any are as at be because been before being below between both but by"
+            + " can could did do does doing down during each few for from further get got had has have having he her here hers him his how i if in into is it its"
+            + " just me more most my no nor not now of off on once only or other our ours out over own same she should so some such than that the their them then"
+            + " there these they this those through to too under until up us very was we were what when where which while who whom why will with would you your yours"
+            + " home page click read learn view see contact menu skip content cookie cookies privacy policy terms copyright rights reserved all-rights").split(" "));
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N}'-]*");
+
+    /** Words and two-word phrases, lower-case, without stop words; a phrase never spans a stop word. */
+    static List<String> terms(String text) {
+        List<String> out = new ArrayList<>();
+        String prev = null;
+        for (Matcher m = WORD.matcher(text.toLowerCase(Locale.ROOT)); m.find(); ) {
+            String w = m.group().replaceAll("^['-]+|['-]+$", "");
+            if (w.length() < 3 || STOP.contains(w) || w.chars().allMatch(Character::isDigit)) { prev = null; continue; }
+            out.add(w);
+            if (prev != null) out.add(prev + " " + w);
+            prev = w;
+        }
+        return out;
+    }
+
+    /**
+     * The site's keywords, ranked by relevance: where a term appears on each checked page counts (title 5, H1 4, URL 3,
+     * description 3, body 1 per use up to 10), summed over pages, two-word phrases ×1.5, scaled so the top one is 100.
+     */
+    static List<Map<String, Object>> keywords(List<Map<String, Object>> health) {
+        Map<String, double[]> score = new HashMap<>();            // term → total, pages, title, h1, url, description, body uses
+        Map<String, Map<String, Double>> byPage = new HashMap<>();
+        long totalWords = 0;
+        for (Map<String, Object> h : health) {
+            if (!h.containsKey("_text")) continue;
+            String path = String.valueOf(h.get("path"));
+            totalWords += num(h, "words");
+            Map<String, double[]> page = new HashMap<>();         // term → title, h1, url, description, body
+            String[] fields = { String.valueOf(h.get("title")), String.valueOf(h.get("_h1")), path.replaceAll("[/_.-]+", " "),
+                    String.valueOf(h.get("description")), String.valueOf(h.get("_text")) };
+            for (int f = 0; f < fields.length; f++) for (String t : terms(fields[f])) page.computeIfAbsent(t, k -> new double[5])[f]++;
+            page.forEach((t, c) -> {
+                double v = 5 * Math.min(c[0], 1) + 4 * Math.min(c[1], 1) + 3 * Math.min(c[2], 1) + 3 * Math.min(c[3], 1) + Math.min(c[4], 10);
+                if (t.contains(" ")) v *= 1.5;
+                double[] s = score.computeIfAbsent(t, k -> new double[7]);
+                s[0] += v; s[1]++;
+                for (int i = 0; i < 5; i++) s[2 + i] += i < 4 ? Math.min(c[i], 1) : c[i];
+                byPage.computeIfAbsent(t, k -> new HashMap<>()).put(path, v);
+            });
+        }
+        // a term on one page only, used once in the body and nowhere else, is noise
+        List<Map.Entry<String, double[]>> ranked = score.entrySet().stream()
+                .filter(e -> e.getValue()[0] >= 2)
+                .sorted((a, b) -> Double.compare(b.getValue()[0], a.getValue()[0]) != 0 ? Double.compare(b.getValue()[0], a.getValue()[0]) : a.getKey().compareTo(b.getKey()))
+                .limit(40).toList();
+        if (ranked.isEmpty()) return List.of();
+        double top = ranked.get(0).getValue()[0];
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map.Entry<String, double[]> e : ranked) {
+            double[] s = e.getValue();
+            Map<String, Object> k = new LinkedHashMap<>();
+            k.put("keyword", e.getKey());
+            k.put("relevance", Math.round(100 * s[0] / top));
+            k.put("pages", (int) s[1]);
+            k.put("inTitle", (int) s[2]);
+            k.put("inH1", (int) s[3]);
+            k.put("inUrl", (int) s[4]);
+            k.put("inDescription", (int) s[5]);
+            k.put("bodyUses", (int) s[6]);
+            k.put("density", totalWords == 0 ? 0 : Math.round(1000.0 * s[6] / totalWords) / 10.0);   // % of the checked pages' words
+            k.put("topPages", byPage.get(e.getKey()).entrySet().stream().sorted((a, b) -> Double.compare(b.getValue(), a.getValue()))
+                    .limit(3).map(Map.Entry::getKey).toList());
+            out.add(k);
+        }
+        return out;
     }
 
     private static Map<String, String> issue(String level, String text) {

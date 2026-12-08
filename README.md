@@ -235,6 +235,13 @@ your own hardware, see `dev-tools/bench` (`PROXY_CPUS=0-3`).
 **Throughput tuning.** The defaults are already tuned for a typical 4 vCPU / 4 GB server:
 - **Threads and memory:** one event-loop thread per core (`SCALEGUARD_IO_THREADS`), and a heap of half the machine's
   memory (`SCALEGUARD_HEAP` to override).
+- **CPU pinning (optional, Linux):** `SCALEGUARD_PIN_THREADS=true` pins each event loop to its own core, so the
+  scheduler never moves a busy loop (and its warm caches) to another core. Pick the cores with
+  `SCALEGUARD_PIN_CPUS=2-5` (lists like `0-3,6` work too; `-Dscaleguard.pinCpus` wins if both are set); by default it
+  uses the cores the process may run on, so `taskset -c 2-5` or Docker's `--cpuset-cpus=2-5` is enough. Leave one core
+  outside the set for GC and background threads. It stops core migrations and most forced context switches, but in our
+  tests throughput and latency stayed within run-to-run noise, so it is off by default: measure before turning it on.
+  Needs `taskset` (util-linux); elsewhere it logs one warning and does nothing.
 - **JVM and Netty:** Parallel GC, and Netty's leak detection and per-access buffer checks off. Turn them back on with
   `-Dio.netty.leakDetection.level=SIMPLE` / `-Dio.netty.buffer.checkAccessible=true` when debugging.
 - **Response streaming:** backend responses go to the client as they arrive instead of being buffered whole.

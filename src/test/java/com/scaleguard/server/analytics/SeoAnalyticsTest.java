@@ -105,6 +105,10 @@ public class SeoAnalyticsTest {
             assertEquals(1L, ((Number) google.get("notFound")).longValue());
             assertEquals(2L, ((Number) google.get("ips")).longValue());
 
+            List<Map<String, Object>> pages = (List<Map<String, Object>>) r.get("pages");
+            assertTrue("each crawled page names its crawlers", pages.stream().allMatch(x -> x.get("bots") != null && !((String) x.get("bots")).isBlank()));
+            assertTrue(pages.stream().anyMatch(x -> ((String) x.get("bots")).contains("Googlebot")));
+
             List<Map<String, Object>> discovery = (List<Map<String, Object>>) r.get("discovery");
             assertTrue(discovery.stream().anyMatch(d -> "/llms.txt".equals(d.get("path")) && "OAI-SearchBot".equals(d.get("bot"))));
             assertTrue(discovery.stream().anyMatch(d -> "/robots.txt".equals(d.get("path")) && "Googlebot".equals(d.get("bot"))));

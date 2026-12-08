@@ -276,7 +276,8 @@ final class SeoAnalytics {
                 FROM c WHERE %s AND status >= 400 GROUP BY host, path, status ORDER BY requests DESC LIMIT 25""".formatted(CRAWL), p, 25));
         out.put("pages", q.run(c + """
                 SELECT host, path, count_if(category = 'search') AS search, count_if(%s) AS ai, count(*) AS requests,
-                       count_if(status >= 400) AS errors, max(ts_ms) AS lastSeen
+                       count_if(status >= 400) AS errors, max(ts_ms) AS lastSeen,
+                       string_agg(DISTINCT bot, ', ' ORDER BY bot) AS bots
                 FROM c WHERE %s AND NOT %s GROUP BY host, path ORDER BY requests DESC LIMIT 20""".formatted(AI, CRAWL, DISCOVERY), p, 20));
         out.put("discovery", q.run(c + """
                 SELECT host, path, bot, count(*) AS requests, arg_max(status, ts_ms) AS lastStatus, max(ts_ms) AS lastSeen

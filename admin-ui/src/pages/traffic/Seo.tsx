@@ -221,7 +221,7 @@ function Report({ d, range, onPlatform }: { d: any; range: Range; onPlatform: (p
             </div>
 
             <TopTable title="Most crawled pages" rows={d.pages} empty="No pages crawled yet." cols={[
-                    { label: "Page", render: (r: any) => <PagePath host={r.host} path={r.path} /> },
+                    { label: "Page", render: (r: any) => <PagePath host={r.host} path={r.path} note={r.bots && `by ${r.bots}`} /> },
                     { label: "Search", num: true, render: (r: any) => fmt(r.search) },
                     { label: "AI", num: true, render: (r: any) => fmt(r.ai) },
                     { label: "Errors", num: true, render: (r: any) => <span className={r.errors ? "text-rose-600 dark:text-rose-300" : ""}>{fmt(r.errors)}</span> }]} />
@@ -289,6 +289,7 @@ function PagePath({ host, path, note }: { host?: string; path: string; note?: st
         <span className="block min-w-0" title={`${host || ""}${path}${note ? `\n${note}` : ""}`}>
             {host && <span className="block text-[11px] text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{host}</span>}
             <span className="block font-mono text-[12px] text-slate-800 [overflow-wrap:anywhere] dark:text-slate-100">{path}</span>
+            {note && <span className="block text-[11.5px] text-slate-500 dark:text-slate-400">{note}</span>}
         </span>
     );
 }

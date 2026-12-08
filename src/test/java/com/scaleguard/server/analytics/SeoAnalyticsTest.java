@@ -107,7 +107,9 @@ public class SeoAnalyticsTest {
 
             List<Map<String, Object>> pages = (List<Map<String, Object>>) r.get("pages");
             assertTrue("each crawled page names its crawlers", pages.stream().allMatch(x -> x.get("bots") != null && !((String) x.get("bots")).isBlank()));
-            assertTrue(pages.stream().anyMatch(x -> ((String) x.get("bots")).contains("Googlebot")));
+            assertTrue(pages.stream().anyMatch(x -> ((String) x.get("bots")).contains("Googlebot ×")));
+            pages.forEach(x -> assertEquals("crawler counts add up to the page's crawls", ((Number) x.get("requests")).longValue(),
+                    java.util.Arrays.stream(((String) x.get("bots")).split(", ")).mapToLong(b -> Long.parseLong(b.substring(b.lastIndexOf('×') + 1))).sum()));
 
             List<Map<String, Object>> discovery = (List<Map<String, Object>>) r.get("discovery");
             assertTrue(discovery.stream().anyMatch(d -> "/llms.txt".equals(d.get("path")) && "OAI-SearchBot".equals(d.get("bot"))));

@@ -275,10 +275,13 @@ final class SeoAnalytics {
                 SELECT host, path, status, count(*) AS requests, string_agg(DISTINCT bot, ', ' ORDER BY bot) AS bots, max(ts_ms) AS lastSeen
                 FROM c WHERE %s AND status >= 400 GROUP BY host, path, status ORDER BY requests DESC LIMIT 25""".formatted(CRAWL), p, 25));
         out.put("pages", q.run(c + """
-                SELECT host, path, count_if(category = 'search') AS search, count_if(%s) AS ai, count(*) AS requests,
-                       count_if(status >= 400) AS errors, max(ts_ms) AS lastSeen,
-                       string_agg(DISTINCT bot, ', ' ORDER BY bot) AS bots
-                FROM c WHERE %s AND NOT %s GROUP BY host, path ORDER BY requests DESC LIMIT 20""".formatted(AI, CRAWL, DISCOVERY), p, 20));
+                SELECT host, path, sum(search)::BIGINT AS search, sum(ai)::BIGINT AS ai, sum(n)::BIGINT AS requests,
+                       sum(errors)::BIGINT AS errors, max(lastSeen) AS lastSeen,
+                       string_agg(coalesce(bot, 'unknown') || ' ×' || n, ', ' ORDER BY n DESC, bot) AS bots
+                FROM (SELECT host, path, bot, count(*) AS n, count_if(category = 'search') AS search, count_if(%s) AS ai,
+                             count_if(status >= 400) AS errors, max(ts_ms) AS lastSeen
+                      FROM c WHERE %s AND NOT %s GROUP BY host, path, bot)
+                GROUP BY host, path ORDER BY requests DESC, host, path LIMIT 20""".formatted(AI, CRAWL, DISCOVERY), p, 20));
         out.put("discovery", q.run(c + """
                 SELECT host, path, bot, count(*) AS requests, arg_max(status, ts_ms) AS lastStatus, max(ts_ms) AS lastSeen
                 FROM c WHERE bot IS NOT NULL AND %s GROUP BY host, path, bot ORDER BY host, path, requests DESC LIMIT 100""".formatted(DISCOVERY), p, 100));

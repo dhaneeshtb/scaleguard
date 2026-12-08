@@ -174,11 +174,12 @@ say "Installed to $APP"
 
 # ------------------------------------------------------------------------------------------------ settings (kept across upgrades)
 ENV_FILE="$CONF_DIR/scaleguard.env"
+sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }     # single-quoted for the env file: any character is safe
 getv() { [ -f "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -n1 || true; }
 if [ ! -f "$ENV_FILE" ]; then
   pw="${SCALEGUARD_ADMIN_PASSWORD:-}"
   if [ -z "$pw" ] && [ -t 0 ]; then
-    printf 'Choose an admin password (Enter to generate one): '; stty -echo 2>/dev/null || true; read -r pw || pw=""; stty echo 2>/dev/null || true; echo
+    stty -echo 2>/dev/null || true; printf 'Choose an admin password (Enter to generate one): '; read -r pw || pw=""; stty echo 2>/dev/null || true; echo
   fi
   if [ -z "$pw" ]; then
     pw="$(dd if=/dev/urandom bs=512 count=1 2>/dev/null | LC_ALL=C tr -dc 'A-Za-z0-9' | cut -c1-24)"
@@ -189,7 +190,7 @@ if [ ! -f "$ENV_FILE" ]; then
   cat > "$ENV_FILE" <<EOF
 # ScaleGuard settings, read by the \`scaleguard\` command. Change them and run: scaleguard restart
 SCALEGUARD_ADMIN_USER=$ADMIN_USER
-SCALEGUARD_ADMIN_PASSWORD=$pw
+SCALEGUARD_ADMIN_PASSWORD=$(sq "$pw")
 SCALEGUARD_HTTP_PORT=${HTTP_PORT:-$def_http}
 SCALEGUARD_HTTPS_PORT=${HTTPS_PORT:-$def_https}
 # The DuckDB cache (cache.duckdb) and analytics (analytics.duckdb), the SQLite store and certificates are in this same folder.
@@ -225,7 +226,7 @@ esac
 # ------------------------------------------------------------------------------------------------ the `scaleguard` command
 cat > "$BIN_DIR/scaleguard" <<EOF
 #!/bin/sh
-# ScaleGuard control: scaleguard start | stop | restart | status | logs | run | password | version
+# ScaleGuard control: scaleguard start | stop | restart | status | logs | run | password [reset [NEW]] | version
 set -eu
 APP="$APP"
 ENV_FILE="$ENV_FILE"
@@ -291,9 +292,25 @@ case "\${1:-status}" in
     how="PID \$(cat "\$PID" 2>/dev/null || true)"; [ "\$SVC" = none ] || how="\$SVC service"
     if is_running; then echo "ScaleGuard is running (\$how), http://localhost:\$SCALEGUARD_HTTP_PORT/adminui/"; else echo "ScaleGuard is not running"; exit 3; fi ;;
   logs) tail -n 100 -f "\$LOG" ;;
-  password) echo "user: \$SCALEGUARD_ADMIN_USER"; echo "password: \$SCALEGUARD_ADMIN_PASSWORD" ;;
+  password)
+    if [ "\${2:-}" != reset ]; then printf 'user: %s\npassword: %s\n' "\$SCALEGUARD_ADMIN_USER" "\$SCALEGUARD_ADMIN_PASSWORD"; exit 0; fi
+    # scaleguard password reset [NEW]: asks (hidden) when NEW isn't given; Enter generates one
+    new="\${3:-}"; gen=no
+    if [ -z "\$new" ] && [ -t 0 ]; then
+      stty -echo 2>/dev/null || true; printf 'New admin password (Enter to generate one): '; read -r new || new=""; stty echo 2>/dev/null || true; echo
+    fi
+    if [ -z "\$new" ]; then new="\$(dd if=/dev/urandom bs=512 count=1 2>/dev/null | LC_ALL=C tr -dc 'A-Za-z0-9' | cut -c1-24)"; gen=yes; fi
+    umask 077
+    # single-quoted in the file, so any character is safe when the file is read back
+    NEWPW="\$new" awk 'BEGIN { q = sprintf("%c", 39); v = ENVIRON["NEWPW"]; out = ""
+        for (i = 1; i <= length(v); i++) { c = substr(v, i, 1); out = out (c == q ? q "\\\\" q q : c) }
+        line = "SCALEGUARD_ADMIN_PASSWORD=" q out q }
+      /^SCALEGUARD_ADMIN_PASSWORD=/ { print line; done = 1; next } { print } END { if (!done) print line }' "\$ENV_FILE" > "\$ENV_FILE.tmp"
+    cat "\$ENV_FILE.tmp" > "\$ENV_FILE"; rm -f "\$ENV_FILE.tmp"
+    if [ "\$gen" = yes ]; then printf 'New admin password for %s: %s\n' "\$SCALEGUARD_ADMIN_USER" "\$new"; else echo "Admin password changed for \$SCALEGUARD_ADMIN_USER"; fi
+    if is_running; then echo "Restarting so it takes effect (everyone signed in must sign in again)"; "\$0" restart; else echo "It takes effect when ScaleGuard starts"; fi ;;
   version) ls -l "\$APP/scaleguard.jar" ;;
-  *) echo "usage: scaleguard start|stop|restart|status|logs|run|password|version" >&2; exit 2 ;;
+  *) echo "usage: scaleguard start|stop|restart|status|logs|run|password [reset [NEW]]|version" >&2; exit 2 ;;
 esac
 EOF
 chmod +x "$BIN_DIR/scaleguard"
@@ -351,7 +368,7 @@ echo
 say "ScaleGuard is installed"
 echo "    Admin UI : http://localhost:${port:-8080}/adminui/"
 echo "    Login    : $(getv SCALEGUARD_ADMIN_USER) / (scaleguard password)"
-echo "    Control  : scaleguard start | stop | restart | status | logs | password"
+echo "    Control  : scaleguard start | stop | restart | status | logs | password | password reset"
 case "$SVC" in none) echo "    Service  : none (background process; scaleguard start after a reboot)" ;; *) echo "    Service  : $SVC ($UNIT)" ;; esac
 echo "    Folder   : $DATA   (settings in scaleguard.env, DuckDB cache.duckdb + analytics.duckdb, SQLite, certificates)"
 [ "$JAVA_OK" = yes ] || echo "    Install Java 25 (see above), then run: scaleguard start"

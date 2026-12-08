@@ -542,13 +542,13 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
             {err && <p className="mb-3 text-[13px] text-rose-600 dark:text-rose-300">{err}</p>}
             {r?.error ? <p className="text-[13px] text-rose-600 [overflow-wrap:anywhere] dark:text-rose-300">{r.error}</p> : !r ? <p className="text-[13px] text-slate-500">{busy ? `Fetching ${chosen}'s sitemaps and pages; this can take up to a minute.` : "Pick a site and run the audit. It fetches up to 40 pages, so it runs only when you ask."}</p> : (
                 <div className="space-y-5">
+                    <Compliance score={r.score} items={r.checklist || []} />
                     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                         <Kpi label="Pages in sitemaps" value={fmt(cov.urls)} sub={`${fmt(cov.sitemaps.length)} sitemap${cov.sitemaps.length === 1 ? "" : "s"} · robots.txt ${r.robots.status}`} />
                         <Kpi label="Crawled by search" value={pct(cov.crawledBySearch, cov.urls)} sub={`${fmt(cov.crawledBySearch)} of ${fmt(cov.urls)} in 30 days`} tone={cov.urls && cov.crawledBySearch / cov.urls < 0.5 ? "warn" : undefined} />
                         <Kpi label="Crawled by AI" value={pct(cov.crawledByAi, cov.urls)} sub={`${fmt(cov.crawledByAi)} of ${fmt(cov.urls)} in 30 days`} />
                         <Kpi label="Never crawled" value={fmt(cov.notCrawledCount)} sub="in the sitemap, fetched by nobody" tone={cov.notCrawledCount ? "warn" : undefined} />
                     </div>
-                    <Checklist items={r.checklist || []} />
                     {(r.notes || []).length || cov.sitemaps.some((m: any) => m.error) || !r.robots.sitemaps.length ? (
                         <ul className="space-y-1.5 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3 text-[12.5px] text-slate-700 dark:text-slate-200">
                             {(r.notes || []).map((n: any) => (
@@ -599,6 +599,68 @@ const CHECK: Record<string, { tone: "good" | "bad" | "warn" | "muted"; label: st
     pass: { tone: "good", label: "Pass" }, warn: { tone: "warn", label: "Improve" }, fail: { tone: "bad", label: "Fix" }, skip: { tone: "muted", label: "N/A" },
 };
 
+const VERDICT: Record<string, { label: string; text: string; ring: string }> = {
+    compliant: { label: "Compliant", text: "Every SEO & AEO check passes.", ring: "text-emerald-500" },
+    incomplete: { label: "Missing items", text: "No violations, but some things search engines and AI assistants look for are missing.", ring: "text-amber-500" },
+    violations: { label: "Violations", text: "Some checks fail: these keep pages out of search results or AI answers. Fix them first.", ring: "text-rose-500" },
+    unknown: { label: "Not checked", text: "The site couldn't be checked.", ring: "text-slate-400" },
+};
+
+/** Compliance score, what violates and what's missing (each with its fix), and the full checklist. */
+function Compliance({ score, items }: { score?: any; items: any[] }) {
+    const [all, setAll] = useState(false);
+    if (!score || !items.length) return null;
+    const v = VERDICT[score.verdict] || VERDICT.unknown;
+    const list = (title: string, status: string) => {
+        const rows = items.filter(i => i.status === status);
+        return !rows.length ? null : (
+            <div>
+                <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">{title} · {rows.length}</p>
+                <ul className="space-y-2">
+                    {rows.map(i => (
+                        <li key={i.item} className="flex items-start gap-2 text-[12.5px]">
+                            <Pill tone={CHECK[status].tone}>{CHECK[status].label}</Pill>
+                            <span className="min-w-0">
+                                <span className="font-medium text-slate-800 dark:text-slate-100">{i.item}</span>
+                                <span className="text-slate-500 [overflow-wrap:anywhere]"> · {i.detail}</span>
+                                <span className="block text-slate-600 dark:text-slate-300">{i.fix}</span>
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        );
+    };
+    return (
+        <div className="space-y-4 rounded-xl border border-slate-200 p-4 dark:border-white/[0.07]">
+            <div className="flex flex-wrap items-center gap-4">
+                <div className={`relative h-20 w-20 shrink-0 ${v.ring}`} role="img" aria-label={`Compliance score ${score.score} out of 100`}>
+                    <svg viewBox="0 0 36 36" className="h-20 w-20 -rotate-90">
+                        <circle cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeOpacity="0.15" strokeWidth="3" />
+                        <circle cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${score.score} 100`} />
+                    </svg>
+                    <span className="absolute inset-0 flex items-center justify-center text-[20px] font-semibold text-slate-800 dark:text-white">{score.score}</span>
+                </div>
+                <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-2 text-[14px] font-semibold text-slate-800 dark:text-slate-100">
+                        SEO & AEO compliance <Pill tone={score.verdict === "compliant" ? "good" : score.verdict === "violations" ? "bad" : score.verdict === "incomplete" ? "warn" : "muted"}>{v.label}</Pill>
+                    </p>
+                    <p className="mt-0.5 text-[12.5px] text-slate-500">{v.text}</p>
+                    <p className="mt-1 text-[12.5px] text-slate-600 dark:text-slate-300">
+                        {fmt(score.passed)} passed · {fmt(score.violations)} violation{score.violations === 1 ? "" : "s"} · {fmt(score.missing)} missing{score.notChecked ? ` · ${fmt(score.notChecked)} not checked` : ""}
+                    </p>
+                </div>
+            </div>
+            {list("Violations: must fix", "fail")}
+            {list("Missing: should add", "warn")}
+            <button onClick={() => setAll(!all)} className="text-[12.5px] font-medium text-violet-700 hover:underline dark:text-violet-300">
+                {all ? "Hide the full checklist" : `Show the full checklist (${items.length} checks)`}
+            </button>
+            {all && <Checklist items={items} />}
+        </div>
+    );
+}
+
 /** The generic SEO & AEO checklist, grouped, failures first within each group. */
 function Checklist({ items }: { items: any[] }) {
     if (!items.length) return null;
@@ -608,7 +670,7 @@ function Checklist({ items }: { items: any[] }) {
     return (
         <div>
             <p className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-slate-800 dark:text-slate-100">
-                SEO & AEO checklist <span className="text-[12px] font-normal text-slate-500">{fmt(n("pass"))} pass · {fmt(n("warn"))} to improve · {fmt(n("fail"))} to fix{n("skip") ? ` · ${fmt(n("skip"))} not checked` : ""}</span>
+                All checks <span className="text-[12px] font-normal text-slate-500">{fmt(n("pass"))} pass · {fmt(n("warn"))} to improve · {fmt(n("fail"))} to fix{n("skip") ? ` · ${fmt(n("skip"))} not checked` : ""}</span>
             </p>
             <div className="grid gap-4 xl:grid-cols-2">
                 {groups.map(g => (

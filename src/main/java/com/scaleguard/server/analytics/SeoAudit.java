@@ -246,8 +246,10 @@ final class SeoAudit {
         try { llms = follow(use, base + "/llms.txt", host).page().status(); } catch (Exception e) { llms = -1; }
         long searchCrawls = 0, aiCrawls = 0;
         for (Map<String, Object> s : stats.values()) { searchCrawls += num(s, "search"); aiCrawls += num(s, "ai"); }
-        out.put("checklist", checklist(base, robots.page().status(), robotsTxt, sitemapInRobots, maps, paths.size(), otherHosts,
-                notCrawled.size(), health, llms, searchCrawls, aiCrawls));
+        List<Map<String, String>> checks = checklist(base, robots.page().status(), robotsTxt, sitemapInRobots, maps, paths.size(), otherHosts,
+                notCrawled.size(), health, llms, searchCrawls, aiCrawls);
+        out.put("checklist", checks);
+        out.put("score", score(checks));
         return out;
     }
 
@@ -365,6 +367,25 @@ final class SeoAudit {
                 sitemapUrls == 0 ? "No sitemap to compare" : notCrawled == 0 ? "Every sitemap page was crawled" : notCrawled + " of " + sitemapUrls + " never crawled",
                 "Link to uncrawled pages from crawled ones (navigation, related links) and keep them in the sitemap.");
         return out;
+    }
+
+    /**
+     * Compliance score 0–100 over the items that could be checked: a pass counts 1, an "improve" half, a "fix" nothing.
+     * Compliant only when nothing is left to fix or improve.
+     */
+    static Map<String, Object> score(List<Map<String, String>> checks) {
+        long pass = checks.stream().filter(c -> c.get("status").equals("pass")).count();
+        long warn = checks.stream().filter(c -> c.get("status").equals("warn")).count();
+        long fail = checks.stream().filter(c -> c.get("status").equals("fail")).count();
+        long checked = pass + warn + fail;
+        Map<String, Object> s = new LinkedHashMap<>();
+        s.put("score", checked == 0 ? 0 : Math.round(100.0 * (pass + 0.5 * warn) / checked));
+        s.put("passed", pass);
+        s.put("missing", warn);
+        s.put("violations", fail);
+        s.put("notChecked", checks.size() - checked);
+        s.put("verdict", checked == 0 ? "unknown" : fail > 0 ? "violations" : warn > 0 ? "incomplete" : "compliant");
+        return s;
     }
 
     private static void add(List<Map<String, String>> out, String group, String item, String status, String detail, String fix) {

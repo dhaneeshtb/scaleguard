@@ -221,7 +221,23 @@ public class SeoAuditTest {
             assertEquals("warn", c.get("Crawled by search engines"));
             assertEquals("skip", c.get("Sitemap pages crawled"));
             assertFalse(c.containsValue(null));
+            Map<String, Object> score = (Map<String, Object>) r.get("score");
+            assertEquals("no sitemap at all is a violation", "fail", c.get("Sitemap readable"));
+            assertEquals("violations", score.get("verdict"));
+            assertTrue(((Number) score.get("score")).intValue() < 100);
         }
+    }
+
+    @Test
+    public void complianceScoreCountsImproveAsHalfAndIgnoresUnchecked() {
+        java.util.function.Function<String, Map<String, String>> item = st -> Map.of("status", st);
+        Map<String, Object> s = SeoAudit.score(List.of(item.apply("pass"), item.apply("pass"), item.apply("warn"), item.apply("fail"), item.apply("skip")));
+        assertEquals("(2 + 0.5) / 4", 63L, s.get("score"));
+        assertEquals("violations", s.get("verdict"));
+        assertEquals(1L, s.get("notChecked"));
+        assertEquals("compliant", SeoAudit.score(List.of(item.apply("pass"), item.apply("skip"))).get("verdict"));
+        assertEquals(100L, SeoAudit.score(List.of(item.apply("pass"))).get("score"));
+        assertEquals("unknown", SeoAudit.score(List.of(item.apply("skip"))).get("verdict"));
     }
 
     @Test

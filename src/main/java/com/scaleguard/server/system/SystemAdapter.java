@@ -8,7 +8,11 @@ import io.netty.handler.ssl.CertificateStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.scaleguard.server.concurrent.VirtualThreads;
+
 import java.net.InetAddress;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -58,36 +62,18 @@ public class SystemAdapter {
             return getHostNameProperty();
         }
     }
+    /**
+     * Saves the system hostname. The certificate is requested when the name points at this server; when it doesn't yet
+     * (no DNS record, or it points elsewhere) the name is still saved unless {@code failOnError}, and {@link #startWatcher}
+     * requests the certificate once DNS is right.
+     */
     public static SystemProperty configure(String d,String id,boolean failOnError) throws Exception {
-        InetAddress address = InetAddress.getByName(d);
-        String hostName = address.getHostName();
-        String ip = address.getHostAddress();
-        if (!hostName.equalsIgnoreCase(ip) && SystemManager.readNetworks().contains(ip)) {
-            LOG.info("System matched with the host ip for: {}", d);
-            if (!"localhost".equalsIgnoreCase(hostName)) {
-                String certificateId = UUID.randomUUID().toString();
-                CertificatesRoute.getCm().orderCertificate(List.of(hostName), certificateId);
-                CertificatesRoute.getCm().verifyOrder(certificateId, "http");
-                long hostCertificateCount = SystemPropertyDB.getInstance().readAll().stream().filter(r -> r.getId().equalsIgnoreCase("hostCertificate")).count();
-                SystemProperty sp = new SystemProperty();
-                sp.setName("hostCertificate");
-                sp.setValue(certificateId);
-                sp.setGroupname("system");
-                sp.setId("hostCertificate");
-                sp.setMts(System.currentTimeMillis());
-                sp.setUts(System.currentTimeMillis());
-                if (hostCertificateCount > 0) {
-                    SystemPropertyDB.getInstance().edit(sp);
-                } else
-                    SystemPropertyDB.getInstance().create(sp);
-            }
-        } else {
-            LOG.warn("Could not identify system configuration for: {}", d);
-            if(failOnError){
-                throw new RuntimeException("hostName "+hostName+ "  is not mapped to scaleguard");
-            }
+        d = d == null ? "" : d.trim();
+        if (d.isEmpty()) throw new IllegalArgumentException("hostName is required");
+        Map<String, Object> status = check(d, true);
+        if (failOnError && !Boolean.TRUE.equals(status.get("pointsHere"))) {
+            throw new RuntimeException("hostName " + d + "  is not mapped to scaleguard");
         }
-
 
         SystemProperty sp = new SystemProperty();
         sp.setName("hostName");
@@ -101,5 +87,117 @@ public class SystemAdapter {
         } else
             SystemPropertyDB.getInstance().create(sp);
         return sp;
+    }
+
+    // ------------------------------------------------------------------ hostname status
+
+    private static volatile Map<String, Object> lastStatus;
+
+    /**
+     * The saved hostname's status: rechecked now when {@code recheck} (DNS lookup, maybe a certificate request: slow),
+     * else the last check's result, never blocking (null until the first check, or when no hostname is saved).
+     */
+    public static Map<String, Object> status(boolean recheck) {
+        SystemProperty sp = getHostNameProperty();
+        if (sp == null || sp.getValue() == null || sp.getValue().isBlank()) return null;
+        if (recheck) return check(sp.getValue(), true);
+        Map<String, Object> s = lastStatus;
+        return s != null && sp.getValue().equals(s.get("hostName")) ? s : null;
+    }
+
+    /**
+     * Resolves the hostname and, when it points at this server and has no certificate yet, requests one (if {@code order}).
+     * Never throws: what is missing goes in "message".
+     */
+    public static synchronized Map<String, Object> check(String d, boolean order) {
+        Map<String, Object> s = new LinkedHashMap<>();
+        s.put("hostName", d);
+        s.put("checkedAt", System.currentTimeMillis());
+        List<String> ips = SystemManager.readNetworks();
+        s.put("serverIps", ips);
+        String ip = null;
+        try {
+            ip = InetAddress.getByName(d).getHostAddress();
+        } catch (Exception e) {
+            LOG.warn("System hostname {} doesn't resolve yet: {}", d, e.getMessage());
+        }
+        boolean here = ip != null && ips.contains(ip);
+        s.put("resolves", ip != null);
+        s.put("ip", ip);
+        s.put("pointsHere", here);
+        String problem = null;
+        boolean cert = hasCertificate(d);
+        if (here && !cert && order && !"localhost".equalsIgnoreCase(d)) {
+            try {
+                orderHostCertificate(d);
+            } catch (Exception e) {
+                LOG.warn("Certificate request for {} failed", d, e);
+                problem = "The certificate request for " + d + " failed: " + e.getMessage();
+            }
+            cert = hasCertificate(d);
+        }
+        s.put("certificate", cert);
+        String where = ips.isEmpty() ? "this server's public IP" : String.join(" or ", ips);
+        if (ip == null) problem = d + " doesn't resolve yet: add a DNS A record for it pointing to " + where + ".";
+        else if (!here) problem = d + " points to " + ip + ", not to this server (" + where + ").";
+        else if (!cert && problem == null) problem = "No certificate for " + d + " yet.";
+        s.put("ok", here && cert);
+        s.put("message", problem == null ? d + " points to this server and has a certificate." : problem);
+        lastStatus = s;
+        return s;
+    }
+
+    private static boolean hasCertificate(String d) {
+        if (!d.contains(".")) return false;     // CertificateStore's wildcard lookup needs a dot
+        try {
+            return CertificateStore.get(d) != null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static void orderHostCertificate(String d) throws Exception {
+        String certificateId = UUID.randomUUID().toString();
+        CertificatesRoute.getCm().orderCertificate(List.of(d), certificateId);
+        CertificatesRoute.getCm().verifyOrder(certificateId, "http");
+        long hostCertificateCount = SystemPropertyDB.getInstance().readAll().stream().filter(r -> r.getId().equalsIgnoreCase("hostCertificate")).count();
+        SystemProperty sp = new SystemProperty();
+        sp.setName("hostCertificate");
+        sp.setValue(certificateId);
+        sp.setGroupname("system");
+        sp.setId("hostCertificate");
+        sp.setMts(System.currentTimeMillis());
+        sp.setUts(System.currentTimeMillis());
+        if (hostCertificateCount > 0) {
+            SystemPropertyDB.getInstance().edit(sp);
+        } else
+            SystemPropertyDB.getInstance().create(sp);
+    }
+
+    /** Right after startup, then every 30 minutes: recheck the saved hostname and request its certificate once DNS is right. */
+    public static void startWatcher() {
+        long every = Long.getLong("scaleguard.hostnameCheckMinutes", 30) * 60_000L;
+        VirtualThreads.submit("sg-hostname-watch", () -> {
+            long wait = 5_000L;
+            while (!Thread.currentThread().isInterrupted()) {
+                try {
+                    Thread.sleep(wait);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                wait = every;
+                try {
+                    Map<String, Object> s = lastStatus;
+                    if (s != null && Boolean.TRUE.equals(s.get("ok"))) {
+                        SystemProperty sp = getHostNameProperty();
+                        if (sp != null && sp.getValue().equals(s.get("hostName"))) continue;   // already fine
+                    }
+                    status(true);
+                } catch (Exception e) {
+                    LOG.warn("Hostname check failed", e);
+                }
+            }
+        });
     }
 }

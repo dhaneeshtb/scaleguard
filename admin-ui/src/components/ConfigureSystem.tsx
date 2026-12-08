@@ -11,8 +11,11 @@ export function ConfigureSystem({ onUpdate, auth, load = true }) {
     const [domainNames, setDomainNames] = useState<string>(properties?.hostName?.value);
     const [saving, setSaving] = useState<boolean>(false);
     const [autoCertificates, setAutocertificate] = useState<boolean>(true);
+    const [error, setError] = useState<string | null>(null);
 
     const onCreate = async () => {
+        setError(null);
+        if (!domainNames?.trim()) { setError("Enter the hostname this server is reached at."); return; }
         setSaving(true)
         onCreateInternal();
     }
@@ -26,10 +29,12 @@ export function ConfigureSystem({ onUpdate, auth, load = true }) {
             }, {
                 headers: { Authorization: auth.data.token }
             })
+            window.dispatchEvent(new Event("sg-hostname-saved"));   // the status banner rechecks
             await onUpdate()
             setSaving(false);
             onClose();
-        } catch (e) {
+        } catch (e: any) {
+            setError(e?.response?.data?.message || e?.message || "Couldn't save the hostname.");
             setSaving(false);
         }
     }
@@ -85,7 +90,8 @@ export function ConfigureSystem({ onUpdate, auth, load = true }) {
                                     className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-sm focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500 transition-all outline-none"
                                     placeholder="e.g. router.example.com"
                                 />
-                                <p className="text-[11px] text-slate-400 pl-1">The primary hostname for this Scaleguard instance</p>
+                                <p className="text-[11px] text-slate-400 pl-1">The primary hostname for this Scaleguard instance. It's saved even if its DNS isn't set up yet: ScaleGuard rechecks it and requests the certificate once it points here.</p>
+                                {error && <p role="alert" className="pl-1 text-[12px] text-rose-600 dark:text-rose-300 [overflow-wrap:anywhere]">{error}</p>}
                             </div>
 
                             <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30">

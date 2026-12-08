@@ -12,6 +12,7 @@ import { useAuth } from "./contexts/AuthContext";
 import useThemeContext from "./contexts/Themeprovider";
 import useSystemContext from "./contexts/SystemContext";
 import { ConfigureSystem } from "./components/ConfigureSystem";
+import HostStatus from "./components/HostStatus";
 import CommandPalette, { Command } from "./components/CommandPalette";
 
 interface LayoutProps {
@@ -328,6 +329,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                         </div>
                     </div>
                 </header>
+                <HostStatus />
 
                 <motion.main
                     key={location.pathname}

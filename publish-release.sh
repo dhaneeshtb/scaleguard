@@ -2,13 +2,21 @@
 # Uploads dist/scaleguard.tar.gz and dist/scaleguard.jar (built by make-release.sh, which calls this at the end) to a GitHub release, replacing the files
 # of the same name. Creates the release when the tag has none. Needs curl, python3 and a token with write access to the repo's contents.
 #
-#   export GH_TOKEN=...            (never paste it into chat or commit it)
 #   ./publish-release.sh [TAG]     TAG defaults to v1.0.0
+# Token: GH_TOKEN if set, else the GitHub login git stores for pushing, else it asks (hidden). Never paste it into chat or commit it.
 set -eu
 cd "$(dirname "$0")"
 REPO="dhaneeshtb/scaleguard"
 TAG="${1:-v1.0.0}"
-[ -n "${GH_TOKEN:-}" ] || { echo "set GH_TOKEN first" >&2; exit 1; }
+# the token: GH_TOKEN, else the GitHub login git already stores for pushing, else asked for (hidden) in a terminal
+if [ -z "${GH_TOKEN:-}" ]; then
+  GH_TOKEN="$(printf 'protocol=https\nhost=github.com\n\n' | GIT_TERMINAL_PROMPT=0 git credential fill 2>/dev/null | sed -n 's/^password=//p' || true)"
+  [ -n "$GH_TOKEN" ] && echo "Using the GitHub login stored for git"
+fi
+if [ -z "${GH_TOKEN:-}" ] && [ -t 0 ]; then
+  printf 'GitHub token (not shown): '; stty -echo 2>/dev/null || true; read -r GH_TOKEN || true; stty echo 2>/dev/null || true; echo
+fi
+[ -n "${GH_TOKEN:-}" ] || { echo "No GitHub token: set GH_TOKEN, or log in to GitHub with git (a push asks you once)" >&2; exit 1; }
 
 [ -f dist/scaleguard.tar.gz ] && [ -f dist/scaleguard.tar.gz.sha256 ] && [ -f dist/scaleguard.jar ] && [ -f dist/scaleguard.jar.sha256 ] || { echo "dist/ has no package; run ./make-release.sh" >&2; exit 1; }
 

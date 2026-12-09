@@ -278,6 +278,9 @@ export function Breakdown({ title, rows, label, empty = "No data." }: { title: s
 
 // ---------------------------------------------------------------------------------------------- logs
 
+/** "City, Region, Country" from the IP location table, or "" when the client isn't located. */
+const logPlace = (r: any) => [r.city, r.region !== r.city ? r.region : null, r.country || r.country_code].filter(Boolean).join(", ");
+
 function Logs({ host, headers, range, route, node }: { host: string; headers: any; range: Range; route: string; node: string }) {
     const [f, setF] = useState({ status: "", outcome: "", ip: "", q: "", trace: "", method: "" });
     const [rows, setRows] = useState<any[]>([]);
@@ -338,15 +341,15 @@ function Logs({ host, headers, range, route, node }: { host: string; headers: an
                 <select aria-label="Outcome" value={f.outcome} onChange={set("outcome")} className={`${inputCls} h-9`}>
                     <option value="">Any outcome</option>{Object.entries(OUTCOME_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
-                <input aria-label="Client IP" placeholder="Client IP" value={f.ip} onChange={set("ip")} className={`${inputCls} h-9 font-mono`} />
+                <input aria-label="Client IP, city or country" placeholder="Client IP, city or country" value={f.ip} onChange={set("ip")} className={`${inputCls} h-9`} />
                 <input aria-label="Trace ID" placeholder="Trace ID" value={f.trace} onChange={set("trace")} className={`${inputCls} h-9 font-mono`} />
             </div>
             {err ? <p className="text-[13px] text-rose-500">{err}</p> : (
                 <div className="-mx-2 overflow-x-auto">
-                    <table className="w-full min-w-[860px] text-[12.5px]">
+                    <table className="w-full min-w-[980px] text-[12.5px]">
                         <thead>
                             <tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
-                                {["Time", "Request", "Status", "Duration", "Route", "Backend", "Client"].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}
+                                {["Time", "Request", "Status", "Duration", "Route", "Backend", "Client", "Location"].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}
                             </tr>
                         </thead>
                         <tbody>
@@ -362,17 +365,23 @@ function Logs({ host, headers, range, route, node }: { host: string; headers: an
                                             <td className="max-w-[140px] truncate px-2 py-2">{r.route_name || "–"}</td>
                                             <td className="max-w-[160px] truncate px-2 py-2 font-mono text-[11.5px]">{r.backend || "–"}</td>
                                             <td className="px-2 py-2 font-mono text-[11.5px]">{r.client_ip}</td>
+                                            <td className="max-w-[170px] truncate px-2 py-2 text-[12px]" title={logPlace(r) || undefined}>{logPlace(r) || <span className="text-slate-400">–</span>}</td>
                                         </tr>
                                         {open === key && (
                                             <tr className="bg-slate-50/70 dark:bg-white/[0.02]">
-                                                <td colSpan={7} className="px-3 py-3">
+                                                <td colSpan={8} className="px-3 py-3">
                                                     <dl className="grid gap-x-6 gap-y-1.5 text-[12px] sm:grid-cols-2 lg:grid-cols-3">
                                                         {[["Trace ID", r.trace_id], ["Host", r.host], ["Protocol", r.protocol + (r.tls ? " · TLS" : "")],
                                                         ["gRPC status", r.grpc_status >= 0 ? r.grpc_status : null], ["Bytes in / out", `${fmt(r.bytes_in)} / ${fmt(r.bytes_out)}`],
-                                                        ["Firewall rule", r.waf_rule], ["User agent", r.user_agent], ["Referer", r.referer], ["Gateway node", r.node]]
+                                                        ["Firewall rule", r.waf_rule], ["User agent", r.user_agent], ["Referer", r.referer], ["Gateway node", r.node],
+                                                        ["Location", logPlace(r)], ["Network", r.org]]
                                                             .filter(([, v]) => v != null && v !== "").map(([k, v]) => (
                                                                 <div key={k as string} className="min-w-0"><dt className="text-slate-500">{k}</dt><dd className="truncate font-mono text-slate-800 dark:text-slate-100" title={String(v)}>{String(v)}</dd></div>
                                                             ))}
+                                                        {r.lat != null && r.lon != null && (
+                                                            <div className="min-w-0"><dt className="text-slate-500">Coordinates</dt><dd><a className="font-mono text-teal-600 hover:underline dark:text-teal-300" target="_blank" rel="noreferrer"
+                                                                href={`https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lon}#map=10/${r.lat}/${r.lon}`}>{Number(r.lat).toFixed(4)}, {Number(r.lon).toFixed(4)} ↗</a></dd></div>
+                                                        )}
                                                     </dl>
                                                 </td>
                                             </tr>

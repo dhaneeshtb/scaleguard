@@ -332,6 +332,12 @@ public class AnalyticsRoute implements RequestRoute {
     private static final String LOG_COLUMNS = "ts_ms AS ts, trace_id, client_ip, method, host, path, query, protocol, route_id, route_name, "
             + "backend, status, grpc_status, bytes_in, bytes_out, round(duration_ms, 3) AS duration_ms, outcome, waf_rule, user_agent, referer, tls, node";
 
+    /** The matching log rows (newest first, at most limit) with the client's location from the IP table, when it has one. */
+    private static String logSql(String where) {
+        return "SELECT l.*, g.city, g.region, g.country, g.country_code, g.org, g.lat, g.lon FROM (SELECT " + LOG_COLUMNS
+                + " FROM access_log_raw" + where + " ORDER BY ts_ms DESC LIMIT ?) l LEFT JOIN ip_geo g ON g.ip = l.client_ip ORDER BY l.ts DESC";
+    }
+
     /** WHERE clause + params for the log filters. */
     static String filters(String range, Map<String, String> q, List<Object> p) {
         StringBuilder w = new StringBuilder(" WHERE ts_ms >= ?");
@@ -339,7 +345,12 @@ public class AnalyticsRoute implements RequestRoute {
         if (notBlank(q.get("before"))) { w.append(" AND ts_ms < ?"); p.add(Long.parseLong(q.get("before"))); }
         if (notBlank(q.get("route"))) { w.append(" AND route_id = ?"); p.add(q.get("route")); }
         if (notBlank(q.get("node"))) { w.append(" AND node = ?"); p.add(q.get("node")); }
-        if (notBlank(q.get("ip"))) { w.append(" AND client_ip = ?"); p.add(q.get("ip").trim()); }
+        if (notBlank(q.get("ip"))) {   // an exact IP, or a city, region or country name (part of it), or a country code
+            String ip = q.get("ip").trim(), like = "%" + ip.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            w.append(" AND (client_ip = ? OR client_ip IN (SELECT ip FROM ip_geo WHERE city ILIKE ? ESCAPE '\\' OR region ILIKE ? ESCAPE '\\'"
+                    + " OR country ILIKE ? ESCAPE '\\' OR country_code = upper(?)))");
+            p.add(ip); p.add(like); p.add(like); p.add(like); p.add(ip);
+        }
         if (notBlank(q.get("trace"))) { w.append(" AND trace_id = ?"); p.add(q.get("trace").trim().toLowerCase(Locale.ROOT)); }
         if (notBlank(q.get("method"))) { w.append(" AND method = ?"); p.add(q.get("method").trim().toUpperCase(Locale.ROOT)); }
         if (notBlank(q.get("outcome"))) { w.append(" AND outcome = ?"); p.add(q.get("outcome").trim()); }
@@ -385,7 +396,7 @@ public class AnalyticsRoute implements RequestRoute {
         List<Object> p = new ArrayList<>();
         String w = filters(range, q, p);
         p.add(limit);
-        AccessLogStore.Table t = store.query("SELECT " + LOG_COLUMNS + " FROM access_log_raw" + w + " ORDER BY ts_ms DESC LIMIT ?", p, limit, 15);
+        AccessLogStore.Table t = store.query(logSql(w), p, limit, 15);
         Map<String, Object> out = new LinkedHashMap<>();
         List<Map<String, Object>> rows = t.records();
         out.put("rows", rows);
@@ -397,7 +408,8 @@ public class AnalyticsRoute implements RequestRoute {
     static RequestRoutingResponse export(AccessLogStore store, String range, Map<String, String> q) throws Exception {
         List<Object> p = new ArrayList<>();
         String w = filters(range, q, p);
-        AccessLogStore.Table t = store.query("SELECT " + LOG_COLUMNS + " FROM access_log_raw" + w + " ORDER BY ts_ms DESC LIMIT 100000", p, 100_000, 60);
+        p.add(100_000);
+        AccessLogStore.Table t = store.query(logSql(w), p, 100_000, 60);
         boolean csv = !"ndjson".equalsIgnoreCase(q.get("format"));
         StringBuilder sb = new StringBuilder(t.rows().size() * 200);
         if (csv) {

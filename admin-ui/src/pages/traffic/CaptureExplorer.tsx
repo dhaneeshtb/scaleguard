@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import axios from "axios";
-import { FiCopy, FiDatabase, FiSend, FiX } from "react-icons/fi";
+import { FiChevronDown, FiChevronUp, FiCopy, FiDatabase, FiSend, FiX } from "react-icons/fi";
 import { Card, Pill, fmt, inputCls } from "../../components/ui/controls";
 
 type Body = string | { base64: string } | null;
@@ -79,6 +80,7 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
     const [more, setMore] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [seq, setSeq] = useState<number | null>(null);
+    const [tab, setTab] = useState<Tab>("request");
 
     useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 300); return () => clearTimeout(t); }, [q]);
     const filter = useMemo(() => `&q=${encodeURIComponent(debounced)}&method=${encodeURIComponent(method)}&status=${encodeURIComponent(status)}`, [debounced, method, status]);
@@ -149,13 +151,23 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
                 </div>
                 {more && <div className="mt-3 flex justify-center"><button type="button" className={btn} onClick={() => fetchPage(rows[rows.length - 1].seq)}>Load {PAGE} more</button></div>}
             </Card>
-            {seq != null && <CaptureDetail key={seq} api={api} headers={headers} base={base} seq={seq} onClose={() => setSeq(null)} />}
+            {seq != null && (() => {
+                const i = rows.findIndex(r => r.seq === seq);
+                const go = (d: number) => rows[i + d] ? () => setSeq(rows[i + d].seq) : undefined;
+                return <CaptureDetail key={seq} api={api} headers={headers} base={base} seq={seq} tab={tab} setTab={setTab}
+                    prev={go(-1)} next={go(1)} onClose={() => setSeq(null)} />;
+            })()}
         </>
     );
 }
 
-function CaptureDetail({ api, headers, base, seq, onClose }: {
-    api: (p: string, q?: string) => string; headers: Record<string, string>; base: string; seq: number; onClose: () => void;
+type Tab = "request" | "response" | "send";
+const TABS: [Tab, string][] = [["request", "Request"], ["response", "Response"], ["send", "Send to server"]];
+
+/** One captured request in a side drawer: Esc closes, ↑/↓ (or K/J) move to the neighbouring row. */
+function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClose }: {
+    api: (p: string, q?: string) => string; headers: Record<string, string>; base: string; seq: number;
+    tab: Tab; setTab: (t: Tab) => void; prev?: () => void; next?: () => void; onClose: () => void;
 }) {
     const [c, setC] = useState<Full | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -178,8 +190,37 @@ function CaptureDetail({ api, headers, base, seq, onClose }: {
         }).catch(e => setError(errMsg(e, "Couldn't load this request.")));
     }, [api, base, seq, headers]);
 
-    if (error) return <Card className="mb-5"><p className="text-[13px] text-rose-600 dark:text-rose-300">{error}</p></Card>;
-    if (!c) return <Card className="mb-5"><p className="text-[13px] text-slate-500">Loading request #{seq}…</p></Card>;
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") return onClose();
+            const t = e.target as HTMLElement;
+            if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+            if ((e.key === "ArrowUp" || e.key === "k") && prev) { e.preventDefault(); prev(); }
+            if ((e.key === "ArrowDown" || e.key === "j") && next) { e.preventDefault(); next(); }
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [onClose, prev, next]);
+
+    const drawer = (head: React.ReactNode, content: React.ReactNode) => createPortal(
+        <div className="fixed inset-0 z-50 flex justify-end">
+            <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[1px]" onClick={onClose} />
+            <aside role="dialog" aria-modal="true" aria-label={`Request #${seq}`}
+                className="relative flex h-full w-[min(960px,94vw)] flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900">
+                <div className="flex items-start gap-3 border-b border-slate-200 px-5 py-3 dark:border-white/10">
+                    <div className="min-w-0 flex-1">{head}</div>
+                    <div className="flex shrink-0 gap-1.5">
+                        <button type="button" aria-label="Previous request" title="Previous (↑)" className={btn} disabled={!prev} onClick={prev}><FiChevronUp /></button>
+                        <button type="button" aria-label="Next request" title="Next (↓)" className={btn} disabled={!next} onClick={next}><FiChevronDown /></button>
+                        <button type="button" aria-label="Close" title="Close (Esc)" className={btn} onClick={onClose}><FiX /></button>
+                    </div>
+                </div>
+                {content}
+            </aside>
+        </div>, document.body);
+
+    if (error) return drawer(<p className="font-semibold">Request #{seq}</p>, <p className="p-5 text-[13px] text-rose-600 dark:text-rose-300">{error}</p>);
+    if (!c) return drawer(<p className="font-semibold">Request #{seq}</p>, <p className="p-5 text-[13px] text-slate-500">Loading…</p>);
 
     const binary = isBinary(c.req_body);
     const headerList = () => hdrs.split("\n").map(l => { const i = l.indexOf(":"); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : null; }).filter(Boolean) as [string, string][];
@@ -203,26 +244,36 @@ function CaptureDetail({ api, headers, base, seq, onClose }: {
         } finally { setSending(false); }
     };
 
-    return (
-        <Card title={`Request #${c.seq}`} icon={FiSend} className="mb-5"
-            description={`${new Date(c.ts_ms).toLocaleString()}${c.backend ? ` · served by ${c.backend}` : ""}${c.trace_id ? ` · trace ${c.trace_id}` : ""}`}
-            right={<div className="flex gap-1.5"><button type="button" className={btn} onClick={() => copy(curl)}><FiCopy /> Copy as cURL</button>
-                <button type="button" aria-label="Close" className={btn} onClick={onClose}><FiX /></button></div>}>
-            <div className="grid gap-5 lg:grid-cols-2">
-                <Section title="Recorded request">
-                    <p className="break-all font-mono text-[12.5px] font-semibold text-slate-800 dark:text-slate-100">{c.method} {c.host ? `${c.host}` : ""}{c.uri}</p>
-                    <Headers list={c.req_headers} />
-                    <BodyView body={c.req_body} truncated={c.req_truncated} />
-                </Section>
-                <Section title="Recorded response">
-                    <p className={`font-mono text-[12.5px] font-semibold ${statusCls(c.status)}`}>{c.status} · {Math.round(c.duration_ms)} ms</p>
-                    <Headers list={c.resp_headers} />
-                    <BodyView body={c.resp_body} truncated={c.resp_truncated} />
-                </Section>
+    return drawer(
+        <>
+            <p className="flex items-center gap-2 text-[12px] text-slate-500">
+                <span className="tabular-nums">#{c.seq}</span>
+                <span className={`font-mono font-semibold ${statusCls(c.status)}`}>{c.status}</span>
+                <span className="tabular-nums">{Math.round(c.duration_ms)} ms</span>
+            </p>
+            <p className="mt-0.5 break-all font-mono text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">{c.method} {c.uri}</p>
+            <p className="mt-0.5 text-[11.5px] text-slate-500">{new Date(c.ts_ms).toLocaleString()}{c.host ? ` · ${c.host}` : ""}{c.backend ? ` · served by ${c.backend}` : ""}{c.trace_id ? ` · trace ${c.trace_id}` : ""}</p>
+        </>,
+        <>
+            <div role="tablist" className="flex items-center gap-1 border-b border-slate-200 px-5 dark:border-white/10">
+                {TABS.map(([k, label]) => (
+                    <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                        className={`-mb-px border-b-2 px-3 py-2.5 text-[12.5px] font-semibold ${tab === k ? "border-teal-400 text-slate-900 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"}`}>
+                        {label}
+                    </button>
+                ))}
+                <button type="button" className={`${btn} ml-auto`} onClick={() => copy(curl)}><FiCopy /> Copy as cURL</button>
             </div>
-
-            <div className="mt-6 border-t border-slate-100 pt-5 dark:border-white/[0.06]">
-                <p className="sg-eyebrow mb-3">Send to another server</p>
+            <div className="min-h-0 flex-1 overflow-auto p-5" role="tabpanel">
+                {tab === "request" && <div className="space-y-5">
+                    <Section title="Headers"><Headers list={c.req_headers} /></Section>
+                    <Section title={`Body${c.req_bytes != null ? ` (${bytes(c.req_bytes)})` : ""}`}><BodyView body={c.req_body} truncated={c.req_truncated} /></Section>
+                </div>}
+                {tab === "response" && <div className="space-y-5">
+                    <Section title="Headers"><Headers list={c.resp_headers} /></Section>
+                    <Section title={`Body${c.resp_bytes != null ? ` (${bytes(c.resp_bytes)})` : ""}`}><BodyView body={c.resp_body} truncated={c.resp_truncated} /></Section>
+                </div>}
+                {tab === "send" && <div>
                 <div className="grid gap-3 md:grid-cols-[8rem_1fr]">
                     <select aria-label="Method to send" className={`${inputCls} font-mono`} value={m} onChange={e => setM(e.target.value)}>
                         {Array.from(new Set([c.method, "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])).map(x => <option key={x}>{x}</option>)}
@@ -271,7 +322,8 @@ function CaptureDetail({ api, headers, base, seq, onClose }: {
                         )}
                     </div>
                 )}
+                </div>}
             </div>
-        </Card>
+        </>
     );
 }

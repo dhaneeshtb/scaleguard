@@ -1,17 +1,22 @@
 import { useMemo } from "react";
 
-interface Node { label: string; sub?: string }
+/** servers: the backend servers behind an upstream, each "host:port" with whether it takes traffic. */
+interface Node { label: string; sub?: string; servers?: { text: string; ok: boolean; standby: boolean }[]; more?: number }
 
 const W = 560, H = 300, CX = 280, CY = 150;
-const LX = 18, RX = W - 18 - 132, NODE_W = 132, NODE_H = 34;
+const NODE_W = 150, NODE_H = 34, ROW_H = 13, MAX_SERVERS = 3;
+const LX = 12, RX = W - 12 - NODE_W;
 
-function spread(n: number): number[] {
-    if (n <= 1) return [CY];
-    const top = 46, bottom = H - 46;
+/** Header-row centres for n nodes; the last node's server rows must still fit above the bottom edge. */
+function spread(n: number, lastH = NODE_H): number[] {
+    if (n <= 1) return [Math.min(CY, H - 8 - (lastH - NODE_H / 2))];
+    const top = 46, bottom = Math.min(H - 46, H - 8 - (lastH - NODE_H / 2));
     return Array.from({ length: n }, (_, i) => top + (i * (bottom - top)) / (n - 1));
 }
 
-function trim(s: string, n = 16) {
+const nodeH = (n: Node) => n.servers?.length ? NODE_H + 4 + ROW_H * (n.servers.length + (n.more ? 1 : 0)) : NODE_H;
+
+function trim(s: string, n = 19) {
     return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }
 
@@ -25,14 +30,36 @@ function toNodes(list: any[] | undefined, fallback: string, max = 4): { nodes: N
 }
 
 /**
+ * Upstreams by what they serve: the upstream's own name, else the sources routed to it (Quick Mapping leaves
+ * upstreams unnamed), else its host group. Never the internal id. Each lists its backend servers when there's room.
+ */
+function upstreamNodes(targets: any[] | undefined, sources: any[] | undefined, max = 4): { nodes: Node[]; extra: number; empty: boolean } {
+    const list = targets || [];
+    if (!list.length) return { nodes: [{ label: "No upstreams yet" }], extra: 0, empty: true };
+    const rows = list.length > 2 ? 0 : MAX_SERVERS;   // three or more upstreams: one line each, servers in the tooltip
+    const nodes = list.slice(0, max).map(t => {
+        const users = (sources || []).filter(s => s?.target && s.target === t?.groupId).map(s => s.name || s.host).filter(Boolean);
+        const label = t?.name || (users.length ? `${users.join(", ")} upstream` : t?.hostGroupId || t?.groupId || "Upstream");
+        const hosts: any[] = (t?.hostGroups || []).filter((h: any) => h?.host);
+        const servers = hosts.map(h => ({ text: `${h.host}${h.port ? ":" + h.port : ""}`, ok: h.active !== false, standby: String(h.type || "").toLowerCase() === "standby" }));
+        const sub = hosts.length === 0 ? (t?.host ? `${t.host}${t.port ? ":" + t.port : ""}` : "no servers")
+            : `${hosts.length} server${hosts.length > 1 ? "s" : ""}${t?.lbStrategy ? " · " + t.lbStrategy : ""}`;
+        return rows && servers.length
+            ? { label, sub, servers: servers.slice(0, rows), more: Math.max(0, servers.length - rows) }
+            : { label, sub: servers.length === 1 ? servers[0].text : sub };
+    });
+    return { nodes, extra: Math.max(0, list.length - max), empty: false };
+}
+
+/**
  * Live topology: source systems → ScaleGuard → target upstreams.
  * Nodes come from the real configuration; particles animate the request path.
  */
 export default function TrafficFlow({ sources, targets, loading }: { sources?: any[]; targets?: any[]; loading?: boolean }) {
     const left = useMemo(() => toNodes(sources, "Incoming traffic"), [sources]);
-    const right = useMemo(() => toNodes(targets, "No upstreams yet"), [targets]);
+    const right = useMemo(() => upstreamNodes(targets, sources), [targets, sources]);
     const ly = spread(left.nodes.length);
-    const ry = spread(right.nodes.length);
+    const ry = spread(right.nodes.length, nodeH(right.nodes[right.nodes.length - 1]));
 
     const inPaths = ly.map(y => `M ${LX + NODE_W} ${y} C ${LX + NODE_W + 70} ${y}, ${CX - 100} ${CY}, ${CX - 40} ${CY}`);
     const outPaths = ry.map(y => `M ${CX + 40} ${CY} C ${CX + 100} ${CY}, ${RX - 70} ${y}, ${RX} ${y}`);
@@ -116,13 +143,25 @@ export default function TrafficFlow({ sources, targets, loading }: { sources?: a
 }
 
 function NodeBox({ x, y, node, accent, dim }: { x: number; y: number; node: Node; accent: string; dim?: boolean }) {
+    const h = nodeH(node);
+    const tip = [node.label, node.sub, ...(node.servers || []).map(s => `${s.text}${s.standby ? " (standby)" : ""}${s.ok ? "" : " (down)"}`)].filter(Boolean).join("\n");
     return (
         <g transform={`translate(${x}, ${y - NODE_H / 2})`} opacity={dim ? 0.55 : 1}>
-            <title>{node.sub ? `${node.label} — ${node.sub}` : node.label}</title>
-            <rect width={NODE_W} height={NODE_H} rx="10" className="fill-white/90 stroke-slate-200 dark:fill-slate-900/90 dark:stroke-white/10" strokeWidth="1" strokeDasharray={dim ? "3 3" : undefined} />
+            <title>{tip}</title>
+            <rect width={NODE_W} height={h} rx="10" className="fill-white/90 stroke-slate-200 dark:fill-slate-900/90 dark:stroke-white/10" strokeWidth="1" strokeDasharray={dim ? "3 3" : undefined} />
             <circle cx="14" cy={NODE_H / 2} r="3.5" fill={accent} />
             <text x="26" y={node.sub ? 14 : NODE_H / 2 + 4} className="fill-slate-800 dark:fill-slate-100" fontSize="11" fontWeight="600">{trim(node.label)}</text>
-            {node.sub && <text x="26" y="26" className="fill-slate-400" fontSize="9" fontFamily="JetBrains Mono, monospace">{trim(node.sub, 19)}</text>}
+            {node.sub && <text x="26" y="26" className="fill-slate-400" fontSize="9" fontFamily="JetBrains Mono, monospace">{trim(node.sub, 22)}</text>}
+            {node.servers?.length ? <line x1="10" x2={NODE_W - 10} y1={NODE_H} y2={NODE_H} className="stroke-slate-200 dark:stroke-white/10" /> : null}
+            {node.servers?.map((s, i) => (
+                <g key={i} transform={`translate(0, ${NODE_H + 4 + ROW_H * i})`}>
+                    <circle cx="16" cy="6" r="2.5" fill={!s.ok ? "#f43f5e" : s.standby ? "#94a3b8" : "#34d399"} />
+                    <text x="26" y="9" className={s.standby ? "fill-slate-400" : "fill-slate-600 dark:fill-slate-300"} fontSize="9" fontFamily="JetBrains Mono, monospace">
+                        {trim(s.text, s.standby ? 15 : 22)}{s.standby ? " standby" : ""}
+                    </text>
+                </g>
+            ))}
+            {node.more ? <text x="26" y={NODE_H + 4 + ROW_H * (node.servers?.length || 0) + 9} className="fill-slate-400" fontSize="9">+{node.more} more</text> : null}
         </g>
     );
 }

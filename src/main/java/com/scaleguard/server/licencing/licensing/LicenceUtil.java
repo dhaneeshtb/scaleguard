@@ -41,6 +41,35 @@ public class LicenceUtil {
     private static String tempDir;
     private static String confDir;
 
+    /**
+     * ~/.scaleguard/{@code name}, where everything ScaleGuard keeps lives. Earlier versions kept some files (certificates,
+     * ACME keys, the SSH host key) in the working folder: one left there is copied over the first time, so nothing is lost
+     * when ScaleGuard was started from another folder.
+     */
+    public static java.io.File homeFile(String name) {
+        return homeFile(new java.io.File(dataDir()), new java.io.File(System.getProperty("user.dir")), name);
+    }
+
+    static java.io.File homeFile(java.io.File home, java.io.File workdir, String name) {
+        java.io.File target = new java.io.File(home, name), legacy = new java.io.File(workdir, name);
+        try {
+            if (!target.exists() && legacy.exists() && !legacy.getCanonicalFile().equals(target.getCanonicalFile())) {
+                java.nio.file.Path from = legacy.toPath(), to = target.toPath();
+                try (java.util.stream.Stream<java.nio.file.Path> all = java.nio.file.Files.walk(from)) {
+                    for (java.nio.file.Path f : (Iterable<java.nio.file.Path>) all::iterator) {
+                        java.nio.file.Path t = to.resolve(from.relativize(f).toString());
+                        if (java.nio.file.Files.isDirectory(f)) java.nio.file.Files.createDirectories(t);
+                        else { java.nio.file.Files.createDirectories(t.getParent()); java.nio.file.Files.copy(f, t); }
+                    }
+                }
+                LOGGER.info("Copied {} to {}", legacy.getAbsolutePath(), target.getAbsolutePath());
+            }
+        } catch (java.io.IOException e) {
+            LOGGER.warn("Couldn't copy {} to {}: {}", legacy.getAbsolutePath(), target.getAbsolutePath(), e.toString());
+        }
+        return target;
+    }
+
     public static String dataDir(){
         if(tempDir ==null) {
             String home = System.getProperty("user.home");

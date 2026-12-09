@@ -33,7 +33,7 @@ public class SshServerWithTunnelListener {
             SshServer sshd = SshServer.setUpDefaultServer();
             sshd.setPort(sshPort);
 
-            sshd.setKeyPairProvider(new SimpleGeneratorHostKeyProvider(Paths.get("hostkey.ser")));
+            sshd.setKeyPairProvider(new SimpleGeneratorHostKeyProvider(com.scaleguard.server.licencing.licensing.LicenceUtil.homeFile("hostkey.ser").toPath()));
             sshd.setPasswordAuthenticator((username, password, session) ->{
 //                "user".equals(username) && "password".equals(password)
                TunnelBook.TunnelRecord tr =TunnelBook.getRecordByUserPassword(username,password);

@@ -48,10 +48,11 @@ public class AcmeFileUtils {
     }
     private static final ObjectMapper mapper = new ObjectMapper();
 
-    private static final File USER_KEY_FILE = new File("user.key");
-    private static final File DOMAIN_KEY_FILE = new File("domain.key");
-    private static final String CERTS_PATH = System.getProperty("certs.path","certs");
-    private static final String DOMAIN_HASH_PATH = "domains";
+    // everything under ~/.scaleguard, whichever folder ScaleGuard was started from
+    private static final File USER_KEY_FILE = com.scaleguard.server.licencing.licensing.LicenceUtil.homeFile("user.key");
+    private static final File DOMAIN_KEY_FILE = com.scaleguard.server.licencing.licensing.LicenceUtil.homeFile("domain.key");
+    private static final String CERTS_PATH = System.getProperty("certs.path", com.scaleguard.server.licencing.licensing.LicenceUtil.homeFile("certs").getPath());
+    private static final String DOMAIN_HASH_PATH = com.scaleguard.server.licencing.licensing.LicenceUtil.homeFile("domains").getPath();
 
     private static final int KEY_SIZE = 2048;
     private static final Logger LOG = LoggerFactory.getLogger(AcmeFileUtils.class);

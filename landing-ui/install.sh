@@ -253,7 +253,7 @@ is_running() {
 java_cmd() {
   command -v java >/dev/null 2>&1 || { echo "scaleguard: Java 25 or newer is required but was not found (macOS: brew install openjdk@25, Debian/Ubuntu: sudo apt install openjdk-25-jre-headless, Fedora: sudo dnf install java-25-openjdk-headless, or https://adoptium.net)" >&2; exit 1; }
   export adminUser="\$SCALEGUARD_ADMIN_USER" adminPassword="\$SCALEGUARD_ADMIN_PASSWORD"
-  cd "\$DATA"                                  # it keeps user.key, domain.key and hostkey.ser in its working folder: keep them across updates
+  cd "\$DATA"                                  # keys and certificates live in \$DATA; versions before 2.0.0 kept them in the working folder
   if [ "\${SCALEGUARD_CACHE_BACKEND:-duckdb}" = duckdb ]; then CACHE="-Dcache.backend=duckdb -Dduckdb.cache.path=\$DATA/cache.duckdb"; else CACHE="-Dcache.backend=memory"; fi
   # shellcheck disable=SC2086
   exec java \${SCALEGUARD_JAVA_OPTS:--XX:+UseParallelGC} -XX:InitialRAMPercentage=50 -XX:MaxRAMPercentage=50 \\

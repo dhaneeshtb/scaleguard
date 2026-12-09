@@ -218,10 +218,13 @@ public class TrafficRoute implements RequestRoute {
      * {@code status} (a code like 404 or a class like 5xx). {@code summary=true} leaves out headers and bodies.
      */
     private static List<Map<String, Object>> captures(String id, Map<String, String> q) throws Exception {
-        List<Object> args = new ArrayList<>(List.of(id, longParam(q, "after", 0)));
-        String where = " WHERE recording_id = ? AND seq > ?" + filters(q, args);
+        // order=desc: newest first, paged with before=<seq> (0 or absent = from the newest); else oldest first after=<seq>
+        boolean desc = "desc".equalsIgnoreCase(q.get("order"));
+        long before = longParam(q, "before", 0);
+        List<Object> args = new ArrayList<>(List.of(id, desc ? (before > 0 ? before : Long.MAX_VALUE) : longParam(q, "after", 0)));
+        String where = " WHERE recording_id = ? AND seq " + (desc ? "<" : ">") + " ?" + filters(q, args);
         args.add(Math.min(500, (int) longParam(q, "limit", 50)));
-        return rows(("true".equals(q.get("summary")) ? SUMMARY : FULL) + where + " ORDER BY seq LIMIT ?", args.toArray());
+        return rows(("true".equals(q.get("summary")) ? SUMMARY : FULL) + where + " ORDER BY seq" + (desc ? " DESC" : "") + " LIMIT ?", args.toArray());
     }
 
     private static long countCaptures(String id, Map<String, String> q) throws Exception {

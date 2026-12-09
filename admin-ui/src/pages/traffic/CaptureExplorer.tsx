@@ -107,6 +107,7 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
     const [method, setMethod] = useState("");
     const [status, setStatus] = useState("");
     const [client, setClient] = useState("");
+    const [order, setOrder] = useState<"desc" | "asc">("desc");
     const [debouncedClient, setDebouncedClient] = useState("");
     const [debounced, setDebounced] = useState("");
     const [rows, setRows] = useState<Row[]>([]);
@@ -119,18 +120,19 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
     useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 300); return () => clearTimeout(t); }, [q]);
     useEffect(() => { const t = setTimeout(() => setDebouncedClient(client.trim()), 300); return () => clearTimeout(t); }, [client]);
     const filter = useMemo(() => `&q=${encodeURIComponent(debounced)}&method=${encodeURIComponent(method)}&status=${encodeURIComponent(status)}`
-        + `&client=${encodeURIComponent(debouncedClient)}`, [debounced, method, status, debouncedClient]);
+        + `&client=${encodeURIComponent(debouncedClient)}&order=${order}`, [debounced, method, status, debouncedClient, order]);
     const base = `/recordings/${recording.id}/captures`;
 
-    const fetchPage = useCallback(async (after: number) => {
+    // cursor: the last row's seq (0 = first page); newest first pages with before=, oldest first with after=
+    const fetchPage = useCallback(async (cursor: number) => {
         try {
-            const r = await axios.get(api(base, `&summary=true&limit=${PAGE}&after=${after}${filter}`), { headers });
+            const r = await axios.get(api(base, `&summary=true&limit=${PAGE}&${order === "desc" ? "before" : "after"}=${cursor}${filter}`), { headers });
             const page: Row[] = r.data || [];
-            setRows(prev => after === 0 ? page : [...prev, ...page]);
+            setRows(prev => cursor === 0 ? page : [...prev, ...page]);
             setMore(page.length === PAGE);
             setError(null);
         } catch (e: any) { setError(errMsg(e, "Couldn't load the captured requests.")); }
-    }, [api, base, filter, headers]);
+    }, [api, base, filter, headers, order]);
 
     useEffect(() => {
         setRows([]); setTotal(null);
@@ -152,7 +154,12 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
                     </select>
                     <select aria-label="Status" className={`${inputCls} !w-36`} value={status} onChange={e => setStatus(e.target.value)}>
                         <option value="">All statuses</option>
-                        {["2xx", "3xx", "4xx", "5xx"].map(s => <option key={s}>{s}</option>)}
+                        <optgroup label="Class">{["2xx", "3xx", "4xx", "5xx"].map(s => <option key={s}>{s}</option>)}</optgroup>
+                        <optgroup label="Code">{[200, 201, 204, 301, 302, 304, 400, 401, 403, 404, 409, 422, 429, 500, 502, 503, 504].map(s => <option key={s}>{s}</option>)}</optgroup>
+                    </select>
+                    <select aria-label="Order" className={`${inputCls} !w-40`} value={order} onChange={e => setOrder(e.target.value as "desc" | "asc")}>
+                        <option value="desc">Newest first</option>
+                        <option value="asc">Oldest first</option>
                     </select>
                     <span className="ml-auto text-[12px] tabular-nums text-slate-500">
                         {total == null ? "…" : `Showing ${fmt(rows.length)} of ${fmt(total)}`}
@@ -201,8 +208,8 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
     );
 }
 
-type Tab = "request" | "response" | "send";
-const TABS: [Tab, string][] = [["request", "Request"], ["response", "Response"], ["send", "Send to server"]];
+type Tab = "request" | "response" | "location" | "send";
+const TABS: [Tab, string][] = [["request", "Request"], ["response", "Response"], ["location", "Location"], ["send", "Send to server"]];
 
 /** One captured request in a side drawer: Esc closes, ↑/↓ (or K/J) move to the neighbouring row. */
 function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClose }: {
@@ -306,8 +313,9 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
                 <button type="button" className={`${btn} ml-auto`} onClick={() => copy(curl)}><FiCopy /> Copy as cURL</button>
             </div>
             <div className="min-h-0 flex-1 overflow-auto p-5" role="tabpanel">
+                {tab === "location" && (c.client_ip ? <ClientCard c={c} />
+                    : <p className="text-[13px] text-slate-500">This capture has no client IP.</p>)}
                 {tab === "request" && <div className="space-y-5">
-                    <ClientCard c={c} />
                     <Section title="Headers"><Headers list={c.req_headers} /></Section>
                     <Section title={`Body${c.req_bytes != null ? ` (${bytes(c.req_bytes)})` : ""}`}><BodyView body={c.req_body} truncated={c.req_truncated} /></Section>
                 </div>}

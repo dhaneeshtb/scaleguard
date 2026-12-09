@@ -121,7 +121,7 @@ public class SystemAdapter {
         } catch (Exception e) {
             LOG.warn("System hostname {} doesn't resolve yet: {}", d, e.getMessage());
         }
-        boolean here = ip != null && ips.contains(ip);
+        boolean here = SystemManager.pointsHere(d, ip);
         s.put("resolves", ip != null);
         s.put("ip", ip);
         s.put("pointsHere", here);
@@ -139,7 +139,11 @@ public class SystemAdapter {
         s.put("certificate", cert);
         String where = ips.isEmpty() ? "this server's public IP" : String.join(" or ", ips);
         if (ip == null) problem = d + " doesn't resolve yet: add a DNS A record for it pointing to " + where + ".";
-        else if (!here) problem = d + " points to " + ip + ", not to this server (" + where + ").";
+        else if (!here) problem = ips.isEmpty()
+                ? d + " points to " + ip + ", but http://" + d + "/ didn't reach this server. If " + ip + " is this server's public IP"
+                  + " (cloud servers behind NAT, such as on Oracle Cloud or AWS, only see a private address), open port 80 to the internet"
+                  + " in the cloud firewall (security list or security group) and in the server's own firewall."
+                : d + " points to " + ip + ", not to this server (" + where + "), and http://" + d + "/ didn't reach it.";
         else if (!cert && problem == null) problem = "No certificate for " + d + " yet.";
         s.put("ok", here && cert);
         s.put("message", problem == null ? d + " points to this server and has a certificate." : problem);

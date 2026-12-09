@@ -84,6 +84,11 @@ public class AcmeChannelgeRoute implements RequestRoute {
             while (cleanUri.endsWith("/") && cleanUri.length() > 1) {
                 cleanUri = cleanUri.substring(0, cleanUri.length() - 1);
             }
+            if (cleanUri.startsWith(com.scaleguard.server.system.SystemManager.PROBE_PATH)) {
+                // "does this hostname reach this server?" (works behind NAT, where the public IP isn't on an interface)
+                String answer = com.scaleguard.server.system.SystemManager.probeAnswer(cleanUri.substring(com.scaleguard.server.system.SystemManager.PROBE_PATH.length()));
+                return answer != null ? new RequestRoutingResponse(200, answer, "text/plain") : new RequestRoutingResponse(404, "not found", "text/plain");
+            }
             String[] tuples = cleanUri.split("/");
             String token = tuples[tuples.length - 1];
 

@@ -22,6 +22,27 @@ export default function QuickMapping({ onMappingComplete }) {
     const [kind, setKind] = useState<"url" | "function">("url");
     const [functionId, setFunctionId] = useState("");
     const [functions, setFunctions] = useState<{ id: string; name: string }[]>([]);
+    // the new mapping's certificate, followed live until it is issued or fails
+    const [cert, setCert] = useState<{ host: string; state: string; message: string; certificateId?: string } | null>(null);
+    const headers = { Authorization: auth.data.token };
+    // the caller may reload the page on completion: only once the certificate steps are closed
+    const close = () => { const created = cert; setCert(null); onClose(); if (created) onMappingComplete(); };
+    useEffect(() => {
+        if (!cert || ["issued", "failed", "none"].includes(cert.state)) return;
+        const t = setTimeout(() => {
+            axios.get(auth.data.host + "/certificates/" + encodeURIComponent(cert.host) + "/progress?scaleguard=true", { headers })
+                .then(r => setCert(r.data))
+                .catch(e => setCert({ ...cert, state: "failed", message: "Couldn't read the certificate status: " + (e?.response?.data?.message || e.message) }));
+        }, 2000);
+        return () => clearTimeout(t);
+    }, [cert]);
+    const retry = () => {
+        if (!cert) return;
+        setCert({ ...cert, state: "checking", message: "Checking that " + cert.host + " points to this server" });
+        axios.post(auth.data.host + "/certificates/" + encodeURIComponent(cert.host) + "/issue?scaleguard=true", {}, { headers })
+            .then(r => setCert(r.data))
+            .catch(e => setCert({ ...cert, state: "failed", message: e?.response?.data?.message || e.message }));
+    };
     useEffect(() => {
         if (!isOpen) return;
         axios.get(auth.data.host + "/functions?scaleguard=true", { headers: { Authorization: auth.data.token } })
@@ -39,7 +60,7 @@ export default function QuickMapping({ onMappingComplete }) {
     const onSave = async () => {
         setSaving(true)
         try {
-            await axios.post(auth.data.host + "/config/quickmapping?scaleguard=true", {
+            const resp = await axios.post(auth.data.host + "/config/quickmapping?scaleguard=true", {
                 "name": systemName,
                 "sourceURL": source,
                 ...(kind === "function" ? { "functionId": functionId } : { "targets": targets })
@@ -48,8 +69,9 @@ export default function QuickMapping({ onMappingComplete }) {
             })
             toast({ title: "Mapping created successfully!", status: "success", duration: 2000, isClosable: true });
             setSaving(false);
-            onClose();
-            onMappingComplete();
+            const ss = resp.data?.sourceSystem;
+            if (ss?.autoProcure && ss?.host) setCert({ host: ss.host, state: "checking", message: "Checking that " + ss.host + " points to this server" });
+            else { onClose(); onMappingComplete(); }
         } catch (e: any) {
             toast({ title: "Failed to create mapping", description: e?.response?.data?.message || "An error occurred", status: "error", duration: 3000, isClosable: true });
             setSaving(false);
@@ -60,7 +82,7 @@ export default function QuickMapping({ onMappingComplete }) {
         <>
             <Button isLoading={saving} onClick={onOpen} colorScheme='green' leftIcon={<FaPlusCircle />} variant={"solid"} size={"md"} rounded={"full"}>Quick Mapping</Button>
 
-            <Modal isOpen={isOpen} onClose={onClose} isCentered motionPreset="slideInBottom" size="md">
+            <Modal isOpen={isOpen} onClose={close} isCentered motionPreset="slideInBottom" size="md">
                 <ModalOverlay bg="blackAlpha.600" backdropFilter="blur(8px)" />
                 <ModalContent
                     borderRadius="2xl"
@@ -91,6 +113,7 @@ export default function QuickMapping({ onMappingComplete }) {
                     <ModalCloseButton color="white" rounded="full" top={4} right={4} />
 
                     <ModalBody py={6} px={8}>
+                        {cert ? <CertificateSteps cert={cert} /> :
                         <VStack spacing={5} align="stretch">
                             {/* System Name */}
                             <div className="space-y-1.5">
@@ -183,7 +206,7 @@ export default function QuickMapping({ onMappingComplete }) {
                                     </HStack>
                                 ))}
                             </div>}
-                        </VStack>
+                        </VStack>}
                     </ModalBody>
 
                     <ModalFooter
@@ -191,7 +214,13 @@ export default function QuickMapping({ onMappingComplete }) {
                         gap={3}
                         className="!border-t !border-slate-100 dark:!border-slate-700"
                     >
-                        <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={5}>
+                        {cert ? <>
+                            {cert.state === "failed" && <Button onClick={retry} variant="outline" colorScheme="teal" rounded="xl" size="sm" px={5}>Retry</Button>}
+                            <Button onClick={close} colorScheme="teal" rounded="xl" size="sm" px={5}>
+                                {["issued", "failed", "none"].includes(cert.state) ? "Done" : "Close, keep going in background"}
+                            </Button>
+                        </> : <>
+                        <Button onClick={close} variant="ghost" rounded="xl" size="sm" px={5}>
                             Cancel
                         </Button>
                         <Button
@@ -208,9 +237,52 @@ export default function QuickMapping({ onMappingComplete }) {
                         >
                             Create Mapping
                         </Button>
+                        </>}
                     </ModalFooter>
                 </ModalContent>
             </Modal>
         </>
     )
+}
+
+const STEPS = [
+    { key: "checking", label: "DNS points to this server" },
+    { key: "ordering", label: "Certificate requested" },
+    { key: "verifying", label: "Let's Encrypt validation" },
+    { key: "issued", label: "HTTPS live" },
+];
+
+/** Where the new mapping's certificate is, and in plain words why it stopped if it did. */
+function CertificateSteps({ cert }: { cert: { host: string; state: string; message: string; certificateId?: string } }) {
+    const failed = cert.state === "failed";
+    // a failure before anything was ordered is the DNS step; after, it is the validation
+    const at = failed ? (cert.certificateId ? 2 : 0) : Math.max(0, STEPS.findIndex(s => s.key === cert.state));
+    return (
+        <div className="space-y-4">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+                Mapping saved. Getting a certificate for <span className="font-semibold">{cert.host}</span>.
+            </p>
+            <ol className="space-y-2">
+                {STEPS.map((s, i) => {
+                    const done = cert.state === "issued" || i < at;
+                    const current = i === at && !done;
+                    return (
+                        <li key={s.key} className="flex items-center gap-3 text-sm">
+                            <span className={"flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold " +
+                                (done ? "bg-emerald-500 text-white" : current && failed ? "bg-red-500 text-white" : current ? "bg-teal-500 text-white animate-pulse" : "bg-slate-200 text-slate-500 dark:bg-slate-700")}>
+                                {done ? "✓" : current && failed ? "!" : i + 1}
+                            </span>
+                            <span className={done || current ? "text-slate-800 dark:text-slate-100" : "text-slate-400"}>{s.label}</span>
+                        </li>
+                    );
+                })}
+            </ol>
+            <div role="status" className={"rounded-xl p-3 text-sm " + (failed ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"
+                : cert.state === "issued" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                : "bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300")}>
+                {cert.message}
+                {failed && <p className="mt-1 text-xs opacity-80">Fix this, then press Retry. The mapping itself is saved and works over HTTP.</p>}
+            </div>
+        </div>
+    );
 }

@@ -147,6 +147,28 @@ public class SystemAdapter {
         return s != null && sp.getValue().equals(s.get("hostName")) ? s : null;
     }
 
+    /** Why {@code d} can't get a certificate from this server because of its DNS, or null when it points here. */
+    public static String dnsProblem(String d) {
+        String ip = null;
+        try {
+            ip = InetAddress.getByName(d).getHostAddress();
+        } catch (Exception e) {
+            // doesn't resolve
+        }
+        return dnsProblem(d, ip, SystemManager.readNetworks(), ip != null && SystemManager.pointsHere(d, ip));
+    }
+
+    static String dnsProblem(String d, String ip, List<String> ips, boolean here) {
+        String where = ips.isEmpty() ? "this server's public IP" : String.join(" or ", ips);
+        if (ip == null) return d + " doesn't resolve yet: add a DNS A record for it pointing to " + where + ".";
+        if (here) return null;
+        return ips.isEmpty()
+                ? d + " points to " + ip + ", but http://" + d + "/ didn't reach this server. If " + ip + " is this server's public IP"
+                  + " (cloud servers behind NAT, such as on Oracle Cloud or AWS, only see a private address), open port 80 to the internet"
+                  + " in the cloud firewall (security list or security group) and in the server's own firewall."
+                : d + " points to " + ip + ", not to this server (" + where + "), and http://" + d + "/ didn't reach it.";
+    }
+
     /**
      * Resolves the hostname and, when it points at this server and has no certificate yet, requests one (if {@code order}).
      * Never throws: what is missing goes in "message".
@@ -179,13 +201,8 @@ public class SystemAdapter {
             cert = hasCertificate(d);
         }
         s.put("certificate", cert);
-        String where = ips.isEmpty() ? "this server's public IP" : String.join(" or ", ips);
-        if (ip == null) problem = d + " doesn't resolve yet: add a DNS A record for it pointing to " + where + ".";
-        else if (!here) problem = ips.isEmpty()
-                ? d + " points to " + ip + ", but http://" + d + "/ didn't reach this server. If " + ip + " is this server's public IP"
-                  + " (cloud servers behind NAT, such as on Oracle Cloud or AWS, only see a private address), open port 80 to the internet"
-                  + " in the cloud firewall (security list or security group) and in the server's own firewall."
-                : d + " points to " + ip + ", not to this server (" + where + "), and http://" + d + "/ didn't reach it.";
+        String dns = dnsProblem(d, ip, ips, here);
+        if (dns != null) problem = dns;
         else if (!cert && problem == null) problem = "No certificate for " + d + " yet.";
         s.put("ok", here && cert);
         s.put("message", problem == null ? d + " points to this server and has a certificate." : problem);

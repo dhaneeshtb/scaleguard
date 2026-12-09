@@ -185,21 +185,17 @@ public class ConfigManager {
         if(ss.getId()==null){
             ss.setId(UUID.randomUUID().toString());
             RouteTable.getInstance().getSourceSystsems().add(ss);
-            boolean isCertificateOrdered=orderCertificate(ss);
-
             try {
                 SourceSystemDB.getInstance().create(toDBModel(ss));
-                if(isCertificateOrdered){
-                    try {
-                        CertificatesRoute.getCm().verifyOrder(ss.getCertificateId(),"http");
-                    } catch (Exception e) {
-                        logger.warn("Initial verification for {} failed (will be retried by auto-verifier): {}",
-                                ss.getHost(), e.getMessage());
-                    }
-                }
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
+            publisher.submit(ss);
+            RouteTable.getInstance().remapSourceSystems();
+            // DNS check, order and validation take up to a minute: in the background, so saving returns at once
+            if (ss.isAutoProcure() && (ss.getCertificateId() == null || ss.getCertificateId().isEmpty()))
+                com.scaleguard.server.certificates.CertificateJobs.issue(ss);
+            return;
         }else{
             SourceSystem hostGroup = RouteTable.getInstance().getSourceSystsems().stream().filter(hg -> hg.getId().equalsIgnoreCase(ss.getId())).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Source system " + ss.getId() + " not found"));

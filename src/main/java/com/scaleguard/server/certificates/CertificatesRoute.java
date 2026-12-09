@@ -41,6 +41,12 @@ public class CertificatesRoute implements RequestRoute {
             if("verify".equalsIgnoreCase(action)){
                 String id = tuples[tuples.length-2];
                 return RequestRoutingResponse.succes("{\"status\":\""+cm.verifyOrder(id,challengeType)+"\"}");
+            }else if("issue".equalsIgnoreCase(action)){
+                String host = tuples[tuples.length-2];
+                if (!CertificateJobs.retry(host))
+                    return RequestRoutingResponse.response(404,
+                            mapper.writeValueAsString(java.util.Map.of("message", "No mapping for " + host + " gets a certificate automatically")));
+                return RequestRoutingResponse.succes(mapper.writeValueAsString(CertificateJobs.progress(host)));
             }else if("renew".equalsIgnoreCase(action)){
                 String id = tuples[tuples.length-2];
                 return RequestRoutingResponse.succes(cm.renewCertificate(id).toString());
@@ -58,6 +64,8 @@ public class CertificatesRoute implements RequestRoute {
             if("verify".equalsIgnoreCase(action)){
                 String id = tuples[tuples.length-2];
                 return RequestRoutingResponse.succes("{\"status\":\""+cm.verifyOrder(id,challengeType)+"\"}");
+            }else if("progress".equalsIgnoreCase(action)){
+                return RequestRoutingResponse.succes(mapper.writeValueAsString(CertificateJobs.progress(tuples[tuples.length-2])));
             }else
             if("download".equalsIgnoreCase(action)){
                 String id = tuples[tuples.length-2];

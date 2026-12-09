@@ -154,7 +154,29 @@ public class CertificateManager {
     }
 
     //c71175ea-bc39-44c1-a90e-210083ad549f
+    private static final java.util.Map<String, String> FAILURES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Why Let's Encrypt rejected order {@code id} the last time it was verified, or null. */
+    public static String lastFailure(String id) {
+        return FAILURES.get(id);
+    }
+
+    /** The CA's own reason, e.g. "Invalid response from http://x/.well-known/acme-challenge/...: 404". */
+    static String failure(Order order) {
+        StringBuilder why = new StringBuilder();
+        try {
+            for (var auth : order.getAuthorizations())
+                for (var ch : auth.getChallenges())
+                    ch.getError().ifPresent(p -> why.append(why.isEmpty() ? "" : "; ").append(p.getDetail().orElse(p.toString())));
+        } catch (Exception e) {
+            LOG.debug("Couldn't read why order {} failed", order.getLocation(), e);
+        }
+        if (why.isEmpty()) order.getError().ifPresent(p -> why.append(p.getDetail().orElse(p.toString())));
+        return why.isEmpty() ? "Let's Encrypt rejected the order without a reason" : why.toString();
+    }
+
     public String verifyOrder(String id, String challengeType) throws AcmeException, IOException {
+        FAILURES.remove(id);
         Order order = getOrder(id);
         order.update();
         List<Challenge> challenges = new ArrayList<>();
@@ -215,9 +237,8 @@ public class CertificateManager {
             LOG.info("Checking status" + order.getStatus());
 
             if (order.getStatus() == Status.INVALID) {
-
-
-                LOG.info("Challenge failed... Giving up.");
+                FAILURES.put(id, failure(order));
+                LOG.info("Challenge failed for {}: {}", id, FAILURES.get(id));
                 break;
             } else if (order.getStatus().equals(Status.READY)) {
                 LOG.info("Executing inner ready" + order.getStatus());

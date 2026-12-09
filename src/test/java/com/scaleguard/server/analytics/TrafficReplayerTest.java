@@ -68,6 +68,29 @@ public class TrafficReplayerTest {
     }
 
     @Test
+    public void captureClientFilterFindsIpsAndPlaces() throws Exception {
+        try (java.sql.Connection c = java.sql.DriverManager.getConnection("jdbc:duckdb:"); java.sql.Statement s = c.createStatement()) {
+            s.execute("CREATE TABLE traffic_captures (recording_id VARCHAR, seq BIGINT, uri VARCHAR, method VARCHAR, status SMALLINT, client_ip VARCHAR)");
+            s.execute(GeoIp.TABLE);
+            s.execute("INSERT INTO traffic_captures VALUES ('r', 1, '/a', 'GET', 200, '91.128.103.196'), ('r', 2, '/b', 'GET', 200, '8.8.8.8'),"
+                    + " ('r', 3, '/c', 'GET', 200, '10.0.0.7')");
+            s.execute("INSERT INTO ip_geo VALUES ('91.128.103.196', 'SE', 'Sweden', 'Stockholm County', 'Kista', 59.4, 17.9, 'Tele2', 0, NULL),"
+                    + " ('8.8.8.8', 'US', 'United States', 'Virginia', 'Ashburn', 39.0, -77.5, 'Google', 0, NULL)");
+            for (String[] t : new String[][]{{"kista", "1"}, {"se", "1"}, {"united", "2"}, {"10.0", "3"}, {"8.8.8.8", "2"}, {"50%", ""}}) {
+                java.util.List<Object> args = new java.util.ArrayList<>(java.util.List.of("r"));
+                String sql = "SELECT seq FROM traffic_captures LEFT JOIN ip_geo g ON g.ip = client_ip WHERE recording_id = ?"
+                        + TrafficRoute.filters(java.util.Map.of("client", t[0]), args) + " ORDER BY seq";
+                try (java.sql.PreparedStatement ps = c.prepareStatement(sql)) {
+                    for (int i = 0; i < args.size(); i++) ps.setObject(i + 1, args.get(i));
+                    StringBuilder got = new StringBuilder();
+                    try (java.sql.ResultSet rs = ps.executeQuery()) { while (rs.next()) got.append(rs.getLong(1)); }
+                    assertEquals(t[0], t[1], got.toString());
+                }
+            }
+        }
+    }
+
+    @Test
     public void sendErrorsInWords() {
         assertEquals("Couldn't connect to http://x:9/a: nothing is listening there, or a firewall blocks it.",
                 TrafficReplayer.sendError(new java.net.ConnectException(), "http://x:9/a", 30));

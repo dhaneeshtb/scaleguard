@@ -181,6 +181,8 @@ public final class TrafficRecorder {
                               trace_id VARCHAR, method VARCHAR, host VARCHAR, uri VARCHAR, req_headers VARCHAR, req_body BLOB,
                               req_truncated BOOLEAN, status SMALLINT, resp_headers VARCHAR, resp_body BLOB,
                               resp_truncated BOOLEAN, duration_ms DOUBLE, backend VARCHAR)""");
+                    // the client's IP, so a capture shows where it came from (located through ip_geo); added in 2.0
+                    s.execute("ALTER TABLE traffic_captures ADD COLUMN IF NOT EXISTS client_ip VARCHAR");
                     s.execute("""
                             CREATE TABLE IF NOT EXISTS traffic_replays (id VARCHAR, recording_id VARCHAR, target VARCHAR,
                               options VARCHAR, started_ms BIGINT, finished_ms BIGINT, state VARCHAR, total BIGINT,
@@ -332,7 +334,7 @@ public final class TrafficRecorder {
         try {
             AccessLogStore.getInstance().withDb(db -> {
                 try (PreparedStatement ps = db.prepareStatement(
-                        "INSERT INTO traffic_captures VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                        "INSERT INTO traffic_captures VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
                     for (AccessRecord a : batch) {
                         Capture c = a.capture;
                         ps.setString(1, c.session.id);
@@ -351,12 +353,14 @@ public final class TrafficRecorder {
                         ps.setBoolean(14, c.respTruncated);
                         ps.setDouble(15, a.durationMs);
                         ps.setString(16, a.backend);
+                        ps.setString(17, a.clientIp);
                         ps.addBatch();
                     }
                     ps.executeBatch();
                 }
                 return null;
             });
+            GeoIp.seen(batch);   // locate recorded clients even when the access log is off
         } catch (SQLException e) {
             dropped.add(batch.size());
             LOG.warn("Traffic capture write failed ({} lost): {}", batch.size(), e.toString());

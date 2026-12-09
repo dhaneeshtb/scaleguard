@@ -630,6 +630,7 @@ paths:
         - { name: q, in: query, description: Text in the path, schema: { type: string } }
         - { name: method, in: query, schema: { type: string, example: POST } }
         - { name: status, in: query, description: 'A code (404) or a class (5xx)', schema: { type: string } }
+        - { name: client, in: query, description: 'Client IP prefix, part of a city, region or country name, or a country code', schema: { type: string } }
         - { name: summary, in: query, description: 'Leave out headers and bodies; adds req_bytes, resp_bytes', schema: { type: boolean } }
         - { name: count, in: query, description: 'Return {"total"} for the filters instead of rows', schema: { type: boolean } }
       responses: { '200': { description: 'Rows: seq, ts_ms, trace_id, method, host, uri, req_headers, req_body, req_truncated, status, resp_headers, resp_body, resp_truncated, duration_ms, backend' } }

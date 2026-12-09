@@ -74,7 +74,9 @@ public class TrafficRoute implements RequestRoute {
                         if (seq != null && p.length == 5 && m.equals("GET")) {
                             List<Map<String, Object>> one = rows(FULL + " WHERE recording_id = ? AND seq = ?", id, seqParam(seq));
                             if (one.isEmpty()) return notFound();
-                            one.get(0).put("client", client((String) one.get(0).get("trace_id")));
+                            Map<String, Object> c = one.get(0);
+                            // captures made before 2.0 have no client_ip: find it in the access log by trace id
+                            if (c.get("client_ip") == null) { Map<String, Object> cl = client((String) c.get("trace_id")); if (cl != null) c.putAll(cl); }
                             return ok(one.get(0));
                         }
                         if (seq != null && p.length == 6 && "send".equals(p[5]) && m.equals("POST")) return sendOne(id, seqParam(seq), body);
@@ -201,11 +203,15 @@ public class TrafficRoute implements RequestRoute {
         r.put("errors", run.errors.get());
     }
 
+    /** The client and where it is, from ip_geo (empty until IP location has looked the IP up). */
+    private static final String CLIENT = " client_ip, g.city, g.region, g.country, g.country_code, g.org, g.lat, g.lon";
+    private static final String GEO = " LEFT JOIN ip_geo g ON g.ip = client_ip";
     private static final String FULL = "SELECT seq, ts_ms, trace_id, method, host, uri, req_headers, req_body, req_truncated, status,"
-            + " resp_headers, resp_body, resp_truncated, duration_ms, backend FROM traffic_captures";
+            + " resp_headers, resp_body, resp_truncated, duration_ms, backend," + CLIENT + " FROM traffic_captures" + GEO;
     /** One row per request without headers or bodies, for tables of many requests. */
     private static final String SUMMARY = "SELECT seq, ts_ms, trace_id, method, host, uri, status, duration_ms, backend,"
-            + " octet_length(req_body) AS req_bytes, octet_length(resp_body) AS resp_bytes, req_truncated, resp_truncated FROM traffic_captures";
+            + " octet_length(req_body) AS req_bytes, octet_length(resp_body) AS resp_bytes, req_truncated, resp_truncated,"
+            + CLIENT + " FROM traffic_captures" + GEO;
 
     /**
      * A recording's requests after seq {@code after}, optionally filtered: {@code q} (text in the path), {@code method},
@@ -220,7 +226,7 @@ public class TrafficRoute implements RequestRoute {
 
     private static long countCaptures(String id, Map<String, String> q) throws Exception {
         List<Object> args = new ArrayList<>(List.of(id));
-        return (long) one("SELECT count(*) FROM traffic_captures WHERE recording_id = ?" + filters(q, args), args.toArray());
+        return (long) one("SELECT count(*) FROM traffic_captures" + GEO + " WHERE recording_id = ?" + filters(q, args), args.toArray());
     }
 
     static String filters(Map<String, String> q, List<Object> args) {
@@ -229,6 +235,15 @@ public class TrafficRoute implements RequestRoute {
         if (!text.isEmpty()) {
             w.append(" AND uri ILIKE ? ESCAPE '\\'");
             args.add("%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+        }
+        String client = q.getOrDefault("client", "").trim();
+        if (!client.isEmpty()) {   // an IP, or part of a city, region or country name, or a country code
+            w.append(" AND (client_ip LIKE ? ESCAPE '\\' OR g.city ILIKE ? ESCAPE '\\' OR g.region ILIKE ? ESCAPE '\\'"
+                    + " OR g.country ILIKE ? ESCAPE '\\' OR g.country_code = upper(?))");
+            String like = client.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+            args.add(like + "%");
+            for (int i = 0; i < 3; i++) args.add("%" + like + "%");
+            args.add(client);
         }
         String method = q.getOrDefault("method", "").trim();
         if (!method.isEmpty()) {
@@ -299,7 +314,7 @@ public class TrafficRoute implements RequestRoute {
     /** The client IP of a captured request (from the access log, by trace id) and its location when known. */
     static Map<String, Object> client(String traceId) throws Exception {
         if (traceId == null || !traceId.matches("[0-9a-f]{32}")) return null;
-        List<Map<String, Object>> r = rows("SELECT r.client_ip AS ip, g.city, g.region, g.country, g.country_code AS countryCode, g.org"
+        List<Map<String, Object>> r = rows("SELECT r.client_ip," + CLIENT.replace(" client_ip,", "")
                         + " FROM access_log_rows r LEFT JOIN ip_geo g ON g.ip = r.client_ip WHERE r.trace_hi = ? AND r.trace_lo = ? LIMIT 1",
                 Long.parseUnsignedLong(traceId, 0, 16, 16), Long.parseUnsignedLong(traceId, 16, 32, 16));
         return r.isEmpty() ? null : r.get(0);

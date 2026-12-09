@@ -42,6 +42,8 @@ export default function GeoMap() {
     const host = auth.data.host;
     const { theme } = useThemeContext();
     const [range, setRange] = useState<Range>("24h");
+    const [source, setSource] = useState("");   // "" = all sources
+    const [sources, setSources] = useState<{ id: string; name?: string; host?: string; port?: string }[]>([]);
     const [data, setData] = useState<{ places: Place[]; totals: any; geoip: GeoStatus } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
@@ -51,11 +53,17 @@ export default function GeoMap() {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const r = await axios.get(`${host}/analytics/geo?scaleguard=true&range=${range}`, { headers });
+            const r = await axios.get(`${host}/analytics/geo?scaleguard=true&range=${range}${source ? `&route=${encodeURIComponent(source)}` : ""}`, { headers });
             setData(r.data);
             setError(null);
         } catch (e: any) { setError(errMsg(e, "Couldn't load the map data.")); } finally { setLoading(false); }
-    }, [host, headers, range]);
+    }, [host, headers, range, source]);
+    useEffect(() => {
+        axios.get(`${host}/config/sourcesystems?scaleguard=true`, { headers })
+            .then(r => setSources(Array.isArray(r.data?.sourcesystems) ? r.data.sourcesystems : []))
+            .catch(() => setSources([]));
+    }, [host, headers]);
+    useEffect(() => setSel(null), [source, range]);   // a selected place may not exist in the new view
     useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
 
     const geoip = data?.geoip;
@@ -66,7 +74,11 @@ export default function GeoMap() {
         <div>
             <PageHeader icon={FiGlobe} eyebrow="Traffic" title="Visitor map"
                 description="Where requests come from: every client IP placed on the map, with the systems and APIs it called. Each public IP is looked up once and kept in the analytics database."
-                actions={<div className="flex items-center gap-2">
+                actions={<div className="flex flex-wrap items-center gap-2">
+                    <select aria-label="Source" className={`${inputCls} !h-9 !w-56`} value={source} onChange={e => setSource(e.target.value)}>
+                        <option value="">All sources</option>
+                        {sources.map(s => <option key={s.id} value={s.id}>{s.name || `${s.host}:${s.port}`}</option>)}
+                    </select>
                     <Segmented id="geo-range" value={range} options={RANGES} onChange={setRange} size="sm" />
                     <button type="button" className={btn} onClick={load} disabled={loading} aria-label="Refresh"><FiRefreshCw className={loading ? "animate-spin" : ""} /></button>
                     <button type="button" className={btn} onClick={() => setShowSettings(s => !s)}><FiSettings /> IP location</button>

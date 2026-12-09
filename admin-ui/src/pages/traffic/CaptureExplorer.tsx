@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import axios from "axios";
-import { FiChevronDown, FiChevronUp, FiCopy, FiDatabase, FiSend, FiX } from "react-icons/fi";
+import { FiChevronDown, FiChevronUp, FiCopy, FiDatabase, FiExternalLink, FiSend, FiX } from "react-icons/fi";
 import { Card, Pill, fmt, inputCls } from "../../components/ui/controls";
 
 type Body = string | { base64: string } | null;
 interface Row {
     seq: number; ts_ms: number; trace_id: string | null; method: string; host: string | null; uri: string; status: number;
     duration_ms: number; backend: string | null; req_bytes: number | null; resp_bytes: number | null; req_truncated: boolean; resp_truncated: boolean;
+    // the client and where it is (place fields stay empty until IP location has looked the IP up)
+    client_ip: string | null; city: string | null; region: string | null; country: string | null; country_code: string | null;
+    org: string | null; lat: number | null; lon: number | null;
 }
 interface Full extends Row {
     req_headers: [string, string][]; req_body: Body; resp_headers: [string, string][]; resp_body: Body;
-    client?: { ip: string; city: string | null; region: string | null; country: string | null; org: string | null } | null;
 }
 interface Sent {
     sent: { method: string; url: string; bodyBytes: number }; status?: number; durationMs: number; headers?: Record<string, string[]>;
@@ -35,6 +37,8 @@ const pretty = (b: Body) => {
     if (isBinary(b)) return `(binary, ${fmt(Math.round(b.base64.length * 0.75))} bytes)`;
     try { return JSON.stringify(JSON.parse(b), null, 2); } catch { return b; }
 };
+/** "Kista, Stockholm County, Sweden": the parts that are known, without repeats. */
+const place = (r: Row) => [r.city, r.region !== r.city ? r.region : null, r.country].filter(Boolean).join(", ");
 const copy = (t: string) => navigator.clipboard?.writeText(t);
 const shq = (s: string) => "'" + s.replace(/'/g, "'\\''") + "'";
 
@@ -65,6 +69,31 @@ function BodyView({ body, truncated }: { body: Body; truncated?: boolean }) {
     );
 }
 
+/** Who sent the request and where they are, from the captured client IP and the IP location table. */
+function ClientCard({ c }: { c: Row }) {
+    if (!c.client_ip) return null;
+    const located = c.lat != null && c.lon != null;
+    const rows: [string, React.ReactNode][] = [
+        ["IP", <span className="font-mono">{c.client_ip}</span>],
+        ["Location", place(c) || <span className="text-slate-400">Not located (a private address, or IP location is off or hasn't looked it up yet)</span>],
+        ...(c.org ? [["Network", c.org] as [string, React.ReactNode]] : []),
+        ...(located ? [["Coordinates", <a className="font-mono text-teal-600 hover:underline dark:text-teal-300" target="_blank" rel="noreferrer"
+            href={`https://www.openstreetmap.org/?mlat=${c.lat}&mlon=${c.lon}#map=10/${c.lat}/${c.lon}`}>{c.lat!.toFixed(4)}, {c.lon!.toFixed(4)} <FiExternalLink className="inline" /></a>] as [string, React.ReactNode]] : []),
+    ];
+    return (
+        <Section title="Client">
+            <table className="w-full text-[12.5px]"><tbody>
+                {rows.map(([k, v]) => (
+                    <tr key={k} className="border-t border-slate-100 align-top first:border-0 dark:border-white/[0.05]">
+                        <td className="w-1/3 py-1 pr-3 font-semibold text-slate-600 dark:text-slate-300">{k}</td>
+                        <td className="break-all py-1 text-slate-800 dark:text-slate-200">{v}</td>
+                    </tr>
+                ))}
+            </tbody></table>
+        </Section>
+    );
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
     return <div className="min-w-0 space-y-2"><p className="sg-eyebrow">{title}</p>{children}</div>;
 }
@@ -77,6 +106,8 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
     const [q, setQ] = useState("");
     const [method, setMethod] = useState("");
     const [status, setStatus] = useState("");
+    const [client, setClient] = useState("");
+    const [debouncedClient, setDebouncedClient] = useState("");
     const [debounced, setDebounced] = useState("");
     const [rows, setRows] = useState<Row[]>([]);
     const [total, setTotal] = useState<number | null>(null);
@@ -86,7 +117,9 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
     const [tab, setTab] = useState<Tab>("request");
 
     useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 300); return () => clearTimeout(t); }, [q]);
-    const filter = useMemo(() => `&q=${encodeURIComponent(debounced)}&method=${encodeURIComponent(method)}&status=${encodeURIComponent(status)}`, [debounced, method, status]);
+    useEffect(() => { const t = setTimeout(() => setDebouncedClient(client.trim()), 300); return () => clearTimeout(t); }, [client]);
+    const filter = useMemo(() => `&q=${encodeURIComponent(debounced)}&method=${encodeURIComponent(method)}&status=${encodeURIComponent(status)}`
+        + `&client=${encodeURIComponent(debouncedClient)}`, [debounced, method, status, debouncedClient]);
     const base = `/recordings/${recording.id}/captures`;
 
     const fetchPage = useCallback(async (after: number) => {
@@ -112,6 +145,7 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
                 right={<button type="button" aria-label="Close" className={btn} onClick={onClose}><FiX /></button>}>
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                     <input aria-label="Search path" className={`${inputCls} max-w-xs font-mono`} placeholder="Search path, e.g. /orders" value={q} onChange={e => setQ(e.target.value)} />
+                    <input aria-label="Client IP or place" className={`${inputCls} !w-56`} placeholder="Client IP, city or country" value={client} onChange={e => setClient(e.target.value)} />
                     <select aria-label="Method" className={`${inputCls} !w-36`} value={method} onChange={e => setMethod(e.target.value)}>
                         <option value="">All methods</option>
                         {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map(m => <option key={m}>{m}</option>)}
@@ -129,7 +163,7 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
                     <table className="w-full min-w-[900px] text-[12px]">
                         <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900">
                             <tr className="text-left text-[11px] uppercase tracking-wide text-slate-500">
-                                {["#", "Time", "Method", "Path", "Status", "Time taken", "Request", "Response", "Backend"].map(h =>
+                                {["#", "Time", "Method", "Path", "Status", "Time taken", "Request", "Response", "Client", "Backend"].map(h =>
                                     <th key={h} className="whitespace-nowrap px-2.5 py-2 font-medium">{h}</th>)}
                             </tr>
                         </thead>
@@ -145,10 +179,13 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
                                     <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums text-slate-500">{Math.round(r.duration_ms)} ms</td>
                                     <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums text-slate-500">{bytes(r.req_bytes)}{r.req_truncated ? " ✂" : ""}</td>
                                     <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums text-slate-500">{bytes(r.resp_bytes)}{r.resp_truncated ? " ✂" : ""}</td>
+                                    <td className="max-w-[14rem] truncate px-2.5 py-1.5 font-sans text-slate-600 dark:text-slate-300" title={[r.client_ip, place(r), r.org].filter(Boolean).join(" · ")}>
+                                        {place(r) ? <>{r.city || r.region || r.country}{r.country_code ? <span className="text-slate-400">, {r.country_code}</span> : null}</> : <span className="font-mono text-slate-500">{r.client_ip || "—"}</span>}
+                                    </td>
                                     <td className="truncate px-2.5 py-1.5 text-slate-500">{r.backend || "—"}</td>
                                 </tr>
                             ))}
-                            {!rows.length && <tr><td colSpan={9} className="px-3 py-6 text-center font-sans text-[13px] text-slate-500">{total === 0 ? "No requests match." : "Loading…"}</td></tr>}
+                            {!rows.length && <tr><td colSpan={10} className="px-3 py-6 text-center font-sans text-[13px] text-slate-500">{total === 0 ? "No requests match." : "Loading…"}</td></tr>}
                         </tbody>
                     </table>
                 </div>
@@ -256,7 +293,7 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
             </p>
             <p className="mt-0.5 break-all font-mono text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">{c.method} {c.uri}</p>
             <p className="mt-0.5 text-[11.5px] text-slate-500">{new Date(c.ts_ms).toLocaleString()}{c.host ? ` · ${c.host}` : ""}{c.backend ? ` · served by ${c.backend}` : ""}{c.trace_id ? ` · trace ${c.trace_id}` : ""}</p>
-            {c.client && <p className="mt-0.5 text-[11.5px] text-slate-500">From <span className="font-mono">{c.client.ip}</span>{[c.client.city, c.client.country].some(Boolean) ? ` · ${[c.client.city, c.client.region !== c.client.city ? c.client.region : null, c.client.country].filter(Boolean).join(", ")}` : ""}{c.client.org ? ` · ${c.client.org}` : ""}</p>}
+            {c.client_ip && <p className="mt-0.5 text-[11.5px] text-slate-500">From <span className="font-mono">{c.client_ip}</span>{place(c) ? ` · ${place(c)}` : ""}</p>}
         </>,
         <>
             <div role="tablist" className="flex items-center gap-1 border-b border-slate-200 px-5 dark:border-white/10">
@@ -270,6 +307,7 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
             </div>
             <div className="min-h-0 flex-1 overflow-auto p-5" role="tabpanel">
                 {tab === "request" && <div className="space-y-5">
+                    <ClientCard c={c} />
                     <Section title="Headers"><Headers list={c.req_headers} /></Section>
                     <Section title={`Body${c.req_bytes != null ? ` (${bytes(c.req_bytes)})` : ""}`}><BodyView body={c.req_body} truncated={c.req_truncated} /></Section>
                 </div>}

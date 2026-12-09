@@ -68,7 +68,15 @@ public class TrafficRoute implements RequestRoute {
                     if (id == null && m.equals("POST")) return startRecording(JSON.parse(body == null || body.isBlank() ? "{}" : body));
                     if (id != null && "stop".equals(action) && m.equals("POST")) return TrafficRecorder.stop(id) ? ok(Map.of("stopped", id)) : notFound();
                     if (id != null && action == null && m.equals("DELETE")) return TrafficRecorder.delete(id) ? ok(Map.of("deleted", id)) : notFound();
-                    if (id != null && "captures".equals(action) && m.equals("GET")) return ok(captures(id, q));
+                    if (id != null && "captures".equals(action)) {
+                        String seq = p.length > 4 ? p[4] : null;
+                        if (seq == null && m.equals("GET")) return ok("true".equals(q.get("count")) ? Map.of("total", countCaptures(id, q)) : captures(id, q));
+                        if (seq != null && p.length == 5 && m.equals("GET")) {
+                            List<Map<String, Object>> one = rows(FULL + " WHERE recording_id = ? AND seq = ?", id, seqParam(seq));
+                            return one.isEmpty() ? notFound() : ok(one.get(0));
+                        }
+                        if (seq != null && p.length == 6 && "send".equals(p[5]) && m.equals("POST")) return sendOne(id, seqParam(seq), body);
+                    }
                 }
                 if (area.equals("replays")) {
                     if (id == null && m.equals("POST")) return startReplay(JSON.parse(body == null || body.isBlank() ? "{}" : body));
@@ -191,10 +199,81 @@ public class TrafficRoute implements RequestRoute {
         r.put("errors", run.errors.get());
     }
 
+    private static final String FULL = "SELECT seq, ts_ms, trace_id, method, host, uri, req_headers, req_body, req_truncated, status,"
+            + " resp_headers, resp_body, resp_truncated, duration_ms, backend FROM traffic_captures";
+    /** One row per request without headers or bodies, for tables of many requests. */
+    private static final String SUMMARY = "SELECT seq, ts_ms, trace_id, method, host, uri, status, duration_ms, backend,"
+            + " octet_length(req_body) AS req_bytes, octet_length(resp_body) AS resp_bytes, req_truncated, resp_truncated FROM traffic_captures";
+
+    /**
+     * A recording's requests after seq {@code after}, optionally filtered: {@code q} (text in the path), {@code method},
+     * {@code status} (a code like 404 or a class like 5xx). {@code summary=true} leaves out headers and bodies.
+     */
     private static List<Map<String, Object>> captures(String id, Map<String, String> q) throws Exception {
-        return rows("SELECT seq, ts_ms, trace_id, method, host, uri, req_headers, req_body, req_truncated, status, resp_headers,"
-                + " resp_body, resp_truncated, duration_ms, backend FROM traffic_captures WHERE recording_id = ? AND seq > ?"
-                + " ORDER BY seq LIMIT ?", id, longParam(q, "after", 0), Math.min(500, (int) longParam(q, "limit", 50)));
+        List<Object> args = new ArrayList<>(List.of(id, longParam(q, "after", 0)));
+        String where = " WHERE recording_id = ? AND seq > ?" + filters(q, args);
+        args.add(Math.min(500, (int) longParam(q, "limit", 50)));
+        return rows(("true".equals(q.get("summary")) ? SUMMARY : FULL) + where + " ORDER BY seq LIMIT ?", args.toArray());
+    }
+
+    private static long countCaptures(String id, Map<String, String> q) throws Exception {
+        List<Object> args = new ArrayList<>(List.of(id));
+        return (long) one("SELECT count(*) FROM traffic_captures WHERE recording_id = ?" + filters(q, args), args.toArray());
+    }
+
+    static String filters(Map<String, String> q, List<Object> args) {
+        StringBuilder w = new StringBuilder();
+        String text = q.getOrDefault("q", "").trim();
+        if (!text.isEmpty()) {
+            w.append(" AND uri ILIKE ? ESCAPE '\\'");
+            args.add("%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+        }
+        String method = q.getOrDefault("method", "").trim();
+        if (!method.isEmpty()) {
+            w.append(" AND method = ?");
+            args.add(method.toUpperCase(java.util.Locale.ROOT));
+        }
+        String status = q.getOrDefault("status", "").trim().toLowerCase(java.util.Locale.ROOT);
+        if (status.matches("[1-5]xx")) {
+            int c = status.charAt(0) - '0';
+            w.append(" AND status BETWEEN ? AND ?");
+            args.add(c * 100);
+            args.add(c * 100 + 99);
+        } else if (status.matches("\\d{3}")) {
+            w.append(" AND status = ?");
+            args.add(Integer.parseInt(status));
+        } else if (!status.isEmpty()) {
+            throw new IllegalArgumentException("status must be a code like 404 or a class like 5xx.");
+        }
+        return w.toString();
+    }
+
+    private static long seqParam(String s) {
+        try {
+            return Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Request number must be a number.");
+        }
+    }
+
+    /** Sends one recorded request, as is or edited, to a server of the caller's choosing. */
+    private static RequestRoutingResponse sendOne(String id, long seq, String body) throws Exception {
+        JsonNode n = JSON.parse(body == null || body.isBlank() ? "{}" : body);
+        URI target = target(n);
+        if (target == null) return error("target must be a URL like http://new-server:8080");
+        int timeout = n.path("timeoutSeconds").asInt(30);
+        if (timeout < 1 || timeout > 600) return error("timeoutSeconds must be between 1 and 600.");
+        Map<String, Object> out = TrafficReplayer.sendOne(id, seq, target, n, timeout);
+        return out == null ? notFound() : ok(out);
+    }
+
+    private static URI target(JsonNode n) {
+        try {
+            URI t = URI.create(n.path("target").asText("").trim());
+            return t.getHost() != null && Set.of("http", "https").contains(String.valueOf(t.getScheme()).toLowerCase()) ? t : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static RequestRoutingResponse replay(String id, Map<String, String> q) throws Exception {

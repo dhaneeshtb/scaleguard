@@ -606,7 +606,44 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: after, in: query, schema: { type: integer, format: int64, default: 0 } }
         - { name: limit, in: query, schema: { type: integer, maximum: 500, default: 50 } }
+        - { name: q, in: query, description: Text in the path, schema: { type: string } }
+        - { name: method, in: query, schema: { type: string, example: POST } }
+        - { name: status, in: query, description: 'A code (404) or a class (5xx)', schema: { type: string } }
+        - { name: summary, in: query, description: 'Leave out headers and bodies; adds req_bytes, resp_bytes', schema: { type: boolean } }
+        - { name: count, in: query, description: 'Return {"total"} for the filters instead of rows', schema: { type: boolean } }
       responses: { '200': { description: 'Rows: seq, ts_ms, trace_id, method, host, uri, req_headers, req_body, req_truncated, status, resp_headers, resp_body, resp_truncated, duration_ms, backend' } }
+  /traffic/recordings/{id}/captures/{seq}:
+    get:
+      tags: [Traffic]
+      summary: One captured exchange in full
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: seq, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Captured exchange }, '404': { description: Not found } }
+  /traffic/recordings/{id}/captures/{seq}/send:
+    post:
+      tags: [Traffic]
+      summary: Send one captured request to another server, as recorded or edited
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: seq, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target]
+              properties:
+                target: { type: string, example: "http://new-server:8080" }
+                method: { type: string }
+                uri: { type: string, example: "/api/orders?id=7" }
+                headers: { type: array, items: { type: array, items: { type: string } }, description: '[[name, value], ...]; replaces the recorded headers' }
+                body: { type: string, description: Replaces the recorded body }
+                timeoutSeconds: { type: integer, default: 30, maximum: 600 }
+      responses: { '200': { description: 'sent, status, headers, body, bodyBytes, durationMs, matches, comparison; or error when there was no answer' } }
   /traffic/replays:
     post:
       tags: [Traffic]

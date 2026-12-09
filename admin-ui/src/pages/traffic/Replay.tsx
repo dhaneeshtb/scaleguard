@@ -4,6 +4,7 @@ import { useToast } from "@chakra-ui/react";
 import { FiCircle, FiDatabase, FiPlay, FiRepeat, FiSquare, FiTrash2, FiX } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, Segmented, Stat, ago, fmt, inputCls } from "../../components/ui/controls";
+import CaptureExplorer from "./CaptureExplorer";
 
 interface Recording {
     id: string; name: string; route_id: string | null; pattern: string | null; methods: string;
@@ -20,7 +21,6 @@ interface Result {
     seq: number; method: string; uri: string; expected_status: number; actual_status: number;
     result: "match" | "mismatch" | "error"; reason: string | null; actual_body: Body; duration_ms: number;
 }
-interface Capture { seq: number; method: string; uri: string; status: number; req_body: Body; resp_body: Body; duration_ms: number; ts_ms: number }
 
 const btn = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-[12px] font-semibold text-slate-700 hover:border-teal-400/50 disabled:opacity-50 dark:border-white/10 dark:text-slate-200";
 const primary = "inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[13px] font-semibold text-slate-950 shadow-glow hover:brightness-110 disabled:opacity-60";
@@ -54,26 +54,6 @@ function ResultRow({ r }: { r: Result }) {
     );
 }
 
-function CaptureRow({ c }: { c: Capture }) {
-    const [open, setOpen] = useState(false);
-    return (
-        <li className="border-b border-slate-100 py-2 last:border-0 dark:border-white/[0.05]">
-            <button type="button" onClick={() => setOpen(o => !o)} className="flex w-full items-center gap-3 text-left">
-                <span className="w-10 shrink-0 font-mono text-[11.5px] tabular-nums text-slate-400">#{c.seq}</span>
-                <span className="w-14 shrink-0 font-mono text-[11.5px] font-semibold text-slate-500">{c.method}</span>
-                <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-slate-800 dark:text-slate-200">{c.uri}</span>
-                <span className="shrink-0 font-mono text-[12px] tabular-nums text-slate-500">{c.status} · {Math.round(c.duration_ms)} ms</span>
-            </button>
-            {open && (
-                <div className="mt-2 grid gap-3 md:grid-cols-2">
-                    <BodyBlock label="Request body" body={c.req_body} />
-                    <BodyBlock label="Recorded response" body={c.resp_body} />
-                </div>
-            )}
-        </li>
-    );
-}
-
 export default function Replay() {
     const { auth } = useAuth() as any;
     const toast = useToast();
@@ -91,7 +71,6 @@ export default function Replay() {
     const [detail, setDetail] = useState<{ kind: "replay" | "captures"; id: string } | null>(null);
     const [filter, setFilter] = useState<"mismatch" | "error" | "match" | "all">("mismatch");
     const [results, setResults] = useState<Result[]>([]);
-    const [captures, setCaptures] = useState<Capture[]>([]);
 
     const load = useCallback(async () => {
         try {
@@ -116,20 +95,15 @@ export default function Replay() {
         return r ? r.name || `${r.host}:${r.port}` : id;
     };
 
-    // detail panel: replay results (refreshed while the run is going) or a recording's captures
+    // detail panel: replay results (refreshed while the run is going); a recording's captures have their own explorer
     const running = detail?.kind === "replay" && view?.replays.find(x => x.id === detail.id)?.state === "running";
     useEffect(() => {
-        if (!detail) return;
+        if (detail?.kind !== "replay") return;
         let cancelled = false;
         const fetchDetail = async () => {
             try {
-                if (detail.kind === "replay") {
-                    const r = await axios.get(api(`/replays/${detail.id}`, `&limit=500${filter === "all" ? "" : `&result=${filter}`}`), { headers });
-                    if (!cancelled) setResults(r.data.results || []);
-                } else {
-                    const r = await axios.get(api(`/recordings/${detail.id}/captures`, "&limit=200"), { headers });
-                    if (!cancelled) setCaptures(r.data || []);
-                }
+                const r = await axios.get(api(`/replays/${detail.id}`, `&limit=500${filter === "all" ? "" : `&result=${filter}`}`), { headers });
+                if (!cancelled) setResults(r.data.results || []);
             } catch { /* the overview poll shows connectivity problems */ }
         };
         fetchDetail();
@@ -331,10 +305,7 @@ export default function Replay() {
             )}
 
             {detail?.kind === "captures" && (
-                <Card title={`Captured requests — ${recName(detail.id)}`} icon={FiDatabase} description="The first 200, in recorded order. Click a row for its bodies."
-                    right={<button type="button" aria-label="Close" className={btn} onClick={() => setDetail(null)}><FiX /></button>}>
-                    {!captures.length ? <p className="text-[13px] text-slate-500">Nothing captured yet.</p> : <ul>{captures.map(c => <CaptureRow key={c.seq} c={c} />)}</ul>}
-                </Card>
+                <CaptureExplorer key={detail.id} api={api} headers={headers} recording={{ id: detail.id, name: recName(detail.id) }} onClose={() => setDetail(null)} />
             )}
         </div>
     );

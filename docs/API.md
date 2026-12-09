@@ -367,7 +367,9 @@ a recording stays until deleted. Recording is per node: a node records the traff
 | `POST` | `/traffic/recordings` | Start: `{"name", "routeId"?, "pattern"? (regex on the path), "methods"? ("GET,POST"), "maxBodyBytes"? (default 1 MiB, ≤ 16 MiB), "maxRequests"? (default 100,000; 0 = no limit)}` → `{"id"}` |
 | `POST` | `/traffic/recordings/{id}/stop` | Stop recording (it also stops by itself at `maxRequests`) |
 | `DELETE` | `/traffic/recordings/{id}` | Delete it with its captures and replays |
-| `GET` | `/traffic/recordings/{id}/captures` | Captured exchanges in order: `after` (seq), `limit` (≤ 500). Bodies as text, or `{"base64"}` when not UTF-8 |
+| `GET` | `/traffic/recordings/{id}/captures` | Captured exchanges in order: `after` (seq), `limit` (≤ 500). Bodies as text, or `{"base64"}` when not UTF-8. Filters: `q` (text in the path), `method`, `status` (`404` or `5xx`). `summary=true` leaves out headers and bodies (adds `req_bytes`, `resp_bytes`); `count=true` returns `{"total"}` instead |
+| `GET` | `/traffic/recordings/{id}/captures/{seq}` | One captured exchange in full |
+| `POST` | `/traffic/recordings/{id}/captures/{seq}/send` | Send one captured request to `target` (`http(s)://host:port`), as recorded or edited (`method`, `uri`, `headers` as `[[name, value]]`, `body` as text; `timeoutSeconds`). Returns the response (`status`, `headers`, `body`, `durationMs`), `matches` and `comparison` against the recorded response, or `error` |
 | `POST` | `/traffic/replays` | Replay: `{"recordingId", "target": "http://new:8080", "concurrency"? (4, ≤ 64), "ignoreFields"? ["id","updatedAt"], "setHeaders"? {"Authorization": "Bearer …"}, "methods"? ("GET"), "timeoutSeconds"? (30)}` → `{"id", "requests"}` |
 | `GET` | `/traffic/replays/{id}` | Totals (`state`, `total`, `matched`, `mismatched`, `errors`) and `results`: `result` (`match`/`mismatch`/`error`), `after`, `limit` (≤ 500) |
 | `POST` | `/traffic/replays/{id}/cancel` | Stop a running replay |

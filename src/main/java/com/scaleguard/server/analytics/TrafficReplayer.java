@@ -185,6 +185,91 @@ public final class TrafficReplayer {
         }
     }
 
+    private static final int SHOW_BODY = 1 << 20;   // response body returned to the UI for one request
+
+    /**
+     * Sends one recorded request to {@code target}, as recorded or with the caller's edits (method, uri, headers as
+     * [[name, value], ...], body as text), and returns the full response with how it compares to the recorded one.
+     */
+    static Map<String, Object> sendOne(String recordingId, long seq, URI target, JsonNode edits, int timeoutSeconds) throws Exception {
+        List<Object[]> found = AccessLogStore.getInstance().withDb(db -> {
+            List<Object[]> out = new ArrayList<>();
+            try (PreparedStatement ps = db.prepareStatement("SELECT seq, method, uri, req_headers, req_body, req_truncated, status,"
+                    + " resp_headers, resp_body, resp_truncated FROM traffic_captures WHERE recording_id = ? AND seq = ?")) {
+                ps.setString(1, recordingId);
+                ps.setLong(2, seq);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) out.add(new Object[]{rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getBytes(5),
+                            rs.getBoolean(6), rs.getInt(7), rs.getString(8), rs.getBytes(9), rs.getBoolean(10)});
+                }
+            }
+            return out;
+        });
+        if (found.isEmpty()) return null;
+        Object[] row = found.get(0);
+        String method = edits.hasNonNull("method") ? edits.get("method").asText().trim().toUpperCase(Locale.ROOT) : (String) row[1];
+        String uri = edits.hasNonNull("uri") ? edits.get("uri").asText().trim() : (String) row[2];
+        if (!method.matches("[A-Z]{1,16}")) throw new IllegalArgumentException("method must be a word like GET or POST.");
+        if (!uri.startsWith("/")) throw new IllegalArgumentException("path must start with /");
+        byte[] body;
+        if (edits.hasNonNull("body")) body = edits.get("body").asText().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        else if ((boolean) row[5]) throw new IllegalArgumentException("The request body was cut when it was recorded: edit the body before sending.");
+        else body = row[4] == null ? new byte[0] : (byte[]) row[4];
+        JsonNode headers = edits.has("headers") && edits.get("headers").isArray() ? edits.get("headers") : JSON.parse((String) row[3]);
+
+        String url = target.toString().replaceAll("/+$", "") + uri;
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(timeoutSeconds))
+                .method(method, body.length == 0 ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(body));
+        List<String> dropped = new ArrayList<>();
+        for (JsonNode h : headers) {
+            String name = h.path(0).asText("").trim();
+            if (name.isEmpty() || skipHeader(name.toLowerCase(Locale.ROOT))) continue;
+            try {
+                b.header(name, h.path(1).asText(""));
+            } catch (IllegalArgumentException e) {
+                dropped.add(name);   // one the JDK client refuses to send
+            }
+        }
+        HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+                .followRedirects(HttpClient.Redirect.NEVER).connectTimeout(Duration.ofSeconds(10)).build();
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("sent", Map.of("method", method, "url", url, "bodyBytes", body.length));
+        if (!dropped.isEmpty()) out.put("droppedHeaders", dropped);
+        long t0 = System.nanoTime();
+        try {
+            HttpResponse<byte[]> resp = http.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
+            String enc = resp.headers().firstValue("content-encoding").orElse(null);
+            byte[] shown = decode(resp.body(), enc);
+            out.put("status", resp.statusCode());
+            out.put("durationMs", (System.nanoTime() - t0) / 1e6);
+            out.put("headers", resp.headers().map());
+            out.put("bodyBytes", shown.length);
+            out.put("bodyTruncated", shown.length > SHOW_BODY);
+            out.put("body", TrafficRoute.bodyView(shown.length > SHOW_BODY ? java.util.Arrays.copyOf(shown, SHOW_BODY) : shown));
+            String why = compare((int) row[6], (String) row[7], (byte[]) row[8], (boolean) row[9], resp.statusCode(), enc, resp.body(), Set.of());
+            out.put("comparison", why == null ? "Same as the recorded response" : why);
+            out.put("matches", why == null);
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            out.put("durationMs", (System.nanoTime() - t0) / 1e6);
+            out.put("error", sendError(e, url, timeoutSeconds));
+        }
+        return out;
+    }
+
+    /** Why a request didn't get an answer, in words: the JDK's exceptions often have no message. */
+    static String sendError(Throwable e, String url, int timeoutSeconds) {
+        if (e instanceof java.net.http.HttpTimeoutException) return "No answer from " + url + " within " + timeoutSeconds + " s.";
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.ConnectException)
+                return "Couldn't connect to " + url + ": nothing is listening there, or a firewall blocks it.";
+            if (t instanceof java.nio.channels.UnresolvedAddressException || t instanceof java.net.UnknownHostException)
+                return "The host in " + url + " doesn't resolve.";
+            if (t instanceof javax.net.ssl.SSLException) return "TLS handshake with " + url + " failed: " + t.getMessage();
+        }
+        return e.getMessage() != null ? e.getClass().getSimpleName() + ": " + e.getMessage() : e.getClass().getSimpleName();
+    }
+
     /** Null when the answers agree, else why not. */
     static String compare(int expStatus, String expHeaders, byte[] expBody, boolean expTruncated,
                           int status, String encoding, byte[] body, Set<String> ignore) {

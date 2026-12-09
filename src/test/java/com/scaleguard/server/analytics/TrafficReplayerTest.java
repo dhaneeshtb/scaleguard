@@ -54,4 +54,25 @@ public class TrafficReplayerTest {
     public void truncatedRecordingComparesStatusOnly() {
         assertNull(TrafficReplayer.compare(200, "[]", b("part"), true, 200, null, b("whole body"), Set.of()));
     }
+
+    @Test
+    public void captureFilters() {
+        java.util.List<Object> args = new java.util.ArrayList<>();
+        assertEquals(" AND uri ILIKE ? ESCAPE '\\' AND method = ? AND status BETWEEN ? AND ?",
+                TrafficRoute.filters(java.util.Map.of("q", "50%_off", "method", "post", "status", "5xx"), args));
+        assertEquals(java.util.List.of("%50\\%\\_off%", "POST", 500, 599), args);
+        args.clear();
+        assertEquals(" AND status = ?", TrafficRoute.filters(java.util.Map.of("status", "404", "q", " "), args));
+        assertEquals(java.util.List.of(404), args);
+        assertThrows(IllegalArgumentException.class, () -> TrafficRoute.filters(java.util.Map.of("status", "bad"), new java.util.ArrayList<>()));
+    }
+
+    @Test
+    public void sendErrorsInWords() {
+        assertEquals("Couldn't connect to http://x:9/a: nothing is listening there, or a firewall blocks it.",
+                TrafficReplayer.sendError(new java.net.ConnectException(), "http://x:9/a", 30));
+        assertEquals("No answer from http://x/a within 5 s.", TrafficReplayer.sendError(new java.net.http.HttpTimeoutException("t"), "http://x/a", 5));
+        assertEquals("The host in http://nope/a doesn't resolve.",
+                TrafficReplayer.sendError(new java.io.IOException(new java.nio.channels.UnresolvedAddressException()), "http://nope/a", 5));
+    }
 }

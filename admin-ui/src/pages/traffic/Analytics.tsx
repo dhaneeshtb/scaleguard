@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import { createPortal } from "react-dom";
 import { useToast } from "@chakra-ui/react";
-import { FiActivity, FiAlertTriangle, FiBarChart2, FiClock, FiDatabase, FiDownload, FiList, FiPlay, FiRefreshCw, FiSearch, FiSettings, FiShield, FiTerminal } from "react-icons/fi";
+import { FiActivity, FiAlertTriangle, FiBarChart2, FiClock, FiDatabase, FiDownload, FiList, FiPlay, FiRefreshCw, FiSearch, FiSettings, FiShield, FiTerminal, FiSlash, FiCheck } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
-import { Card, Field, PageHeader, Pill, Segmented, ToggleRow, fmt, inputCls } from "../../components/ui/controls";
+import { Card, Field, PageHeader, Pill, Segmented, ToggleRow, ago, fmt, inputCls } from "../../components/ui/controls";
 import { Bucket, InlineBar, LineChart, SeriesDef, StackedBars, fillBuckets } from "../../components/charts/TimeCharts";
 
 type Range = "15m" | "1h" | "6h" | "24h" | "7d" | "30d";
@@ -46,6 +47,7 @@ export default function Analytics() {
     const [error, setError] = useState<string | null>(null);
     const [live, setLive] = useState(true);
     const [loading, setLoading] = useState(false);
+    const acl = useAcl();
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -121,8 +123,9 @@ export default function Analytics() {
                 )}
             </div>
 
-            {tab === "overview" && (error ? <ErrorCard message={error} /> : !summary ? <Skeleton /> : <Overview s={summary} loading={loading} onRefresh={load} />)}
-            {tab === "logs" && <Logs host={host} headers={headers} range={range} route={route} node={node} />}
+            {tab === "overview" && (error ? <ErrorCard message={error} /> : !summary ? <Skeleton /> : <Overview s={summary} loading={loading} onRefresh={load} acl={acl} />)}
+            {tab === "logs" && <Logs host={host} headers={headers} range={range} route={route} node={node} acl={acl} />}
+            {(tab === "overview" || tab === "logs") && <BlockedList acl={acl} />}
             {tab === "sql" && <SqlConsole host={host} headers={headers} node={node} />}
             {tab === "settings" && <Settings host={host} headers={headers} />}
         </div>
@@ -147,7 +150,7 @@ export function Kpi({ label, value, sub, tone }: { label: string; value: string;
     );
 }
 
-function Overview({ s, loading, onRefresh }: { s: any; loading: boolean; onRefresh: () => void }) {
+function Overview({ s, loading, onRefresh, acl }: { s: any; loading: boolean; onRefresh: () => void; acl: Acl }) {
     const t = s.totals;
     const lineSeries = useLineSeries();
     const buckets: Bucket[] = useMemo(() => {
@@ -200,7 +203,8 @@ function Overview({ s, loading, onRefresh }: { s: any; loading: boolean; onRefre
                 <TopTable title="Clients" rows={s.clients} cols={[
                     { label: "Client IP", render: (r: any) => <span className="font-mono text-[12px]" title={r.userAgent || ""}>{r.ip}</span> },
                     { label: "Requests", num: true, render: (r: any) => fmt(r.requests) },
-                    { label: "Blocked", num: true, render: (r: any) => r.blocked ? <Pill tone="warn">{fmt(r.blocked)}</Pill> : "0" }]} />
+                    { label: "Blocked", num: true, render: (r: any) => r.blocked ? <Pill tone="warn">{fmt(r.blocked)}</Pill> : "0" },
+                    { label: "", num: true, render: (r: any) => <BlockMenu ip={r.ip} acl={acl} /> }]} />
                 <TopTable title="Backends" rows={s.backends} empty="No proxied requests yet." cols={[
                     { label: "Backend", render: (r: any) => <span className="font-mono text-[12px]" title={r.backend}>{r.backend}</span> },
                     { label: "Requests", num: true, render: (r: any) => fmt(r.requests) },
@@ -225,6 +229,128 @@ const OUTCOME_LABEL: Record<string, string> = {
 
 export function humanBucket(b: number) {
     return b >= 3600_000 ? `${b / 3600_000} h` : b >= 60_000 ? `${b / 60_000} min` : `${b / 1000} s`;
+}
+
+/** The gateway blocklist and each route's deny list (GET /ratelimit), shared by every Block menu on the page. */
+function useAcl() {
+    const { auth } = useAuth() as any;
+    const headers = useMemo(() => ({ Authorization: auth.data.token }), [auth]);
+    const host = auth.data.host;
+    const toast = useToast();
+    const [data, setData] = useState<any>(null);
+    useEffect(() => { axios.get(`${host}/ratelimit?scaleguard=true`, { headers }).then(r => setData(r.data)).catch(() => setData(null)); }, [host, headers]);
+    const post = async (path: string, body: any, done: string) => {
+        try {
+            const r = await axios.post(`${host}/ratelimit/${path}?scaleguard=true`, body, { headers });
+            setData(r.data);
+            toast({ title: done, status: "success", duration: 2500, position: "top-right" });
+        } catch (e: any) {
+            toast({ title: "Couldn't change the block", description: e?.response?.data?.message, status: "error", duration: 4000, position: "top-right" });
+        }
+    };
+    return {
+        data,
+        everywhere: (ip: string) => (data?.access?.blocked || []).some((e: any) => e.value === ip),
+        routesDenying: (ip: string) => (data?.routes || []).filter((r: any) => String(r.ipDeny || "").split(/[,\s]+/).includes(ip)),
+        block: (ip: string) => post("access", { list: "blocked", values: ip, note: "Blocked from Analytics", ttlSeconds: 0 }, `${ip} blocked on every route`),
+        unblock: (ip: string) => post("access/remove", { list: "blocked", value: ip }, `${ip} unblocked`),
+        deny: (ip: string, route: any, on: boolean) => post("routeaccess", { route: route.id, ip, deny: on }, on ? `${ip} blocked on ${route.name || route.host}` : `${ip} allowed on ${route.name || route.host} again`),
+    };
+}
+
+/** Block a client IP on every route (gateway blocklist) or on chosen routes (their deny lists). Both are in-memory sets, saved to the database. */
+type Acl = ReturnType<typeof useAcl>;
+
+function BlockMenu({ ip, acl }: { ip: string; acl: Acl }) {
+    // the menu floats over the page (a portal), so cards with their own stacking or overflow can't hide it
+    const [at, setAt] = useState<{ top: number; right: number } | null>(null);
+    const open = at !== null;
+    const setOpen = (_: false) => setAt(null);
+    if (!ip || !acl.data) return null;
+    const all = acl.everywhere(ip);
+    const denying: any[] = acl.routesDenying(ip);
+    const item = "flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] hover:bg-slate-100 dark:hover:bg-white/[0.06]";
+    return (
+        <div className="relative inline-block text-left font-sans">
+            <button type="button" onClick={e => {
+                if (open) return setAt(null);
+                const b = e.currentTarget.getBoundingClientRect();
+                setAt({ top: Math.min(b.bottom + 4, window.innerHeight - 340), right: window.innerWidth - b.right });
+            }} aria-expanded={open} aria-label={`Block ${ip}`}
+                className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11.5px] font-semibold ${all || denying.length
+                    ? "border-rose-400/40 bg-rose-500/10 text-rose-700 dark:text-rose-300" : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"}`}>
+                <FiSlash aria-hidden /> {all ? "Blocked" : denying.length ? `Blocked on ${denying.length}` : "Block"}
+            </button>
+            {at && createPortal(
+                <>
+                    <div className="fixed inset-0 z-[60]" onClick={() => setOpen(false)} />
+                    <div role="menu" style={{ top: Math.max(8, at.top), right: at.right }} onKeyDown={e => e.key === "Escape" && setOpen(false)}
+                        className="fixed z-[61] w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-slate-900">
+                        <p className="px-2.5 pb-1 pt-0.5 text-[11px] text-slate-500">{ip}</p>
+                        <button role="menuitem" className={item} onClick={() => { setOpen(false); all ? acl.unblock(ip) : acl.block(ip); }}>
+                            <span className={all ? "" : "font-semibold text-rose-600 dark:text-rose-300"}>{all ? "Unblock everywhere" : "Block on every route"}</span>
+                            {all && <FiCheck className="text-rose-500" aria-hidden />}
+                        </button>
+                        {(acl.data.routes || []).length > 0 && <p className="mt-1 border-t border-slate-100 px-2.5 pb-1 pt-2 text-[11px] text-slate-500 dark:border-white/[0.06]">Only on a route</p>}
+                        <div className="max-h-56 overflow-y-auto">
+                            {(acl.data.routes || []).map((r: any) => {
+                                const on = denying.some(d => d.id === r.id);
+                                return (
+                                    <button key={r.id} role="menuitemcheckbox" aria-checked={on} className={item} onClick={() => { setOpen(false); acl.deny(ip, r, !on); }}>
+                                        <span className="min-w-0 truncate">{r.name || r.host}<span className="ml-1.5 font-mono text-[11px] text-slate-400">{r.host}</span></span>
+                                        {on && <FiCheck className="shrink-0 text-rose-500" aria-hidden />}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <p className="mt-1 border-t border-slate-100 px-2.5 pt-1.5 text-[11px] text-slate-500 dark:border-white/[0.06]">Blocked clients get 403. Unblock under Blocked IPs below.</p>
+                    </div>
+                </>, document.body)}
+        </div>
+    );
+}
+
+/** Every blocked client in one place: blocked everywhere (gateway blocklist) or on given routes, each with Unblock. */
+function BlockedList({ acl }: { acl: Acl }) {
+    const [q, setQ] = useState("");
+    if (!acl.data) return null;
+    const hits: Record<string, number> = Object.fromEntries((acl.data.access?.recentlyBlocked || []).map((r: any) => [r.client, r.requests]));
+    const rows: { ip: string; scope: string; route?: any; since?: number; expires?: number | null; note?: string }[] = [
+        ...(acl.data.access?.blocked || []).map((e: any) => ({ ip: e.value, scope: "Every route", since: e.addedAt, expires: e.expiresAt, note: e.note })),
+        ...(acl.data.routes || []).flatMap((r: any) => String(r.ipDeny || "").split(/[,\s]+/).filter(Boolean).map(ip => ({ ip, scope: r.name || r.host, route: r }))),
+    ].filter(r => !q.trim() || r.ip.includes(q.trim()) || r.scope.toLowerCase().includes(q.trim().toLowerCase()));
+    const total = (acl.data.access?.blocked || []).length + (acl.data.routes || []).reduce((a: number, r: any) => a + String(r.ipDeny || "").split(/[,\s]+/).filter(Boolean).length, 0);
+    return (
+        <div className="mt-5">
+            <Card icon={FiSlash} title={`Blocked IPs${total ? ` (${total})` : ""}`} description="Refused with 403 straight from memory, before any other work. Block from the Clients list or an access log row; unblock here."
+                right={total > 6 ? <input aria-label="Find a blocked IP" placeholder="Find IP or route…" value={q} onChange={e => setQ(e.target.value)} className={`${inputCls} h-9 !w-48`} /> : undefined}>
+                {!total ? <p className="text-[13px] text-slate-500">No blocked IPs. Use <b>Block</b> next to a client to block it everywhere or on one route.</p> : (
+                    <div className="-mx-2 max-h-96 overflow-y-auto">
+                        <table className="w-full text-[12.5px]">
+                            <thead><tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
+                                {["IP or range", "Blocked on", "Since", "Refused (last hour)", ""].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}
+                            </tr></thead>
+                            <tbody>
+                                {rows.map(r => (
+                                    <tr key={r.ip + r.scope} className="border-t border-slate-100 dark:border-white/[0.05]">
+                                        <td className="px-2 py-2 font-mono">{r.ip}</td>
+                                        <td className="px-2 py-2">{r.route ? r.scope : <Pill tone="bad">Every route</Pill>}{r.note && <span className="ml-2 text-[11.5px] text-slate-400">{r.note}</span>}</td>
+                                        <td className="px-2 py-2 text-slate-500">{r.since ? ago(r.since) : "–"}{r.expires ? <span className="ml-1 text-[11.5px]">· until {new Date(r.expires).toLocaleString()}</span> : null}</td>
+                                        <td className="px-2 py-2 font-mono tabular-nums">{r.route ? "–" : fmt(hits[r.ip] || 0)}</td>
+                                        <td className="px-2 py-2 text-right">
+                                            <button onClick={() => r.route ? acl.deny(r.ip, r.route, false) : acl.unblock(r.ip)}
+                                                className="h-7 rounded-lg border border-slate-200 px-2.5 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">Unblock</button>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {!rows.length && <tr><td colSpan={5} className="px-2 py-4 text-center text-slate-500">No blocked IP matches “{q}”.</td></tr>}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </Card>
+        </div>
+    );
 }
 
 export function TopTable({ title, rows, cols, empty = "No data." }: { title: string; rows: any[]; cols: { label: string; num?: boolean; render: (r: any) => React.ReactNode }[]; empty?: string }) {
@@ -281,7 +407,7 @@ export function Breakdown({ title, rows, label, empty = "No data." }: { title: s
 /** "City, Region, Country" from the IP location table, or "" when the client isn't located. */
 const logPlace = (r: any) => [r.city, r.region !== r.city ? r.region : null, r.country || r.country_code].filter(Boolean).join(", ");
 
-function Logs({ host, headers, range, route, node }: { host: string; headers: any; range: Range; route: string; node: string }) {
+function Logs({ host, headers, range, route, node, acl }: { host: string; headers: any; range: Range; route: string; node: string; acl: Acl }) {
     const [f, setF] = useState({ status: "", outcome: "", ip: "", q: "", trace: "", method: "" });
     const [rows, setRows] = useState<any[]>([]);
     const [next, setNext] = useState<number | null>(null);
@@ -364,12 +490,13 @@ function Logs({ host, headers, range, route, node }: { host: string; headers: an
                                             <td className="px-2 py-2 text-right font-mono tabular-nums">{ms(r.duration_ms)}</td>
                                             <td className="max-w-[140px] truncate px-2 py-2">{r.route_name || "–"}</td>
                                             <td className="max-w-[160px] truncate px-2 py-2 font-mono text-[11.5px]">{r.backend || "–"}</td>
-                                            <td className="px-2 py-2 font-mono text-[11.5px]">{r.client_ip}</td>
+                                            <td className="whitespace-nowrap px-2 py-2 font-mono text-[11.5px]">{r.client_ip}{(acl.everywhere(r.client_ip) || acl.routesDenying(r.client_ip).length > 0) && <span className="ml-1.5 rounded bg-rose-500/10 px-1 font-sans text-[10.5px] font-semibold text-rose-600 dark:text-rose-300">blocked</span>}</td>
                                             <td className="max-w-[170px] truncate px-2 py-2 text-[12px]" title={logPlace(r) || undefined}>{logPlace(r) || <span className="text-slate-400">–</span>}</td>
                                         </tr>
                                         {open === key && (
                                             <tr className="bg-slate-50/70 dark:bg-white/[0.02]">
                                                 <td colSpan={8} className="px-3 py-3">
+                                                    {r.client_ip && <div className="mb-2 flex items-center justify-between gap-3"><span className="text-[12px] text-slate-500">Client <span className="font-mono text-slate-700 dark:text-slate-200">{r.client_ip}</span></span><BlockMenu ip={r.client_ip} acl={acl} /></div>}
                                                     <dl className="grid gap-x-6 gap-y-1.5 text-[12px] sm:grid-cols-2 lg:grid-cols-3">
                                                         {[["Trace ID", r.trace_id], ["Host", r.host], ["Protocol", r.protocol + (r.tls ? " · TLS" : "")],
                                                         ["gRPC status", r.grpc_status >= 0 ? r.grpc_status : null], ["Bytes in / out", `${fmt(r.bytes_in)} / ${fmt(r.bytes_out)}`],

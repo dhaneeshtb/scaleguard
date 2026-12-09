@@ -20,6 +20,7 @@ import java.util.Map;
  * <pre>
  * GET  /ratelimit   current settings, live stats, per-route overrides
  * POST /ratelimit   {"enabled":true,"perMinute":6000,"burstSeconds":10,"trustedProxies":"127.0.0.1/32,..."}
+ * POST /ratelimit/routeaccess   {"route":"<source id>","ip":"203.0.113.7","deny":true}  add or remove one IP on a route's deny list
  * </pre>
  */
 public class RateLimitRoute implements RequestRoute {
@@ -36,6 +37,23 @@ public class RateLimitRoute implements RequestRoute {
             return RequestRoutingResponse.succes(JSON.toString(view(rl)));
         }
         String[] parts = uri.split("\\?")[0].replaceAll("^/+|/+$", "").split("/");
+        if ("post".equalsIgnoreCase(method) && parts.length == 2 && "routeaccess".equals(parts[1])) {
+            // POST /ratelimit/routeaccess   {"route":"<source id>","ip":"203.0.113.7","deny":true|false}
+            JsonNode n = JSON.parse(body);
+            if (n == null) return error("Request body must be JSON.");
+            String id = n.path("route").asText(""), ip = n.path("ip").asText("").trim();
+            if (ip.isEmpty() || CidrSet.parse(ip).isEmpty()) return error("Not a valid IP or CIDR range: " + ip);
+            SourceSystem ss = RouteTable.getInstance().getSourceSystsems().stream().filter(s -> id.equals(s.getId())).findFirst().orElse(null);
+            if (ss == null) return RequestRoutingResponse.response(404, JSON.toString(Map.of("message", "No such source route.")));
+            java.util.LinkedHashSet<String> deny = new java.util.LinkedHashSet<>();
+            for (String d : (ss.getIpDeny() == null ? "" : ss.getIpDeny()).split("[,\\s]+")) if (!d.isBlank()) deny.add(d.trim());
+            if (n.path("deny").asBoolean(true)) deny.add(ip); else deny.remove(ip);
+            // Save the whole source with the new list: a partial update would reset its unset boolean settings.
+            com.fasterxml.jackson.databind.node.ObjectNode full = com.scaleguard.server.http.router.LocalSystemLoader.mapper.valueToTree(ss);
+            full.put("ipDeny", String.join(",", deny));
+            com.scaleguard.server.http.router.ConfigManager.update("sourcesystems", "post", new String[]{"sourcesystems"}, full.toString());
+            return RequestRoutingResponse.succes(JSON.toString(view(rl)));
+        }
         if ("post".equalsIgnoreCase(method) && parts.length >= 2 && "access".equals(parts[1])) {
             // POST /ratelimit/access          {"list":"blocked"|"exempt","values":"203.0.113.7, 10.0.0.0/8","note":"…","ttlSeconds":3600}
             // POST /ratelimit/access/remove   {"list":"blocked"|"exempt","value":"10.0.0.0/8"}

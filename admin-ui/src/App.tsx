@@ -25,6 +25,7 @@ import Security from './pages/security/Security';
 import ManageSource from './pages/ManageSource';
 import AsyncEngines from './pages/asyncengines/AsyncEngines';
 import RateLimiting from './pages/protection/RateLimiting';
+import BlockedIps from './pages/protection/blocking';
 import Firewall from './pages/protection/Firewall';
 import BackendHealth from './pages/traffic/BackendHealth';
 import Analytics from './pages/traffic/Analytics';
@@ -63,6 +64,7 @@ function App() {
                     <Route path="/certificates" element={<Certificates />} />
                     <Route path="/dns" element={<DNS />} />
                     <Route path="/ratelimit" element={<RateLimiting />} />
+                    <Route path="/blocked" element={<BlockedIps />} />
                     <Route path="/firewall" element={<Firewall />} />
                     <Route path="/backends" element={<BackendHealth />} />
                     <Route path="/analytics" element={<Analytics />} />

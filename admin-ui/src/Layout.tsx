@@ -5,7 +5,7 @@ import { Menu, MenuButton, MenuList, MenuItem, Tooltip, useColorMode } from '@ch
 import axios from "axios";
 import {
     FiActivity, FiBarChart2, FiHeart, FiChevronsLeft, FiChevronsRight, FiCommand, FiGlobe, FiLock, FiLogOut,
-    FiMenu, FiMoon, FiSearch, FiShield, FiSun, FiX, FiZap, FiChevronDown, FiSliders, FiKey, FiServer, FiRepeat, FiCopy, FiTrendingUp,
+    FiMenu, FiMoon, FiSearch, FiShield, FiSun, FiX, FiZap, FiChevronDown, FiSliders, FiKey, FiServer, FiRepeat, FiCopy, FiTrendingUp, FiSlash,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
 import { useAuth } from "./contexts/AuthContext";
@@ -40,6 +40,7 @@ const navSections: { title: string; links: NavLink[] }[] = [
         links: [
             { to: "/firewall", label: "Firewall (WAF)", icon: FiShield },
             { to: "/ratelimit", label: "Rate limiting", icon: FiSliders },
+            { to: "/blocked", label: "Blocked IPs", icon: FiSlash },
             { to: "/security", label: "App Security", icon: FiKey },
         ],
     },

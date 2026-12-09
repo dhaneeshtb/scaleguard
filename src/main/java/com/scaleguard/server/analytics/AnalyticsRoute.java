@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
  * GET  /analytics/export?format=csv|ndjson&...same filters   up to 100,000 rows
  * GET  /analytics/seo?range=24h[&route=id][&platform=][&goals=POST /contact,/thanks]  SEO / AEO: crawlers, crawl errors, visits  (only sources with seo=true)
  *      from search and AI, per page/section/platform; with goals, leads by the source visitors came from
+ * GET  /analytics/blocked?range=24h[&ips=a,b]  clients refused by IP rules: count, last attempt, routes, place
  * GET  /analytics/seoaudit?host=example.com&range=30d[&route=id]  sitemap coverage and page health for one site
  * POST /analytics/query {"sql":"SELECT ... FROM access_log ..."}   read-only SQL console (1,000 rows, 15 s)
  * GET  /analytics/settings · POST /analytics/settings {"enabled","retentionDays"}
@@ -149,6 +150,7 @@ public class AnalyticsRoute implements RequestRoute {
         return switch (action) {
             case "summary" -> RequestRoutingResponse.later(() -> ok(summary(store, range, q.get("route"), q.get("node"))));
             case "geo" -> RequestRoutingResponse.later(() -> ok(geo(store, range, q)));
+            case "blocked" -> RequestRoutingResponse.later(() -> ok(blocked(store, range, q)));
             case "logs" -> RequestRoutingResponse.later(() -> ok(logs(store, range, q, Math.min(500, Math.max(1, intParam(q, "limit", 100))))));
             case "export" -> RequestRoutingResponse.later(() -> export(store, range, q));
             case "seo" -> notBlank(q.get("platform")) && !SeoAnalytics.PLATFORMS.contains(q.get("platform").trim())
@@ -369,6 +371,26 @@ public class AnalyticsRoute implements RequestRoute {
             }
         }
         return w.toString();
+    }
+
+    /**
+     * Clients refused by an IP rule (outcome ip_blocked) in the range: requests refused, last attempt, routes tried, place.
+     * {@code ips=a,b} also returns the place of each listed IP (the blocklist's entries), refused or not.
+     */
+    static Map<String, Object> blocked(AccessLogStore store, String range, Map<String, String> q) throws Exception {
+        List<Object> p = new ArrayList<>();
+        String w = filters(range, Map.of("node", q.getOrDefault("node", "")), p);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("clients", store.query("SELECT b.*, g.city, g.region, g.country, g.country_code, g.org FROM (SELECT client_ip AS ip, count(*) AS refused,"
+                + " max(ts_ms) AS last_ms, list(DISTINCT coalesce(route_name, host)) AS routes FROM access_log_raw" + w
+                + " AND outcome = 'ip_blocked' AND client_ip IS NOT NULL GROUP BY client_ip ORDER BY refused DESC LIMIT 1000) b"
+                + " LEFT JOIN ip_geo g ON g.ip = b.ip ORDER BY b.refused DESC", p, 1000, 15).records());
+        List<Object> ips = new ArrayList<>();
+        for (String ip : q.getOrDefault("ips", "").split(",")) if (!ip.isBlank() && ips.size() < 1000) ips.add(ip.trim());
+        out.put("places", ips.isEmpty() ? List.of() : store.query("SELECT ip, city, region, country, country_code, org FROM ip_geo WHERE ip IN ("
+                + String.join(", ", java.util.Collections.nCopies(ips.size(), "?")) + ")", ips, 1000, 15).records());
+        out.put("range", range);
+        return out;
     }
 
     /** Requests per located place (one row per lat/lon), for the map. */

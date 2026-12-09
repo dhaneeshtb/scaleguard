@@ -9,7 +9,10 @@ interface Row {
     seq: number; ts_ms: number; trace_id: string | null; method: string; host: string | null; uri: string; status: number;
     duration_ms: number; backend: string | null; req_bytes: number | null; resp_bytes: number | null; req_truncated: boolean; resp_truncated: boolean;
 }
-interface Full extends Row { req_headers: [string, string][]; req_body: Body; resp_headers: [string, string][]; resp_body: Body }
+interface Full extends Row {
+    req_headers: [string, string][]; req_body: Body; resp_headers: [string, string][]; resp_body: Body;
+    client?: { ip: string; city: string | null; region: string | null; country: string | null; org: string | null } | null;
+}
 interface Sent {
     sent: { method: string; url: string; bodyBytes: number }; status?: number; durationMs: number; headers?: Record<string, string[]>;
     body?: Body; bodyBytes?: number; bodyTruncated?: boolean; comparison?: string; matches?: boolean; error?: string; droppedHeaders?: string[];
@@ -253,6 +256,7 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
             </p>
             <p className="mt-0.5 break-all font-mono text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">{c.method} {c.uri}</p>
             <p className="mt-0.5 text-[11.5px] text-slate-500">{new Date(c.ts_ms).toLocaleString()}{c.host ? ` · ${c.host}` : ""}{c.backend ? ` · served by ${c.backend}` : ""}{c.trace_id ? ` · trace ${c.trace_id}` : ""}</p>
+            {c.client && <p className="mt-0.5 text-[11.5px] text-slate-500">From <span className="font-mono">{c.client.ip}</span>{[c.client.city, c.client.country].some(Boolean) ? ` · ${[c.client.city, c.client.region !== c.client.city ? c.client.region : null, c.client.country].filter(Boolean).join(", ")}` : ""}{c.client.org ? ` · ${c.client.org}` : ""}</p>}
         </>,
         <>
             <div role="tablist" className="flex items-center gap-1 border-b border-slate-200 px-5 dark:border-white/10">

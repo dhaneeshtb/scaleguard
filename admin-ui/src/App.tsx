@@ -29,6 +29,8 @@ import Firewall from './pages/protection/Firewall';
 import BackendHealth from './pages/traffic/BackendHealth';
 import Analytics from './pages/traffic/Analytics';
 import Replay from './pages/traffic/Replay';
+// the map libraries are large: load them only when the map is opened
+const GeoMap = React.lazy(() => import('./pages/traffic/GeoMap'));
 import Mirrors from './pages/traffic/Mirrors';
 import Seo from './pages/traffic/Seo';
 import Cluster from './pages/platform/Cluster';
@@ -65,6 +67,7 @@ function App() {
                     <Route path="/backends" element={<BackendHealth />} />
                     <Route path="/analytics" element={<Analytics />} />
                     <Route path="/replay" element={<Replay />} />
+                    <Route path="/geo" element={<React.Suspense fallback={null}><GeoMap /></React.Suspense>} />
                     <Route path="/mirrors" element={<Mirrors />} />
                     <Route path="/seo" element={<Seo />} />
                     <Route path="/cluster" element={<Cluster />} />

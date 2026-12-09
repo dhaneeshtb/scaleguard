@@ -26,6 +26,8 @@ import java.util.regex.Pattern;
  * GET  /analytics/seoaudit?host=example.com&range=30d[&route=id]  sitemap coverage and page health for one site
  * POST /analytics/query {"sql":"SELECT ... FROM access_log ..."}   read-only SQL console (1,000 rows, 15 s)
  * GET  /analytics/settings · POST /analytics/settings {"enabled","retentionDays"}
+ * GET  /analytics/geoip · POST /analytics/geoip {"enabled","provider","apiKey","dailyLimit"}   IP location service settings
+ * GET  /analytics/geo?range=24h[&route=][&...log filters]   requests per located place, with the hosts, APIs and IPs seen there
  * </pre>
  */
 public class AnalyticsRoute implements RequestRoute {
@@ -105,6 +107,24 @@ public class AnalyticsRoute implements RequestRoute {
             }
             return RequestRoutingResponse.succes(JSON.toString(settingsView(store)));
         }
+        if ("geoip".equals(action)) {
+            if ("post".equalsIgnoreCase(method)) {
+                JsonNode n = JSON.parse(body);
+                if (n == null) return error("Request body must be JSON.");
+                GeoIp.Settings cur = GeoIp.settings();
+                try {
+                    GeoIp.update(n.has("enabled") ? n.get("enabled").asBoolean() : cur.enabled(),
+                            n.hasNonNull("provider") ? n.get("provider").asText() : cur.provider(),
+                            n.hasNonNull("apiKey") && !n.get("apiKey").asText().isBlank() ? n.get("apiKey").asText() : null,
+                            n.has("dailyLimit") ? n.get("dailyLimit").asInt(-1) : cur.dailyLimit());
+                } catch (IllegalArgumentException e) {
+                    return error(e.getMessage());
+                } catch (Exception e) {
+                    return error("Couldn't save the settings: " + e.getMessage());
+                }
+            }
+            return ok(GeoIp.view());
+        }
         if ("query".equals(action)) {
             if (!"post".equalsIgnoreCase(method)) return RequestRoutingResponse.response(405, "{}");
             JsonNode n = JSON.parse(body);
@@ -128,6 +148,7 @@ public class AnalyticsRoute implements RequestRoute {
         String range = RANGES.containsKey(q.get("range")) ? q.get("range") : "1h";
         return switch (action) {
             case "summary" -> RequestRoutingResponse.later(() -> ok(summary(store, range, q.get("route"), q.get("node"))));
+            case "geo" -> RequestRoutingResponse.later(() -> ok(geo(store, range, q)));
             case "logs" -> RequestRoutingResponse.later(() -> ok(logs(store, range, q, Math.min(500, Math.max(1, intParam(q, "limit", 100))))));
             case "export" -> RequestRoutingResponse.later(() -> export(store, range, q));
             case "seo" -> notBlank(q.get("platform")) && !SeoAnalytics.PLATFORMS.contains(q.get("platform").trim())
@@ -301,6 +322,27 @@ public class AnalyticsRoute implements RequestRoute {
             }
         }
         return w.toString();
+    }
+
+    /** Requests per located place (one row per lat/lon), for the map. */
+    static Map<String, Object> geo(AccessLogStore store, String range, Map<String, String> q) throws Exception {
+        List<Object> p = new ArrayList<>();
+        String w = filters(range, q, p);   // access_log_raw and ip_geo share no column names
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("places", store.query("""
+                SELECT g.lat, g.lon, any_value(g.city) AS city, any_value(g.region) AS region, any_value(g.country) AS country,
+                       any_value(g.country_code) AS countryCode, count(*) AS requests, count(DISTINCT r.client_ip) AS ips,
+                       count_if(r.status >= 400 AND r.status < 500) AS errors4xx, count_if(r.status >= 500) AS errors5xx,
+                       count_if(r.outcome IN ('waf_blocked', 'rate_limited')) AS blocked, max(r.ts_ms) AS lastSeen,
+                       approx_top_k(r.host, 5) AS hosts, approx_top_k(r.method || ' ' || r.path, 5) AS apis,
+                       approx_top_k(r.client_ip, 5) AS topIps, approx_top_k(g.org, 3) AS orgs
+                FROM access_log_raw r JOIN ip_geo g ON g.ip = r.client_ip""" + w + """
+                 AND g.lat IS NOT NULL GROUP BY g.lat, g.lon ORDER BY requests DESC LIMIT 5000""", p, 5000, 20).records());
+        Map<String, Object> t = store.query("SELECT count(*) AS requests, count(g.lat) AS located, count(DISTINCT r.client_ip) AS ips,"
+                + " count(DISTINCT g.country_code) AS countries FROM access_log_raw r LEFT JOIN ip_geo g ON g.ip = r.client_ip" + w, p, 1, 20).records().get(0);
+        out.put("totals", t);
+        out.put("geoip", GeoIp.view());
+        return out;
     }
 
     static Map<String, Object> logs(AccessLogStore store, String range, Map<String, String> q, int limit) throws Exception {

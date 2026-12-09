@@ -73,7 +73,9 @@ public class TrafficRoute implements RequestRoute {
                         if (seq == null && m.equals("GET")) return ok("true".equals(q.get("count")) ? Map.of("total", countCaptures(id, q)) : captures(id, q));
                         if (seq != null && p.length == 5 && m.equals("GET")) {
                             List<Map<String, Object>> one = rows(FULL + " WHERE recording_id = ? AND seq = ?", id, seqParam(seq));
-                            return one.isEmpty() ? notFound() : ok(one.get(0));
+                            if (one.isEmpty()) return notFound();
+                            one.get(0).put("client", client((String) one.get(0).get("trace_id")));
+                            return ok(one.get(0));
                         }
                         if (seq != null && p.length == 6 && "send".equals(p[5]) && m.equals("POST")) return sendOne(id, seqParam(seq), body);
                     }
@@ -293,6 +295,15 @@ public class TrafficRoute implements RequestRoute {
     // ------------------------------------------------------------------ helpers
 
     private static final Set<String> BODIES = Set.of("req_body", "resp_body", "actual_body", "body");
+
+    /** The client IP of a captured request (from the access log, by trace id) and its location when known. */
+    static Map<String, Object> client(String traceId) throws Exception {
+        if (traceId == null || !traceId.matches("[0-9a-f]{32}")) return null;
+        List<Map<String, Object>> r = rows("SELECT r.client_ip AS ip, g.city, g.region, g.country, g.country_code AS countryCode, g.org"
+                        + " FROM access_log_rows r LEFT JOIN ip_geo g ON g.ip = r.client_ip WHERE r.trace_hi = ? AND r.trace_lo = ? LIMIT 1",
+                Long.parseUnsignedLong(traceId, 0, 16, 16), Long.parseUnsignedLong(traceId, 16, 32, 16));
+        return r.isEmpty() ? null : r.get(0);
+    }
 
     private static List<Map<String, Object>> rows(String sql, Object... params) throws Exception {
         return AccessLogStore.getInstance().withDb(db -> {

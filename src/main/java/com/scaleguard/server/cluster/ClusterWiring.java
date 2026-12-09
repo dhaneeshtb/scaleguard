@@ -46,6 +46,7 @@ public final class ClusterWiring {
         cm.on("system_properties/waf", () -> WafEngine.getInstance().reload());
         cm.on("system_properties/health", () -> PassiveHealthManager.getInstance().reload());
         cm.on("system_properties/analytics", () -> AccessLogStore.getInstance().reloadSettings());
+        cm.on("system_properties/" + com.scaleguard.server.analytics.GeoIp.GROUP, com.scaleguard.server.analytics.GeoIp::reload);
 
         cm.on("dns_entries", DNSAddressBook::reload);
         cm.on("cloud_functions", () -> com.scaleguard.server.functions.FunctionRuntime.get().reload());

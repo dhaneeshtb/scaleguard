@@ -559,6 +559,27 @@ paths:
       parameters: [{ $ref: '#/components/parameters/scaleguard' }]
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, retentionDays: { type: integer, minimum: 1, maximum: 3650 } } } } } }
       responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /analytics/geoip:
+    get:
+      tags: [Analytics]
+      summary: IP location settings, the services to choose from, and lookup counters (the key is never returned, only its last 4 characters)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: '{"enabled", "provider", "providers": [{"id", "label", "site", "keyRequired", "keyHint", "defaultDailyLimit"}], "apiKeySet", "apiKeyHint", "dailyLimit", "located", "queued", "lookupsToday", "lookupsSinceStart", "paused", "lastError"}' } }
+    post:
+      tags: [Analytics]
+      summary: Turn IP location on or off and choose the service (ipgeolocation, ipinfo, ipapico, ipapicom, ipstack, ip2location, maxmind-geolite, maxmind-geoip2)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, provider: { type: string }, apiKey: { type: string, description: 'omit to keep the saved key; MaxMind takes accountId:licenseKey' }, dailyLimit: { type: integer, minimum: 0, description: '0 = no limit' } } } } } }
+      responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /analytics/geo:
+    get:
+      tags: [Analytics]
+      summary: Requests per located place for the visitor map, with the hosts, APIs, client IPs and networks seen there
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: range, in: query, schema: { type: string, enum: [15m, 1h, 6h, 24h, 7d, 30d], default: 1h } }
+        - { name: route, in: query, schema: { type: string } }
+      responses: { '200': { description: '{"places": [{"lat", "lon", "city", "region", "country", "countryCode", "requests", "ips", "errors4xx", "errors5xx", "blocked", "lastSeen", "hosts": [], "apis": [], "topIps": [], "orgs": []}], "totals": {"requests", "located", "ips", "countries"}, "geoip": {...}}' } }
   /traffic:
     get:
       tags: [Traffic]

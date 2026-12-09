@@ -229,6 +229,7 @@ public final class AccessLogStore {
         }
         originSeq.put(node, ownSeq);
         written.add(rows.size());
+        GeoIp.seen(rows);   // replicated rows are located by the node that served them
     }
 
     /** Work on the writer's DuckDB connection, serialised with access-log writes (used for the traffic_* tables). */
@@ -282,6 +283,7 @@ public final class AccessLogStore {
         // seq: per-origin sequence number (rows written by a node are numbered 1, 2, 3 … on that node), which is what
         // cluster replication uses as its cursor. Added to tables created before replication existed.
         s.execute("ALTER TABLE access_log_rows ADD COLUMN IF NOT EXISTS seq BIGINT");
+        s.execute(GeoIp.TABLE);
         // Data written by earlier versions lived in a table called access_log_raw: keep it, under another name.
         boolean legacy = false;
         try (ResultSet rs = s.executeQuery("SELECT table_type FROM information_schema.tables WHERE table_name = 'access_log_raw'")) {
@@ -639,6 +641,15 @@ public final class AccessLogStore {
         }
         if (v instanceof java.sql.Timestamp ts) return ts.toLocalDateTime().toString();
         if (v instanceof java.time.temporal.TemporalAccessor t) return t.toString();
+        if (v instanceof java.sql.Array a) {   // DuckDB LIST, e.g. approx_top_k(...)
+            try {
+                List<Object> out = new ArrayList<>();
+                for (Object o : (Object[]) a.getArray()) out.add(jsonValue(o));
+                return out;
+            } catch (SQLException e) {
+                return String.valueOf(v);
+            }
+        }
         return String.valueOf(v);
     }
 }

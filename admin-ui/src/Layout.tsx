@@ -30,6 +30,7 @@ const navSections: { title: string; links: NavLink[] }[] = [
             { to: "/seo", label: "SEO & AEO", icon: FiTrendingUp },
             { to: "/backends", label: "Backend health", icon: FiHeart },
             { to: "/replay", label: "Record & replay", icon: FiRepeat },
+            { to: "/geo", label: "Visitor map", icon: FiGlobe },
             { to: "/mirrors", label: "Mirroring", icon: FiCopy },
             { to: "/asyncengines", label: "Async Engines", icon: FiZap },
         ],

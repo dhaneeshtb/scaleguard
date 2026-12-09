@@ -16,6 +16,7 @@ if [ "$UI" = yes ]; then
   (cd admin-ui && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && sh build.sh)
   mvn -q -DskipTests clean package
   unzip -l target/scaleguard-*-SNAPSHOT.jar | grep -q ' adminui/index.html' || { echo "the admin UI is missing from the jar" >&2; exit 1; }
+  unzip -l target/scaleguard-*-SNAPSHOT.jar | grep -q ' adminui/static/js/main\.' || { echo "the admin UI's scripts are missing from the jar" >&2; exit 1; }
 else
   mvn -q -DskipTests -Dui.dir=none clean package
 fi

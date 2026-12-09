@@ -117,6 +117,7 @@ const sourceSystemSchema = {
     "http2":true,
     "http3":true,
     "grpc":true,
+    "seo":false,
     "ipAllow":"",
     "ipDeny":""
 }

@@ -152,6 +152,12 @@ public class SourceSystem {
   public Boolean getGrpc() { return grpc; }
   public void setGrpc(Boolean grpc) { this.grpc = grpc; }
 
+  /** SEO &amp; AEO analysis (crawlers, AI assistants, search visits, site audit) for this route. null/false = off: opt-in. */
+  private Boolean seo;
+  public Boolean getSeo() { return seo; }
+  public void setSeo(Boolean seo) { this.seo = seo; }
+  public boolean seoEnabled() { return Boolean.TRUE.equals(seo); }
+
   /** HTTP/2 (ALPN h2 over TLS, h2c with prior knowledge on plain HTTP) is accepted for this route. */
   public boolean http2Enabled() { return !Boolean.FALSE.equals(http2); }
   /** HTTP/3 over QUIC is offered (Alt-Svc) and accepted for this route; HTTPS routes only. */

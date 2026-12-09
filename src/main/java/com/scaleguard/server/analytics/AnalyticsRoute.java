@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  * GET  /analytics/summary?range=1h[&route=id]          KPIs, time series, top routes/paths/clients/backends, status codes
  * GET  /analytics/logs?range=&route=&status=&outcome=&ip=&q=&trace=&method=&limit=&before=   newest first
  * GET  /analytics/export?format=csv|ndjson&...same filters   up to 100,000 rows
- * GET  /analytics/seo?range=24h[&route=id][&platform=][&goals=POST /contact,/thanks]  SEO / AEO: crawlers, crawl errors, visits
+ * GET  /analytics/seo?range=24h[&route=id][&platform=][&goals=POST /contact,/thanks]  SEO / AEO: crawlers, crawl errors, visits  (only sources with seo=true)
  *      from search and AI, per page/section/platform; with goals, leads by the source visitors came from
  * GET  /analytics/seoaudit?host=example.com&range=30d[&route=id]  sitemap coverage and page health for one site
  * POST /analytics/query {"sql":"SELECT ... FROM access_log ..."}   read-only SQL console (1,000 rows, 15 s)
@@ -153,8 +153,12 @@ public class AnalyticsRoute implements RequestRoute {
             case "export" -> RequestRoutingResponse.later(() -> export(store, range, q));
             case "seo" -> notBlank(q.get("platform")) && !SeoAnalytics.PLATFORMS.contains(q.get("platform").trim())
                     ? error("Unknown platform: " + q.get("platform"))
+                    : seoOff(q.get("route")) != null ? error(seoOff(q.get("route")))
+                    : seoRoutes().isEmpty() ? ok(Map.of("seoRoutes", List.of(), "range", range))
                     : RequestRoutingResponse.later(() -> ok(seo(store, range, q)));
             case "seoaudit" -> !notBlank(q.get("host")) ? error("Choose a site to audit.")
+                    : seoOff(q.get("route")) != null ? error(seoOff(q.get("route")))
+                    : !routedHost(q.get("host").trim().toLowerCase(Locale.ROOT)) ? error("SEO & AEO is off for " + q.get("host").trim() + ". Turn it on in that source's settings.")
                     : RequestRoutingResponse.later(() -> {
                         try {
                             return ok(seoAudit(store, range, q));
@@ -250,7 +254,7 @@ public class AnalyticsRoute implements RequestRoute {
     /** SEO / AEO report: search and AI crawlers, what they were served, and visits from search engines and AI assistants. */
     static Map<String, Object> seo(AccessLogStore store, String range, Map<String, String> q) throws Exception {
         List<Object> p = new ArrayList<>();
-        String w = filters(range, Map.of("route", q.getOrDefault("route", ""), "node", q.getOrDefault("node", "")), p);
+        String w = filters(range, Map.of("route", q.getOrDefault("route", ""), "node", q.getOrDefault("node", "")), p) + seoOnly(p);
         long now = System.currentTimeMillis(), span = RANGES.get(range)[0], from = (Long) p.get(0);
         p.set(0, from - span);   // read the previous period too, for trends
         String platform = notBlank(q.get("platform")) ? q.get("platform").trim() : null;
@@ -266,13 +270,14 @@ public class AnalyticsRoute implements RequestRoute {
         out.put("leads", SeoAnalytics.leads((sql, params, max) -> store.query(sql, params, max, 15).records(), w, p, from, platform, goals));
         out.put("range", range);
         out.put("status", store.status());
+        out.put("seoRoutes", seoRoutes());
         return out;
     }
 
     /** Sitemap coverage and page health for one site (fetches its robots.txt, sitemaps and top pages). */
     static Map<String, Object> seoAudit(AccessLogStore store, String range, Map<String, String> q) throws Exception {
         List<Object> p = new ArrayList<>();
-        String w = filters(range, Map.of("route", q.getOrDefault("route", ""), "node", q.getOrDefault("node", "")), p);
+        String w = filters(range, Map.of("route", q.getOrDefault("route", ""), "node", q.getOrDefault("node", "")), p) + seoOnly(p);
         Map<String, Object> out = SeoAudit.run((sql, params, max) -> store.query(sql, params, max, 15).records(),
                 w, p, (Long) p.get(0), q.get("host"), SeoAudit.HTTP_FETCHER, SeoAudit.local(q.get("host").trim().toLowerCase(Locale.ROOT)),
                 AnalyticsRoute::routedHost);
@@ -281,8 +286,39 @@ public class AnalyticsRoute implements RequestRoute {
     }
 
     /** A host one of this proxy's routes serves (its own sites may be audited before any traffic arrives). */
+    /** Sources with SEO &amp; AEO switched on: {id, name, host}. SEO reports and audits read only their traffic. */
+    static List<Map<String, String>> seoRoutes() {
+        List<Map<String, String>> out = new ArrayList<>();
+        for (com.scaleguard.server.http.router.SourceSystem s : com.scaleguard.server.http.router.RouteTable.getInstance().getSourceSystsems()) {
+            if (!s.seoEnabled() || s.getId() == null) continue;
+            Map<String, String> m = new LinkedHashMap<>();
+            m.put("id", s.getId());
+            m.put("name", s.getName() != null ? s.getName() : String.valueOf(s.getHost()));
+            m.put("host", s.getHost() == null ? "" : s.getHost().split(":")[0].trim().toLowerCase(Locale.ROOT));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** " AND route_id IN (…)" for the SEO-enabled sources (adds their ids to p); never matches when there are none. */
+    static String seoOnly(List<Object> p) {
+        List<Map<String, String>> r = seoRoutes();
+        if (r.isEmpty()) return " AND false";
+        r.forEach(m -> p.add(m.get("id")));
+        return " AND route_id IN (" + String.join(", ", java.util.Collections.nCopies(r.size(), "?")) + ")";
+    }
+
+    /** Why a chosen route can't be analysed, or null. */
+    static String seoOff(String route) {
+        if (!notBlank(route)) return null;
+        return seoRoutes().stream().anyMatch(m -> m.get("id").equals(route.trim())) ? null
+                : "SEO & AEO is off for this source. Turn it on in the source's settings.";
+    }
+
+    /** True when the host belongs to a source with SEO &amp; AEO switched on (only those sites can be audited). */
     static boolean routedHost(String host) {
         for (com.scaleguard.server.http.router.SourceSystem s : com.scaleguard.server.http.router.RouteTable.getInstance().getSourceSystsems()) {
+            if (!s.seoEnabled()) continue;
             String h = s.getHost();
             if (h == null) continue;
             int colon = h.indexOf(':');

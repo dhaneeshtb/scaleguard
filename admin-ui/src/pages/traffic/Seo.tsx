@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { FiAlertTriangle, FiArrowLeft, FiCheckCircle, FiCompass, FiCpu, FiFileText, FiFolder, FiGlobe, FiLayers, FiMap, FiRefreshCw, FiTarget, FiTrendingUp, FiUserCheck, FiUsers } from "react-icons/fi";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, Pill, Segmented, ago, fmt, inputCls } from "../../components/ui/controls";
 import { Bucket, SeriesDef, StackedBars, fillBuckets } from "../../components/charts/TimeCharts";
@@ -49,6 +50,7 @@ export default function Seo() {
         try {
             const r = await axios.get(`${host}/analytics/seo?scaleguard=true&range=${range}${route ? `&route=${encodeURIComponent(route)}` : ""}${platform ? `&platform=${encodeURIComponent(platform)}` : ""}${goals ? `&goals=${encodeURIComponent(goals)}` : ""}`, { headers });
             setData(r.data);
+            setRoutes(r.data?.seoRoutes || []);
             if (!platform) setPlatforms((r.data?.platforms || []).map((x: any) => x.platform));
             setError(null);
         } catch (e: any) {
@@ -58,11 +60,6 @@ export default function Seo() {
     }, [host, headers, range, route, platform, goals]);
 
     useEffect(() => { load(); }, [load]);
-    useEffect(() => {
-        axios.get(`${host}/config/sourcesystems?scaleguard=true`, { headers })
-            .then(r => setRoutes((r.data?.sourcesystems || []).map((s: any) => ({ id: s.id, name: s.name || s.host || s.id, host: String(s.host || "").split(":")[0].trim().toLowerCase() }))))
-            .catch(() => setRoutes([]));
-    }, [host, headers]);
 
     return (
         <div className="mx-auto max-w-7xl pb-16">
@@ -78,7 +75,7 @@ export default function Seo() {
                 </div>
                 <div className="w-48">
                     <select aria-label="Route" value={route} onChange={e => setRoute(e.target.value)} className={`${inputCls} h-9`}>
-                        <option value="">All routes</option>
+                        <option value="">All SEO routes</option>
                         {routes.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                     </select>
                 </div>
@@ -94,9 +91,23 @@ export default function Seo() {
                     <span>Showing only <b>{platform}</b>: its crawlers and the visitors its search engine or assistant sends you.</span>
                 </div>
             )}
-            {error ? <ErrorCard message={error} /> : !data ? <Skeleton /> : <Report d={data} range={range} routeHosts={routes.filter(r => !route || r.id === route).map(r => r.host).filter(h => h && h !== "*")} onPlatform={setPlatform} goals={goals} onGoals={setGoals}
+            {error ? <ErrorCard message={error} /> : !data ? <Skeleton /> : !(data.seoRoutes || []).length ? <Off /> : <Report d={data} range={range} routeHosts={routes.filter(r => !route || r.id === route).map(r => r.host).filter(h => h && h !== "*")} onPlatform={setPlatform} goals={goals} onGoals={setGoals}
                 audit={(site: string) => axios.get(`${host}/analytics/seoaudit?scaleguard=true&range=30d&host=${encodeURIComponent(site)}${route ? `&route=${encodeURIComponent(route)}` : ""}`, { headers }).then(r => r.data)} />}
         </div>
+    );
+}
+
+/** No source has SEO & AEO switched on: nothing is analysed until one is. */
+function Off() {
+    return (
+        <Card className="p-8 text-center">
+            <FiTrendingUp className="mx-auto text-2xl text-slate-400" />
+            <h3 className="mt-3 text-[15px] font-semibold text-slate-800 dark:text-slate-100">SEO &amp; AEO is off for every source</h3>
+            <p className="mx-auto mt-1 max-w-lg text-[13px] text-slate-500">
+                It only runs for source routes you switch on. Open a source, turn on <b>Analyse SEO &amp; AEO</b> in its SEO &amp; AEO section, and its crawlers, AI assistants and search visits show up here.
+            </p>
+            <Link to="/home" className="mt-4 inline-block rounded-lg bg-teal-500/10 px-3 py-1.5 text-[13px] font-medium text-teal-700 hover:bg-teal-500/20 dark:text-teal-300">Go to source systems</Link>
+        </Card>
     );
 }
 

@@ -5,7 +5,7 @@ import { Switch, useToast } from "@chakra-ui/react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
     FiAlertCircle, FiArrowLeft, FiArrowRight, FiCheck, FiChevronDown, FiCornerDownLeft, FiLayers,
-    FiLock, FiPlus, FiRotateCcw, FiServer, FiShield, FiTrash2, FiZap, FiGitBranch, FiRadio, FiClock, FiCopy,
+    FiLock, FiPlus, FiRotateCcw, FiServer, FiShield, FiTrash2, FiZap, FiGitBranch, FiRadio, FiClock, FiCopy, FiTrendingUp,
     FiCode, FiExternalLink, FiRefreshCw, FiSearch,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
@@ -824,6 +824,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 ["ipAllow", "ipDeny"].forEach(k => { out[k] = asText(out[k]).split(/[,\s]+/).filter(Boolean).join(","); });
                 out.oauthScopes = asText(out.oauthScopes).split(/[,\s]+/).filter(Boolean).join(" ");
                 ["http2", "http3", "grpc"].forEach(k => { out[k] = isOn(out[k]); });
+                out.seo = isTrue(out.seo);
             }
             // Blank optional numbers go out as -1 so the server falls back to its default (null wouldn't clear a saved value).
             NUMERIC_DEFAULTS.forEach(k => { if (k in out) out[k] = out[k] === null || out[k] === "" || out[k] === undefined ? -1 : Number(out[k]); });
@@ -968,6 +969,13 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                         description={!h2On
                             ? "gRPC needs HTTP/2. Turn HTTP/2 on to proxy gRPC calls."
                             : "Requests with content-type application/grpc are relayed message by message to the target over HTTP/2 (h2c, or h2 over TLS for an HTTPS target): unary and streaming calls, trailers intact. When off, gRPC clients get UNIMPLEMENTED."} />
+                </Section>
+            )}
+
+            {isHttp && (
+                <Section id="sec-seo" icon={FiTrendingUp} title="SEO & AEO" description="Search and AI visibility analysis for this route. Off by default; only routes switched on here appear on the SEO & AEO page.">
+                    <Toggle id="f-seo" label="Analyse SEO & AEO" checked={isTrue(draft.seo)} onChange={v => set("seo", v)}
+                        description="Classifies this route's traffic into search crawlers, AI assistants and the visits they send, and lets you audit the site (robots.txt, sitemaps, llms.txt, pages). Uses the access log already collected; no extra requests to your users." />
                 </Section>
             )}
 

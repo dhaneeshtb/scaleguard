@@ -58,6 +58,13 @@ export const SystemContextProvider = ({ children }: { children: any }) => {
 
   }, [auth])
 
+  // a hostname saved anywhere (the header's System dialog included) shows everywhere at once
+  useEffect(() => {
+    const reload = () => { if (auth.data) loadProperties(); };
+    window.addEventListener("sg-hostname-saved", reload);
+    return () => window.removeEventListener("sg-hostname-saved", reload);
+  }, [auth])
+
   return (
 
     <SystemContext.Provider value={{ properties, updateProperties }}>

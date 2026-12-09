@@ -141,7 +141,12 @@ public class AppServer implements Server{
         SystemAdapter.startWatcher();
         // Use a virtual thread for blocking hostname/DNS probing at startup
         VirtualThreads.submit("sg-hostname-probe", () -> {
-            if(parameters.containsKey("hostname")){
+            String saved = SystemAdapter.savedHostName();
+            if (parameters.containsKey("hostname") && saved != null && !saved.equalsIgnoreCase(parameters.get("hostname").trim())) {
+                // the hostname= argument only seeds a new server: a name the admin saved later wins
+                logger.info("Startup argument hostname={} ignored: the system hostname is set to {} (change it in the admin UI)",
+                        parameters.get("hostname"), saved);
+            } else if(parameters.containsKey("hostname")){
                 String hostname= parameters.get("hostname");
                 long backoffMs = 10_000;
                 while (true) {

@@ -70,6 +70,9 @@ public class SystemAdapter {
     public static SystemProperty configure(String d,String id,boolean failOnError) throws Exception {
         d = d == null ? "" : d.trim();
         if (d.isEmpty()) throw new IllegalArgumentException("hostName is required");
+        SystemProperty before = getHostNameProperty();
+        String oldName = before == null ? null : before.getValue();
+        String oldCertificate = hostCertificateId();   // read before check() may order the new name's certificate
         Map<String, Object> status = check(d, true);
         if (failOnError && !Boolean.TRUE.equals(status.get("pointsHere"))) {
             throw new RuntimeException("hostName " + d + "  is not mapped to scaleguard");
@@ -82,11 +85,50 @@ public class SystemAdapter {
         sp.setId("hostName");
         sp.setMts(System.currentTimeMillis());
         sp.setUts(System.currentTimeMillis());
-        if (id != null) {
+        if (before != null) {   // by what is stored, not the id the caller sent
             SystemPropertyDB.getInstance().edit(sp);
         } else
             SystemPropertyDB.getInstance().create(sp);
+        if (oldName != null && !oldName.isBlank() && !oldName.equalsIgnoreCase(d)) {
+            LOG.info("System hostname changed from {} to {}", oldName, d);
+            retireCertificate(oldName, oldCertificate);
+        }
         return sp;
+    }
+
+    /** The id of the certificate ordered for the system hostname, or null. */
+    static String hostCertificateId() {
+        return SystemPropertyDB.getInstance().readAll().stream().filter(r -> "hostCertificate".equalsIgnoreCase(r.getId()))
+                .map(SystemProperty::getValue).findFirst().orElse(null);
+    }
+
+    /**
+     * After a hostname change, deletes the certificate that was ordered for the old name, so it isn't served or renewed
+     * (renewals would fail once the old name's DNS is gone). Kept when a route still serves the old name, or when the
+     * old name is covered by another certificate (a wildcard, or one a route ordered).
+     */
+    static void retireCertificate(String oldName, String certificateId) {
+        if (certificateId == null) return;
+        try {
+            CertificateStore.CertificateInfo c = CertificateStore.get(oldName);
+            if (c == null || !certificateId.equals(c.getId())) return;
+            boolean routed = com.scaleguard.server.http.router.RouteTable.getInstance().getSourceSystsems().stream()
+                    .anyMatch(r -> oldName.equalsIgnoreCase(r.getHost()));
+            if (routed) {
+                LOG.info("Keeping the certificate for {}: a route still serves it", oldName);
+                return;
+            }
+            CertificatesRoute.getCm().delete(certificateId);
+            LOG.info("Deleted the certificate for the old system hostname {} ({})", oldName, certificateId);
+        } catch (Exception e) {
+            LOG.warn("Couldn't delete the old system hostname's certificate {} for {}", certificateId, oldName, e);
+        }
+    }
+
+    /** The saved system hostname, or null. */
+    public static String savedHostName() {
+        SystemProperty sp = getHostNameProperty();
+        return sp == null || sp.getValue() == null || sp.getValue().isBlank() ? null : sp.getValue();
     }
 
     // ------------------------------------------------------------------ hostname status

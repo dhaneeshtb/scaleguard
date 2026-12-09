@@ -12,6 +12,7 @@ export function ConfigureSystem({ onUpdate, auth, load = true }) {
     const [saving, setSaving] = useState<boolean>(false);
     const [autoCertificates, setAutocertificate] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
+    useEffect(() => { if (isOpen) setDomainNames(properties?.hostName?.value); }, [isOpen, properties?.hostName?.value]);
 
     const onCreate = async () => {
         setError(null);

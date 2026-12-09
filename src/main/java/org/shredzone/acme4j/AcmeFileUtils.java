@@ -238,6 +238,13 @@ public class AcmeFileUtils {
         } catch (IOException e) {
             throw new GenericServerProcessingException(e);
         }
+        // the certificate store (and cluster replication) read certificates from cert_files, not this folder
+        try {
+            com.scaleguard.server.db.FileStorage.storeFileAsString(hashKey, "private.key", Files.readString(Path.of(certificatePath + "/private.key")));
+            com.scaleguard.server.db.FileStorage.storeFileAsString(hashKey, "server.crt", Files.readString(Path.of(certificatePath + "/server.crt")));
+        } catch (IOException e) {
+            throw new GenericServerProcessingException(e);
+        }
         saveOrder(order,hashKey);
         CertificateStore.loadAllCerts();
     }

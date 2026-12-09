@@ -158,6 +158,21 @@ public class CertificateStore {
     public static CertificateInfo loadFromDB(String path) {
         String crtFileData = FileStorage.retrieveFileAsString(path,"server.crt");
         String keyFileData = FileStorage.retrieveFileAsString(path,"private.key");
+        if (crtFileData == null || keyFileData == null) {
+            // issued before certificates were also written to cert_files: read the certs/<id> folder they were saved in
+            try {
+                JsonNode c = AcmeUtils.readCertificate(path);
+                if (c.hasNonNull("certificate") && c.hasNonNull("privateKey")) {
+                    crtFileData = c.get("certificate").asText();
+                    keyFileData = c.get("privateKey").asText();
+                    FileStorage.storeFileAsString(path, "private.key", keyFileData);
+                    FileStorage.storeFileAsString(path, "server.crt", crtFileData);
+                    LOGGER.info("Certificate {} copied from its folder into the certificate store", path);
+                }
+            } catch (Exception e) {
+                // not issued yet
+            }
+        }
         if(keyFileData!=null && crtFileData!=null) {
             X509Certificate[] keyCertChain = null;
             try {
@@ -168,7 +183,6 @@ public class CertificateStore {
             PrivateKey key = null;
             try {
                 key = SslContext.toPrivateKey(new StringBufferInputStream(keyFileData), null);
-                System.out.println(key.getAlgorithm());
             } catch (Exception e) {
                 e.printStackTrace();
             }

@@ -31,8 +31,8 @@
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
-<link rel="preload" href="/css/styles.css?v=20261208b" as="style">
-<link rel="stylesheet" href="/css/styles.css?v=20261208b">
+<link rel="preload" href="/css/styles.css?v=20261209a" as="style">
+<link rel="stylesheet" href="/css/styles.css?v=20261209a">
 
 <script type="application/ld+json">
 {
@@ -83,6 +83,7 @@
         "SafeExpose: open-source self-hosted ngrok alternative (one-command tunnels)",
         "Sandboxed Groovy cloud functions",
         "Built-in request analytics on DuckDB",
+        "SEO and AEO analytics: search-engine and AI crawlers, visits from ChatGPT, Perplexity, Gemini and Google, a site audit and leads by source",
         "Active-active Raft-style clustering without a shared database, with a promotable disaster-recovery site",
         "OAuth 2.0 authorization server",
         "Web UI and OpenAPI 3 REST API"
@@ -132,6 +133,7 @@
         {"@type": "Question", "name": "What does it need to run?", "acceptedAnswer": {"@type": "Answer", "text": "Java 25 or newer, or Docker. SQLite by default, PostgreSQL optional. Cache and analytics use embedded DuckDB, so there is no other server to run."}},
         {"@type": "Question", "name": "Is ScaleGuard free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. MIT license, no paid tier."}},
         {"@type": "Question", "name": "How does it compare with NGINX and HAProxy?", "acceptedAnswer": {"@type": "Answer", "text": "About 93% of NGINX throughput in one-core small-response benchmarks. NGINX and HAProxy are ahead on tail latency, memory and hardening. ScaleGuard adds a UI, WAF, analytics, DNS, tunnels, clustering and functions without extra modules."}},
+        {"@type": "Question", "name": "Can it show how search engines and AI assistants see my site?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The SEO & AEO page shows which search-engine and AI crawlers (Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot and more) fetch each page and what they get back, how many visitors Google, ChatGPT, Perplexity and others send, and which of them reach a goal such as a contact form. A site audit compares the sitemap with real crawls and checks each page for noindex, canonical, title, description and structured data. It reads the gateway's own access log, so there is no tracking script."}},
         {"@type": "Question", "name": "Can I use it for internal apps?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Each app gets a named HTTPS route with IP allow-lists, scoped OAuth tokens, a WAF, rate limits and a request log. It is not a single-sign-on provider for people."}},
         {"@type": "Question", "name": "Is it an ngrok alternative?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. SafeExpose is the open-source (MIT) tunnel client: safeexpose 3000 publishes a local service at your own domain with HTTPS. Code: dhaneeshtb/scalegurad-safeexpose."}},
         {"@type": "Question", "name": "Can it run as a cluster with disaster recovery?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Run three or more active-active nodes with automatic master election and no shared database. A standby DR site can be promoted with one call. If a node fails, the others keep serving."}},
@@ -326,7 +328,7 @@
           <svg class="logo" width="44" height="44" aria-hidden="true"><use href="#i-logo"/></svg>
           <strong>1 JAR · 1 web UI · 1 REST API</strong>
           <div class="chips">
-            <span>Load balancing</span><span>Reverse proxy</span><span>Auto-TLS</span><span>WAF</span><span>Rate limiting</span><span>DNS</span><span>Analytics</span><span>Tunnels</span><span>Cloud functions</span><span>Clustering</span>
+            <span>Load balancing</span><span>Reverse proxy</span><span>Auto-TLS</span><span>WAF</span><span>Rate limiting</span><span>DNS</span><span>Analytics</span><span>SEO &amp; AEO</span><span>Tunnels</span><span>Cloud functions</span><span>Clustering</span>
           </div>
         </div>
       </div>
@@ -614,6 +616,11 @@ curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
         <h3>Analytics you can query</h3>
         <p>Every request lands in embedded <strong>DuckDB</strong>. Dashboards, latency and a SQL console, with no log stack.</p>
       </article>
+      <article class="card c-full">
+        <svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>
+        <h3>SEO &amp; AEO from your own traffic <span class="flag">new</span></h3>
+        <p>See your sites the way <strong>Google, Bing, ChatGPT, Perplexity and Claude</strong> do: which crawlers read which pages and what they got back, how many people each search engine and AI assistant sends, and which of them become <strong>leads</strong>. A one-click <strong>site audit</strong> checks the sitemap against real crawls and flags noindex, wrong canonicals, missing titles, thin pages and missing structured data. No tracking script: it is all read from the requests the gateway already serves.</p>
+      </article>
       <article class="card c-wide">
         <svg class="ic" aria-hidden="true"><use href="#i-network"/></svg>
         <h3>Active-active clustering with DR</h3>
@@ -824,6 +831,7 @@ curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
           <tr><th scope="row">Web application firewall</th><td class="us"><b class="y">Built in, per route</b></td><td>Module</td><td><b class="n">Enterprise</b></td><td>Plugin</td><td>Plugin</td></tr>
           <tr><th scope="row">OWASP CRS with anomaly scoring</th><td class="us"><b class="y">Import in the UI</b></td><td>Module (ModSecurity)</td><td><b class="n">Enterprise</b></td><td><b class="n">No</b></td><td>Plugin</td></tr>
           <tr><th scope="row">Request analytics with SQL</th><td class="us"><b class="y">Built in</b></td><td><b class="n">Logs only</b></td><td><b class="n">Logs only</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
+          <tr><th scope="row">SEO &amp; AEO analytics (search and AI crawlers, site audit)</th><td class="us"><b class="y">Built in</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
           <tr><th scope="row">Multi-node config sync, shared rate limits</th><td class="us"><b class="y">Built in</b></td><td><b class="n">NGINX Plus</b></td><td>Partial</td><td><b class="n">Hub</b></td><td><b class="n">No</b></td></tr>
           <tr><th scope="row">Authoritative DNS server</th><td class="us"><b class="y">Yes</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
           <tr><th scope="row">Self-hosted tunnels (ngrok-style)</th><td class="us"><b class="y">Yes</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
@@ -858,6 +866,8 @@ curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
         <p>Yes. Each app gets a named HTTPS route with IP allow-lists, scoped OAuth tokens, a WAF, rate limits and a request log. It is not a single-sign-on provider for people.</p></details>
       <details><summary><h3>Is it an ngrok alternative?</h3></summary>
         <p>Yes. SafeExpose is the open-source (MIT) tunnel client: <code>safeexpose 3000</code> publishes a local service at your own domain with HTTPS. Code: <a href="https://github.com/dhaneeshtb/scalegurad-safeexpose" rel="noopener">dhaneeshtb/scalegurad-safeexpose</a>.</p></details>
+      <details><summary><h3>Can it show how search engines and AI assistants see my site?</h3></summary>
+        <p>Yes. The SEO &amp; AEO page shows which search-engine and AI crawlers (Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot and more) fetch each page and what they get back, how many visitors Google, ChatGPT, Perplexity and others send, and which of them reach a goal such as a contact form. A site audit compares the sitemap with real crawls and checks each page for noindex, canonical, title, description and structured data. It reads the gateway's own access log, so there is no tracking script.</p></details>
       <details><summary><h3>Can it run as a cluster with disaster recovery?</h3></summary>
         <p>Yes. Run three or more active-active nodes with automatic master election and no shared database. A standby DR site can be promoted with one call. If a node fails, the others keep serving.</p></details>
       <details><summary><h3>Are cloud functions safe?</h3></summary>

@@ -348,6 +348,7 @@ p { margin: 0; }
 .card { grid-column: span 2; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); padding: 26px; display: flex; flex-direction: column; gap: 12px; transition: transform .25s, border-color .25s, box-shadow .25s; }
 .card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: 0 24px 50px -30px color-mix(in srgb, var(--accent) 50%, transparent); }
 .card.c-wide { grid-column: span 3; }
+.card.c-full { grid-column: 1 / -1; }
 .card.flagship { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 10%, var(--card)), color-mix(in srgb, var(--accent-2) 10%, var(--card))); }
 .card > .ic { width: 28px; height: 28px; color: var(--accent); }
 .card h3 { font-size: 20px; } .card p { color: var(--muted); font-size: 15.5px; } .card p strong { color: var(--text); }

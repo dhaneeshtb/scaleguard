@@ -15,6 +15,7 @@ import java.util.Set;
  * Admin API for backend health (active polling + passive ejection).
  * <pre>
  * GET  /backends                  settings and per-host state
+ * GET  /backends/timeline?hours=24  failure calendar: per server and time slot, requests, failures, p95, health checks
  * POST /backends/settings         {"enabled":true,"consecutiveFailures":5,"baseEjectionSeconds":10,
  *                                  "maxEjectionSeconds":300,"failureStatuses":"502,503,504"}
  * POST /backends/{hostId}/reset   put an ejected host back into rotation now
@@ -29,9 +30,20 @@ public class BackendHealthRoute implements RequestRoute {
     }
 
     @Override
+    public boolean receivesQueryString() {
+        return true;
+    }
+
+    @Override
     public RequestRoutingResponse handle(String method, String uri, String body) throws Exception {
         String[] parts = uri.split("\\?")[0].replaceAll("^/+|/+$", "").split("/");
         PassiveHealthManager pm = PassiveHealthManager.getInstance();
+        if ("get".equalsIgnoreCase(method) && parts.length == 2 && "timeline".equals(parts[1])) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("[?&]hours=(\\d{1,4})").matcher(uri);
+            int hours = m.find() ? Integer.parseInt(m.group(1)) : 24;
+            return RequestRoutingResponse.later(() -> RequestRoutingResponse.succes(JSON.toString(
+                    com.scaleguard.server.analytics.BackendTimeline.build(hours))));
+        }
         if ("get".equalsIgnoreCase(method)) {
             return RequestRoutingResponse.succes(JSON.toString(view()));
         }

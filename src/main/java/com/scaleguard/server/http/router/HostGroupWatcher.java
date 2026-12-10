@@ -98,14 +98,18 @@ public class HostGroupWatcher {
         if (url == null || url.isEmpty()) {
             ok = true;
         } else {
+            int code = 0;
+            long t0 = System.nanoTime();
             try {
-                int code = statusOf(url);
+                code = statusOf(url);
                 ok = statusOk(hg.getHealthStatuses(), code);
                 if (!ok) why = "HTTP " + code + ", expected " + (blank(hg.getHealthStatuses()) ? "2xx" : hg.getHealthStatuses().trim());
             } catch (Exception e) {
                 ok = false;
                 why = e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
             }
+            com.scaleguard.server.analytics.HealthEvents.check(hg.getHost() + ":" + hg.getPort(), hg.getGroupId(), ok, code,
+                    (System.nanoTime() - t0) / 1e6, why);
         }
         boolean was = hg.isActivelyHealthy();
         hg.setReachable(ok);

@@ -284,6 +284,7 @@ public final class AccessLogStore {
         // cluster replication uses as its cursor. Added to tables created before replication existed.
         s.execute("ALTER TABLE access_log_rows ADD COLUMN IF NOT EXISTS seq BIGINT");
         s.execute(GeoIp.TABLE);
+        s.execute(HealthEvents.TABLE);
         // Data written by earlier versions lived in a table called access_log_raw: keep it, under another name.
         boolean legacy = false;
         try (ResultSet rs = s.executeQuery("SELECT table_type FROM information_schema.tables WHERE table_name = 'access_log_raw'")) {
@@ -471,6 +472,7 @@ public final class AccessLogStore {
         long cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(settings.retentionDays());
         try (Statement s = db.createStatement()) {
             int n = s.executeUpdate("DELETE FROM access_log_rows WHERE ts_ms < " + cutoff);
+            s.executeUpdate("DELETE FROM health_events WHERE ts_ms < " + cutoff);
             if (hasLegacy) {
                 n += s.executeUpdate("DELETE FROM access_log_v1 WHERE ts_ms < " + cutoff);
                 try (ResultSet rs = s.executeQuery("SELECT count(*) FROM access_log_v1")) {

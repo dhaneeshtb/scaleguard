@@ -187,6 +187,8 @@ public final class PassiveHealthManager {
             p.totalEjections.increment();
             LOG.warn("Backend {}:{} ejected for {}s after {} failure(s) (last: {}); ejection #{}",
                     hg.getHost(), hg.getPort(), seconds, streak, reason, n);
+            com.scaleguard.server.analytics.HealthEvents.ejected(hg.getHost() + ":" + hg.getPort(), hg.getGroupId(),
+                    "Out for " + seconds + "s after " + streak + " failed request(s); last: " + reason);
         }
     }
 

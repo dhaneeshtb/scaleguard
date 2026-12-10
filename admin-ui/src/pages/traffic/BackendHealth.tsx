@@ -4,6 +4,7 @@ import { useToast } from "@chakra-ui/react";
 import { FiActivity, FiAlertTriangle, FiHeart, FiRotateCcw, FiServer, FiSliders, FiZap } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, SaveBar, ToggleRow, ago, fmt, inputCls } from "../../components/ui/controls";
+import FailureCalendar from "./FailureCalendar";
 
 interface Settings {
     enabled: boolean;
@@ -116,6 +117,8 @@ export default function BackendHealth() {
         <div className="mx-auto max-w-6xl pb-24">
             <PageHeader icon={FiHeart} eyebrow="Traffic" title="Backend health"
                 description="ScaleGuard polls each backend's health URL and also watches real requests. A backend that keeps failing is taken out of rotation within seconds and tried again later, so clients don't wait for the next poll." />
+
+            <div className="mb-5"><FailureCalendar host={host} headers={headers} /></div>
 
             <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="min-w-0 space-y-5">

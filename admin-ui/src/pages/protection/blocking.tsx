@@ -169,11 +169,14 @@ function BlockTable({ acl, rows, stats, places, rangeLabel }: { acl: Acl; rows: 
                 </tr></thead>
                 <tbody>
                     {rows.map(r => {
-                        const st = stats?.[r.ip], where = placeOf(st || places?.[r.ip]);
+                        const st = stats?.[r.ip], geo = st?.country || st?.country_code ? st : places?.[r.ip], where = placeOf(geo), org = geo?.org;
                         return (
                             <tr key={r.ip + (r.route?.id || "*")} className="border-t border-slate-100 dark:border-white/[0.05]">
                                 <td className="px-2 py-2 font-mono">{r.ip}</td>
-                                <td className="max-w-[200px] truncate px-2 py-2" title={where}>{where || <span className="text-slate-400">–</span>}</td>
+                                <td className="max-w-[220px] px-2 py-2" title={[where, org].filter(Boolean).join(" · ")}>
+                                    <div className="truncate">{where || <span className="text-slate-400">–</span>}</div>
+                                    {org && <div className="truncate text-[11.5px] text-slate-400">{org}</div>}
+                                </td>
                                 <td className="px-2 py-2">{r.route ? <span>{r.route.name || r.route.host}</span> : <Pill tone="bad">Every route</Pill>}{r.note && <span className="ml-2 text-[11.5px] text-slate-400">{r.note}</span>}</td>
                                 <td className="whitespace-nowrap px-2 py-2 text-slate-500">{r.since ? ago(r.since) : "–"}{r.expires ? <span className="ml-1 text-[11.5px]">· until {new Date(r.expires).toLocaleString()}</span> : null}</td>
                                 <td className="px-2 py-2 font-mono tabular-nums">{st ? fmt(st.refused) : "0"}</td>
@@ -191,16 +194,34 @@ function BlockTable({ acl, rows, stats, places, rangeLabel }: { acl: Acl; rows: 
     );
 }
 
+/** Refusals and places for the blocked IPs. Asking for a place also queues a GeoIP lookup for an IP not looked up yet. */
+function useBlockStats(rows: BlockRow[], range: string) {
+    const { auth } = useAuth() as any;
+    const headers = useMemo(() => ({ Authorization: auth.data.token }), [auth]);
+    const host = auth.data.host;
+    const [stats, setStats] = useState<any>(null);
+    const ipsKey = Array.from(new Set(rows.map(r => r.ip))).join(",");
+    const load = useCallback(() => {
+        axios.get(`${host}/analytics/blocked?scaleguard=true&range=${range}${ipsKey ? `&ips=${encodeURIComponent(ipsKey)}` : ""}`, { headers })
+            .then(r => setStats(r.data)).catch(() => setStats({ clients: [], places: [] }));
+    }, [host, headers, range, ipsKey]);
+    useEffect(() => { load(); }, [load]);
+    const byIp: Record<string, any> = Object.fromEntries((stats?.clients || []).map((c: any) => [c.ip, c]));
+    const places: Record<string, any> = Object.fromEntries((stats?.places || []).map((c: any) => [c.ip, c]));
+    return { stats, load, byIp, places };
+}
+
 /** A short list on the Analytics page, linking to the full Blocked IPs page. */
 export function BlockedList({ acl }: { acl: Acl }) {
-    if (!acl.data) return null;
     const rows = blockRows(acl);
+    const { byIp, places } = useBlockStats(rows.slice(0, 8), "24h");
+    if (!acl.data) return null;
     return (
         <div className="mt-5">
             <Card icon={FiSlash} title={`Blocked IPs${rows.length ? ` (${rows.length})` : ""}`} description="Refused with 403 straight from memory, before any other work."
                 right={<Link to="/blocked" className="inline-flex h-9 items-center rounded-xl border border-slate-200 px-3 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">Open Blocked IPs</Link>}>
                 {!rows.length ? <p className="text-[13px] text-slate-500">No blocked IPs. Use <b>Block</b> next to a client to block it everywhere or on one route.</p>
-                    : <BlockTable acl={acl} rows={rows.slice(0, 8)} />}
+                    : <BlockTable acl={acl} rows={rows.slice(0, 8)} stats={byIp} places={places} rangeLabel="24h" />}
                 {rows.length > 8 && <p className="mt-2 text-[12px] text-slate-500">and {rows.length - 8} more on the <Link to="/blocked" className="text-teal-600 hover:underline dark:text-teal-300">Blocked IPs</Link> page.</p>}
             </Card>
         </div>
@@ -218,20 +239,11 @@ export default function BlockedIps() {
     const host = auth.data.host;
     const acl = useAcl();
     const [range, setRange] = useState<Range>("24h");
-    const [stats, setStats] = useState<any>(null);
     const [q, setQ] = useState("");
     const [form, setForm] = useState({ ip: "", scope: "*", ttl: 0 });
 
     const rows = blockRows(acl);
-    const ipsKey = Array.from(new Set(rows.map(r => r.ip))).join(",");
-    const load = useCallback(() => {
-        axios.get(`${host}/analytics/blocked?scaleguard=true&range=${range}${ipsKey ? `&ips=${encodeURIComponent(ipsKey)}` : ""}`, { headers })
-            .then(r => setStats(r.data)).catch(() => setStats({ clients: [], places: [] }));
-    }, [host, headers, range, ipsKey]);
-    useEffect(() => { load(); }, [load]);
-
-    const byIp: Record<string, any> = Object.fromEntries((stats?.clients || []).map((c: any) => [c.ip, c]));
-    const places: Record<string, any> = Object.fromEntries((stats?.places || []).map((c: any) => [c.ip, c]));
+    const { stats, load, byIp, places } = useBlockStats(rows, range);
     const blockedIps = new Set(rows.map(r => r.ip));
     const unlisted = (stats?.clients || []).filter((c: any) => !blockedIps.has(c.ip));   // refused by a rule that's since removed, or a range entry
     const shown = rows.filter(r => {

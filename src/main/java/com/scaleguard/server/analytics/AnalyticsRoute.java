@@ -387,8 +387,13 @@ public class AnalyticsRoute implements RequestRoute {
                 + " LEFT JOIN ip_geo g ON g.ip = b.ip ORDER BY b.refused DESC", p, 1000, 15).records());
         List<Object> ips = new ArrayList<>();
         for (String ip : q.getOrDefault("ips", "").split(",")) if (!ip.isBlank() && ips.size() < 1000) ips.add(ip.trim());
-        out.put("places", ips.isEmpty() ? List.of() : store.query("SELECT ip, city, region, country, country_code, org FROM ip_geo WHERE ip IN ("
-                + String.join(", ", java.util.Collections.nCopies(ips.size(), "?")) + ")", ips, 1000, 15).records());
+        List<Map<String, Object>> places = ips.isEmpty() ? List.of() : store.query("SELECT ip, city, region, country, country_code, org FROM ip_geo WHERE ip IN ("
+                + String.join(", ", java.util.Collections.nCopies(ips.size(), "?")) + ")", ips, 1000, 15).records();
+        out.put("places", places);
+        // A block added from the console may be for an IP never seen in traffic: look it up now so its place shows next time.
+        java.util.Set<Object> found = new java.util.HashSet<>();
+        for (Map<String, Object> g : places) found.add(g.get("ip"));
+        for (Object ip : ips) if (!found.contains(ip)) GeoIp.lookupSoon((String) ip);
         out.put("range", range);
         return out;
     }

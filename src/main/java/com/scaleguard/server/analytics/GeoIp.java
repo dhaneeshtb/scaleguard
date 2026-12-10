@@ -79,6 +79,13 @@ public final class GeoIp {
         for (AccessRecord r : rows) offer(r.clientIp);
     }
 
+    /** Queue one IP for a lookup (when GeoIP is on), e.g. a blocked IP that never reached the access log. */
+    static void lookupSoon(String ip) {
+        if (!settings.enabled()) return;
+        if (!started) start();
+        offer(ip);
+    }
+
     static void offer(String ip) {
         if (ip == null || known.contains(ip) || !isPublic(ip) || !pending.add(ip)) return;
         if (!queue.offer(ip)) pending.remove(ip);   // full: it'll be offered again the next time it's seen

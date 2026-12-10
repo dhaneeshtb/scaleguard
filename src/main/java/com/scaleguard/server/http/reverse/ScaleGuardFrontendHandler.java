@@ -224,7 +224,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         if (DefaultResponseHandler.getInstance().handle(ctx, null, msg) && unrouted != null) {
           // nothing answered it but the fallback: a host or path with no route (a wrong hostname, a scanner, a crawler
           // following an old link) — logged so it shows in analytics and SEO; the admin UI and API are never logged
-          unrouted.finish(200, AccessRecord.NO_ROUTE);
+          unrouted.finish(DefaultResponseHandler.unroutedStatus(msg), AccessRecord.NO_ROUTE);
         }
       } else {
         com.scaleguard.server.security.oauth.OAuthGuard.Result auth = ScaleguardClientAuthHandler.check(ts);

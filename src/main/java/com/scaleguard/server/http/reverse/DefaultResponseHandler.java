@@ -48,6 +48,13 @@ public class DefaultResponseHandler {
     }
 
     /** Answers requests no route matched. Returns true when nothing here served it either (the welcome fallback). */
+    /** The status a request with no route and no built-in endpoint gets: 200 for "/" (load balancer checks), else 403. */
+    public static int unroutedStatus(Object msg) {
+        if (!(msg instanceof HttpRequest r)) return 403;
+        String path = r.uri().split("\\?", 2)[0];
+        return path.isEmpty() || path.equals("/") ? 200 : 403;
+    }
+
     public boolean handle(final ChannelHandlerContext ctx, SourceSystem sourceSystem, Object msg) {
         if (msg instanceof HttpRequest) {
             HttpRequest request = (HttpRequest) msg;
@@ -178,9 +185,13 @@ public class DefaultResponseHandler {
             }
         }
 
-        ByteBuf content = Unpooled.copiedBuffer("Welcome to Scaleguard!", CharsetUtil.UTF_8);
-        FullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK, content);
-        response.headers().set(HttpHeaderNames.CONTENT_TYPE, "text/html");
+        // No route and no built-in endpoint: refuse it (a 200 told scanners probing /.env or /.aws/credentials that
+        // something answered). "/" keeps its 200: load balancers and probes check it by default.
+        boolean root = unroutedStatus(msg) == 200;
+        ByteBuf content = Unpooled.copiedBuffer(root ? "Welcome to Scaleguard!" : "Forbidden", CharsetUtil.UTF_8);
+        FullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1,
+                root ? HttpResponseStatus.OK : HttpResponseStatus.FORBIDDEN, content);
+        response.headers().set(HttpHeaderNames.CONTENT_TYPE, root ? "text/html" : "text/plain; charset=utf-8");
         response.headers().set(HttpHeaderNames.CONTENT_LENGTH, content.readableBytes());
         ctx.writeAndFlush(response).addListener(new ChannelFutureListener() {
             @Override

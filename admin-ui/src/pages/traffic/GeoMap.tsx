@@ -4,10 +4,12 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { ScatterplotLayer } from "@deck.gl/layers";
-import { FiExternalLink, FiGlobe, FiRefreshCw, FiSettings, FiX } from "react-icons/fi";
+import { FiExternalLink, FiGlobe, FiRefreshCw, FiSettings, FiSlash, FiX } from "react-icons/fi";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import useThemeContext from "../../contexts/Themeprovider";
 import { Card, Field, PageHeader, Pill, Segmented, Stat, ToggleRow, fmt, inputCls } from "../../components/ui/controls";
+import { Acl, BlockMenu, useAcl } from "../protection/blocking";
 
 type Range = "15m" | "1h" | "6h" | "24h" | "7d" | "30d";
 const RANGES = (["15m", "1h", "6h", "24h", "7d", "30d"] as Range[]).map(r => ({ value: r, label: r }));
@@ -20,8 +22,11 @@ interface GeoStatus {
 interface Place {
     lat: number; lon: number; city: string | null; region: string | null; country: string | null; countryCode: string | null;
     requests: number; ips: number; errors4xx: number; errors5xx: number; blocked: number; lastSeen: number;
-    hosts: string[]; apis: string[]; topIps: string[]; orgs: (string | null)[];
+    hosts: string[]; apis: string[]; topIps: string[]; orgs: (string | null)[]; allIps?: string[];
 }
+// shortcut: matches exact IPs only, not a blocked CIDR range; upgrade if ranges get blocked often.
+const isBlocked = (acl: Acl, ip: string) => acl.everywhere(ip) || acl.routesDenying(ip).length > 0;
+const blockedIn = (acl: Acl, p: Place) => (p.allIps || p.topIps || []).filter(ip => isBlocked(acl, ip));
 
 // Free vector basemaps from CARTO (OpenStreetMap data); no key needed.
 const STYLE = {
@@ -49,6 +54,8 @@ export default function GeoMap() {
     const [loading, setLoading] = useState(false);
     const [sel, setSel] = useState<Place | null>(null);
     const [showSettings, setShowSettings] = useState(false);
+    const [onlyBlocked, setOnlyBlocked] = useState(false);
+    const acl = useAcl();
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -63,11 +70,14 @@ export default function GeoMap() {
             .then(r => setSources(Array.isArray(r.data?.sourcesystems) ? r.data.sourcesystems : []))
             .catch(() => setSources([]));
     }, [host, headers]);
-    useEffect(() => setSel(null), [source, range]);   // a selected place may not exist in the new view
+    useEffect(() => setSel(null), [source, range, onlyBlocked]);   // a selected place may not exist in the new view
     useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
 
     const geoip = data?.geoip;
-    const places = useMemo(() => data?.places || [], [data]);
+    const allPlaces = useMemo(() => data?.places || [], [data]);
+    // places with a client IP that is blocked now (everywhere or on a route)
+    const blockedPlaces = useMemo(() => new Set(allPlaces.filter(p => blockedIn(acl, p).length)), [allPlaces, acl.data]);   // acl itself is new each render
+    const places = useMemo(() => onlyBlocked ? allPlaces.filter(p => blockedPlaces.has(p)) : allPlaces, [allPlaces, blockedPlaces, onlyBlocked]);
     const t = data?.totals;
 
     return (
@@ -80,6 +90,8 @@ export default function GeoMap() {
                         {sources.map(s => <option key={s.id} value={s.id}>{s.name || `${s.host}:${s.port}`}</option>)}
                     </select>
                     <Segmented id="geo-range" value={range} options={RANGES} onChange={setRange} size="sm" />
+                    <button type="button" className={`${btn} ${onlyBlocked ? "!border-rose-400/60 !text-rose-600 dark:!text-rose-300" : ""}`} aria-pressed={onlyBlocked}
+                        onClick={() => setOnlyBlocked(b => !b)} title="Show only places with a blocked client IP"><FiSlash /> Blocked only</button>
                     <button type="button" className={btn} onClick={load} disabled={loading} aria-label="Refresh"><FiRefreshCw className={loading ? "animate-spin" : ""} /></button>
                     <button type="button" className={btn} onClick={() => setShowSettings(s => !s)}><FiSettings /> IP location</button>
                 </div>} />
@@ -91,6 +103,7 @@ export default function GeoMap() {
                 </p>
             )}
             {error && <p className="mb-4 text-[13px] text-rose-600 dark:text-rose-300">{error}</p>}
+            {acl.dialog}
 
             {t && (
                 <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -105,14 +118,15 @@ export default function GeoMap() {
 
             <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
                 <div className="relative h-[560px] overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10">
-                    <PlacesMap places={places} dark={theme !== "light"} selected={sel} onSelect={setSel} />
+                    <PlacesMap places={places} blocked={blockedPlaces} dark={theme !== "light"} selected={sel} onSelect={setSel} />
                     {!places.length && data && (
                         <div className="pointer-events-none absolute inset-x-0 top-4 mx-auto w-fit rounded-xl bg-white/90 px-4 py-2 text-[12.5px] text-slate-600 shadow dark:bg-slate-900/90 dark:text-slate-300">
-                            {!geoip?.enabled ? "Turn on IP location to place requests on the map." : "No located requests in this range yet."}
+                            {!geoip?.enabled ? "Turn on IP location to place requests on the map." : onlyBlocked ? "No requests from blocked IPs in this range." : "No located requests in this range yet."}
                         </div>
                     )}
+                    <Legend />
                 </div>
-                {sel ? <PlaceDetail p={sel} onClose={() => setSel(null)} /> : (
+                {sel ? <PlaceDetail p={sel} acl={acl} onClose={() => setSel(null)} /> : (
                     <Card title="Top places" className="max-h-[560px] overflow-auto">
                         {!places.length && <p className="text-[12.5px] text-slate-500">Nothing yet.</p>}
                         <ul className="space-y-1">
@@ -121,6 +135,7 @@ export default function GeoMap() {
                                     <button type="button" onClick={() => setSel(p)} className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-white/[0.04]">
                                         <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: `rgb(${color(p).slice(0, 3).join(",")})` }} />
                                         <span className="min-w-0 flex-1 truncate text-[12.5px] text-slate-700 dark:text-slate-200">{placeName(p)}</span>
+                                        {blockedPlaces.has(p) && <FiSlash className="shrink-0 text-rose-500" aria-label="Has blocked IPs" />}
                                         <span className="text-[12px] tabular-nums text-slate-500">{fmt(p.requests)}</span>
                                     </button>
                                 </li>
@@ -133,7 +148,7 @@ export default function GeoMap() {
     );
 }
 
-function PlacesMap({ places, dark, selected, onSelect }: { places: Place[]; dark: boolean; selected: Place | null; onSelect: (p: Place | null) => void }) {
+function PlacesMap({ places, blocked, dark, selected, onSelect }: { places: Place[]; blocked: Set<Place>; dark: boolean; selected: Place | null; onSelect: (p: Place | null) => void }) {
     const el = useRef<HTMLDivElement>(null);
     const map = useRef<maplibregl.Map | null>(null);
     const overlay = useRef<MapboxOverlay | null>(null);
@@ -157,9 +172,11 @@ function PlacesMap({ places, dark, selected, onSelect }: { places: Place[]; dark
             layers: [new ScatterplotLayer<Place>({
                 id: "places", data: places, pickable: true, stroked: true, radiusUnits: "pixels",
                 getPosition: p => [p.lon, p.lat], getRadius: p => 4 + 26 * Math.sqrt(p.requests / max),
-                getFillColor: color, getLineColor: p => p === selected ? [255, 255, 255, 255] : [255, 255, 255, 90],
-                getLineWidth: p => p === selected ? 2 : 1, lineWidthUnits: "pixels",
-                updateTriggers: { getLineColor: selected, getLineWidth: selected },
+                getFillColor: color,
+                // a red ring marks a place with a blocked client IP
+                getLineColor: p => p === selected ? [255, 255, 255, 255] : blocked.has(p) ? [244, 63, 94, 255] : [255, 255, 255, 90],
+                getLineWidth: p => p === selected ? 2 : blocked.has(p) ? 3 : 1, lineWidthUnits: "pixels",
+                updateTriggers: { getLineColor: [selected, blocked], getLineWidth: [selected, blocked] },
                 onClick: info => onSelect((info.object as Place) || null),
             })],
             getTooltip: ({ object }: any) => object && {
@@ -167,13 +184,25 @@ function PlacesMap({ places, dark, selected, onSelect }: { places: Place[]; dark
                 style: { fontSize: "12px", borderRadius: "8px", padding: "6px 8px" },
             },
         });
-    }, [places, selected, onSelect]);
+    }, [places, blocked, selected, onSelect]);
 
     useEffect(() => {
         if (selected && map.current) map.current.flyTo({ center: [selected.lon, selected.lat], zoom: Math.max(map.current.getZoom(), 4), speed: 1.4 });
     }, [selected]);
 
     return <div ref={el} className="h-full w-full" aria-label="Map of request locations" role="region" />;
+}
+
+function Legend() {
+    const dot = (bg: string, ring?: boolean) => <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: bg, boxShadow: ring ? "0 0 0 2px rgb(244,63,94)" : undefined }} />;
+    return (
+        <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-white/90 px-2.5 py-1.5 text-[11px] text-slate-600 shadow dark:bg-slate-900/85 dark:text-slate-300">
+            <span className="flex items-center gap-1.5">{dot("rgb(45,212,191)")} Healthy</span>
+            <span className="flex items-center gap-1.5">{dot("rgb(245,158,11)")} Many 4xx</span>
+            <span className="flex items-center gap-1.5">{dot("rgb(244,63,94)")} 5xx or refused</span>
+            <span className="flex items-center gap-1.5">{dot("transparent", true)} Has a blocked IP</span>
+        </div>
+    );
 }
 
 function List({ title, items }: { title: string; items: (string | null)[] }) {
@@ -187,7 +216,9 @@ function List({ title, items }: { title: string; items: (string | null)[] }) {
     );
 }
 
-function PlaceDetail({ p, onClose }: { p: Place; onClose: () => void }) {
+function PlaceDetail({ p, acl, onClose }: { p: Place; acl: Acl; onClose: () => void }) {
+    const blocked = blockedIn(acl, p);
+    const ips = Array.from(new Set([...blocked, ...(p.topIps || [])]));   // blocked IPs first, so they're never cut off
     return (
         <Card title={placeName(p)} className="max-h-[560px] overflow-auto"
             right={<button type="button" aria-label="Close" className={btn} onClick={onClose}><FiX /></button>}>
@@ -196,12 +227,28 @@ function PlaceDetail({ p, onClose }: { p: Place; onClose: () => void }) {
                 <Pill tone="muted">{fmt(p.ips)} IPs</Pill>
                 {p.errors4xx > 0 && <Pill tone="warn">{fmt(p.errors4xx)} 4xx</Pill>}
                 {p.errors5xx > 0 && <Pill tone="bad">{fmt(p.errors5xx)} 5xx</Pill>}
-                {p.blocked > 0 && <Pill tone="bad">{fmt(p.blocked)} blocked</Pill>}
+                {p.blocked > 0 && <Pill tone="bad">{fmt(p.blocked)} refused</Pill>}
+                {blocked.length > 0 && <Pill tone="bad">{fmt(blocked.length)} blocked IP{blocked.length === 1 ? "" : "s"}</Pill>}
             </div>
             <div className="space-y-4">
                 <List title="Systems (hosts)" items={p.hosts} />
                 <List title="APIs" items={p.apis} />
-                <List title="Client IPs" items={p.topIps} />
+                <div>
+                    <p className="sg-eyebrow mb-1.5">Client IPs</p>
+                    <ul className="space-y-1">
+                        {ips.map(ip => {
+                            const routes = acl.routesDenying(ip).length;
+                            return (
+                                <li key={ip} className="flex items-center gap-2">
+                                    <span className="min-w-0 flex-1 break-all font-mono text-[12px] text-slate-700 dark:text-slate-200">{ip}</span>
+                                    {acl.everywhere(ip) ? <Pill tone="bad">blocked</Pill> : routes > 0 && <Pill tone="warn">blocked on {routes} route{routes === 1 ? "" : "s"}</Pill>}
+                                    <BlockMenu ip={ip} acl={acl} />
+                                </li>
+                            );
+                        })}
+                    </ul>
+                    {p.ips > ips.length && <p className="mt-1.5 text-[11.5px] text-slate-500">Top {ips.length} of {fmt(p.ips)} IPs. <Link to="/blocked" className="text-teal-600 hover:underline dark:text-teal-300">Blocked IPs</Link> blocks any IP or range.</p>}
+                </div>
                 <List title="Network" items={p.orgs} />
                 <p className="text-[11.5px] text-slate-500">Last request {new Date(p.lastSeen).toLocaleString()}</p>
             </div>

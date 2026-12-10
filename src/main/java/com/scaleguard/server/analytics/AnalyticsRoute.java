@@ -402,9 +402,10 @@ public class AnalyticsRoute implements RequestRoute {
                 SELECT g.lat, g.lon, any_value(g.city) AS city, any_value(g.region) AS region, any_value(g.country) AS country,
                        any_value(g.country_code) AS countryCode, count(*) AS requests, count(DISTINCT r.client_ip) AS ips,
                        count_if(r.status >= 400 AND r.status < 500) AS errors4xx, count_if(r.status >= 500) AS errors5xx,
-                       count_if(r.outcome IN ('waf_blocked', 'rate_limited')) AS blocked, max(r.ts_ms) AS lastSeen,
+                       count_if(r.outcome IN ('waf_blocked', 'rate_limited', 'ip_blocked')) AS blocked, max(r.ts_ms) AS lastSeen,
                        approx_top_k(r.host, 5) AS hosts, approx_top_k(r.method || ' ' || r.path, 5) AS apis,
-                       approx_top_k(r.client_ip, 5) AS topIps, approx_top_k(g.org, 3) AS orgs
+                       approx_top_k(r.client_ip, 5) AS topIps, approx_top_k(g.org, 3) AS orgs,
+                       list_slice(list(DISTINCT r.client_ip), 1, 200) AS allIps
                 FROM access_log_raw r JOIN ip_geo g ON g.ip = r.client_ip""" + w + """
                  AND g.lat IS NOT NULL GROUP BY g.lat, g.lon ORDER BY requests DESC LIMIT 5000""", p, 5000, 20).records());
         Map<String, Object> t = store.query("SELECT count(*) AS requests, count(g.lat) AS located, count(DISTINCT r.client_ip) AS ips,"

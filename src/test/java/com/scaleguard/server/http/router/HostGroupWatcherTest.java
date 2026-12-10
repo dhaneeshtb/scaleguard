@@ -58,4 +58,16 @@ public class HostGroupWatcherTest {
         h.setHealthIntervalSeconds(5);                                    // a shorter interval applies straight away
         org.junit.Assert.assertTrue(HostGroupWatcher.due(h, t + 5_000));
     }
+
+    @Test
+    public void healthyStatusCodes() {
+        org.junit.Assert.assertTrue(HostGroupWatcher.statusOk(null, 204));           // blank: any 2xx
+        org.junit.Assert.assertFalse(HostGroupWatcher.statusOk("", 301));
+        org.junit.Assert.assertTrue(HostGroupWatcher.statusOk("200-399", 301));
+        org.junit.Assert.assertFalse(HostGroupWatcher.statusOk("200-399", 404));
+        org.junit.Assert.assertTrue(HostGroupWatcher.statusOk(" 200, 401 ", 401));   // e.g. a status page behind a login
+        org.junit.Assert.assertFalse(HostGroupWatcher.statusOk("200,401", 204));     // only what's listed
+        org.junit.Assert.assertTrue(HostGroupWatcher.statusOk("abc", 200));          // nothing valid: back to 2xx
+        org.junit.Assert.assertFalse(HostGroupWatcher.statusOk("abc", 500));
+    }
 }

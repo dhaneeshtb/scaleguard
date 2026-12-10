@@ -100,8 +100,8 @@ public class HostGroupWatcher {
         } else {
             try {
                 int code = statusOf(url);
-                ok = code >= 200 && code < 300;
-                if (!ok) why = "HTTP " + code;
+                ok = statusOk(hg.getHealthStatuses(), code);
+                if (!ok) why = "HTTP " + code + ", expected " + (blank(hg.getHealthStatuses()) ? "2xx" : hg.getHealthStatuses().trim());
             } catch (Exception e) {
                 ok = false;
                 why = e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
@@ -111,6 +111,28 @@ public class HostGroupWatcher {
         hg.setReachable(ok);
         if (was && !ok) logger.error("Health check failed for {} ({}) — host taken out of rotation", url, why);
         else if (!was && ok) logger.info("Health check passing again for {} — host back in rotation", url);
+    }
+
+    private static boolean blank(String s) { return s == null || s.isBlank(); }
+
+    /**
+     * Whether {@code code} is healthy under {@code spec}: comma-separated codes and ranges ("200", "200,204", "200-399").
+     * Blank, or nothing valid in it, means any 2xx, so a typo can't take every server out of rotation.
+     */
+    static boolean statusOk(String spec, int code) {
+        boolean any = false;
+        if (!blank(spec)) {
+            for (String part : spec.split(",")) {
+                String[] r = part.trim().split("-", 2);
+                try {
+                    int lo = Integer.parseInt(r[0].trim()), hi = r.length > 1 ? Integer.parseInt(r[1].trim()) : lo;
+                    if (lo < 100 || hi > 599 || lo > hi) continue;
+                    any = true;
+                    if (code >= lo && code <= hi) return true;
+                } catch (NumberFormatException ignored) { }
+            }
+        }
+        return !any && code >= 200 && code < 300;
     }
 
     /** Status code of a GET, reading at most a little of the body; short timeouts for health probes. */

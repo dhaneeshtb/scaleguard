@@ -200,6 +200,11 @@ public class HostGroup {
     /** Seconds between active health checks of this server; null or <= 0 = the default (10 s, -Dhost.health.interval.seconds). */
     private Integer healthIntervalSeconds;
     public Integer getHealthIntervalSeconds() { return healthIntervalSeconds; }
+
+    /** Status codes that count as healthy, e.g. "200", "200,204" or "200-399"; blank = any 2xx. */
+    private String healthStatuses;
+    public String getHealthStatuses() { return healthStatuses; }
+    public void setHealthStatuses(String v) { this.healthStatuses = v; }
     public void setHealthIntervalSeconds(Integer v) { this.healthIntervalSeconds = v; }
 
     /** When the last health check of this server started, and whether one is running (runtime state, never stored). */

@@ -706,6 +706,9 @@ function validate(type: EntityType, o: any): Record<string, string> {
         if (asText(o.priority) !== "" && !/^-?\d+$/.test(asText(o.priority))) e.priority = "Use a whole number.";
         const hi = asText(o.healthIntervalSeconds);
         if (hi !== "" && hi !== "-1" && !(/^\d+$/.test(hi) && +hi >= 1 && +hi <= 3600)) e.healthIntervalSeconds = "Use 1 to 3600 seconds.";
+        const hs = asText(o.healthStatuses).trim();
+        if (hs && !hs.split(",").every(p => { const m = p.trim().match(/^(\d{3})(?:\s*-\s*(\d{3}))?$/); return !!m && +m[1] >= 100 && +(m[2] || m[1]) <= 599 && +m[1] <= +(m[2] || m[1]); }))
+            e.healthStatuses = "Use status codes or ranges from 100 to 599, like 200, 204 or 200-399.";
     }
     return e;
 }
@@ -1224,6 +1227,12 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 <Field label="Check every" htmlFor="f-healthint" error={err("healthIntervalSeconds")} hint={asText(draft.health).trim() ? "How often the path is called, 1 to 3600 seconds. Blank = every 10 seconds." : "Set a health check path to use this."}>
                     <OptionalNumber id="f-healthint" value={draft.healthIntervalSeconds} onChange={v => set("healthIntervalSeconds", v)} placeholder="10" unit="seconds" />
                 </Field>
+                {(asText(draft.scheme) || "https").toLowerCase() !== "tcp" && (
+                    <Field label="Healthy status codes" htmlFor="f-healthcodes" span={2} error={err("healthStatuses")}
+                        hint={asText(draft.health).trim() ? "Responses that count as healthy: codes or ranges, like 200, 204 or 200-399. Blank = any 2xx." : "Set a health check path to use this."}>
+                        <TextInput id="f-healthcodes" value={draft.healthStatuses} onChange={v => set("healthStatuses", v)} placeholder="200-299" mono error={!!err("healthStatuses")} />
+                    </Field>
+                )}
             </Section>
 
             <Section id="sec-group" icon={FiGitBranch} title="Group & role" description="Which group this server joins and whether it takes traffic now.">

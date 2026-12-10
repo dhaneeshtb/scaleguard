@@ -15,7 +15,8 @@ const hostgroupSchema = {
     "maxConns": -1,
     "maxFails": -1,
     "failTimeoutSeconds": -1,
-    "healthIntervalSeconds": -1
+    "healthIntervalSeconds": -1,
+    "healthStatuses": ""
 }
 
 

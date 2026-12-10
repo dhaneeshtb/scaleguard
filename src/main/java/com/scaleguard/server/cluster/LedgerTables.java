@@ -145,7 +145,7 @@ public final class LedgerTables {
         return n;
     }
 
-    private static String rowJson(ResultSet rs, Spec s) throws Exception {
+    static String rowJson(ResultSet rs, Spec s) throws Exception {
         ResultSetMetaData md = rs.getMetaData();
         ObjectNode o = JSON.object();
         for (int i = 1; i <= md.getColumnCount(); i++) {
@@ -241,7 +241,7 @@ public final class LedgerTables {
         }
     }
 
-    private static Set<String> columns(Connection c, String table) throws Exception {
+    static Set<String> columns(Connection c, String table) throws Exception {
         Set<String> cols = COLUMNS.get(table);
         if (cols != null) return cols;
         Set<String> out = new LinkedHashSet<>();

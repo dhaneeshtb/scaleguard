@@ -44,6 +44,7 @@ public class RequestRoutingContexts {
         routesMap.put("traffic",new com.scaleguard.server.analytics.TrafficRoute());
         routesMap.put("functions",new com.scaleguard.server.functions.FunctionRoute());
         routesMap.put("cluster",new com.scaleguard.server.cluster.ClusterRoute());
+        routesMap.put("backup",new com.scaleguard.server.cluster.BackupRoute());
 
 
 

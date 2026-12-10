@@ -35,6 +35,7 @@ const GeoMap = React.lazy(() => import('./pages/traffic/GeoMap'));
 import Mirrors from './pages/traffic/Mirrors';
 import Seo from './pages/traffic/Seo';
 import Cluster from './pages/platform/Cluster';
+import Backup from './pages/platform/Backup';
 import Functions from './pages/platform/Functions';
 
 function App() {
@@ -73,6 +74,7 @@ function App() {
                     <Route path="/mirrors" element={<Mirrors />} />
                     <Route path="/seo" element={<Seo />} />
                     <Route path="/cluster" element={<Cluster />} />
+                    <Route path="/backup" element={<Backup />} />
                     <Route path="/functions" element={<Functions />} />
                   </Routes>
                 </Layout>

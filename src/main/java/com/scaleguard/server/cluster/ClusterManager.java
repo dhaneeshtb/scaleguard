@@ -199,6 +199,16 @@ public final class ClusterManager {
         listeners.computeIfAbsent(scope, k -> new CopyOnWriteArrayList<>()).add(reload);
     }
 
+    /** Every scope a reload hook is registered for. */
+    Set<String> scopes() {
+        return new LinkedHashSet<>(listeners.keySet());
+    }
+
+    /** Runs every reload hook on this node now (a restore replaced the configuration underneath all of them). */
+    void reloadAllLocal(String from) {
+        fire(scopes(), from);
+    }
+
     /** Supplies the metrics published with each heartbeat. */
     public void metrics(Supplier<Map<String, Object>> supplier) {
         this.metrics = supplier == null ? Map::of : supplier;

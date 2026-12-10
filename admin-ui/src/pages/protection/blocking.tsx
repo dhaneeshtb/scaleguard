@@ -14,7 +14,7 @@ import { Kpi } from "../traffic/Analytics";
  * any other work. Every block and unblock asks for confirmation first.
  */
 
-interface Ask { title: string; body: React.ReactNode; action: string; danger: boolean; run: () => Promise<void> }
+export interface Ask { title: string; body: React.ReactNode; action: string; danger: boolean; run: () => Promise<void>; icon?: React.ElementType; busyLabel?: string }
 
 /** The block lists (GET /ratelimit) and the actions that change them; render `dialog` once on the page. */
 export function useAcl() {
@@ -71,7 +71,8 @@ function ttlLabel(s: number) {
     return s % 86400 === 0 ? `${s / 86400} day${s > 86400 ? "s" : ""}` : `${s / 3600} hour${s > 3600 ? "s" : ""}`;
 }
 
-function Confirm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
+export function Confirm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
+    const Icon = ask.icon || FiSlash;
     const [busy, setBusy] = useState(false);
     useEffect(() => {
         const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -84,14 +85,14 @@ function Confirm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
             <div role="alertdialog" aria-modal="true" aria-labelledby="sg-confirm-title" onClick={e => e.stopPropagation()}
                 className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-slate-900">
                 <h2 id="sg-confirm-title" className="flex items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-white">
-                    <FiSlash className={ask.danger ? "text-rose-500" : "text-teal-500"} aria-hidden />{ask.title}
+                    <Icon className={ask.danger ? "text-rose-500" : "text-teal-500"} aria-hidden />{ask.title}
                 </h2>
                 <p className="mt-2 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">{ask.body}</p>
                 <div className="mt-5 flex justify-end gap-2">
                     <button type="button" onClick={onClose} className="h-9 rounded-xl border border-slate-200 px-3 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">Cancel</button>
                     <button type="button" autoFocus disabled={busy} onClick={go}
                         className={`h-9 rounded-xl px-3 text-[12.5px] font-semibold disabled:opacity-50 ${ask.danger ? "bg-rose-500 text-white hover:bg-rose-600" : "bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 hover:brightness-110"}`}>
-                        {busy ? "Saving…" : ask.action}
+                        {busy ? ask.busyLabel || "Saving…" : ask.action}
                     </button>
                 </div>
             </div>

@@ -61,8 +61,23 @@ public class HostGroupWatcher {
         });
     }
 
+    /**
+     * The URL to probe: the health setting as is when it's a full URL, otherwise a path on the server itself
+     * (scheme://host:port/path), which is what the console asks for ("/healthz"). Null when there's no check.
+     */
+    static String healthUrl(HostGroup hg) {
+        String h = hg.getHealth();
+        if (h == null || h.isBlank()) return null;
+        h = h.trim();
+        if (h.regionMatches(true, 0, "http://", 0, 7) || h.regionMatches(true, 0, "https://", 0, 8)) return h;
+        String scheme = hg.getScheme() == null || hg.getScheme().isBlank() || "tcp".equalsIgnoreCase(hg.getScheme()) ? "http" : hg.getScheme().toLowerCase(java.util.Locale.ROOT);
+        String host = hg.getHost() != null && hg.getHost().contains(":") && !hg.getHost().startsWith("[") ? "[" + hg.getHost() + "]" : hg.getHost();
+        String port = hg.getPort() == null || hg.getPort().isBlank() ? "" : ":" + hg.getPort().trim();
+        return scheme + "://" + host + port + (h.startsWith("/") ? h : "/" + h);
+    }
+
     private static void probe(HostGroup hg) {
-        String url = hg.getHealth();
+        String url = healthUrl(hg);
         boolean ok;
         String why = null;
         if (url == null || url.isEmpty()) {

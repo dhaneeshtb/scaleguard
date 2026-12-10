@@ -342,6 +342,14 @@ public class DefaultResponseHandler {
         return null;
     }
 
+    /** Adds each host's live health ("reachable": health check passing and not ejected) to its JSON; it isn't stored, so it isn't serialised. */
+    private static void withHealth(JsonNode json, List<HostGroup> hosts) {
+        if (json == null || !json.isArray() || hosts == null) return;
+        for (int i = 0; i < hosts.size() && i < json.size(); i++) {
+            if (json.get(i) instanceof ObjectNode o) o.put("reachable", hosts.get(i).isReachable());
+        }
+    }
+
     public void handleConfig(final ChannelHandlerContext ctx,String type,String params[]) {
         ObjectNode finalObject = LocalSystemLoader.mapper.createObjectNode();
         if(type==null||"sourcesystems".equalsIgnoreCase(type)) {
@@ -359,6 +367,8 @@ public class DefaultResponseHandler {
                 ss = ss.stream().filter(s->s.getId().equalsIgnoreCase(id)).collect(Collectors.toList());
             }
             JsonNode sourceSystems = LocalSystemLoader.mapper.valueToTree(ss);
+            int i = 0;
+            for (TargetSystem t : ss) withHealth(sourceSystems.get(i++).get("hostGroups"), t.getHostGroups());
             finalObject.set("targetsystems", sourceSystems);
         }else if("hostgroups".equalsIgnoreCase(type)) {
             List<HostGroup> ss =   RouteTable.getInstance().getHostGroups();
@@ -367,6 +377,7 @@ public class DefaultResponseHandler {
                 ss = ss.stream().filter(s->s.getId().equalsIgnoreCase(id)).collect(Collectors.toList());
             }
             JsonNode sourceSystems = LocalSystemLoader.mapper.valueToTree(ss);
+            withHealth(sourceSystems, ss);
             finalObject.set("hostgroups", sourceSystems);
         }
         ByteBuf content;

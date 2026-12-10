@@ -375,6 +375,7 @@ WebSockets (for example a dev server's hot reload) work through it.
 - Admin credentials come from `SCALEGUARD_ADMIN_USER` / `SCALEGUARD_ADMIN_PASSWORD`; never hard-code them.
 - Admin API tokens expire (7 days by default, `scaleguard.tokenTtlHours`).
 - `X-Forwarded-For` is only trusted from proxies you list, so client IPs used by the WAF and rate limiter can't be spoofed.
+- Running it for business-critical traffic? [docs/PRODUCTION.md](docs/PRODUCTION.md) lists the risks of an all-in-one gateway and how to reduce them: which features to switch off (DNS, cloud functions, analytics), what can't be switched off (the SafeExpose SSH server on port 2222, the admin UI on the traffic ports) and how to fence it, the garbage collector for low tail latency, and a recommended layout.
 - Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ---

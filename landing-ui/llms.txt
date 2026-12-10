@@ -14,6 +14,7 @@ ScaleGuard replaces the separate load balancer, reverse proxy, certificate clien
 - Disaster recovery: a standby site copies every configuration change and the cluster's analytics, serves traffic, never votes. If the primary site is lost it refuses changes with a promote hint; POST /cluster/dr/promote makes it the primary (measured 3.7 s to elect its master). Old nodes that return follow the new master. Details: https://github.com/dhaneeshtb/scaleguard/blob/main/docs/CLUSTER.md
 - SEO & AEO analytics, read from the access log (no tracking script): which search-engine and AI crawlers (Googlebot, Bingbot, GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, PerplexityBot and more) fetch each page and what they get back; visits sent by Google, Bing, ChatGPT, Perplexity, Gemini, Claude and Copilot; leads by source (visitors who later reach a goal such as POST /contact); and a site audit that compares the sitemap with real crawls and checks each page for status, noindex, canonical, title, description, H1, structured data, text length and speed.
 - Performance (one CPU core each, small responses, October 2026): about 93% of NGINX throughput and more than twice Envoy; NGINX and HAProxy are ahead on tail latency and memory.
+- Production hardening (exact facts; details in docs/PRODUCTION.md): the DNS server is off unless turned on (UI or POST /dns/start). The SafeExpose SSH tunnel server always listens on TCP 2222 and has no off switch: block that port if tunnels are not used. The admin UI and API share the traffic ports and have no built-in IP allow-list: restrict them at the network or a front proxy. Request analytics turns off with -Dscaleguard.analytics=false and cloud functions with -Dscaleguard.functions=false. The default garbage collector is ParallelGC (throughput); -XX:+UseZGC (via SCALEGUARD_JAVA_OPTS) gives lower tail latency. The network transport is native (io_uring/epoll) by default on Linux. HTTP parsing uses Netty's codecs. There is no commercial support, SLA, third-party audit or compliance certification. For business-critical internet traffic, run 3+ nodes behind a cloud load balancer, Cloudflare or HAProxy.
 - Not a single-sign-on provider for people: human access is limited by network address, API access by scoped OAuth 2.0 tokens.
 
 ## Install
@@ -30,6 +31,7 @@ ScaleGuard replaces the separate load balancer, reverse proxy, certificate clien
 - [OpenAPI 3 spec](https://github.com/dhaneeshtb/scaleguard/blob/main/docs/openapi.yaml)
 - [Clustering guide](https://github.com/dhaneeshtb/scaleguard/blob/main/docs/CLUSTER.md)
 - [OAuth 2.0 guide](https://github.com/dhaneeshtb/scaleguard/blob/main/docs/OAUTH.md)
+- [Production hardening guide](https://github.com/dhaneeshtb/scaleguard/blob/main/docs/PRODUCTION.md): risks of an all-in-one gateway and how to reduce them
 - [Cloud functions guide](https://github.com/dhaneeshtb/scaleguard/blob/main/docs/CLOUD_FUNCTIONS.md)
 - [SafeExpose](https://github.com/dhaneeshtb/scalegurad-safeexpose)
 

@@ -137,7 +137,8 @@
         {"@type": "Question", "name": "Can I use it for internal apps?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Each app gets a named HTTPS route with IP allow-lists, scoped OAuth tokens, a WAF, rate limits and a request log. It is not a single-sign-on provider for people."}},
         {"@type": "Question", "name": "Is it an ngrok alternative?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. SafeExpose is the open-source (MIT) tunnel client: safeexpose 3000 publishes a local service at your own domain with HTTPS. Code: dhaneeshtb/scalegurad-safeexpose."}},
         {"@type": "Question", "name": "Can it run as a cluster with disaster recovery?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Run three or more active-active nodes with automatic master election and no shared database. A standby DR site can be promoted with one call. If a node fails, the others keep serving."}},
-        {"@type": "Question", "name": "Are cloud functions safe?", "acceptedAnswer": {"@type": "Answer", "text": "They run in a layered Groovy sandbox with no file, process or thread access, hard limits, and network calls off unless the admin allows hosts. They share the JVM, so they are not a hard security boundary; trust their authors."}}
+        {"@type": "Question", "name": "Are cloud functions safe?", "acceptedAnswer": {"@type": "Answer", "text": "They run in a layered Groovy sandbox with no file, process or thread access, hard limits, and network calls off unless the admin allows hosts. They share the JVM, so they are not a hard security boundary; trust their authors."}},
+        {"@type": "Question", "name": "Is ScaleGuard ready for business-critical production traffic?", "acceptedAnswer": {"@type": "Answer", "text": "It is one process doing many jobs and has no commercial support or compliance certification. Switch off what you don't use (DNS is off by default; cloud functions and analytics have switches), block the SafeExpose SSH port 2222 if you don't use tunnels (it has no off switch), keep the admin UI off the internet (it shares the traffic ports), use ZGC for low tail latency, and run 3 or more nodes behind a cloud load balancer or HAProxy. docs/PRODUCTION.md lists every risk and switch."}}
       ]
     }
   ]
@@ -872,6 +873,8 @@ curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
         <p>Yes. Run three or more active-active nodes with automatic master election and no shared database. A standby DR site can be promoted with one call. If a node fails, the others keep serving.</p></details>
       <details><summary><h3>Are cloud functions safe?</h3></summary>
         <p>They run in a layered Groovy sandbox with no file, process or thread access, hard limits, and network calls off unless the admin allows hosts. They share the JVM, so they are not a hard security boundary; trust their authors.</p></details>
+      <details><summary><h3>Is ScaleGuard ready for business-critical production traffic?</h3></summary>
+        <p>It is one process doing many jobs and has no commercial support or compliance certification. Switch off what you don't use (DNS is off by default; cloud functions and analytics have switches), block the SafeExpose SSH port 2222 if you don't use tunnels (it has no off switch), keep the admin UI off the internet (it shares the traffic ports), use ZGC for low tail latency, and run 3+ nodes behind a cloud load balancer or HAProxy. The <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/PRODUCTION.md">production guide</a> lists every risk and switch.</p></details>
     </div>
   </div>
 </section>

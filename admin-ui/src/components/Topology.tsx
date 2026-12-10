@@ -8,6 +8,7 @@ import ReactFlow, {
     Handle,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
+import { useNavigate } from 'react-router-dom';
 import { FaServer, FaPlug, FaNetworkWired } from 'react-icons/fa';
 
 /* ─── Uniform Node Components with Handles ─── */
@@ -15,7 +16,7 @@ import { FaServer, FaPlug, FaNetworkWired } from 'react-icons/fa';
 function SourceNode({ data }: { data: any }) {
     const hl = data._highlight;
     return (
-        <div className={`w-[200px] min-h-[72px] px-4 py-3 rounded-xl border-2 shadow-md flex flex-col justify-center relative ${hl ? 'border-blue-500 ring-2 ring-blue-400/30 bg-blue-50 dark:bg-blue-900/40' : 'border-blue-300 dark:border-blue-600 bg-white dark:bg-slate-800'}`}>
+        <div title="Open source settings" className={`w-[200px] min-h-[72px] px-4 py-3 rounded-xl border-2 shadow-md flex flex-col justify-center relative cursor-pointer transition hover:-translate-y-0.5 hover:shadow-lg ${hl ? 'border-blue-500 ring-2 ring-blue-400/30 bg-blue-50 dark:bg-blue-900/40' : 'border-blue-300 dark:border-blue-600 bg-white dark:bg-slate-800'}`}>
             <Handle type="target" position={Position.Left} style={{ background: '#3b82f6', width: 8, height: 8, border: '2px solid white' }} />
             <Handle type="source" position={Position.Right} style={{ background: '#3b82f6', width: 8, height: 8, border: '2px solid white' }} />
             <div className="flex items-center gap-2 mb-1">
@@ -33,7 +34,7 @@ function SourceNode({ data }: { data: any }) {
 function TargetNode({ data }: { data: any }) {
     const hl = data._highlight;
     return (
-        <div className={`w-[200px] min-h-[72px] px-4 py-3 rounded-xl border-2 shadow-md flex flex-col justify-center relative ${hl ? 'border-violet-500 ring-2 ring-violet-400/30 bg-violet-50 dark:bg-violet-900/40' : 'border-violet-300 dark:border-violet-600 bg-white dark:bg-slate-800'}`}>
+        <div title="Open target settings" className={`w-[200px] min-h-[72px] px-4 py-3 rounded-xl border-2 shadow-md flex flex-col justify-center relative cursor-pointer transition hover:-translate-y-0.5 hover:shadow-lg ${hl ? 'border-violet-500 ring-2 ring-violet-400/30 bg-violet-50 dark:bg-violet-900/40' : 'border-violet-300 dark:border-violet-600 bg-white dark:bg-slate-800'}`}>
             <Handle type="target" position={Position.Left} style={{ background: '#8b5cf6', width: 8, height: 8, border: '2px solid white' }} />
             <Handle type="source" position={Position.Right} style={{ background: '#8b5cf6', width: 8, height: 8, border: '2px solid white' }} />
             <div className="flex items-center gap-2 mb-1">
@@ -52,7 +53,7 @@ function HostNode({ data }: { data: any }) {
     const hl = data._highlight;
     const online = data.reachable;
     return (
-        <div className={`w-[200px] min-h-[72px] px-4 py-3 rounded-xl border-2 shadow-md flex flex-col justify-center relative ${hl
+        <div title="Open host settings" className={`w-[200px] min-h-[72px] px-4 py-3 rounded-xl border-2 shadow-md flex flex-col justify-center relative cursor-pointer transition hover:-translate-y-0.5 hover:shadow-lg ${hl
             ? (online ? 'border-emerald-500 ring-2 ring-emerald-400/30 bg-emerald-50 dark:bg-emerald-900/40' : 'border-red-500 ring-2 ring-red-400/30 bg-red-50 dark:bg-red-900/40')
             : (online ? 'border-emerald-300 dark:border-emerald-600 bg-white dark:bg-slate-800' : 'border-red-300 dark:border-red-600 bg-white dark:bg-slate-800')
         }`}>
@@ -73,6 +74,9 @@ function HostNode({ data }: { data: any }) {
 }
 
 const nodeTypes = { source: SourceNode, target: TargetNode, host: HostNode };
+
+/** Where clicking a node goes: that item's own settings page. */
+const EDIT: Record<string, string> = { source: 'sourcesystems', target: 'targetsystems', host: 'hostgroups' };
 
 /* ─── Helpers ─── */
 
@@ -128,6 +132,7 @@ interface InlineTopologyProps {
 }
 
 export default function InlineTopology({ context, sources, targets, hostGroups }: InlineTopologyProps) {
+    const navigate = useNavigate();
     const { nodes, edges } = useMemo(() => {
         const nodes: Node[] = [];
         const edges: Edge[] = [];
@@ -232,6 +237,7 @@ export default function InlineTopology({ context, sources, targets, hostGroups }
                 nodes={nodes}
                 edges={edges}
                 nodeTypes={nodeTypes}
+                onNodeClick={(_, n) => { if (n.type && n.data?.id) navigate(`/managehost/${EDIT[n.type]}/${n.data.id}`); }}
                 fitView
                 fitViewOptions={{ padding: 0.2 }}
                 minZoom={0.3}

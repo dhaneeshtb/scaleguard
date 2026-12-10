@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ScaleGuard: Open-Source Load Balancer, WAF &amp; Reverse Proxy</title>
-<meta name="description" content="Free self-hosted gateway: load balancer, reverse proxy, WAF, rate limiting, auto-HTTPS, DNS, tunnels and cloud functions in one JAR with a web UI.">
+<meta name="description" content="Free self-hosted gateway: load balancer, WAF, rate limiting, auto-HTTPS, DNS, tunnels, traffic mirroring, record &amp; replay and SEO/AEO analytics in one JAR.">
 <link rel="canonical" href="https://scaleguard.dev/">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
 <meta name="author" content="ScaleGuard">
@@ -85,6 +85,12 @@
         "Built-in request analytics on DuckDB",
         "SEO and AEO analytics: search-engine and AI crawlers, visits from ChatGPT, Perplexity, Gemini and Google, a site audit and leads by source",
         "Active-active Raft-style clustering without a shared database, with a promotable disaster-recovery site",
+        "Traffic mirroring to a second system, fire-and-forget or durable (DuckDB or Kafka queue, in order, with retries)",
+        "Record and replay of real traffic for migrations, comparing every answer by status and body (JSON-aware)",
+        "Backend failure calendar: per-server failures, slowness, failed health checks and ejections over time",
+        "Visitor map and GeoIP tracking (MaxMind, ipinfo.io, IP2Location.io, ipgeolocation.io and more) with per-place IP blocking",
+        "IP blocking of addresses, networks and CDN edges, permanent or timed, applied on every cluster node",
+        "Backup and restore of the whole configuration and certificates as one zip, applied live",
         "OAuth 2.0 authorization server",
         "Web UI and OpenAPI 3 REST API"
       ],
@@ -138,7 +144,8 @@
         {"@type": "Question", "name": "Is it an ngrok alternative?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. SafeExpose is the open-source (MIT) tunnel client: safeexpose 3000 publishes a local service at your own domain with HTTPS. Code: dhaneeshtb/scalegurad-safeexpose."}},
         {"@type": "Question", "name": "Can it run as a cluster with disaster recovery?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Run three or more active-active nodes with automatic master election and no shared database. A standby DR site can be promoted with one call. If a node fails, the others keep serving."}},
         {"@type": "Question", "name": "Are cloud functions safe?", "acceptedAnswer": {"@type": "Answer", "text": "They run in a layered Groovy sandbox with no file, process or thread access, hard limits, and network calls off unless the admin allows hosts. They share the JVM, so they are not a hard security boundary; trust their authors."}},
-        {"@type": "Question", "name": "Is ScaleGuard ready for business-critical production traffic?", "acceptedAnswer": {"@type": "Answer", "text": "It is one process doing many jobs and has no commercial support or compliance certification. Switch off what you don't use (DNS is off by default; cloud functions and analytics have switches), block the SafeExpose SSH port 2222 if you don't use tunnels (it has no off switch), keep the admin UI off the internet (it shares the traffic ports), use ZGC for low tail latency, and run 3 or more nodes behind a cloud load balancer or HAProxy. docs/PRODUCTION.md lists every risk and switch."}}
+        {"@type": "Question", "name": "Can it mirror or replay production traffic to test a new system?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Mirroring copies live requests to a second system while clients only see the primary's answer, either fire and forget or durably through a DuckDB or Kafka queue delivered in order with retries. Record and replay stores real requests with their responses, sends them to the new system in recorded order and compares every answer by status and body, byte for byte or as JSON with chosen fields such as ids and timestamps ignored."}},
+        {"@type": "Question", "name": "Is ScaleGuard ready for business-critical production traffic?", "acceptedAnswer": {"@type": "Answer", "text": "It is one process doing many jobs and has no commercial support or compliance certification. Switch off what you don't use (DNS is off by default; cloud functions, analytics, the SSH tunnel server and the admin UI have switches), switch off the SafeExpose SSH server and the admin UI where you don't need them, keep the admin API off the internet (it shares the traffic ports), use ZGC for low tail latency, and run 3 or more nodes behind a cloud load balancer or HAProxy. docs/PRODUCTION.md lists every risk and switch."}}
       ]
     }
   ]
@@ -595,7 +602,7 @@ curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
       <article class="card">
         <svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg>
         <h3>Rate limiting &amp; IP rules</h3>
-        <p>Per-client limits, IP allow/deny lists and timed blocks, shared across the cluster.</p>
+        <p>Per-client limits, IP allow/deny lists, and <strong>IP blocking</strong> for an IP, a network or a CDN edge, permanently or for a set time. Blocks apply on every node and answer <code>403</code> before any other work.</p>
       </article>
       <article class="card">
         <svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>
@@ -621,6 +628,31 @@ curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
         <svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>
         <h3>SEO &amp; AEO from your own traffic <span class="flag">new</span></h3>
         <p>See your sites the way <strong>Google, Bing, ChatGPT, Perplexity and Claude</strong> do: which crawlers read which pages and what they got back, how many people each search engine and AI assistant sends, and which of them become <strong>leads</strong>. A one-click <strong>site audit</strong> checks the sitemap against real crawls and flags noindex, wrong canonicals, missing titles, thin pages and missing structured data. No tracking script: it is all read from the requests the gateway already serves.</p>
+      </article>
+      <article class="card c-wide">
+        <svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>
+        <h3>Traffic mirroring <span class="flag">new</span></h3>
+        <p>Copy live requests to a second system while clients only see the primary's answer. Pick a share of traffic, methods and paths. <strong>Fire and forget</strong> or <strong>durable</strong>: queued in DuckDB or Kafka and delivered in order with retries, so a secondary that was down catches up.</p>
+      </article>
+      <article class="card c-wide">
+        <svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg>
+        <h3>Record &amp; replay <span class="flag">new</span></h3>
+        <p>Migrating a system? Record real requests and their responses, replay them against the new one in order, and compare every answer: status, then body, byte for byte or as JSON with ids and timestamps ignored.</p>
+      </article>
+      <article class="card">
+        <svg class="ic" aria-hidden="true"><use href="#i-server"/></svg>
+        <h3>Failure calendar</h3>
+        <p>An X-ray of your backends: every server, slot by slot, with failures, slow responses, failed health checks and their exact errors.</p>
+      </article>
+      <article class="card">
+        <svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg>
+        <h3>Visitor map &amp; GeoIP</h3>
+        <p>Where requests come from, down to the city, with blocked attacks. Block every IP of a place in one step. Bring your own key: MaxMind, ipinfo, IP2Location and more.</p>
+      </article>
+      <article class="card">
+        <svg class="ic" aria-hidden="true"><use href="#i-db"/></svg>
+        <h3>Backup &amp; restore</h3>
+        <p>The whole configuration and certificates as one zip. Restore it live, on any node, with no restart.</p>
       </article>
       <article class="card c-wide">
         <svg class="ic" aria-hidden="true"><use href="#i-network"/></svg>
@@ -833,6 +865,8 @@ curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
           <tr><th scope="row">OWASP CRS with anomaly scoring</th><td class="us"><b class="y">Import in the UI</b></td><td>Module (ModSecurity)</td><td><b class="n">Enterprise</b></td><td><b class="n">No</b></td><td>Plugin</td></tr>
           <tr><th scope="row">Request analytics with SQL</th><td class="us"><b class="y">Built in</b></td><td><b class="n">Logs only</b></td><td><b class="n">Logs only</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
           <tr><th scope="row">SEO &amp; AEO analytics (search and AI crawlers, site audit)</th><td class="us"><b class="y">Built in</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
+          <tr><th scope="row">Traffic mirroring</th><td class="us"><b class="y">Built in, durable option</b></td><td><b class="y">Yes</b></td><td>External agent</td><td><b class="y">Yes</b></td><td><b class="n">No</b></td></tr>
+          <tr><th scope="row">Record &amp; replay with answer comparison</th><td class="us"><b class="y">Built in</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
           <tr><th scope="row">Multi-node config sync, shared rate limits</th><td class="us"><b class="y">Built in</b></td><td><b class="n">NGINX Plus</b></td><td>Partial</td><td><b class="n">Hub</b></td><td><b class="n">No</b></td></tr>
           <tr><th scope="row">Authoritative DNS server</th><td class="us"><b class="y">Yes</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
           <tr><th scope="row">Self-hosted tunnels (ngrok-style)</th><td class="us"><b class="y">Yes</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
@@ -873,8 +907,10 @@ curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
         <p>Yes. Run three or more active-active nodes with automatic master election and no shared database. A standby DR site can be promoted with one call. If a node fails, the others keep serving.</p></details>
       <details><summary><h3>Are cloud functions safe?</h3></summary>
         <p>They run in a layered Groovy sandbox with no file, process or thread access, hard limits, and network calls off unless the admin allows hosts. They share the JVM, so they are not a hard security boundary; trust their authors.</p></details>
+      <details><summary><h3>Can it mirror or replay production traffic to test a new system?</h3></summary>
+        <p>Yes. Mirroring copies live requests to a second system while clients only see the primary's answer, either fire and forget or durably through a DuckDB or Kafka queue delivered in order with retries. Record and replay stores real requests with their responses, sends them to the new system in recorded order and compares every answer by status and body, byte for byte or as JSON with chosen fields such as ids and timestamps ignored.</p></details>
       <details><summary><h3>Is ScaleGuard ready for business-critical production traffic?</h3></summary>
-        <p>It is one process doing many jobs and has no commercial support or compliance certification. Switch off what you don't use (DNS is off by default; cloud functions and analytics have switches), block the SafeExpose SSH port 2222 if you don't use tunnels (it has no off switch), keep the admin UI off the internet (it shares the traffic ports), use ZGC for low tail latency, and run 3+ nodes behind a cloud load balancer or HAProxy. The <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/PRODUCTION.md">production guide</a> lists every risk and switch.</p></details>
+        <p>It is one process doing many jobs and has no commercial support or compliance certification. Switch off what you don't use (DNS is off by default; cloud functions, analytics, the SSH tunnel server and the admin UI have switches), switch off the SafeExpose SSH server and the admin UI where you don't need them, keep the admin API off the internet (it shares the traffic ports), use ZGC for low tail latency, and run 3+ nodes behind a cloud load balancer or HAProxy. The <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/PRODUCTION.md">production guide</a> lists every risk and switch.</p></details>
     </div>
   </div>
 </section>

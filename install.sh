@@ -16,7 +16,7 @@
 #           --from-source  build even when not run from a checkout (needs git, Maven, Java 25)
 #           --uninstall [--purge]   remove it (--purge also deletes ~/.scaleguard: settings, login and data)
 # Everything ScaleGuard keeps is in ~/.scaleguard (set SCALEGUARD_HOME to use <dir>/.scaleguard instead).
-# Environment: SCALEGUARD_URL (tarball location), SCALEGUARD_ADMIN_PASSWORD (otherwise asked, or generated).
+# Environment: SCALEGUARD_URL (scaleguard.jar location; an older .tar.gz package also works), SCALEGUARD_ADMIN_PASSWORD (otherwise asked, or generated).
 set -eu
 
 REPO="dhaneeshtb/scaleguard"
@@ -26,7 +26,7 @@ BIN_DIR="${SCALEGUARD_BIN:-$HOME/.local/bin}"
 HOME_DIR="${SCALEGUARD_HOME:-$HOME}"
 DATA="$HOME_DIR/.scaleguard"
 CONF_DIR="$DATA"
-URL="${SCALEGUARD_URL:-https://github.com/$REPO/releases/latest/download/scaleguard.tar.gz}"
+URL="${SCALEGUARD_URL:-https://github.com/$REPO/releases/latest/download/scaleguard.jar}"
 ADMIN_USER="scaleguard"; HTTP_PORT=""; HTTPS_PORT=""; SERVICE=auto; START=yes; FROM_SOURCE=no; UNINSTALL=no; PURGE=no
 
 say()  { printf '==> %s\n' "$*"; }
@@ -147,19 +147,22 @@ else
   command -v curl >/dev/null 2>&1 || die "curl is required"
   say "Downloading $URL"
   tmp="$(mktemp -d)"
-  if [ -t 2 ]; then curl -fL --connect-timeout 15 --retry 3 --progress-bar "$URL" -o "$tmp/pkg.tar.gz" || fetch_failed=1
-  else curl -fsSL --connect-timeout 15 --retry 3 "$URL" -o "$tmp/pkg.tar.gz" || fetch_failed=1; fi
+  if [ -t 2 ]; then curl -fL --connect-timeout 15 --retry 3 --progress-bar "$URL" -o "$tmp/pkg" || fetch_failed=1
+  else curl -fsSL --connect-timeout 15 --retry 3 "$URL" -o "$tmp/pkg" || fetch_failed=1; fi
   if [ "${fetch_failed:-0}" = 1 ]; then
     die "could not download a release. If none is published yet, install from source:  git clone https://github.com/$REPO.git && cd scaleguard && ./install.sh"
   fi
   if sum="$(curl -fsSL --connect-timeout 15 "$URL.sha256" 2>/dev/null)"; then
-    [ "$(printf '%s' "$sum" | awk '{print $1}')" = "$(sha256_of "$tmp/pkg.tar.gz")" ] || die "checksum mismatch, nothing installed"
+    [ "$(printf '%s' "$sum" | awk '{print $1}')" = "$(sha256_of "$tmp/pkg")" ] || die "checksum mismatch, nothing installed"
     say "Checksum OK"
   else
     warn "no checksum published; skipping verification"
   fi
   rm -rf "$APP.new"; mkdir -p "$APP.new"
-  tar xzf "$tmp/pkg.tar.gz" -C "$APP.new" --strip-components=1 || die "could not unpack the download"
+  case "$URL" in
+    *.tar.gz|*.tgz) tar xzf "$tmp/pkg" -C "$APP.new" --strip-components=1 || die "could not unpack the download" ;;
+    *) mv "$tmp/pkg" "$APP.new/scaleguard.jar" ;;
+  esac
   [ -f "$APP.new/scaleguard.jar" ] || die "the download does not contain scaleguard.jar"
 fi
 [ -x "$BIN_DIR/scaleguard" ] && "$BIN_DIR/scaleguard" stop >/dev/null 2>&1 || true      # stop the old version before replacing it

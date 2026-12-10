@@ -1,5 +1,5 @@
 #!/bin/sh
-# Uploads dist/scaleguard.tar.gz and dist/scaleguard.jar (built by make-release.sh, which calls this at the end) to a GitHub release, replacing the files
+# Uploads dist/scaleguard.jar and its checksum (built by make-release.sh, which calls this at the end) to a GitHub release, replacing the files
 # of the same name. Creates the release when the tag has none. Needs curl, python3 and a token with write access to the repo's contents.
 #
 #   ./publish-release.sh [TAG [FILE...]]   TAG defaults to the release GitHub marks latest (what install.sh and update.sh download);
@@ -10,7 +10,7 @@ cd "$(dirname "$0")"
 REPO="dhaneeshtb/scaleguard"
 TAG="${1:-$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])' 2>/dev/null || echo v1.0.0)}"
 [ $# -gt 0 ] && shift
-FILES="${*:-scaleguard.tar.gz.sha256 scaleguard.tar.gz scaleguard.jar.sha256 scaleguard.jar}"
+FILES="${*:-scaleguard.jar.sha256 scaleguard.jar}"
 echo "Release: $TAG"
 # the token: GH_TOKEN, else the GitHub login git already stores for pushing, else asked for (hidden) in a terminal
 if [ -z "${GH_TOKEN:-}" ]; then
@@ -22,7 +22,7 @@ if [ -z "${GH_TOKEN:-}" ] && [ -t 0 ]; then
 fi
 [ -n "${GH_TOKEN:-}" ] || { echo "No GitHub token: set GH_TOKEN, or log in to GitHub with git (a push asks you once)" >&2; exit 1; }
 
-[ -f dist/scaleguard.tar.gz ] && [ -f dist/scaleguard.tar.gz.sha256 ] && [ -f dist/scaleguard.jar ] && [ -f dist/scaleguard.jar.sha256 ] || { echo "dist/ has no package; run ./make-release.sh" >&2; exit 1; }
+[ -f dist/scaleguard.jar ] && [ -f dist/scaleguard.jar.sha256 ] || { echo "dist/ has no package; run ./make-release.sh" >&2; exit 1; }
 
 # the token goes to curl from a private file, so it never shows in the process list
 HDR="$(mktemp)"; trap 'rm -f "$HDR"' EXIT; chmod 600 "$HDR"

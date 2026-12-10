@@ -73,7 +73,7 @@ the settings in `~/.scaleguard/scaleguard.env` (readable only by you), and start
 folder, `~/.scaleguard`: the settings, the DuckDB files (`cache.duckdb`, `analytics.duckdb`), the SQLite store, certificates and the log. Options: `--port`,
 `--https-port`, `--user`, `--service` (start at login/boot via systemd or launchd), `--uninstall [--purge]`. From a checkout,
 `./install.sh` builds the jar and UI itself (needs Java 25, Maven and Node.js). Maintainers: `./make-release.sh` builds
-`dist/scaleguard.tar.gz` (+ checksum) to attach to a GitHub release, which is what the one-liner downloads.
+`dist/scaleguard.jar` (+ checksum) to attach to a GitHub release, which is what the one-liner downloads.
 
 Or by hand:
 

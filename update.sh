@@ -9,7 +9,7 @@
 # Linux, launchd on macOS; --no-service to skip). If it was running it is restarted on the new version, and if that
 # doesn't start the previous version is put back; if it was stopped it stays stopped.
 # Options are passed to install.sh (e.g. --from-source); the install location is found from the `scaleguard` command.
-# Environment: SCALEGUARD_URL (tarball location), SCALEGUARD_INSTALLER (install.sh location).
+# Environment: SCALEGUARD_URL (scaleguard.jar location), SCALEGUARD_INSTALLER (install.sh location).
 set -eu
 
 REPO="dhaneeshtb/scaleguard"

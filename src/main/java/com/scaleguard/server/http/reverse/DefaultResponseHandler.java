@@ -27,6 +27,12 @@ import java.util.stream.Collectors;
 
 public class DefaultResponseHandler {
 
+    /** -Dscaleguard.adminui=false: don't serve the admin UI; /adminui is answered like any unrouted path. The admin API
+     *  stays on (the cluster and scripts use it). On by default. */
+    static boolean adminUiEnabled() {
+        return !"false".equalsIgnoreCase(com.scaleguard.server.http.utils.AppProperties.get("scaleguard.adminui").trim());
+    }
+
     private static final Logger logger = LoggerFactory.getLogger(DefaultResponseHandler.class);
 
     /** Shared singleton — DefaultResponseHandler has no per-instance mutable state. */
@@ -84,7 +90,7 @@ public class DefaultResponseHandler {
                         com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel())));
                 return false;
             }
-            if(uri.startsWith("/adminui")){
+            if(uri.startsWith("/adminui") && adminUiEnabled()){
 
                 String fileDefault = null;
 

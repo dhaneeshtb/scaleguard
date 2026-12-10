@@ -21,6 +21,16 @@ public class SshServerWithTunnelListener {
     private static final Logger logger = LoggerFactory.getLogger(SshServerWithTunnelListener.class);
     private static int sshPort = 2222;
 
+    /** -Dscaleguard.ssh=false: don't start the SafeExpose SSH server at all (no port 2222). On by default. */
+    public static boolean enabled() {
+        return !"false".equalsIgnoreCase(com.scaleguard.server.http.utils.AppProperties.get("scaleguard.ssh").trim());
+    }
+
+    /** -Dscaleguard.ssh.shell=false: refuse interactive shell sessions; tunnels work the same. On by default. */
+    static boolean shellEnabled() {
+        return !"false".equalsIgnoreCase(com.scaleguard.server.http.utils.AppProperties.get("scaleguard.ssh.shell").trim());
+    }
+
     /** The port tunnel clients connect to; reported by POST /tunnel so clients need no hard-coded port. */
     public static int port() {
         return sshPort;
@@ -42,7 +52,8 @@ public class SshServerWithTunnelListener {
                }
                return tr!=null;
             });
-            sshd.setShellFactory(new ProcessShellFactory("/bin/sh", new String[]{"ls", "-i"}));
+            if (shellEnabled()) sshd.setShellFactory(new ProcessShellFactory("/bin/sh", new String[]{"ls", "-i"}));
+            else logger.info("SSH server: interactive shell off (scaleguard.ssh.shell=false)");
             sshd.setCommandFactory(new CommandFactory() {
                 @Override
                 public Command createCommand(org.apache.sshd.server.channel.ChannelSession channelSession, String s) throws IOException {

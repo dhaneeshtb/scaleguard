@@ -961,7 +961,7 @@ paths:
       tags: [Tunnels]
       summary: Expose a service through an SSH tunnel
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, port: { type: integer }, host: { type: string }, baseDNS: { type: string } } } } } }
-      responses: { '200': { description: Tunnel record }, '500': { description: Could not configure } }
+      responses: { '200': { description: Tunnel record }, '500': { description: Could not configure }, '503': { description: 'SafeExpose tunnels switched off (-Dscaleguard.ssh=false)' } }
   /tunnel/{id}:
     delete:
       tags: [Tunnels]

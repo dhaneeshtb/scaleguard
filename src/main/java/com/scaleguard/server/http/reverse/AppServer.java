@@ -304,13 +304,18 @@ public class AppServer implements Server{
                 logger.error("DNS server failed to start", e);
             }
             try {
-                SshServerWithTunnelListener.startServer();
-                logger.info("ssh server started");
-
+                if (SshServerWithTunnelListener.enabled()) {
+                    SshServerWithTunnelListener.startServer();
+                    logger.info("ssh server started");
+                } else {
+                    logger.info("SafeExpose SSH server off (scaleguard.ssh=false): port 2222 is not opened");
+                }
             }catch (Exception e){
                 logger.error("Failed to start SSH server", e);
             }
 
+            if (!DefaultResponseHandler.adminUiEnabled())
+                logger.info("Admin UI off (scaleguard.adminui=false): /adminui is not served; the admin API stays on");
             // Start certificate auto-renewal watcher
             try {
                 CertificateRenewalWatcher.getInstance().start();

@@ -56,6 +56,8 @@ public class TunnelRoute implements RequestRoute {
             QuickSystemMapper.deleteSystem(id);
             return RequestRoutingResponse.succes("{}");
         }else if(method.equalsIgnoreCase("post")){
+            if (!com.scaleguard.server.ssh.SshServerWithTunnelListener.enabled())
+                return RequestRoutingResponse.response(503, "{\"message\":\"SafeExpose tunnels are switched off on this server (scaleguard.ssh=false).\"}");
             JsonNode node = JSON.parse(body);
             String name =node.has("name")?node.get("name").asText():null;
             int port =node.has("port")?node.get("port").asInt():0;

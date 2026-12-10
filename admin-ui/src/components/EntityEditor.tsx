@@ -754,7 +754,11 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 if (cancelled) return;
                 if (!rec) { setLoadError("This record no longer exists. It may have been deleted."); return; }
                 const merged = { ...getBaseSchema(type), ...rec };
-                setOriginal(merged); setDraft(merged);
+                setOriginal(merged);
+                // Targets made by older Quick Mapping have no name (it's required): suggest one from the group ID
+                // ("t-ckdemo" -> "ckdemo") as an unsaved change, so saving names it.
+                const unnamed = type === "targetsystems" && !asText(rec.name).trim() && asText(rec.groupId).trim();
+                setDraft(unnamed ? { ...merged, name: asText(rec.groupId).trim().replace(/^t-/, "") } : merged);
             })
             .catch(() => { if (!cancelled) setLoadError("Couldn't load this record. Check that the control plane is reachable."); });
         return () => { cancelled = true; };
@@ -911,7 +915,8 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
     const protocolChips = [
         { label: "HTTP/1.1", on: true }, { label: "HTTP/2", on: h2On }, { label: "HTTP/3", on: h3On }, { label: "gRPC", on: grpcOn },
     ];
-    const title = asText(draft.name) || (type === "hostgroups" && draft.host ? `${draft.host}${draft.port ? ":" + draft.port : ""}` : "") || `New ${meta.noun.toLowerCase()}`;
+    const title = asText(draft.name) || (type === "hostgroups" && draft.host ? `${draft.host}${draft.port ? ":" + draft.port : ""}` : "")
+        || (!isNew ? asText(draft.groupId) || asText(draft.host) : "") || `New ${meta.noun.toLowerCase()}`;
 
     // ---------- section content per type ----------
     const sourceSections = (

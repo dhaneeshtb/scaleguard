@@ -89,6 +89,7 @@ public class QuickSystemMapper {
         }
 
         TargetSystem targetSystem = createTarget(hostGroups.get(0), targets.get(0).asText(), targetGroupId);
+        targetSystem.setName(systemName);   // named like its source, so editing it later doesn't look like a new target
         SourceSystem sourceSystem = createSource(sourceURL, targetSystem, sourceGroupId);
         sourceSystem.setTunnel(isTunnel);
         sourceSystem.setName(systemName);

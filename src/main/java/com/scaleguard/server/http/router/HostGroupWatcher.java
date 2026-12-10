@@ -21,9 +21,19 @@ public class HostGroupWatcher {
     private static final Logger logger
             = LoggerFactory.getLogger(HostGroupWatcher.class);
 
-    /** Active health-check poll interval; override with {@code -Dhost.health.interval.seconds=N} (default 10). */
+    /** Default active health-check interval; a server can set its own (healthIntervalSeconds). Override with {@code -Dhost.health.interval.seconds=N}. */
     private static final long HEALTH_CHECK_INTERVAL_MS =
             Long.parseLong(System.getProperty("host.health.interval.seconds", "10")) * 1000L;
+    /** How often the watcher looks for servers that are due; bounds how late a check can start. */
+    private static final long TICK_MS = 500;
+    static final int MIN_INTERVAL_S = 1, MAX_INTERVAL_S = 3600;
+
+    /** This server's check interval in ms: its own setting (1 s to 1 h) or the default. */
+    static long intervalMs(HostGroup hg) {
+        Integer s = hg.getHealthIntervalSeconds();
+        if (s == null || s <= 0) return HEALTH_CHECK_INTERVAL_MS;
+        return Math.min(MAX_INTERVAL_S, Math.max(MIN_INTERVAL_S, s)) * 1000L;
+    }
 
     private final List<HostGroup> allHosts;
 
@@ -32,27 +42,28 @@ public class HostGroupWatcher {
     }
 
     /**
-     * Polls every host's health URL concurrently (one virtual thread per probe, 2 s connect / 5 s read timeout),
-     * so one slow backend doesn't delay the others' results. Logs only on state changes.
+     * Checks each host on its own schedule (its health interval, else the default), each probe on its own virtual
+     * thread (2 s connect / 5 s read timeout), so a slow backend delays no other. At most one probe per host runs at a
+     * time, and an interval change applies from the next tick. Logs only on state changes.
      * Passive health checking ({@link PassiveHealthManager}) reacts to real request failures between polls.
      */
     public void start(){
         VirtualThreads.submit("host-group-watcher", () -> {
             while(true) {
                 try {
-                    List<HostGroup> hosts = List.copyOf(allHosts);
-                    java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(hosts.size());
-                    for (HostGroup hg : hosts) {
+                    long now = System.currentTimeMillis();
+                    for (HostGroup hg : List.copyOf(allHosts)) {
+                        if (!due(hg, now) || !hg.healthChecking.compareAndSet(false, true)) continue;
+                        hg.lastHealthCheck.set(now);
                         Thread.ofVirtual().name("health-probe").start(() -> {
-                            try { probe(hg); } finally { done.countDown(); }
+                            try { probe(hg); } finally { hg.healthChecking.set(false); }
                         });
                     }
-                    done.await(10, TimeUnit.SECONDS);
                 } catch (Exception e) {
                     logger.error("Health check round failed", e);
                 }
                 try {
-                    Thread.sleep(HEALTH_CHECK_INTERVAL_MS);
+                    Thread.sleep(TICK_MS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     break;
@@ -65,6 +76,10 @@ public class HostGroupWatcher {
      * The URL to probe: the health setting as is when it's a full URL, otherwise a path on the server itself
      * (scheme://host:port/path), which is what the console asks for ("/healthz"). Null when there's no check.
      */
+    static boolean due(HostGroup hg, long now) {
+        return now - hg.lastHealthCheck.get() >= intervalMs(hg);
+    }
+
     static String healthUrl(HostGroup hg) {
         String h = hg.getHealth();
         if (h == null || h.isBlank()) return null;

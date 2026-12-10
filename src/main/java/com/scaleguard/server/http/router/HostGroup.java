@@ -197,6 +197,15 @@ public class HostGroup {
     private Integer maxFails;
     private Integer failTimeoutSeconds;
 
+    /** Seconds between active health checks of this server; null or <= 0 = the default (10 s, -Dhost.health.interval.seconds). */
+    private Integer healthIntervalSeconds;
+    public Integer getHealthIntervalSeconds() { return healthIntervalSeconds; }
+    public void setHealthIntervalSeconds(Integer v) { this.healthIntervalSeconds = v; }
+
+    /** When the last health check of this server started, and whether one is running (runtime state, never stored). */
+    final transient java.util.concurrent.atomic.AtomicLong lastHealthCheck = new java.util.concurrent.atomic.AtomicLong();
+    final transient java.util.concurrent.atomic.AtomicBoolean healthChecking = new java.util.concurrent.atomic.AtomicBoolean();
+
     public Integer getMaxConns() { return maxConns; }
     public void setMaxConns(Integer v) { this.maxConns = v; }
     public Integer getMaxFails() { return maxFails; }

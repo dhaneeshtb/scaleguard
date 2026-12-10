@@ -26,7 +26,7 @@ const isTrue = (v: any) => v === true || v === "true";
 const isOn = (v: any) => v !== false && v !== "false";
 /** Optional numbers: blank and negative mean "use the default" (sent as -1 so a saved override can be cleared). */
 const NUMERIC_DEFAULTS = ["connectTimeoutMs", "readTimeoutSeconds", "retries", "maxConns", "maxFails", "failTimeoutSeconds",
-    "cbErrorPercent", "cbMinRequests", "cbWindowSeconds", "cbOpenSeconds", "lastGoodTtlSeconds"];
+    "cbErrorPercent", "cbMinRequests", "cbWindowSeconds", "cbOpenSeconds", "lastGoodTtlSeconds", "healthIntervalSeconds"];
 /** Loose IPv4/IPv6 address or CIDR check (the server validates precisely). */
 const isCidr = (x: string) => {
     const [ip, bits, extra] = x.split("/");
@@ -704,6 +704,8 @@ function validate(type: EntityType, o: any): Record<string, string> {
         const lf = parseFloat(asText(o.loadFactor));
         if (asText(o.loadFactor) !== "" && (isNaN(lf) || lf < 0 || lf > 1)) e.loadFactor = "Use a value from 0 to 1.";
         if (asText(o.priority) !== "" && !/^-?\d+$/.test(asText(o.priority))) e.priority = "Use a whole number.";
+        const hi = asText(o.healthIntervalSeconds);
+        if (hi !== "" && hi !== "-1" && !(/^\d+$/.test(hi) && +hi >= 1 && +hi <= 3600)) e.healthIntervalSeconds = "Use 1 to 3600 seconds.";
     }
     return e;
 }
@@ -1211,8 +1213,11 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 <Field label="Port" required htmlFor="f-port" error={err("port")}>
                     <TextInput id="f-port" value={draft.port} onChange={v => set("port", v.replace(/[^\d]/g, ""))} placeholder="8080" inputMode="numeric" mono error={!!err("port")} />
                 </Field>
-                <Field label="Health check path" htmlFor="f-health" span={2} hint="ScaleGuard calls this path to decide whether the server can take traffic. Leave empty to skip checks.">
+                <Field label="Health check path" htmlFor="f-health" hint="ScaleGuard calls this path on the server (or a full URL) to decide whether it can take traffic; any 2xx is healthy. Leave empty to skip checks.">
                     <TextInput id="f-health" value={draft.health} onChange={v => set("health", v)} placeholder="/healthz" mono />
+                </Field>
+                <Field label="Check every" htmlFor="f-healthint" error={err("healthIntervalSeconds")} hint={asText(draft.health).trim() ? "How often the path is called, 1 to 3600 seconds. Blank = every 10 seconds." : "Set a health check path to use this."}>
+                    <OptionalNumber id="f-healthint" value={draft.healthIntervalSeconds} onChange={v => set("healthIntervalSeconds", v)} placeholder="10" unit="seconds" />
                 </Field>
             </Section>
 

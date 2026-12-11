@@ -88,6 +88,7 @@ Changes take effect immediately; no restart.
 | `http3` | boolean | Default `true`, HTTPS only. HTTP/3 over QUIC on the same UDP port, advertised with `Alt-Svc`. When off, the QUIC handshake for this name is refused and no `Alt-Svc` is sent. nginx `listen … quic` + `http3 on` |
 | `ipAllow` | string | Comma-separated IPs/CIDRs. When set, only these clients may use the route; others get `403` (nginx `allow …; deny all`) |
 | `ipDeny` | string | Comma-separated IPs/CIDRs refused on this route (client or connecting peer), in addition to the gateway blocklist (nginx `deny`) |
+| `loginGuard` | object | Login protection for apps with their own sign-in: brute-force slow-down, automatic blocks, bot check, country rule and webhook alerts on the login paths. Off unless `loginGuard.enabled` is `true`. Fields and behaviour: [LOGIN_PROTECTION.md](LOGIN_PROTECTION.md) |
 | `grpc` | boolean | Default `true` (needs HTTP/2). Proxy `application/grpc` calls end to end over HTTP/2. When off, gRPC calls get status `12 UNIMPLEMENTED`. nginx `grpc_pass` |
 
 A request that arrives over a protocol its route has turned off (e.g. HTTP/2 to a name that shares a connection with

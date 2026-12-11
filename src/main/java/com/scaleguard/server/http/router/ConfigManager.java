@@ -70,6 +70,8 @@ public class ConfigManager {
                     RouteTable.getInstance().deleteSource(params[params.length - 1]);
                 } else {
                     SourceSystem ss = mapper.readValue(json, SourceSystem.class);
+                    String loginProblem = ss.getLoginGuard() == null ? null : ss.getLoginGuard().problem();
+                    if (loginProblem != null) throw new IllegalArgumentException(loginProblem);
                     update(ss);
                     out = mapper.valueToTree(ss);
                 }

@@ -25,6 +25,12 @@ const isTrue = (v: any) => v === true || v === "true";
 /** Protocol switches default to on: only an explicit false turns them off. */
 const isOn = (v: any) => v !== false && v !== "false";
 /** Optional numbers: blank and negative mean "use the default" (sent as -1 so a saved override can be cleared). */
+/** A route's login protection (server: LoginGuard.Config). Off by default; existing routes have none. */
+const LOGIN_DEFAULTS = { enabled: false, paths: "", failStatuses: "401,403", maxFailures: 5, windowMinutes: 10, banAfter: 20, banMinutes: 60,
+    wafBanAfter: 0, challenge: false, countries: "", countryMode: "allow", alertWebhook: "" };
+const loginOf = (d: any) => ({ ...LOGIN_DEFAULTS, ...(d?.loginGuard || {}) });
+const NUM_LOGIN = ["maxFailures", "windowMinutes", "banAfter", "banMinutes", "wafBanAfter"] as const;
+
 const NUMERIC_DEFAULTS = ["connectTimeoutMs", "readTimeoutSeconds", "retries", "maxConns", "maxFails", "failTimeoutSeconds",
     "cbErrorPercent", "cbMinRequests", "cbWindowSeconds", "cbOpenSeconds", "lastGoodTtlSeconds", "healthIntervalSeconds"];
 /** Loose IPv4/IPv6 address or CIDR check (the server validates precisely). */
@@ -683,6 +689,19 @@ function validate(type: EntityType, o: any): Record<string, string> {
     };
     if (type === "sourcesystems") {
         cidrList("ipAllow"); cidrList("ipDeny");
+        const lg = loginOf(o), words = (v: any) => asText(v).split(/[,\s]+/).filter(Boolean);
+        if (lg.enabled) {
+            if (!words(lg.paths).length && !(Number(lg.wafBanAfter) > 0)) e["login.paths"] = "Enter the login paths to protect, like /login.";
+            else if (words(lg.paths).some(x => /[?#]/.test(x))) e["login.paths"] = "Paths only, without ? or #.";
+            const st = words(lg.failStatuses).find(x => !/^[1-5]\d\d$/.test(x));
+            if (st) e["login.failStatuses"] = `Not an HTTP status: ${st}`;
+            const cc = words(lg.countries).find(x => !/^[A-Za-z]{2}$/.test(x));
+            if (cc) e["login.countries"] = `Use two-letter country codes (IN, US, AE): ${cc}`;
+            if (asText(lg.alertWebhook).trim() && !/^https?:\/\/\S+$/i.test(asText(lg.alertWebhook).trim())) e["login.alertWebhook"] = "Use an http:// or https:// URL.";
+            NUM_LOGIN.forEach(k => { if (!(Number(lg[k]) >= 0)) e[`login.${k}`] = "Use a number, 0 or more."; });
+            if (!(Number(lg.windowMinutes) >= 1 && Number(lg.windowMinutes) <= 1440)) e["login.windowMinutes"] = "1 to 1440 minutes.";
+            if (!(Number(lg.banMinutes) >= 1 && Number(lg.banMinutes) <= 43200)) e["login.banMinutes"] = "1 minute to 30 days (43200).";
+        }
         const badScope = asText(o.oauthScopes).split(/[\s,]+/).find(x => x && !/^[\x21\x23-\x5B\x5D-\x7E]+$/.test(x));
         if (badScope) e.oauthScopes = `“${badScope}” isn't a valid scope.`;
         need("name", "Give this source a name.");
@@ -834,6 +853,11 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 out.oauthScopes = asText(out.oauthScopes).split(/[,\s]+/).filter(Boolean).join(" ");
                 ["http2", "http3", "grpc"].forEach(k => { out[k] = isOn(out[k]); });
                 out.seo = isTrue(out.seo);
+                if (out.loginGuard) {
+                    const lg = loginOf(out), list = (v: any) => asText(v).split(/[,\s]+/).filter(Boolean).join(", ");
+                    out.loginGuard = { ...lg, enabled: isTrue(lg.enabled), challenge: isTrue(lg.challenge), paths: list(lg.paths), failStatuses: list(lg.failStatuses).replace(/ /g, ""),
+                        countries: list(lg.countries).toUpperCase(), alertWebhook: asText(lg.alertWebhook).trim(), ...Object.fromEntries(NUM_LOGIN.map(k => [k, Number(lg[k])])) };
+                }
             }
             // Blank optional numbers go out as -1 so the server falls back to its default (null wouldn't clear a saved value).
             NUMERIC_DEFAULTS.forEach(k => { if (k in out) out[k] = out[k] === null || out[k] === "" || out[k] === undefined ? -1 : Number(out[k]); });
@@ -1052,6 +1076,56 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                     </RouterLink>
                 )}
             </Section>
+
+            {isHttp && (() => {
+                const lg = loginOf(draft), setLg = (k: string, v: any) => set("loginGuard", { ...lg, [k]: v });
+                const num = (k: string, label: string, hint: string, unit?: string) => (
+                    <Field label={label} htmlFor={`f-lg-${k}`} error={err(`login.${k}`)} hint={hint}>
+                        <span className="flex items-center gap-2">
+                            <input id={`f-lg-${k}`} inputMode="numeric" value={asText((lg as any)[k])} onChange={e => setLg(k, e.target.value.replace(/[^\d]/g, ""))}
+                                className={`${inputCls} ${err(`login.${k}`) ? errBorder : okBorder} w-28 font-mono text-[13px]`} />
+                            {unit && <span className="text-[12px] text-slate-500">{unit}</span>}
+                        </span>
+                    </Field>
+                );
+                return (
+                    <Section id="sec-login" icon={FiLock} title="Login protection" collapsible defaultOpen={isTrue(lg.enabled)}
+                        description="For apps that keep their own sign-in: ScaleGuard watches the login pages and stops password guessing, bots and unwanted countries. Users sign in exactly as before. Off by default.">
+                        <Toggle id="f-lg-on" label="Protect this route's login" checked={isTrue(lg.enabled)} onChange={v => setLg("enabled", v)}
+                            description="Nothing changes for this route until this is on." />
+                        {isTrue(lg.enabled) && (<>
+                            <Field label="Login paths" htmlFor="f-lg-paths" span={2} error={err("login.paths")}
+                                hint={<>Comma-separated. <span className="font-mono">/login</span> also covers <span className="font-mono">/login/…</span>; <span className="font-mono">*</span> matches anything (<span className="font-mono">/api/*/auth</span>). The rules below apply to these paths only.</>}>
+                                <TextInput id="f-lg-paths" value={lg.paths} onChange={v => setLg("paths", v)} placeholder="/login, /api/auth/token" mono error={!!err("login.paths")} />
+                            </Field>
+                            <Field label="Failed sign-in answers" htmlFor="f-lg-fail" error={err("login.failStatuses")}
+                                hint="Your app's responses that mean wrong password. Usually 401 or 403.">
+                                <TextInput id="f-lg-fail" value={lg.failStatuses} onChange={v => setLg("failStatuses", v)} placeholder="401,403" mono error={!!err("login.failStatuses")} />
+                            </Field>
+                            {num("windowMinutes", "Counting window", "Failures are counted per client IP over this time.", "minutes")}
+                            {num("maxFailures", "Slow down after", "Failed sign-ins, then that IP's sign-ins get 429 until the window ends. 0 = off.", "failures")}
+                            {num("banAfter", "Block the IP after", "Failed sign-ins, then the IP is blocked on every route and node. 0 = off.", "failures")}
+                            {num("banMinutes", "Block for", "How long an automatic block lasts. It shows on the Blocked IPs page, where you can lift it.", "minutes")}
+                            {num("wafBanAfter", "Block after firewall hits", "Requests the firewall refuses on this route (any path), then the IP is blocked. 0 = off.", "hits")}
+                            <Toggle id="f-lg-chk" label="Bot check before the login page" checked={isTrue(lg.challenge)} onChange={v => setLg("challenge", v)}
+                                description="Browsers solve a short puzzle (under a second) once every 12 hours, then go straight through. Scripts that don't run JavaScript get 403. Leave off if a mobile app or API client calls these paths directly." />
+                            <Field label="Countries" htmlFor="f-lg-cc" error={err("login.countries")}
+                                hint="Two-letter codes. Needs IP location on (Visitor map). An IP not located yet is let through. Blank = any country.">
+                                <TextInput id="f-lg-cc" value={lg.countries} onChange={v => setLg("countries", v)} placeholder="IN, AE" mono error={!!err("login.countries")} />
+                            </Field>
+                            <Field label="Country rule" htmlFor="f-lg-ccmode">
+                                <Segmented id="f-lg-ccmode" value={lg.countryMode === "deny" ? "deny" : "allow"} onChange={v => setLg("countryMode", v)} options={[
+                                    { value: "allow", label: "Only these" }, { value: "deny", label: "All but these" },
+                                ]} />
+                            </Field>
+                            <Field label="Alert webhook" htmlFor="f-lg-hook" span={2} error={err("login.alertWebhook")}
+                                hint="Slack, Teams, Discord or any URL that takes a JSON POST. Sent when an IP is slowed down or blocked; at most 20 a minute per route. Blank = no alerts.">
+                                <TextInput id="f-lg-hook" value={lg.alertWebhook} onChange={v => setLg("alertWebhook", v)} placeholder="https://hooks.slack.com/services/…" mono error={!!err("login.alertWebhook")} />
+                            </Field>
+                        </>)}
+                    </Section>
+                );
+            })()}
 
             {isHttp && (
                 <Section id="sec-advanced" icon={FiZap} title="Async processing & auth" description="Queue requests through an async engine and look up JWT keys." collapsible

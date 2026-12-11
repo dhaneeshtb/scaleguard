@@ -79,6 +79,38 @@ public final class GeoIp {
         for (AccessRecord r : rows) offer(r.clientIp);
     }
 
+    private static final Map<String, String> countries = new ConcurrentHashMap<>();   // ip -> country code, filled as asked
+    private static final String NONE = "";
+    private static final int MAX_COUNTRIES = 100_000;
+
+    /**
+     * The IP's two-letter country code, or null when it isn't known yet. An unknown IP is read from ip_geo (or looked
+     * up, when IP location is on) in the background, so a later request has it. Never blocks the caller.
+     */
+    public static String countryOf(String ip) {
+        if (ip == null) return null;
+        String c = countries.get(ip);
+        if (c != null) return c.isEmpty() ? null : c;
+        if (!isPublic(ip)) return null;
+        if (countries.size() > MAX_COUNTRIES) countries.clear();
+        if (countries.putIfAbsent(ip, NONE) != null) return null;   // already being read
+        Thread.ofVirtual().name("sg-geoip-country").start(() -> {
+            try {
+                String found = AccessLogStore.getInstance().withDb(db -> {
+                    try (var ps = db.prepareStatement("SELECT country_code FROM ip_geo WHERE ip = ?")) {
+                        ps.setString(1, ip);
+                        try (ResultSet rs = ps.executeQuery()) { return rs.next() ? rs.getString(1) : null; }
+                    }
+                });
+                if (found != null && !found.isBlank()) countries.put(ip, found.toUpperCase(java.util.Locale.ROOT));
+                else { countries.remove(ip); lookupSoon(ip); }
+            } catch (Exception e) {
+                // analytics storage is off: the IP stays unknown (let through) until the cache is next cleared
+            }
+        });
+        return null;
+    }
+
     /** Queue one IP for a lookup (when GeoIP is on), e.g. a blocked IP that never reached the access log. */
     static void lookupSoon(String ip) {
         if (!settings.enabled()) return;
@@ -242,6 +274,8 @@ public final class GeoIp {
     }
 
     private static void save(AccessLogStore store, Geo g) throws Exception {
+        if (g.countryCode() != null && !g.countryCode().isBlank()) countries.put(g.ip(), g.countryCode().toUpperCase(java.util.Locale.ROOT));
+        else countries.remove(g.ip());
         store.withDb(db -> {
             try (var ps = db.prepareStatement("INSERT OR REPLACE INTO ip_geo VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
                 ps.setString(1, g.ip()); ps.setString(2, g.countryCode()); ps.setString(3, g.country()); ps.setString(4, g.region());

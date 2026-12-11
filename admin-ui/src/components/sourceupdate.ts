@@ -121,7 +121,8 @@ const sourceSystemSchema = {
     "grpc":true,
     "seo":false,
     "ipAllow":"",
-    "ipDeny":""
+    "ipDeny":"",
+    "loginGuard":null
 }
 const targetSystemSchemaDef = {
     "scheme": {

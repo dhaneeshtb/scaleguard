@@ -194,6 +194,11 @@ public class SourceSystem {
     return false;
   }
 
+  /** Login protection for apps with their own sign-in (brute force, bans, bot check, countries, alerts). null/off = none. */
+  private com.scaleguard.server.security.LoginGuard.Config loginGuard;
+  public com.scaleguard.server.security.LoginGuard.Config getLoginGuard() { return loginGuard; }
+  public void setLoginGuard(com.scaleguard.server.security.LoginGuard.Config loginGuard) { this.loginGuard = loginGuard; }
+
   public Integer getRateLimit() {
     return rateLimit;
   }

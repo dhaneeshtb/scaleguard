@@ -51,6 +51,8 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
 
   /** Access-log record of the request being handled (set per request in channelRead). */
   private AccessRecord current;
+  /** The current request's login-protection attempt (null when its route has none), matched to the backend's answer. */
+  private com.scaleguard.server.security.LoginGuard.Attempt loginAttempt;
 
   private static final AccessLogStore ACCESS_LOG = AccessLogStore.getInstance();
 
@@ -194,6 +196,19 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         return;
       }
 
+      // Login protection (per route; off unless the route turns it on): countries, brute-force slow-down, bot check
+      loginAttempt = null;
+      if (ts != null && ts.getSourceSystem() != null && ts.getSourceSystem().getLoginGuard() != null && msg instanceof HttpRequest req) {
+        com.scaleguard.server.security.LoginGuard.Refusal refusal = com.scaleguard.server.security.LoginGuard.check(ts.getSourceSystem(), inAddress, req);
+        if (refusal != null) {
+          if (rec != null) rec.finish(refusal.response().getStatus(), com.scaleguard.server.security.LoginGuard.OUTCOME);
+          withTrace(rec, java.util.Map.of()).forEach(refusal.response()::header);
+          DefaultResponseHandler.getInstance().handleResponse(ctx, refusal.response());
+          return;
+        }
+        loginAttempt = com.scaleguard.server.security.LoginGuard.attempt(ts.getSourceSystem(), inAddress, msg);
+      }
+
       RateLimitManager.Decision decision = rateLimitManager.check(ts, inAddress);
       if (!decision.allowed()) {
         // Logged (throttled) inside RateLimitManager — no per-request log line here.
@@ -210,6 +225,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
                 inAddress, (FullHttpRequest) msg);
         if (rec != null && !verdict.matches().isEmpty()) rec.wafRule = verdict.matches().get(0).ruleId();
         if (verdict.blocked()) {
+          com.scaleguard.server.security.LoginGuard.wafBlocked(ts.getSourceSystem(), inAddress);
           if (rec != null) rec.finish(403, AccessRecord.WAF_BLOCKED);
           DefaultResponseHandler.getInstance().handleFailure(ctx,
                   "Request blocked by the web application firewall. Incident " + verdict.incidentId(),
@@ -418,6 +434,8 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
       rec.backend = ts.getTargetHost();
       AccessLog.expectResponse(outboundChannel, rec);   // the next response on this connection completes it
     }
+    final com.scaleguard.server.security.LoginGuard.Attempt attempt = loginAttempt;
+    com.scaleguard.server.security.LoginGuard.expect(outboundChannel, attempt);
 
     f.addListener((ChannelFutureListener) future -> {
       if (future.isSuccess()) {
@@ -440,6 +458,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         java.util.Set<HostGroup> tried = failed == null ? new java.util.HashSet<>() : failed;
         if (chosen != null) tried.add(chosen);
         AccessLog.withdraw(future.channel(), rec);
+        com.scaleguard.server.security.LoginGuard.withdraw(future.channel(), attempt);
         if (chosen != null && tried.size() <= ts.getTargetSystem().connectRetries() && inboundChannel.isActive()) {
           handleNewOutboundChannel(ts, ctx, msg, messageKey, tried, rec);
           return;
@@ -478,6 +497,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
       current.backend = hg != null ? hg.getHost() + ":" + hg.getPort() : targetHost;
       AccessLog.expectResponse(outboundChannel, current);
     }
+    com.scaleguard.server.security.LoginGuard.expect(outboundChannel, loginAttempt);
     // The client connection reads on its own (auto-read), so nothing has to happen after a successful write; a failed
     // write closes the backend connection, whose handler then answers the client. One shared listener, no allocation.
     outboundChannel.writeAndFlush(msg).addListener(ChannelFutureListener.CLOSE_ON_FAILURE);

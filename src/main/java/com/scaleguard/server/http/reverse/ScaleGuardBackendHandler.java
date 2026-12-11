@@ -188,6 +188,7 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
         com.scaleguard.server.http.router.CircuitBreaker cb = rt == null ? null : com.scaleguard.server.http.router.CircuitBreaker.of(rt.getTargetSystem());
         if (cb != null) cb.record(response.status().code() < 500);
         com.scaleguard.server.analytics.AccessRecord rec = com.scaleguard.server.analytics.AccessLog.nextResponse(ctx.channel());
+        com.scaleguard.server.security.LoginGuard.response(ctx.channel(), response.status().code());
         if (rec != null && rec.capture != null) rec.capture.head(response);   // the backend's own headers, before ours
         if (rec != null && rec.traceId != null && com.scaleguard.server.analytics.TraceContext.HEADERS) response.headers().set("X-Trace-Id", rec.traceId);
         if (response.status().code() >= 300 && response.status().code() < 400) {

@@ -42,6 +42,17 @@ public class AuthUtils{
       return false;
     }
   }
+  /** A key for one purpose, the same on every node that shares the admin credentials. */
+  public static byte[] derivedKey(String purpose) {
+    try {
+      javax.crypto.Mac m = javax.crypto.Mac.getInstance("HmacSHA256");
+      m.init(new SecretKeySpec(SECRET_KEY.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+      return m.doFinal(purpose.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   public static String createJWT(long ttlMillis) {
     if(adminUser==null || adminPassword==null){
       throw new RuntimeException("credentials are not set");

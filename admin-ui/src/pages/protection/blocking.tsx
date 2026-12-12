@@ -157,7 +157,7 @@ function blockRows(acl: Acl): BlockRow[] {
     ];
 }
 
-const placeOf = (g: any) => g ? [g.city, g.region !== g.city ? g.region : null, g.country || g.country_code].filter(Boolean).join(", ") : "";
+export const placeOf = (g: any) => g ? [g.city, g.region !== g.city ? g.region : null, g.country || g.country_code].filter(Boolean).join(", ") : "";
 
 /** The blocked-IP table: where each is blocked, since when, its place and refusals; each row unblocks (with a confirm). */
 function BlockTable({ acl, rows, stats, places, rangeLabel }: { acl: Acl; rows: BlockRow[]; stats?: Record<string, any>; places?: Record<string, any>; rangeLabel?: string }) {

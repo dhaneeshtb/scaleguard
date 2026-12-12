@@ -83,6 +83,11 @@ public class AuthUtils{
   /** Admin token lifetime in hours; -Dscaleguard.tokenTtlHours (default 168 = 7 days). */
   static final long TOKEN_TTL_HOURS = Math.max(1, Long.getLong("scaleguard.tokenTtlHours", 168));
 
+  /** True when the name is the admin user's (for the audit history: wrong password vs unknown user). */
+  public static boolean isAdminUser(String userName) {
+    return adminUser.equals(userName);
+  }
+
   public static String login(String userName,String password) {
     if(adminUser.equals(userName) && adminPassword.equals(password)){
       // Was 24*60*60*1000*365 in int arithmetic, which overflowed to ~17 days. Now explicit and configurable.

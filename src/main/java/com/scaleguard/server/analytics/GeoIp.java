@@ -112,7 +112,7 @@ public final class GeoIp {
     }
 
     /** Queue one IP for a lookup (when GeoIP is on), e.g. a blocked IP that never reached the access log. */
-    static void lookupSoon(String ip) {
+    public static void lookupSoon(String ip) {
         if (!settings.enabled()) return;
         if (!started) start();
         offer(ip);

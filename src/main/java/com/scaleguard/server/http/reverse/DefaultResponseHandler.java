@@ -179,11 +179,14 @@ public class DefaultResponseHandler {
                             return false;
                         }
                     }
+                    boolean signIn = rr instanceof com.scaleguard.server.login.LoginRoute && "post".equalsIgnoreCase(request.method().name());
                     try {
                       RequestRoutingResponse resp =   rr.handle(request.method().name(), rr.receivesQueryString() ? request.uri() : uri, body);
+                      if (signIn) auditSignIn(ctx, request, body, null);
                       handleResponse(ctx,resp);
                       return false;
                     }catch (Exception e){
+                        if (signIn) auditSignIn(ctx, request, body, e);
                         handleFailure(ctx,e.getMessage());
                         return false;
                     }
@@ -211,6 +214,30 @@ public class DefaultResponseHandler {
             }
         });
         return true;
+    }
+
+    /** Records an admin console sign-in attempt (never the password) in the audit history. */
+    private static void auditSignIn(ChannelHandlerContext ctx, HttpRequest request, String body, Exception failure) {
+        try {
+            java.net.InetSocketAddress peer = com.scaleguard.server.http.h3.Http3Listener.peer(ctx.channel());
+            String ip = ClientIpResolver.resolve(peer != null ? peer.getAddress().getHostAddress() : "unknown",
+                    request.headers().get("X-Forwarded-For"));
+            JsonNode n = null;
+            try {
+                n = body == null ? null : new com.fasterxml.jackson.databind.ObjectMapper().readTree(body);
+            } catch (Exception ignored) {
+            }
+            String user = n == null ? null : n.path("username").asText(null);
+            String reason = null;
+            if (failure != null) {
+                reason = user == null || n.path("password").isMissingNode() ? "Malformed sign-in request"
+                        : AuthUtils.isAdminUser(user) ? "Wrong password" : "Unknown user name";
+            }
+            com.scaleguard.server.security.AdminAudit.signIn(user, failure == null, reason, ip,
+                    request.headers().get(HttpHeaderNames.USER_AGENT));
+        } catch (Exception e) {
+            logger.debug("Admin audit skipped: {}", e.toString());
+        }
     }
 
     public void handleHealth(final ChannelHandlerContext ctx, SourceSystem sourceSystem) {

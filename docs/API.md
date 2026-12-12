@@ -48,6 +48,15 @@ No auth. Body `{"username": "...", "password": "..."}` → `{"token": "<JWT>"}`.
 Credentials come from `SCALEGUARD_ADMIN_USER` / `SCALEGUARD_ADMIN_PASSWORD` (or `-DadminUser` / `-DadminPassword`).
 Tokens are valid for `scaleguard.tokenTtlHours` (default 168 h = 7 days).
 
+Every sign-in attempt, successful or not, is recorded in the admin audit history (never the password).
+
+### `GET /audit`
+Admin sign-in history, newest first. Query: `range` = `24h` | `7d` | `30d` (default) | `90d` | `all`, `outcome` = `success` | `failure` (default both),
+`q` = text matched against user, IP, browser and node, `limit` (default 200, max 1000).
+→ `{"rows": [{"ts", "user", "ok", "reason", "ip", "userAgent", "node", "city", "region", "country", "country_code", "org"}], "success": n, "failure": n, "keepDays": 365}`.
+`reason` on a failure is `Wrong password`, `Unknown user name` or `Malformed sign-in request`. The place fields appear when GeoIP and analytics are on.
+Stored in the configuration database (shared by every node on Postgres; per node on SQLite) and kept `scaleguard.adminAuditDays` days (default 365).
+
 ## Routing configuration
 
 A request is matched to a **source system** (host + port + base path), which points at a **target system**

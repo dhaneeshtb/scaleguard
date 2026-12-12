@@ -318,6 +318,45 @@ paths:
       responses:
         '200': { description: Token, content: { application/json: { schema: { type: object, properties: { token: { type: string } } } } } }
         '500': { description: Wrong user name or password }
+  /audit:
+    get:
+      tags: [Auth]
+      summary: Admin sign-in history (successful and failed), newest first
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: range, in: query, schema: { type: string, enum: [24h, 7d, 30d, 90d, all], default: 30d } }
+        - { name: outcome, in: query, schema: { type: string, enum: [success, failure] } }
+        - { name: q, in: query, description: Text matched against user, IP, browser and node, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 200, maximum: 1000 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        ts: { type: integer, format: int64 }
+                        user: { type: string, nullable: true }
+                        ok: { type: boolean }
+                        reason: { type: string, nullable: true }
+                        ip: { type: string }
+                        userAgent: { type: string, nullable: true }
+                        node: { type: string, nullable: true }
+                        city: { type: string }
+                        region: { type: string }
+                        country: { type: string }
+                        country_code: { type: string }
+                        org: { type: string }
+                  success: { type: integer }
+                  failure: { type: integer }
+                  keepDays: { type: integer }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /config:
     get:
       tags: [Routing]

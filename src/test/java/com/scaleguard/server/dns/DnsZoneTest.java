@@ -40,6 +40,7 @@ public class DnsZoneTest {
     @Test
     public void routeStoresADomainWithoutAValue() throws Exception {
         System.setProperty("dnsPort", "15357");
+        DnsConfig.reset(); // the config is cached: an earlier test may have read the default port 53, which CI runners already use
         DnsService.setEnabled(true);
         try {
             DnsSettings.save(java.util.Map.of("dnsNameServers", "ns1.zoneroute.test"));

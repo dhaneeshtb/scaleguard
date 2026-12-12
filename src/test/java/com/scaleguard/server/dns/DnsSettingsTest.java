@@ -35,6 +35,7 @@ public class DnsSettingsTest {
     @Test
     public void savedSettingsReachConfigAndRestartTheServer() throws Exception {
         System.setProperty("dnsPort", "15355");
+        DnsConfig.reset(); // the config is cached: an earlier test may have read the default port 53, which CI runners already use
         DnsService.setEnabled(true);
         try {
             assertNull(DnsSettings.save(Map.of("dnsRateLimit", "7", "dnsNameServers", "ns1.saved.test", "dnsProxy", "9.9.9.9")));
@@ -64,6 +65,7 @@ public class DnsSettingsTest {
     @Test
     public void recordsNeedARunningServerWithANameServer() throws Exception {
         System.setProperty("dnsPort", "15356");
+        DnsConfig.reset(); // the config is cached: an earlier test may have read the default port 53, which CI runners already use
         DNSRoute route = new DNSRoute();
         String rec = "{\"name\":\"www.gate.test\",\"type\":\"a\",\"ip\":\"192.0.2.1\"}";
         try {

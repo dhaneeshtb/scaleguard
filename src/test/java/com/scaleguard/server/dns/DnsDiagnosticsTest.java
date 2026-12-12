@@ -20,6 +20,7 @@ public class DnsDiagnosticsTest {
     @Test
     public void localServerAnswersOnlyForConfiguredZone() throws Exception {
         System.setProperty("dnsPort", "15354");
+        DnsConfig.reset(); // the config is cached: an earlier test may have read the default port 53, which CI runners already use
         DnsService.setEnabled(true);
         try {
             String zone = "diag" + System.nanoTime() + ".test";
@@ -54,6 +55,7 @@ public class DnsDiagnosticsTest {
     @SuppressWarnings("unchecked")
     public void testingEverythingReportsServerChecksAndEveryDeclaredDomain() throws Exception {
         System.setProperty("dnsPort", "15358");
+        DnsConfig.reset(); // the config is cached: an earlier test may have read the default port 53, which CI runners already use
         DnsService.setEnabled(true);
         try {
             DnsSettings.save(Map.of("dnsNameServers", "ns1.all.test", "dnsRecursion", "false"));

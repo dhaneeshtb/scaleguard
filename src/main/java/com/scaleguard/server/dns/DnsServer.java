@@ -175,7 +175,10 @@ public final class DnsServer {
         if (shutdownHook != null && Thread.currentThread() != shutdownHook) {
             try { Runtime.getRuntime().removeShutdownHook(shutdownHook); } catch (IllegalStateException ignored) { /* JVM exiting */ }
         }
-        channels.forEach(Channel::close);
+        // wait for the sockets to close: a restart (new settings) binds the same port straight after, and on Linux a
+        // listening socket still closing makes that bind fail with "Address already in use"
+        channels.forEach(c -> c.close().awaitUninterruptibly(2, TimeUnit.SECONDS));
+        channels.clear();
         if (upstream != null) upstream.close();
         groups.forEach(g -> g.shutdownGracefully(0, 2, TimeUnit.SECONDS));
         if (running == this) running = null;

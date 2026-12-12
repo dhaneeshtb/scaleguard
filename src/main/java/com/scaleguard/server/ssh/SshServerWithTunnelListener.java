@@ -38,7 +38,20 @@ public class SshServerWithTunnelListener {
     public static void main(String[] args) throws IOException {
         startServer();
     }
+    /** sshd property that turns its BouncyCastle crypto on or off. */
+    static final String BC_ENABLED = "org.apache.sshd.security.provider.BC.enabled";
+
+    /**
+     * SSH uses the JDK's own crypto, not BouncyCastle: the single jar can't keep BouncyCastle's signature, and Oracle JDK /
+     * GraalVM refuse an unsigned provider for key exchange ("JCE cannot authenticate the provider BC"), so every tunnel
+     * failed there. The JDK has every algorithm sshd needs. -Dorg.apache.sshd.security.provider.BC.enabled=true restores BC.
+     */
+    static void useJdkCrypto() {
+        if (System.getProperty(BC_ENABLED) == null) System.setProperty(BC_ENABLED, "false");
+    }
+
     public static void startServer() throws IOException {
+        useJdkCrypto();   // before any sshd class reads its security settings
         VirtualThreads.submit("ssh-server", () -> {
             SshServer sshd = SshServer.setUpDefaultServer();
             sshd.setPort(sshPort);

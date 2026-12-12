@@ -25,12 +25,12 @@
     "@uiw/react-codemirror": "^4.21.22",
     "axios": "^1.8.2",
     "framer-motion": "^11.0.3",
-    "maplibre-gl": "^3.6.2",
+    "maplibre-gl": "^5.24.1",
     "react": "^18.2.0",
     "react-copy-to-clipboard": "^5.1.0",
     "react-dom": "^18.2.0",
     "react-icons": "^5.0.1",
-    "react-router-dom": "^6.21.3",
+    "react-router-dom": "^7.18.7",
     "react-scripts": "5.0.1",
     "reactflow": "^11.11.4",
     "three": "^0.160.0",
@@ -59,7 +59,13 @@
   },
   "devDependencies": {
     "autoprefixer": "^10.4.17",
-    "postcss": "^8.4.39",
+    "postcss": "^8.5.10",
     "tailwindcss": "^3.4.1"
+  },
+  "overrides": {
+    "nth-check": "^2.1.1",
+    "postcss": "$postcss",
+    "websocket-driver": "^0.8.3",
+    "underscore": "^1.13.8"
   }
 }

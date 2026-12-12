@@ -10,7 +10,7 @@
   <properties>
     <maven.compiler.source>25</maven.compiler.source>
     <maven.compiler.target>25</maven.compiler.target>
-    <netty.version>4.2.18.Final</netty.version>
+    <netty.version>4.2.22.Final</netty.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <!-- the built admin UI (admin-ui/build.sh puts it here) goes into the jar; -Dui.dir=none builds without it -->
     <ui.dir>${project.basedir}/adminui</ui.dir>
@@ -19,6 +19,19 @@
   </properties>
 
 
+
+  <dependencyManagement>
+    <dependencies>
+      <!-- jjwt 0.2 pulls jackson-databind 2.4.2, which has dozens of known vulnerabilities: use a current Jackson everywhere -->
+      <dependency>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>2.22.4</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <!-- https://mvnrepository.com/artifact/io.netty/netty-all -->
@@ -59,19 +72,19 @@
     <dependency>
       <groupId>ch.qos.logback</groupId>
       <artifactId>logback-core</artifactId>
-      <version>1.5.13</version>
+      <version>1.5.38</version>
     </dependency>
 
     <dependency>
       <groupId>ch.qos.logback</groupId>
       <artifactId>logback-classic</artifactId>
-      <version>1.5.13</version>
+      <version>1.5.38</version>
     </dependency>
 
     <dependency>
       <groupId>org.codehaus.janino</groupId>
       <artifactId>janino</artifactId>
-      <version>3.1.9</version>  <!-- Ensure Janino is included -->
+      <version>3.1.12</version>  <!-- Ensure Janino is included -->
     </dependency>
 
 
@@ -97,24 +110,24 @@
     <dependency>
       <groupId>org.bouncycastle</groupId>
       <artifactId>bcprov-jdk18on</artifactId>
-      <version>1.78</version>
+      <version>1.87</version>
     </dependency>
     <dependency>
       <groupId>org.bouncycastle</groupId>
       <artifactId>bcpkix-jdk18on</artifactId>
-      <version>1.78</version>
+      <version>1.87</version>
     </dependency>
 
     <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
-      <version>42.7.2</version>
+      <version>42.7.15</version>
     </dependency>
 
     <dependency>
       <groupId>io.github.willena</groupId>
       <artifactId>sqlite-jdbc</artifactId>
-      <version>3.40.1.0</version>
+      <version>3.53.4.0</version>
     </dependency>
 
     <dependency>
@@ -210,7 +223,16 @@
     <dependency>
       <groupId>org.apache.kafka</groupId>
       <artifactId>kafka-clients</artifactId>
-      <version>3.7.1</version>
+      <version>3.9.2</version>
+      <exclusions>
+        <!-- org.lz4 is unmaintained and has known vulnerabilities; the maintained fork below has the same classes -->
+        <exclusion><groupId>org.lz4</groupId><artifactId>lz4-java</artifactId></exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>at.yawk.lz4</groupId>
+      <artifactId>lz4-java</artifactId>
+      <version>1.16.0</version>
     </dependency>
 
     <dependency>
@@ -223,7 +245,7 @@
     <dependency>
       <groupId>org.apache.sshd</groupId>
       <artifactId>sshd-core</artifactId>
-      <version>2.11.0</version> <!-- Check for the latest version -->
+      <version>2.20.1</version>
     </dependency>
     <!-- https://mvnrepository.com/artifact/com.squareup.okhttp3/okhttp -->
     <dependency>

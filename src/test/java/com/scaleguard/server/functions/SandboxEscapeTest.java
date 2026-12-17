@@ -243,6 +243,7 @@ public class SandboxEscapeTest {
         d.name = "c";
         d.maxConcurrent = 1;
         d.timeoutMs = 3000;
+        d.maxMemoryMb = 100_000;   // the loop below allocates as fast as the machine runs it: fast CI runners passed 512 MB
         d.methods.add("POST");
         d.code = "def t = ctx.now(); while (ctx.now() - t < 800) { }; return 'ok'";
         FunctionRuntime rt = FunctionRuntime.get();

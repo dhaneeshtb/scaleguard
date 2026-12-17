@@ -156,6 +156,9 @@ public class SystemManager {
         // sent to edit() and never created.
         List<SystemProperty> uproperties= property.stream().filter(s->s.getId()!=null).collect(Collectors.toList());
         List<SystemProperty> cproperties= property.stream().filter(s->s.getId()==null).collect(Collectors.toList());
+        if (cproperties.stream().anyMatch(s -> s.getName() == null || s.getName().isBlank())) {
+            throw new IllegalArgumentException("A system property needs a name.");
+        }
         SystemPropertyDB.getInstance().edit(uproperties.stream().map(this::sanitize).collect(Collectors.toList()));
         SystemPropertyDB.getInstance().create(cproperties.stream().map(this::sanitize).collect(Collectors.toList()));
         return property;

@@ -18,7 +18,7 @@ export default function HostStatus() {
     const load = useCallback(() => {
         if (!auth?.data) return;
         axios.get(`${auth.data.host}/systems/hoststatus?scaleguard=true`, { headers })
-            .then(r => setS(r.data)).catch(() => setS(null));     // older servers have no status: show nothing
+            .then(r => setS(r.data?.checkedAt ? r.data : null)).catch(() => setS(null));     // older servers answer {"properties":""}: show nothing
     }, [auth?.data?.host, auth?.data?.token]);
 
     useEffect(() => {

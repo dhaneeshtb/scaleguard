@@ -316,6 +316,11 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
             return;
         }
         if (timedOut) return;   // after a 504 the client connection stays usable
+        // An HTTP/2 or HTTP/3 stream carries only this request and its codec ends it after the last body bytes (HTTP/3:
+        // a FIN once QUIC has really sent them). Closing it here reset the stream and dropped what QUIC hadn't sent yet,
+        // so big pages arrived cut off. Only a response broken off midway closes the client stream.
+        if (!midResponse && inboundChannel.parent() != null
+                && !(inboundChannel instanceof io.netty.channel.socket.SocketChannel)) return;
         closeWhenReleased = true;
         if (held.get() == 0) ScaleGuardFrontendHandler.closeOnFlush(inboundChannel);
     }

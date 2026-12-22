@@ -874,6 +874,107 @@ paths:
       summary: Delete a gateway secret
       parameters: [{ name: name, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
       responses: { '200': { description: OK } }
+  /sites:
+    get:
+      tags: [Sites]
+      summary: 'Sites, GitHub and S3 status (never their keys)'
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Sites]
+      summary: Create a site and start its first deploy
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, repo], properties: { name: { type: string }, repo: { type: string, description: owner/name }, branch: { type: string }, rootDir: { type: string }, build: { type: boolean }, installCommand: { type: string }, buildCommand: { type: string }, outputDir: { type: string }, spa: { type: boolean }, storage: { type: string, enum: [local, s3] } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /sites/{id}:
+    get:
+      tags: [Sites]
+      summary: A site with its deploys and routes
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '404': { description: Not found } }
+    post:
+      tags: [Sites]
+      summary: Update a site (repo and storage can't change)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, repo], properties: { name: { type: string }, repo: { type: string, description: owner/name }, branch: { type: string }, rootDir: { type: string }, build: { type: boolean }, installCommand: { type: string }, buildCommand: { type: string }, outputDir: { type: string }, spa: { type: boolean }, storage: { type: string, enum: [local, s3] } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+    delete:
+      tags: [Sites]
+      summary: 'Delete a site, its files and its workflow file'
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '409': { description: Still used by a route } }
+  /sites/{id}/deploy:
+    post:
+      tags: [Sites]
+      summary: Deploy the branch again
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '404': { description: Not found } }
+  /sites/{id}/live:
+    post:
+      tags: [Sites]
+      summary: Serve an earlier deploy (rollback)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { deployId: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /sites/{id}/attach:
+    post:
+      tags: [Sites]
+      summary: Make the site the target of a route
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { sourceId: { type: string } } } } } }
+      responses: { '200': { description: OK }, '404': { description: Not found } }
+  /sites/github:
+    delete:
+      tags: [Sites]
+      summary: Disconnect GitHub (sites stay online)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /sites/github/manifest:
+    post:
+      tags: [Sites]
+      summary: The form a browser posts to GitHub to register the app
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { returnUrl: { type: string }, apiUrl: { type: string }, org: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /sites/github/connect:
+    post:
+      tags: [Sites]
+      summary: Finish connecting with the one-time code GitHub returned
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { code: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /sites/github/repos:
+    get:
+      tags: [Sites]
+      summary: Repositories the app may use
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /sites/github/detect:
+    post:
+      tags: [Sites]
+      summary: Suggested build settings for a repository
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { repo: { type: string }, branch: { type: string }, rootDir: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /sites/github/webhook:
+    post:
+      tags: [Sites]
+      summary: Called by GitHub; authenticated by X-Hub-Signature-256
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      security: []
+      responses: { '200': { description: OK }, '401': { description: Bad signature } }
+  /sites/s3:
+    post:
+      tags: [Sites]
+      summary: S3 settings; the bucket is tried before they are saved
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { endpoint: { type: string }, region: { type: string }, bucket: { type: string }, prefix: { type: string }, accessKey: { type: string }, secretKey: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+    delete:
+      tags: [Sites]
+      summary: Remove the S3 settings (refused while sites use them)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
   /cluster:
     get:
       tags: [Cluster]

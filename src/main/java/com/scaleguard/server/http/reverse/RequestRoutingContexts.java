@@ -43,6 +43,7 @@ public class RequestRoutingContexts {
         routesMap.put("analytics",new com.scaleguard.server.analytics.AnalyticsRoute());
         routesMap.put("traffic",new com.scaleguard.server.analytics.TrafficRoute());
         routesMap.put("functions",new com.scaleguard.server.functions.FunctionRoute());
+        routesMap.put("sites",new com.scaleguard.server.sites.SiteRoute());
         routesMap.put("cluster",new com.scaleguard.server.cluster.ClusterRoute());
         routesMap.put("backup",new com.scaleguard.server.cluster.BackupRoute());
         routesMap.put("audit",new com.scaleguard.server.security.AdminAudit());

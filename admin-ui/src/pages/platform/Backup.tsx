@@ -10,7 +10,7 @@ import { Ask, Confirm } from "../protection/blocking";
 const TABLES: Record<string, string> = {
     source_systems: "Routes", target_systems: "Targets", host_groups: "Servers in host groups", system_properties: "Settings",
     certificate_orders: "Certificates", cert_files: "Certificate files (database)", dns_entries: "DNS records",
-    cloud_functions: "Cloud functions", applications: "Apps", clientinfos: "Clients", asyncengines: "Async engines",
+    cloud_functions: "Cloud functions", sites: "Sites", applications: "Apps", clientinfos: "Clients", asyncengines: "Async engines",
 };
 const label = (t: string) => TABLES[t] || t;
 interface Summary {

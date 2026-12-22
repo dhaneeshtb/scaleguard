@@ -429,7 +429,7 @@ function TargetPicker({ value, onChange, targets, functions, error, onPickFuncti
                 key: g, editTo: `/managehost/targetsystems/${t.id}`, editLabel: `Edit ${t.name || g}`,
                 search: g + " " + members.map(x => `${x.name} ${x.hostGroupId} ${x.basePath}`).join(" "),
                 title: <>{t.name || g}{members.length > 1 && <span className="ml-1.5 text-[11.5px] font-normal text-slate-500">+{members.length - 1} more in this group</span>}</>,
-                sub: `${asText(t.scheme) || "https"} → ${t.hostGroupId ? `backends ${t.hostGroupId}` : "no backends"}${t.basePath && t.basePath !== "/" ? ` · ${t.basePath}` : ""} · group ${g}`,
+                sub: asText(t.scheme) === "site" ? `Hosted site · group ${g}` : `${asText(t.scheme) || "https"} → ${t.hostGroupId ? `backends ${t.hostGroupId}` : "no backends"}${t.basePath && t.basePath !== "/" ? ` · ${t.basePath}` : ""} · group ${g}`,
             };
         });
     }, [targets]);
@@ -712,7 +712,7 @@ function validate(type: EntityType, o: any): Record<string, string> {
         if (isTrue(o.async) && !asText(o.asyncEngine)) e.asyncEngine = "Pick an async engine.";
     } else if (type === "targetsystems") {
         need("name", "Give this target a name.");
-        if (scheme !== "function") need("hostGroupId", "Choose the host group that serves this target.");
+        if (scheme !== "function" && scheme !== "site") need("hostGroupId", "Choose the host group that serves this target.");
         const ms = mirrorList(o.mirrors), names = ms.map((m: any) => asText(m.name).trim());
         if (ms.some((m: any, i: number) => !names[i] || names.indexOf(names[i]) !== i || !mirrorDestOk(m))) e.mirrors = "Each mirror needs a unique name, and a target or an http(s) URL.";
         else if (ms.some((m: any) => deliveryOf(m) === "kafka" && !asText(m.kafkaEngine))) e.mirrors = "Choose a Kafka engine for each mirror delivered through Kafka.";
@@ -935,7 +935,8 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
     const rlNum = draft.rateLimit === null || draft.rateLimit === undefined || draft.rateLimit === "" ? -1 : Number(draft.rateLimit);
     const rlMode: "default" | "custom" | "unlimited" = rlNum < 0 ? "default" : rlNum === 0 ? "unlimited" : "custom";
     const isHttp = scheme === "http" || scheme === "https";
-    const isFn = scheme === "function";   // a cloud function target: no host group, upstream path, headers or connection settings
+    const isSite = scheme === "site";   // a hosted site: like a function target, but without caching rules (the site sets its own)
+    const isFn = scheme === "function" || isSite;   // no host group, upstream path, headers or connection settings
     const h2On = isOn(draft.http2);
     const h3On = scheme === "https" && isOn(draft.http3);
     const grpcOn = h2On && isOn(draft.grpc);
@@ -1154,11 +1155,16 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
 
     const targetSections = (
         <>
-            <Section id="sec-identity" icon={FiLayers} title={isFn ? "Function target" : "Upstream route"} description={isFn ? "Sources route here using the group ID." : "Which host group serves this route, and over which protocol."}>
+            <Section id="sec-identity" icon={FiLayers} title={isSite ? "Site target" : isFn ? "Function target" : "Upstream route"} description={isFn ? "Sources route here using the group ID." : "Which host group serves this route, and over which protocol."}>
                 <Field label="Name" required htmlFor="f-name" error={err("name")} span={2}>
                     <TextInput id="f-name" value={draft.name} onChange={v => set("name", v)} placeholder="Orders API backend" error={!!err("name")} />
                 </Field>
-                {isFn ? (
+                {isSite ? (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-[12.5px] leading-relaxed text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-300 sm:col-span-2">
+                        This target serves a <b>hosted site</b>, so it has no host group or upstream path.
+                        Its deploys and settings are under <a className="font-semibold underline" href={`${process.env.PUBLIC_URL || ""}/sites?id=${encodeURIComponent(asText(draft.host))}`}>Platform → Sites</a>.
+                    </div>
+                ) : isFn ? (
                     <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-[12.5px] leading-relaxed text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-300 sm:col-span-2">
                         This target is answered by a <b>cloud function</b> ({asText(draft.host) || "unknown"}), so it has no host group or upstream path.
                         Edit the code, limits and permissions under <a className="font-semibold underline" href={`${process.env.PUBLIC_URL || ""}/functions?id=${encodeURIComponent(asText(draft.host))}`}>Platform → Cloud functions</a>.
@@ -1225,7 +1231,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 </Section>
             )}
 
-            {(isHttp || isFn) && (
+            {(isHttp || (isFn && !isSite)) && (
                 <Section id="sec-cache" icon={FiZap} title="Edge caching" description={isFn ? "Serve repeat function answers from the cache instead of running the function." : "Serve repeat responses from ScaleGuard instead of the upstream."}>
                     <Toggle id="f-cache" label="Enable caching" description="Only URLs that match a rule below are cached." checked={isTrue(draft.enableCache)} onChange={v => set("enableCache", v)} />
                     {(isTrue(draft.enableCache) || (isHttp && isTrue(draft.serveLastGood))) && (

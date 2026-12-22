@@ -655,6 +655,30 @@ A route is attached with `attach`, with `POST /config/quickmapping` (`{"name", "
 `host` is the function id). Settings: `scaleguard.functions` (false = off), `.threads`, `.maxTimeoutMs`, `.maxBodyBytes`.
 Failures seen by clients: 405 (method), 413 (request too large), 502 (response too large), 503 (disabled / busy), 504 (time limit), 500.
 
+## Sites
+
+Static websites deployed from GitHub (target scheme `site`). Guide: [SITES.md](SITES.md).
+
+| Method & path | Purpose |
+|---|---|
+| `GET /sites` | `{github, s3, clustered, sites[]}`; keys are never returned |
+| `POST /sites` | create; body = site (below). 400 with `{"message"}` when the repository, branch or settings can't be used |
+| `GET /sites/{id}` | the site with `deploys[]`, `live` (deploy id), `error` and `routes[]` |
+| `POST /sites/{id}` | update; `repo` and `storage` can't change |
+| `DELETE /sites/{id}` | delete the site, its stored files and its workflow file; 409 while a route uses it |
+| `POST /sites/{id}/deploy` | deploy the branch again |
+| `POST /sites/{id}/live` | `{"deployId"}` serves that deploy (rollback) |
+| `POST /sites/{id}/attach` | `{"sourceId"}` makes the site that route's target |
+| `POST /sites/github/manifest` | `{returnUrl, apiUrl, org}` → `{action, manifest}`, the form a browser posts to GitHub |
+| `POST /sites/github/connect` | `{"code"}` GitHub returned; `DELETE /sites/github` disconnects |
+| `GET /sites/github/repos` | repositories the app may use |
+| `POST /sites/github/detect` | `{repo, branch, rootDir}` → suggested build settings |
+| `POST /sites/github/webhook` | called by GitHub, authenticated by its signature |
+| `POST /sites/s3` | `{endpoint, region, bucket, prefix, accessKey, secretKey}`, tried before saving; `DELETE` removes it |
+
+Site fields: `name`, `repo` (`owner/name`), `branch`, `rootDir`, `build`, `installCommand`, `buildCommand`, `outputDir`, `spa`,
+`storage` (`local` or `s3`). Give it an address with `POST /config/quickmapping` (`{"name", "sourceURL", "siteId"}`) or `attach`.
+
 ## Async engines and queue events
 
 | Method | Path | Description |

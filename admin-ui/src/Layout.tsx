@@ -5,7 +5,7 @@ import { Menu, MenuButton, MenuList, MenuItem, Tooltip, useColorMode } from '@ch
 import axios from "axios";
 import {
     FiActivity, FiBarChart2, FiHeart, FiChevronsLeft, FiChevronsRight, FiCommand, FiGlobe, FiLock, FiLogOut,
-    FiMenu, FiMoon, FiSearch, FiShield, FiSun, FiX, FiZap, FiChevronDown, FiSliders, FiKey, FiServer, FiRepeat, FiCopy, FiTrendingUp, FiSlash, FiArchive, FiUserCheck,
+    FiMenu, FiMoon, FiSearch, FiShield, FiSun, FiX, FiZap, FiChevronDown, FiSliders, FiKey, FiServer, FiRepeat, FiCopy, FiTrendingUp, FiSlash, FiArchive, FiUserCheck, FiLayout,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
 import { useAuth } from "./contexts/AuthContext";
@@ -55,6 +55,7 @@ const navSections: { title: string; links: NavLink[] }[] = [
     {
         title: "Platform",
         links: [
+            { to: "/sites", label: "Sites", icon: FiLayout },
             { to: "/functions", label: "Cloud functions", icon: FiZap },
             { to: "/cluster", label: "Cluster", icon: FiServer },
             { to: "/backup", label: "Backup & restore", icon: FiArchive },

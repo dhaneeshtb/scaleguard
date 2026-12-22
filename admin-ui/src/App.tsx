@@ -38,6 +38,7 @@ import Seo from './pages/traffic/Seo';
 import Cluster from './pages/platform/Cluster';
 import Backup from './pages/platform/Backup';
 import Functions from './pages/platform/Functions';
+import Sites from './pages/platform/Sites';
 
 function App() {
   return (
@@ -78,6 +79,7 @@ function App() {
                     <Route path="/cluster" element={<Cluster />} />
                     <Route path="/backup" element={<Backup />} />
                     <Route path="/functions" element={<Functions />} />
+                    <Route path="/sites" element={<Sites />} />
                   </Routes>
                 </Layout>
               }

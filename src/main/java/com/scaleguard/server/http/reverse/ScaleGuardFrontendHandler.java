@@ -264,6 +264,9 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
           } else {
             com.scaleguard.server.functions.FunctionHandler.handle(ctx, msg, ts, record, clientAddress, extra, null);
           }
+        } else if ("site".equalsIgnoreCase(scheme) && msg instanceof HttpRequest req) {
+          // hosted site target: static files of the live deploy, no host group (docs/SITES.md)
+          com.scaleguard.server.sites.SiteHandler.handle(ctx, req, ts, rec, withTrace(rec, java.util.Map.of()));
         } else if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
           if (ts.getTargetSystem().isEnableCache() || ts.getTargetSystem().serveLastGood()) {
             final boolean[] fwd = {false};

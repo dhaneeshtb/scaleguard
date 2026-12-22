@@ -90,6 +90,12 @@ public class DefaultResponseHandler {
                         com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel())));
                 return false;
             }
+            if (uri.equals(com.scaleguard.server.sites.SiteRoute.WEBHOOK) && request instanceof FullHttpRequest fr) {
+                // GitHub's push notice: public, authenticated by its signature over the raw body
+                handleResponse(ctx, com.scaleguard.server.sites.SiteRoute.webhook(io.netty.buffer.ByteBufUtil.getBytes(fr.content()),
+                        request.headers().get("X-Hub-Signature-256")));
+                return false;
+            }
             if(uri.startsWith("/adminui") && adminUiEnabled()){
 
                 String fileDefault = null;

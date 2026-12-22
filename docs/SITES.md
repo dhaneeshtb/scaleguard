@@ -1,10 +1,25 @@
 # Sites
 
-Host static websites on a route, deployed from GitHub on every push. Find it under **Platform → Sites**. A site is an ordinary
+Host static websites on a route: upload a zip, or deploy from GitHub on every push. Find it under **Platform → Sites**. A site is an ordinary
 target (`scheme: site`, `host: <site id>`): the request has already passed IP lists, rate limiting, the WAF and OAuth / client
 authentication; CORS, per-route protocols and the access log apply as for any route.
 
-## Set up
+## Upload a zip
+
+**New site → Upload a zip.** Give it a name, choose the zip and press **Upload and publish**. It opens at `<name>.<system hostname>`:
+with the system hostname `x.y.com`, a site called `abcd` is at `https://abcd.x.y.com`. No GitHub is needed.
+
+- **DNS, once:** add a wildcard record where you manage the domain: `CNAME`, name `*.x.y.com`, value `x.y.com`. It covers every site;
+  the page says so while it is missing. Nothing to add when ScaleGuard's own DNS serves the domain: it already answers every name below it.
+- **Certificate:** each address gets its own when it is created, or uses a wildcard certificate for `*.x.y.com` if there is one. Let's
+  Encrypt limits how many a domain gets per week (50 at the time of writing), so order the wildcard if you create many sites. If DNS wasn't
+  ready, request it again from the route once it is.
+- **The zip** holds the finished site with an `index.html` at its top, or inside the folder(s) everything is wrapped in. Nothing is built.
+- **New version:** drop another zip on the site's page, or upload it as a new site with the same address: the site is updated, not duplicated. A zip that can't be published leaves the current version in place, and you can roll back.
+- The address is an ordinary route, so its firewall, rate limits and login settings apply. It is deleted with the site. You can add your own
+  domain as well. A GitHub site can take a default address too, on its page.
+
+## Set up GitHub
 
 1. **Connect GitHub** (once). GitHub asks you to create a private app owned by you, then which repositories it may use. For
    repositories of an organization, enter its name first.

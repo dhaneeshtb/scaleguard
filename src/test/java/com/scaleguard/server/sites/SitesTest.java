@@ -178,4 +178,43 @@ public class SitesTest {
         assertTrue(String.valueOf(((Map<?, ?>) pub.get("manifest")).get("name")).length() <= 34);
         assertThrows(IllegalArgumentException.class, () -> GitHubApp.manifest("javascript:alert(1)", "https://gw.shop.com", ""));
     }
+
+    @Test
+    public void findsTheSiteInsideAnUploadedZip() throws Exception {
+        assertEquals("", SiteStore.webRoot(zip("index.html", "x", "a/b.css", "x")));
+        assertEquals("shop/dist", SiteStore.webRoot(zip("shop/dist/index.html", "x", "shop/dist/a.js", "x", "__MACOSX/shop/._dist", "x", "shop/.DS_Store", "x")));
+        for (Path bad : List.of(zip("a/index.html", "x", "b/index.html", "x"), zip("readme.txt", "x"), zip("a/readme.txt", "x"), zip(".env", "x")))
+            assertThrows(IllegalArgumentException.class, () -> SiteStore.webRoot(bad));
+        Path text = tmp.newFile().toPath();
+        Files.writeString(text, "not a zip");
+        assertThrows(IllegalArgumentException.class, () -> SiteStore.webRoot(text));
+    }
+
+    @Test
+    public void uploadPartsMustFollowEachOther() throws Exception {
+        SiteStore store = new SiteStore(tmp.newFolder().toPath());
+        String up = "0123456789abcdef0123456789abcdef";
+        store.append("s", up, 0, new byte[]{1, 2});
+        assertThrows(IllegalArgumentException.class, () -> store.append("s", up, 1, new byte[]{3}));
+        assertArrayEquals(new byte[]{1, 2, 3}, Files.readAllBytes(store.append("s", up, 2, new byte[]{3})));
+        assertThrows(IllegalArgumentException.class, () -> store.append("s", "../../evil", 0, new byte[]{1}));
+    }
+
+    @Test
+    public void defaultAddressesAreUnderTheSystemHostname() {
+        assertEquals("abcd.x.y.com", SiteRoute.host(" ABCD ", SiteRoute.domain("X.y.com")));
+        assertEquals("localhost", SiteRoute.domain("localhost"));
+        for (String none : new String[]{null, "", "10.0.0.1", "gateway"}) assertNull(SiteRoute.domain(none));
+        for (String bad : List.of("a.b", "-a", "a_b", "", "a".repeat(64))) assertThrows(IllegalArgumentException.class, () -> SiteRoute.host(bad, "x.y.com"));
+        assertThrows(IllegalArgumentException.class, () -> SiteRoute.host("a", null));
+    }
+
+    @Test
+    public void aSiteWithoutARepositoryIsUploadedAndNeverBuilt() {
+        SiteDef d = site();
+        d.repo = "";
+        assertNull(d.validate());
+        d.build = true;
+        assertNotNull(d.validate());
+    }
 }

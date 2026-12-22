@@ -34,7 +34,7 @@ public final class Sites {
     private static final String GITHUB = "sites.github", S3 = "sites.s3";
     /** Good deploys kept for rollback. */
     static final int KEEP = 10;
-    private static final long TICK_MS = 5_000, BUILDING_MS = 10_000, POLL_MS = Math.max(10, Long.getLong("scaleguard.sites.pollSeconds", 60)) * 1000;
+    private static final long TICK_MS = 5_000, BUILDING_MS = 10_000, UPLOAD_LOST_MS = 1_800_000, POLL_MS = Math.max(10, Long.getLong("scaleguard.sites.pollSeconds", 60)) * 1000;
 
     private static final Sites INSTANCE = new Sites();
 
@@ -134,9 +134,23 @@ public final class Sites {
     private void tick() {
         List<SiteDef> sites = all();
         for (SiteDef d : sites) showLive(d);         // retries a version S3 couldn't deliver before
-        if (github == null || !ClusterManager.isLeader()) return;
+        if (!ClusterManager.isLeader()) return;
+        for (SiteDef d : sites) {
+            // the server stopped while an upload was being published; nothing can continue it
+            for (SiteDef.Deploy p : d.deploys) {
+                if (d.uploaded() && p.unfinished() && System.currentTimeMillis() - p.at > UPLOAD_LOST_MS) {
+                    try {
+                        finish(d.id, p.id, "The server stopped before this was published. Upload it again.");
+                    } catch (Exception e) {
+                        LOG.warn("Site {}: {}", d.name, e.toString());
+                    }
+                }
+            }
+        }
+        if (github == null) return;
         long now = System.currentTimeMillis(), idle = Math.max(POLL_MS, sites.size() * 1500L);      // GitHub allows about 5000 calls an hour
         for (SiteDef d : sites) {
+            if (d.uploaded()) continue;
             boolean building = d.build && d.deploys.isEmpty() || d.deploys.stream().anyMatch(SiteDef.Deploy::unfinished);
             if (now - checked.getOrDefault(d.id, 0L) >= (building ? BUILDING_MS : idle)) check(d.id, false);
         }
@@ -216,12 +230,12 @@ public final class Sites {
         }
         String bad = in.validate();
         if (bad == null && in.s3() && s3 == null) bad = "set up S3 first";
-        if (bad == null && github == null) bad = "connect GitHub first";
+        if (bad == null && github == null && !in.uploaded()) bad = "connect GitHub first";
         if (bad != null) throw new IllegalArgumentException(bad);
         in.id = old == null ? UUID.randomUUID().toString() : id;
         // checked before anything is saved: the repository is reachable, the branch exists, the workflow can be written
         if (in.build) writeWorkflow(in);
-        else github.repo("GET", in.repo, "/commits/" + GitHubApp.enc(in.branch), null);
+        else if (!in.uploaded()) github.repo("GET", in.repo, "/commits/" + GitHubApp.enc(in.branch), null);
         if (old != null && old.build && (!in.build || !old.branch.equals(in.branch))) removeWorkflow(old);
         if (old == null) {
             in.live = null;
@@ -382,7 +396,7 @@ public final class Sites {
         Thread.ofVirtual().name("sg-site-deploy").start(() -> {
             try {
                 SiteDef d = find(id);
-                if (d == null || github == null) return;
+                if (d == null || github == null || d.uploaded()) return;
                 if (d.build) checkBuild(d, again);
                 else checkFiles(d, again);
                 if (find(id) != null && find(id).error != null) change(id, x -> x.error = null);
@@ -434,7 +448,7 @@ public final class Sites {
         if (!again && last != null && sha.equals(last.sha) && !last.unfinished()) return;
         String id = begin(d, sha, c.path("commit").path("message").asText(), "publishing", null, null);
         String folder = d.rootDir.isEmpty() ? d.outputDir : d.outputDir.isEmpty() ? d.rootDir : d.rootDir + "/" + d.outputDir;
-        publish(d, id, "/zipball/" + sha, true, folder);
+        publish(d, id, "/zipball/" + sha, null, true, folder);
     }
 
     private void checkBuild(SiteDef d, boolean again) throws Exception {
@@ -466,7 +480,7 @@ public final class Sites {
         for (JsonNode a : list) {
             if (!SiteBuild.artifact(d).equals(a.path("name").asText())) continue;
             change(d.id, x -> deploy(x, id).status = "publishing");
-            publish(d, id, "/actions/artifacts/" + a.path("id").asText() + "/zip", false, "");
+            publish(d, id, "/actions/artifacts/" + a.path("id").asText() + "/zip", null, false, "");
             return;
         }
         finish(d.id, id, "The build finished but uploaded no files.");
@@ -481,14 +495,45 @@ public final class Sites {
         });
     }
 
-    /** Downloads, stores everything, and only then makes the deploy live. */
-    private void publish(SiteDef d, String deployId, String link, boolean topFolder, String folder) throws Exception {
-        Path zip = Files.createTempFile("sg-site", ".zip");
+    /** Adds one part of an uploaded zip; with the last one ({@code fileName} set) the zip is checked and published in the background. */
+    void upload(String id, String uploadId, long offset, byte[] data, String fileName) throws Exception {
+        SiteDef d = find(id);
+        if (!d.uploaded()) throw new IllegalArgumentException("this site is deployed from GitHub");
+        Path zip = store.append(id, uploadId, offset, data);
+        if (fileName == null) return;
+        if (!busy.add(id)) {
+            Files.deleteIfExists(zip);
+            throw new IllegalArgumentException("a deploy is running; try again when it has finished");
+        }
+        boolean started = false;
+        try {
+            String folder = SiteStore.webRoot(zip), deploy = begin(d, "", fileName, "publishing", null, null);
+            Thread.ofVirtual().name("sg-site-deploy").start(() -> {
+                try {
+                    publish(d, deploy, null, zip, false, folder);
+                } catch (Exception e) {
+                    LOG.warn("Site {}: {}", d.name, e.toString());
+                } finally {
+                    busy.remove(id);
+                }
+            });
+            started = true;
+        } finally {
+            if (!started) {
+                busy.remove(id);
+                Files.deleteIfExists(zip);
+            }
+        }
+    }
+
+    /** Downloads (or takes the uploaded zip), stores everything, and only then makes the deploy live. The zip is deleted. */
+    private void publish(SiteDef d, String deployId, String link, Path uploaded, boolean topFolder, String folder) throws Exception {
+        Path zip = uploaded != null ? uploaded : Files.createTempFile("sg-site", ".zip");
         Map<String, SiteStore.Entry> files;
         S3Client s3 = s3For(d);
         try {
             if (d.s3() && s3 == null) throw new IllegalStateException("S3 is not set up");
-            github.download(d.repo, link, zip);
+            if (uploaded == null) github.download(d.repo, link, zip);
             files = store.publish(find(d.id), deployId, zip, topFolder, folder, s3);
         } catch (Exception e) {
             LOG.warn("Site {}: deploy failed: {}", d.name, e.toString());
@@ -509,7 +554,7 @@ public final class Sites {
             dropped.addAll(trim(x));
         });
         live.put(d.id, new Live(deployId, files));
-        LOG.info("Site {}: {} files live from {}", d.name, files.size(), now.deploys.get(0).sha);
+        LOG.info("Site {}: {} files live from {}", d.name, files.size(), d.uploaded() ? "an upload" : now.deploys.get(0).sha);
         try {
             store.prune(now, dropped, s3);
         } catch (Exception e) {

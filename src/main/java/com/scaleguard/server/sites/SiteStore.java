@@ -113,6 +113,42 @@ final class SiteStore {
         return files;
     }
 
+    /**
+     * The folder of an uploaded zip that holds the site: the top, or the folder(s) everything is wrapped in ("dist/index.html").
+     * @throws IllegalArgumentException when it isn't a zip or has no index.html there
+     */
+    static String webRoot(Path zip) throws IOException {
+        List<String> names;
+        try (ZipFile z = new ZipFile(zip.toFile())) {
+            names = z.stream().filter(e -> !e.isDirectory()).map(e -> e.getName().replace('\\', '/'))
+                    .filter(n -> !n.startsWith(".") && !n.contains("/.") && !n.startsWith("__MACOSX/")).toList();
+        } catch (java.util.zip.ZipException e) {
+            throw new IllegalArgumentException("that file isn't a zip that can be read");
+        }
+        String at = "";
+        while (!names.contains(at + "index.html")) {
+            int from = at.length();
+            Set<String> tops = new HashSet<>();
+            for (String n : names) tops.add(n.substring(from, Math.max(from, n.indexOf('/', from) + 1)));      // "" for a file
+            if (tops.size() != 1 || tops.contains("")) throw new IllegalArgumentException("the zip has no index.html at its top. Zip the finished site (often the dist, build or out folder)");
+            at += tops.iterator().next();
+        }
+        return at.isEmpty() ? "" : at.substring(0, at.length() - 1);
+    }
+
+    /** Adds one part of a zip being uploaded. Uploads that stop half-way are removed by {@link #prune} an hour later. */
+    Path append(String siteId, String uploadId, long offset, byte[] data) throws IOException {
+        if (!uploadId.matches("[0-9a-f]{32}") || data == null) throw new IllegalArgumentException("uploadId (32 hex digits) and data are required");
+        Path part = dir(siteId).resolve("upload-" + uploadId + ".tmp");
+        long have = Files.exists(part) ? Files.size(part) : 0;
+        if (offset != have) throw new IllegalArgumentException("the upload was interrupted; start it again");
+        if (have + data.length > MAX_BYTES) {
+            Files.deleteIfExists(part);
+            throw new IllegalArgumentException("the zip is larger than " + MAX_BYTES / 1024 / 1024 + " MB");
+        }
+        return Files.write(part, data, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+    }
+
     /** Copies a stream to a file named by its content, unless it is there already, with a gzip copy for text. */
     private static Entry store(Path dir, InputStream in, String path, long limit) throws Exception {
         MessageDigest sha = MessageDigest.getInstance("SHA-256");

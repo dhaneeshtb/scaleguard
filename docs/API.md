@@ -657,16 +657,19 @@ Failures seen by clients: 405 (method), 413 (request too large), 502 (response t
 
 ## Sites
 
-Static websites deployed from GitHub (target scheme `site`). Guide: [SITES.md](SITES.md).
+Static websites, uploaded as a zip or deployed from GitHub (target scheme `site`). Guide: [SITES.md](SITES.md).
 
 | Method & path | Purpose |
 |---|---|
-| `GET /sites` | `{github, s3, clustered, sites[]}`; keys are never returned |
-| `POST /sites` | create; body = site (below). 400 with `{"message"}` when the repository, branch or settings can't be used |
+| `GET /sites` | `{github, s3, clustered, domain, sites[]}`; keys are never returned |
+| `POST /sites` | create; body = site (below), without `repo` for one you upload; `subdomain` also gives it a default address. 400 with `{"message"}` when the repository, branch or settings can't be used |
 | `GET /sites/{id}` | the site with `deploys[]`, `live` (deploy id), `error` and `routes[]` |
 | `POST /sites/{id}` | update; `repo` and `storage` can't change |
-| `DELETE /sites/{id}` | delete the site, its stored files and its workflow file; 409 while a route uses it |
-| `POST /sites/{id}/deploy` | deploy the branch again |
+| `DELETE /sites/{id}` | delete the site, its stored files, default addresses and workflow file; 409 while another route uses it |
+| `GET /sites/domain` | `{domain, ready}`: default addresses are `{name}.{domain}` (the system hostname; null when there is none); `ready` when their DNS reaches this server |
+| `POST /sites/{id}/upload` | one part of a zip, for a site without `repo`: `{uploadId (32 hex digits), offset, data (base64)}`, in order, each under the 10 MB body limit. The last part also has `name` (the file name), which checks and publishes the zip |
+| `POST /sites/{id}/address` | `{"subdomain"}` serves the site at `{subdomain}.{domain}`; the route is deleted with the site |
+| `POST /sites/{id}/deploy` | deploy the branch again; 409 for an uploaded site |
 | `POST /sites/{id}/live` | `{"deployId"}` serves that deploy (rollback) |
 | `POST /sites/{id}/attach` | `{"sourceId"}` makes the site that route's target |
 | `POST /sites/github/manifest` | `{returnUrl, apiUrl, org}` → `{action, manifest}`, the form a browser posts to GitHub |

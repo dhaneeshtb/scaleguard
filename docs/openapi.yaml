@@ -882,9 +882,9 @@ paths:
       responses: { '200': { description: OK } }
     post:
       tags: [Sites]
-      summary: Create a site and start its first deploy
+      summary: Create a site (without repo, its files are uploaded)
       parameters: [{ $ref: '#/components/parameters/scaleguard' }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, repo], properties: { name: { type: string }, repo: { type: string, description: owner/name }, branch: { type: string }, rootDir: { type: string }, build: { type: boolean }, installCommand: { type: string }, buildCommand: { type: string }, outputDir: { type: string }, spa: { type: boolean }, storage: { type: string, enum: [local, s3] } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, subdomain: { type: string, description: 'also serve it at {subdomain}.{system hostname}' }, repo: { type: string, description: 'owner/name; empty for an uploaded site' }, branch: { type: string }, rootDir: { type: string }, build: { type: boolean }, installCommand: { type: string }, buildCommand: { type: string }, outputDir: { type: string }, spa: { type: boolean }, storage: { type: string, enum: [local, s3] } } } } } }
       responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
   /sites/{id}:
     get:
@@ -903,6 +903,26 @@ paths:
       summary: 'Delete a site, its files and its workflow file'
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
       responses: { '200': { description: OK }, '409': { description: Still used by a route } }
+  /sites/domain:
+    get:
+      tags: [Sites]
+      summary: The domain of default addresses and whether its DNS reaches this server
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /sites/{id}/upload:
+    post:
+      tags: [Sites]
+      summary: One base64 part of a zip; the part with name publishes it
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [uploadId, offset, data], properties: { uploadId: { type: string }, offset: { type: integer }, data: { type: string, format: byte }, name: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' }, '404': { description: Not found } }
+  /sites/{id}/address:
+    post:
+      tags: [Sites]
+      summary: 'Serve the site at {subdomain}.{system hostname}'
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [subdomain], properties: { subdomain: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' }, '404': { description: Not found } }
   /sites/{id}/deploy:
     post:
       tags: [Sites]

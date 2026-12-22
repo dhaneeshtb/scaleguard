@@ -5,12 +5,12 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A hosted site: which repository it comes from, how it is built, where its files are kept, and its deploys. */
+/** A hosted site: which repository it comes from (or none: its files are uploaded), how it is built, where its files are kept, and its deploys. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class SiteDef {
     public String id;
     public String name;
-    /** owner/name on GitHub */
+    /** owner/name on GitHub; empty = each version is uploaded as a zip. Fixed once the site exists. */
     public String repo;
     public String branch = "main";
     /** Folder of the project inside the repository; empty = the top. */
@@ -58,15 +58,24 @@ public class SiteDef {
         return "s3".equals(storage);
     }
 
+    boolean uploaded() {
+        return repo == null || repo.isEmpty();
+    }
+
     /** @return null if valid, else what is wrong */
     String validate() {
         rootDir = folder(rootDir);
         outputDir = folder(outputDir);
         if (name == null || name.isBlank() || name.length() > 100) return "name is required (max 100 characters)";
-        if (repo == null || !repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) return "choose a repository (owner/name)";
+        if (!"local".equals(storage) && !"s3".equals(storage)) return "storage must be local or s3";
+        if (uploaded()) {
+            if (build) return "an uploaded site can't be built; upload the finished files";
+            repo = branch = rootDir = outputDir = "";
+            return null;
+        }
+        if (!repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) return "choose a repository (owner/name)";
         if (branch == null || !branch.matches("[^\\s~^:?*\\[\\\\]{1,200}") || branch.contains("..")) return "enter a valid branch";
         if (rootDir == null || outputDir == null) return "folders are relative to the repository and can't contain ..";
-        if (!"local".equals(storage) && !"s3".equals(storage)) return "storage must be local or s3";
         if (build && (buildCommand == null || buildCommand.isBlank())) return "enter a build command";
         if (build && outputDir.isEmpty()) return "enter the folder the build writes to";
         return null;

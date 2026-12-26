@@ -74,14 +74,14 @@ function Home() {
     ];
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-3">
             {/* Hero */}
             <section className="sg-card sg-ring-gradient overflow-hidden">
                 <div className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-teal-400/20 blur-3xl dark:bg-teal-400/10" />
                 <div className="pointer-events-none absolute -bottom-32 right-10 h-80 w-80 rounded-full bg-violet-500/20 blur-3xl dark:bg-violet-500/10" />
 
                 <div className="relative grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-                    <div className="flex flex-col justify-between p-6 sm:p-8">
+                    <div className="flex flex-col justify-between p-3.5 sm:p-4">
                         <div>
                             <div className="flex flex-wrap items-center gap-2">
                                 <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/25 bg-teal-500/10 px-2.5 py-1 text-[11px] font-semibold text-teal-700 dark:text-teal-300">
@@ -102,27 +102,27 @@ function Home() {
                                 )}
                             </div>
 
-                            <p className="mt-6 text-sm text-slate-500 dark:text-slate-400">{greeting()}, {auth?.data?.username || 'admin'}</p>
-                            <h1 className="mt-1 break-words text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-[40px] sm:leading-[1.1]">
+                            <p className="mt-2.5 text-sm text-slate-500 dark:text-slate-400">{greeting()}, {auth?.data?.username || 'admin'}</p>
+                            <h1 className="break-words text-[22px] font-bold leading-tight tracking-tight text-slate-900 dark:text-white">
                                 <span className="inline-block pr-1 pb-1 dark:bg-gradient-to-r dark:from-white dark:via-teal-100 dark:to-cyan-300 dark:bg-clip-text dark:text-transparent">{hostname}</span>
                             </h1>
-                            <p className="mt-3 max-w-md text-[14px] leading-relaxed text-slate-500 dark:text-slate-400">
+                            <p className="mt-0.5 max-w-md text-[12.5px] text-slate-500 dark:text-slate-400">
                                 One control plane for routing, upstream balancing, TLS and DNS — watching every route in real time.
                             </p>
 
-                            <div className="mt-6">
+                            <div className="mt-3">
                                 <QuickMapping onMappingComplete={() => { window.location.reload(); }} />
                             </div>
                         </div>
 
-                        <div className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200/80 bg-slate-200/80 dark:border-white/[0.06] dark:bg-white/[0.06] sm:grid-cols-4">
+                        <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200/80 bg-slate-200/80 dark:border-white/[0.06] dark:bg-white/[0.06] sm:grid-cols-4">
                             {infra.map((c, i) => {
                                 const Icon = c.icon;
                                 return (
                                     <motion.div
                                         key={c.label}
                                         initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.06 * i }}
-                                        className="bg-white/80 px-4 py-3.5 dark:bg-slate-900/70"
+                                        className="bg-white/80 px-3 py-1.5 dark:bg-slate-900/70"
                                     >
                                         <div className="flex items-center gap-1.5">
                                             <Icon className={`text-[12px] ${c.tint}`} />
@@ -137,7 +137,7 @@ function Home() {
                         </div>
                     </div>
 
-                    <div className="relative min-h-[300px] border-t border-slate-200/70 p-4 dark:border-white/[0.05] lg:border-l lg:border-t-0 sm:p-6">
+                    <div className="relative min-h-[220px] border-t border-slate-200/70 p-4 dark:border-white/[0.05] lg:border-l lg:border-t-0 sm:p-4">
                         <div className="absolute left-6 top-5 flex items-center gap-2 sm:left-8">
                             <span className="relative flex h-2 w-2">
                                 <span className="absolute inline-flex h-full w-full animate-pulse-ring rounded-full bg-teal-400" />
@@ -145,7 +145,7 @@ function Home() {
                             </span>
                             <span className="sg-eyebrow">Live topology</span>
                         </div>
-                        <div className="h-full pt-6">
+                        <div className="h-full pt-4">
                             <TrafficFlow sources={initialData.sourcesystems} targets={initialData.targetsystems} loading={loading} />
                         </div>
                     </div>
@@ -153,17 +153,17 @@ function Home() {
             </section>
 
             {/* Performance */}
-            <section className="space-y-4">
+            <section className="space-y-2">
                 <SectionHeader title="Performance" subtitle="Aggregated across every route since the last restart" />
                 <StatsKPIs stats={stats || []} loading={loading} />
-                <div className="grid gap-4 xl:grid-cols-3">
+                <div className="grid gap-3 xl:grid-cols-3">
                     <div className="xl:col-span-2"><RouteTable stats={stats || []} loading={loading} /></div>
                     <Insights insights={insights} loading={loading} />
                 </div>
             </section>
 
             {/* Systems */}
-            <section className="space-y-4">
+            <section className="space-y-2">
                 <SectionHeader title="Routing configuration" subtitle="Sources, upstream targets and host groups" />
                 {!loading && <RootComponents initialData={initialData} />}
                 {loading && <div className="sg-card h-64 animate-pulse" />}
@@ -175,9 +175,9 @@ function Home() {
 function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }) {
     return (
         <div className="flex items-end justify-between gap-4 px-1">
-            <div>
-                <h2 className="text-[17px] font-semibold tracking-tight text-slate-900 dark:text-white">{title}</h2>
-                {subtitle && <p className="mt-0.5 text-[12.5px] text-slate-500 dark:text-slate-400">{subtitle}</p>}
+            <div className="flex flex-wrap items-baseline gap-x-2">
+                <h2 className="text-[14.5px] font-semibold tracking-tight text-slate-900 dark:text-white">{title}</h2>
+                {subtitle && <p className="text-[12px] text-slate-500 dark:text-slate-400">{subtitle}</p>}
             </div>
         </div>
     );
@@ -201,7 +201,7 @@ function AnimatedNumber({ value }: { value: number }) {
         return () => cancelAnimationFrame(raf);
     }, [value]);
 
-    return <p className="mt-1 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white">{displayed.toLocaleString()}</p>;
+    return <p className="text-[18px] leading-tight font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white">{displayed.toLocaleString()}</p>;
 }
 
 export default Home;

@@ -41,7 +41,7 @@ export default function VerificationMethodModal({ id, onContinue }) {
                             backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
                             backgroundSize: '20px 20px'
                         }}></div>
-                        <div className="relative px-8 py-5">
+                        <div className="relative px-5 py-2">
                             <div className="flex items-center gap-3">
                                 <div className="p-2 bg-white/15 rounded-xl">
                                     <FaShieldAlt className="text-white text-sm" />
@@ -55,7 +55,7 @@ export default function VerificationMethodModal({ id, onContinue }) {
                     </div>
                     <ModalCloseButton color="white" rounded="full" top={4} right={4} />
 
-                    <ModalBody py={6} px={8}>
+                    <ModalBody py={4} px={5}>
                         <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
                             Select how you want to verify domain ownership:
                         </p>
@@ -101,11 +101,11 @@ export default function VerificationMethodModal({ id, onContinue }) {
                     </ModalBody>
 
                     <ModalFooter
-                        px={8} pb={6}
+                        px={5} pb={4}
                         gap={3}
                         className="!border-t !border-slate-100 dark:!border-slate-700"
                     >
-                        <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={5}>
+                        <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={4}>
                             Cancel
                         </Button>
                         <Button
@@ -114,7 +114,7 @@ export default function VerificationMethodModal({ id, onContinue }) {
                             onClick={handleConfirm}
                             rounded="xl"
                             size="sm"
-                            px={5}
+                            px={4}
                             leftIcon={<FaCheck />}
                             _hover={{ transform: "translateY(-1px)", shadow: "lg" }}
                             transition="all 0.2s"

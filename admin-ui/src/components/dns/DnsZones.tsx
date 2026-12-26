@@ -30,7 +30,7 @@ export default function DnsZones({ domains, busy, setupHint, onAdd, onDelete, on
             {domains.length > 0 && (
                 <ul className="mt-4 divide-y divide-slate-100 dark:divide-white/5">
                     {domains.map(d => (
-                        <li key={d.id} className="flex items-start justify-between gap-3 py-3">
+                        <li key={d.id} className="flex items-start justify-between gap-3 py-2">
                             <div className="min-w-0">
                                 <div className="flex items-center gap-2"><span className="font-mono text-[13px] font-medium text-slate-900 dark:text-white">{String(d.name).replace(/\.$/, "")}</span><Pill tone="info">Served</Pill></div>
                                 <p className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">{delegationHint(d.name)}</p>

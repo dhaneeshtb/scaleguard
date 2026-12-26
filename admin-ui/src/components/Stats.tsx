@@ -38,7 +38,7 @@ export function StatsKPIs({ stats, loading }: { stats: StatEntry[]; loading?: bo
           <motion.div
             key={c.label}
             initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 * i, duration: 0.4 }}
-            className="sg-card group overflow-hidden p-4 transition-transform duration-300 hover:-translate-y-0.5 sm:p-5"
+            className="sg-card group overflow-hidden px-3.5 py-2.5 transition-transform duration-300 hover:-translate-y-0.5"
           >
             <div className={`pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-gradient-to-br ${c.accent} opacity-[0.08] blur-2xl transition-opacity group-hover:opacity-20`} />
             <div className="flex items-center justify-between">
@@ -46,14 +46,14 @@ export function StatsKPIs({ stats, loading }: { stats: StatEntry[]; loading?: bo
               <Icon className={`text-[15px] ${c.tint}`} />
             </div>
             {loading ? (
-              <div className="mt-3 h-8 w-24 animate-pulse rounded-md bg-slate-200/70 dark:bg-white/[0.05]" />
+              <div className="mt-1.5 h-5 w-24 animate-pulse rounded-md bg-slate-200/70 dark:bg-white/[0.05]" />
             ) : (
-              <p className="mt-3 flex items-baseline gap-1 text-[28px] font-semibold leading-none tracking-tight text-slate-900 dark:text-white tabular-nums">
+              <p className="mt-1.5 flex items-baseline gap-1 text-[20px] font-semibold leading-none tracking-tight text-slate-900 dark:text-white tabular-nums">
                 {c.value}
                 {c.unit && <span className="text-sm font-medium text-slate-400">{c.unit}</span>}
               </p>
             )}
-            <div className="mt-4 h-1 overflow-hidden rounded-full bg-slate-200/70 dark:bg-white/[0.05]">
+            <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-200/70 dark:bg-white/[0.05]">
               <motion.div
                 className={`h-full rounded-full bg-gradient-to-r ${c.accent}`}
                 initial={{ width: 0 }} animate={{ width: loading ? "0%" : `${Math.max(6, c.bar * 100)}%` }}
@@ -72,7 +72,7 @@ export function RouteTable({ stats, loading }: { stats: StatEntry[]; loading?: b
   const sorted = [...stats].sort((a, b) => b.total - a.total);
   return (
     <div className="sg-card h-full overflow-hidden">
-      <div className="flex items-center justify-between px-5 pb-3 pt-5">
+      <div className="flex items-center justify-between px-3.5 pb-3 pt-3.5">
         <div>
           <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Route performance</h3>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">Sorted by request volume</p>
@@ -84,11 +84,11 @@ export function RouteTable({ stats, loading }: { stats: StatEntry[]; loading?: b
       </div>
 
       {loading ? (
-        <div className="space-y-2 px-5 pb-5">
+        <div className="space-y-2 px-3.5 pb-3.5">
           {[0, 1, 2, 3].map(i => <div key={i} className="h-10 animate-pulse rounded-lg bg-slate-200/60 dark:bg-white/[0.04]" />)}
         </div>
       ) : stats.length === 0 ? (
-        <div className="flex flex-col items-center justify-center px-5 pb-10 pt-6 text-center">
+        <div className="flex flex-col items-center justify-center px-3.5 pb-10 pt-4 text-center">
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-dashed border-slate-300 text-slate-400 dark:border-white/10">
             <FiActivity />
           </div>
@@ -100,12 +100,12 @@ export function RouteTable({ stats, loading }: { stats: StatEntry[]; loading?: b
           <table className="min-w-full text-left text-sm">
             <thead>
               <tr className="border-y border-slate-200/70 text-[10.5px] uppercase tracking-[0.12em] text-slate-500 dark:border-white/[0.05] dark:text-slate-400">
-                <th className="px-5 py-2.5 font-semibold">Route</th>
+                <th className="px-3.5 py-2.5 font-semibold">Route</th>
                 <th className="px-4 py-2.5 text-right font-semibold">Requests</th>
                 <th className="px-4 py-2.5 text-right font-semibold">Min</th>
                 <th className="px-4 py-2.5 text-right font-semibold">Avg</th>
                 <th className="px-4 py-2.5 text-right font-semibold">Max</th>
-                <th className="w-[28%] px-5 py-2.5 font-semibold">Latency</th>
+                <th className="w-[28%] px-3.5 py-2.5 font-semibold">Latency</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
@@ -117,17 +117,17 @@ export function RouteTable({ stats, loading }: { stats: StatEntry[]; loading?: b
                 const healthy = stat.avg < 200;
                 return (
                   <tr key={stat.key || index} className="text-slate-700 transition-colors hover:bg-slate-50/70 dark:text-slate-300 dark:hover:bg-white/[0.02]">
-                    <td className="px-5 py-3">
+                    <td className="px-3.5 py-2">
                       <div className="flex items-center gap-2.5">
                         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${healthy ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,.8)]" : "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,.8)]"}`} />
                         <span className="truncate font-mono text-[12px] font-medium text-slate-800 dark:text-slate-100" title={route}>{route}</span>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-[12px] tabular-nums">{stat.total.toLocaleString()}</td>
-                    <td className="px-4 py-3 text-right font-mono text-[12px] tabular-nums text-emerald-600 dark:text-emerald-400">{stat.min}</td>
-                    <td className="px-4 py-3 text-right font-mono text-[12px] font-semibold tabular-nums text-slate-900 dark:text-white">{Number(stat.avg).toFixed(stat.avg < 10 ? 1 : 0)}</td>
-                    <td className="px-4 py-3 text-right font-mono text-[12px] tabular-nums text-amber-600 dark:text-amber-400">{stat.max}</td>
-                    <td className="px-5 py-3">
+                    <td className="px-4 py-2 text-right font-mono text-[12px] tabular-nums">{stat.total.toLocaleString()}</td>
+                    <td className="px-4 py-2 text-right font-mono text-[12px] tabular-nums text-emerald-600 dark:text-emerald-400">{stat.min}</td>
+                    <td className="px-4 py-2 text-right font-mono text-[12px] font-semibold tabular-nums text-slate-900 dark:text-white">{Number(stat.avg).toFixed(stat.avg < 10 ? 1 : 0)}</td>
+                    <td className="px-4 py-2 text-right font-mono text-[12px] tabular-nums text-amber-600 dark:text-amber-400">{stat.max}</td>
+                    <td className="px-3.5 py-2">
                       {/* min–max range with avg marker */}
                       <div className="relative h-2 rounded-full bg-slate-200/70 dark:bg-white/[0.05]" title={`min ${stat.min} · avg ${Number(stat.avg).toFixed(1)} · max ${stat.max} ms`}>
                         <div

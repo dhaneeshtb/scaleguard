@@ -35,7 +35,7 @@ export default function DnsSettings({ onSaved }: { onSaved: () => void }) {
         setSaving(false);
     };
 
-    if (!saved) return <p className="py-8 text-center text-[13px] text-slate-400">Loading…</p>;
+    if (!saved) return <p className="py-5 text-center text-[13px] text-slate-400">Loading…</p>;
 
     const text = (k: string, label: string, hint: string, type = "text") => (
         <Field label={label} hint={hint} htmlFor={k}>
@@ -44,7 +44,7 @@ export default function DnsSettings({ onSaved }: { onSaved: () => void }) {
     );
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-3">
             <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
                 These settings are stored once and replicated: every connected node applies them and restarts its DNS server briefly. Leave a field blank to use its default.
             </p>

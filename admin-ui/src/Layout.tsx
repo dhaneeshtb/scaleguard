@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Menu, MenuButton, MenuList, MenuItem, Tooltip, useColorMode } from '@chakra-ui/react';
 import axios from "axios";
@@ -110,6 +110,12 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         try { localStorage.setItem("sg.sidebar", collapsed ? "collapsed" : "expanded"); } catch { /* ignore */ }
     }, [collapsed]);
 
+    // The console runs on a smaller rem (see .sg-compact in index.css); the landing and sign-in pages keep the normal one.
+    useLayoutEffect(() => {
+        document.documentElement.classList.add("sg-compact");
+        return () => document.documentElement.classList.remove("sg-compact");
+    }, []);
+
     useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
     useEffect(() => {
@@ -144,31 +150,31 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         { id: "logout", label: "Sign out", group: "Account", icon: FiLogOut, run: logout },
     ], [navigate, theme, toggleTheme, collapsed, logout]);
 
-    const sidebarWidth = collapsed ? "md:w-[76px]" : "md:w-[248px]";
-    const contentPad = collapsed ? "md:pl-[76px]" : "md:pl-[248px]";
+    const sidebarWidth = collapsed ? "md:w-[56px]" : "md:w-[200px]";
+    const contentPad = collapsed ? "md:pl-[56px]" : "md:pl-[200px]";
 
     const renderSidebar = (compact: boolean) => (
         <div className="flex h-full flex-col">
             {/* Brand */}
-            <div className={`flex h-16 items-center ${compact ? "justify-center" : "gap-2.5 px-5"}`}>
+            <div className={`flex h-12 items-center ${compact ? "justify-center" : "gap-2.5 px-3.5"}`}>
                 <Link to="/home" className="group flex items-center gap-2.5">
-                    <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-teal-400/20 to-violet-500/20 ring-1 ring-inset ring-white/10">
+                    <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-teal-400/20 to-violet-500/20 ring-1 ring-inset ring-white/10">
                         <img src={`${process.env.PUBLIC_URL}/lb.svg`} alt="" className="h-6 w-6 transition-transform duration-500 group-hover:rotate-[20deg]" />
                     </span>
                     {!compact && (
                         <span className="leading-none">
                             <span className="block text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">ScaleGuard</span>
-                            <span className="mt-1 block text-[10px] font-medium uppercase tracking-[0.18em] text-teal-600 dark:text-teal-300/80">Control plane</span>
+                            <span className="mt-0.5 block text-[9.5px] font-medium uppercase tracking-[0.18em] text-teal-600 dark:text-teal-300/80">Control plane</span>
                         </span>
                     )}
                 </Link>
             </div>
 
             {/* Search trigger */}
-            <div className={compact ? "px-3" : "px-4"}>
+            <div className={compact ? "px-2" : "px-3"}>
                 <button
                     onClick={() => setPaletteOpen(true)}
-                    className={`group flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white/60 text-slate-500 transition-colors hover:border-teal-400/40 hover:text-slate-700 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-slate-400 dark:hover:text-slate-200 ${compact ? "h-10 justify-center" : "h-10 px-3"}`}
+                    className={`group flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white/60 text-slate-500 transition-colors hover:border-teal-400/40 hover:text-slate-700 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-slate-400 dark:hover:text-slate-200 ${compact ? "h-8 justify-center" : "h-8 px-2.5"}`}
                     aria-label="Open command palette"
                 >
                     <FiSearch className="text-[14px]" />
@@ -180,13 +186,13 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             </div>
 
             {/* Nav */}
-            <nav className="mt-4 flex-1 space-y-6 overflow-y-auto px-3 pb-4">
+            <nav className="mt-2.5 flex-1 space-y-2.5 overflow-y-auto px-2 pb-2">
                 {navSections.map(section => (
                     <div key={section.title}>
                         {!compact
-                            ? <p className="sg-eyebrow mb-2 px-3">{section.title}</p>
-                            : <div className="mx-auto mb-2 h-px w-6 bg-slate-200 dark:bg-white/10" />}
-                        <div className="space-y-0.5">
+                            ? <p className="sg-eyebrow mb-0.5 px-2.5">{section.title}</p>
+                            : <div className="mx-auto mb-1 h-px w-6 bg-slate-200 dark:bg-white/10" />}
+                        <div>
                             {section.links.map(link => {
                                 const active = isActive(link);
                                 const Icon = link.icon;
@@ -194,7 +200,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                     <Link
                                         key={link.to}
                                         to={link.to}
-                                        className={`group relative flex items-center rounded-xl text-[13.5px] font-medium transition-colors ${compact ? "h-10 justify-center" : "h-10 gap-3 px-3"} ${active
+                                        className={`group relative flex items-center rounded-xl text-[13px] font-medium transition-colors ${compact ? "h-8 justify-center" : "h-[27px] gap-2.5 px-2.5"} ${active
                                             ? "text-slate-900 dark:text-white"
                                             : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.04] dark:hover:text-white"}`}
                                     >
@@ -205,8 +211,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                                 transition={{ type: "spring", stiffness: 420, damping: 34 }}
                                             />
                                         )}
-                                        {active && <span className="absolute -left-3 top-2.5 h-5 w-[3px] rounded-r-full bg-gradient-to-b from-teal-300 to-cyan-400" />}
-                                        <Icon className={`relative text-[16px] ${active ? "text-teal-600 dark:text-teal-300" : ""}`} />
+                                        {active && <span className="absolute -left-2 top-1.5 h-4 w-[3px] rounded-r-full bg-gradient-to-b from-teal-300 to-cyan-400" />}
+                                        <Icon className={`relative text-[14px] ${active ? "text-teal-600 dark:text-teal-300" : ""}`} />
                                         {!compact && <span className="relative">{link.label}</span>}
                                     </Link>
                                 );
@@ -220,19 +226,19 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             </nav>
 
             {/* Control plane status */}
-            <div className={compact ? "px-3 pb-3" : "px-4 pb-4"}>
+            <div className={compact ? "px-2 pb-1.5" : "px-2 pb-1.5"}>
                 {compact ? (
                     <Tooltip label={plane.state === "online" ? `Control plane · ${plane.latency} ms` : plane.state === "offline" ? "Control plane unreachable" : "Checking control plane…"} placement="right" hasArrow>
-                        <div className="flex h-10 items-center justify-center"><StatusDot state={plane.state} /></div>
+                        <div className="flex h-8 items-center justify-center"><StatusDot state={plane.state} /></div>
                     </Tooltip>
                 ) : (
-                    <div className="sg-card overflow-hidden p-3.5">
+                    <div className="sg-card overflow-hidden px-2.5 py-2">
                         <div className="flex items-center justify-between">
                             <span className="sg-eyebrow">Control plane</span>
                             <StatusDot state={plane.state} />
                         </div>
-                        <p className="mt-2 truncate text-[13px] font-semibold text-slate-800 dark:text-slate-100" title={hostname}>{hostname}</p>
-                        <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                        <p className="mt-1 truncate text-[12.5px] font-semibold text-slate-800 dark:text-slate-100" title={hostname}>{hostname}</p>
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                             <span className="truncate font-mono" title={auth?.data?.host}>{(auth?.data?.host || "").replace(/^https?:\/\//, "")}</span>
                             <span className="ml-2 shrink-0 font-mono">
                                 {plane.state === "online" ? `${plane.latency} ms` : plane.state === "offline" ? "offline" : "…"}
@@ -242,7 +248,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 )}
                 <button
                     onClick={() => setCollapsed(c => !c)}
-                    className={`mt-2 hidden h-9 w-full items-center rounded-xl text-[12px] font-medium text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/[0.04] dark:hover:text-slate-200 md:flex ${compact ? "justify-center" : "gap-2 px-3"}`}
+                    className={`mt-1 hidden h-7 w-full items-center rounded-xl text-[12px] font-medium text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/[0.04] dark:hover:text-slate-200 md:flex ${compact ? "justify-center" : "gap-2 px-3"}`}
                     aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}
                 >
                     {compact ? <FiChevronsRight /> : <><FiChevronsLeft /> Collapse</>}
@@ -252,7 +258,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     );
 
     return (
-        <div className="relative min-h-screen" style={{ ["--sg-sidebar" as any]: collapsed ? "76px" : "248px" }}>
+        <div className="relative min-h-screen" style={{ ["--sg-sidebar" as any]: collapsed ? "56px" : "200px" }}>
             <div className="sg-backdrop" aria-hidden />
 
             {/* Desktop sidebar */}
@@ -278,7 +284,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             <div className={`relative z-10 transition-[padding] duration-300 ease-out ${contentPad}`}>
                 {/* Top bar */}
                 <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/60 dark:bg-[#0f0f0f]/80 backdrop-blur-xl dark:border-white/[0.05]">
-                    <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-3 px-4 sm:px-6 lg:px-10">
+                    <div className="mx-auto flex h-12 max-w-[1920px] items-center gap-3 px-3 sm:px-4">
                         <button className="-ml-1 rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5 md:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu">
                             <FiMenu className="text-lg" />
                         </button>
@@ -301,7 +307,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                             <Tooltip label={theme === "dark" ? "Light theme" : "Dark theme"} hasArrow>
                                 <button
                                     onClick={toggleTheme}
-                                    className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white/60 text-slate-500 transition-colors hover:text-slate-900 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-slate-400 dark:hover:text-white"
+                                    className="relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white/60 text-slate-500 transition-colors hover:text-slate-900 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-slate-400 dark:hover:text-white"
                                     aria-label="Toggle theme"
                                 >
                                     <AnimatePresence mode="wait" initial={false}>
@@ -341,7 +347,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.45, ease: [0.165, 0.84, 0.44, 1] }}
-                    className="mx-auto max-w-[1600px] px-4 pb-16 pt-6 sm:px-6 lg:px-10"
+                    className="mx-auto max-w-[1920px] px-3 pb-10 pt-3 sm:px-4"
                 >
                     {children}
                 </motion.main>

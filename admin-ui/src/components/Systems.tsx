@@ -95,7 +95,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                                 backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
                                 backgroundSize: '20px 20px'
                             }}></div>
-                            <div className="relative px-8 py-5">
+                            <div className="relative px-5 py-2">
                                 <div className="flex items-center gap-3">
                                     <div className="p-2 bg-white/15 rounded-xl">
                                         <FaLock className="text-white text-sm" />
@@ -109,7 +109,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                         </div>
                         <ModalCloseButton color="white" rounded="full" top={4} right={4} />
 
-                        <ModalBody py={6} px={8}>
+                        <ModalBody py={4} px={5}>
                             {currentMessage && (
                                 <div className="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40">
                                     <p className="text-sm text-red-600 dark:text-red-400 text-center">{currentMessage}</p>
@@ -117,7 +117,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                             )}
 
                             {/* Auto-generate option */}
-                            <div className="mb-5">
+                            <div className="mb-3">
                                 <Button
                                     w="full"
                                     isLoading={saving}
@@ -126,7 +126,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                                     onClick={procureCertificate}
                                     rounded="xl"
                                     size="sm"
-                                    py={5}
+                                    py={4}
                                     leftIcon={<FaShieldAlt />}
                                     _hover={{ bg: "teal.50", _dark: { bg: "teal.900/20" } }}
                                 >
@@ -135,7 +135,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                             </div>
 
                             {/* Divider */}
-                            <div className="flex items-center gap-3 mb-5">
+                            <div className="flex items-center gap-3 mb-3">
                                 <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700"></div>
                                 <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">or select existing</span>
                                 <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700"></div>
@@ -180,11 +180,11 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                         </ModalBody>
 
                         <ModalFooter
-                            px={8} pb={6}
+                            px={5} pb={4}
                             gap={3}
                             className="!border-t !border-slate-100 dark:!border-slate-700"
                         >
-                            <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={5}>
+                            <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={4}>
                                 Cancel
                             </Button>
                             <Button
@@ -193,7 +193,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                                 onClick={onSave}
                                 rounded="xl"
                                 size="sm"
-                                px={5}
+                                px={4}
                                 leftIcon={<FaCheckCircle />}
                                 _hover={{ transform: "translateY(-1px)", shadow: "lg" }}
                                 transition="all 0.2s"
@@ -226,14 +226,14 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                 <table className="min-w-full text-left text-sm">
                     <thead>
                         <tr className="bg-slate-50/80 dark:bg-slate-800/80 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <th className="px-5 py-3 font-medium">Service</th>
-                            <th className="px-5 py-3 font-medium">Protocol</th>
-                            <th className="px-5 py-3 font-medium">Host</th>
-                            <th className="px-5 py-3 font-medium text-center">Port</th>
-                            <th className="px-5 py-3 font-medium">Target</th>
-                            <th className="px-5 py-3 font-medium">Path</th>
-                            <th className="px-5 py-3 font-medium text-center">SSL</th>
-                            <th className="px-5 py-3 font-medium text-right">Actions</th>
+                            <th className="px-3.5 py-2 font-medium">Service</th>
+                            <th className="px-3.5 py-2 font-medium">Protocol</th>
+                            <th className="px-3.5 py-2 font-medium">Host</th>
+                            <th className="px-3.5 py-2 font-medium text-center">Port</th>
+                            <th className="px-3.5 py-2 font-medium">Target</th>
+                            <th className="px-3.5 py-2 font-medium">Path</th>
+                            <th className="px-3.5 py-2 font-medium text-center">SSL</th>
+                            <th className="px-3.5 py-2 font-medium text-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-700/40">
@@ -241,7 +241,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                             <React.Fragment key={system.id}>
                             <tr className="text-slate-700 dark:text-slate-300 hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors group">
                                 {/* Service Name */}
-                                <td className="px-5 py-3">
+                                <td className="px-3.5 py-2">
                                     <div className="flex items-center gap-2">
                                         <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-500/20 to-cyan-500/20 flex items-center justify-center flex-shrink-0">
                                             <span className="text-teal-500 text-[10px] font-bold uppercase">
@@ -256,7 +256,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                                 </td>
 
                                 {/* Protocol */}
-                                <td className="px-5 py-3">
+                                <td className="px-3.5 py-2">
                                     <Badge
                                         colorScheme={system.scheme === 'https' ? 'green' : system.scheme === 'tcp' ? 'purple' : 'gray'}
                                         fontSize="10px"
@@ -272,7 +272,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                                 </td>
 
                                 {/* Host */}
-                                <td className="px-5 py-3">
+                                <td className="px-3.5 py-2">
                                     <Link
                                         href={system.scheme + "://" + system.host}
                                         target='_blank'
@@ -285,24 +285,24 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                                 </td>
 
                                 {/* Port */}
-                                <td className="px-5 py-3 text-center">
+                                <td className="px-3.5 py-2 text-center">
                                     <span className="font-mono text-xs text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-700/50 px-2 py-0.5 rounded">
                                         {system.port}
                                     </span>
                                 </td>
 
                                 {/* Target */}
-                                <td className="px-5 py-3">
+                                <td className="px-3.5 py-2">
                                     <span className="text-xs font-mono text-slate-600 dark:text-slate-400">{system.target}</span>
                                 </td>
 
                                 {/* Base Path */}
-                                <td className="px-5 py-3">
+                                <td className="px-3.5 py-2">
                                     <code className="text-xs text-slate-500 dark:text-slate-400">{system.basePath || "/"}</code>
                                 </td>
 
                                 {/* SSL Certificate */}
-                                <td className="px-5 py-3 text-center">
+                                <td className="px-3.5 py-2 text-center">
                                     {system.scheme === "https" ? (
                                         <div className='flex items-center gap-1.5 justify-center'>
                                             {system.certificateId ? (
@@ -322,7 +322,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                                 </td>
 
                                 {/* Actions */}
-                                <td className="px-5 py-3">
+                                <td className="px-3.5 py-2">
                                     <div className='flex gap-1 justify-end'>
                                         <Tooltip label="Route Flow" hasArrow>
                                             <IconButton

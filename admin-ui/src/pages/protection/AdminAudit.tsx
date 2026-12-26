@@ -48,7 +48,7 @@ export default function AdminAudit() {
     const last = rows.find(r => r.ok);
 
     return (
-        <div className="mx-auto max-w-7xl pb-16">
+        <div className="pb-14">
             <PageHeader icon={FiUserCheck} eyebrow="Protect" title="Admin sign-ins"
                 description={`Every sign-in to this console, successful or not: who, when, from which IP and browser, and on which node. Kept ${data?.keepDays ?? 365} days. Passwords are never recorded.`}
                 actions={<div className="flex items-center gap-2">
@@ -56,7 +56,7 @@ export default function AdminAudit() {
                     <button aria-label="Refresh" onClick={load} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"><FiRefreshCw /></button>
                 </div>} />
 
-            <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Kpi label="Successful sign-ins" value={fmt(data?.success ?? 0)} sub={range === "all" ? "all time" : `last ${range}`} />
                 <Kpi label="Failed attempts" value={fmt(data?.failure ?? 0)} sub={range === "all" ? "all time" : `last ${range}`} tone={data?.failure ? "bad" : undefined} />
                 <Kpi label="IPs with failures" value={fmt(failedIps)} sub="in the rows shown" tone={failedIps ? "warn" : undefined} />

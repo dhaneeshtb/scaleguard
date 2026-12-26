@@ -101,7 +101,7 @@ const NameServers = ({ nameServers, onSave, onDelete }: { nameServers: any[], on
                     className="!bg-white dark:!bg-slate-900 !border !border-slate-200 dark:!border-slate-700"
                 >
                     <ModalCloseButton rounded="full" top={4} right={4} />
-                    <ModalBody pt={8} pb={4} px={8}>
+                    <ModalBody pt={5} pb={4} px={5}>
                         <div className="flex flex-col items-center text-center">
                             <div className="w-14 h-14 rounded-full bg-red-500/10 flex items-center justify-center mb-4">
                                 <FaExclamationTriangle className="text-red-500 text-xl" />
@@ -114,8 +114,8 @@ const NameServers = ({ nameServers, onSave, onDelete }: { nameServers: any[], on
                             </p>
                         </div>
                     </ModalBody>
-                    <ModalFooter px={8} pb={6} pt={2} gap={3} justifyContent="center">
-                        <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={5}>
+                    <ModalFooter px={5} pb={4} pt={2} gap={3} justifyContent="center">
+                        <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={4}>
                             Cancel
                         </Button>
                         <Button
@@ -123,7 +123,7 @@ const NameServers = ({ nameServers, onSave, onDelete }: { nameServers: any[], on
                             onClick={deleteNameServer}
                             rounded="xl"
                             size="sm"
-                            px={5}
+                            px={4}
                             leftIcon={<FaTrash />}
                             _hover={{ transform: "translateY(-1px)", shadow: "lg" }}
                             transition="all 0.2s"

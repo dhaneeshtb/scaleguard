@@ -88,15 +88,15 @@ export default function Firewall() {
         } finally { setSaving(false); }
     };
 
-    if (loadError) return <div className="sg-card mx-auto max-w-xl p-8 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{loadError}</p></div>;
+    if (loadError) return <div className="sg-card mx-auto max-w-xl p-5 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{loadError}</p></div>;
     if (!view) return <div className="space-y-4">{[0, 1, 2].map(i => <div key={i} className="sg-card h-40 animate-pulse" />)}</div>;
 
     return (
-        <div className="mx-auto max-w-7xl pb-24">
+        <div className="pb-14">
             <PageHeader icon={FiShield} eyebrow="Protect" title="Web application firewall"
                 description="Inspects requests for SQL injection, cross-site scripting, path traversal, command injection and other common attacks before they reach your backends. Each route has its own policy." />
 
-            <div className="mb-5 grid grid-cols-3 gap-3">
+            <div className="mb-3 grid grid-cols-3 gap-3">
                 <Stat label="Requests inspected" value={fmt(view.stats.inspected)} />
                 <Stat label="Blocked" value={fmt(view.stats.blocked)} tone={view.stats.blocked ? "bad" : undefined} />
                 <Stat label="Logged only" value={fmt(view.stats.logged)} tone={view.stats.logged ? "warn" : undefined} />
@@ -105,7 +105,7 @@ export default function Firewall() {
             {view.routes.length === 0 ? (
                 <Card><p className="text-[13px] text-slate-500">No routes yet. <RouterLink className="font-semibold text-teal-600 dark:text-teal-300" to="/managehost/sourcesystems/new">Add a source system</RouterLink> to protect it.</p></Card>
             ) : (
-                <div className="grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
+                <div className="grid items-start gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">
                     {/* Route list */}
                     <nav aria-label="Routes" className="sg-card p-2 lg:sticky lg:top-24">
                         <p className="sg-eyebrow px-3 pb-2 pt-2">Routes</p>
@@ -126,7 +126,7 @@ export default function Firewall() {
                     </nav>
 
                     {route && draft && (
-                        <div className="min-w-0 space-y-5">
+                        <div className="min-w-0 space-y-3">
                             <PolicyCard route={route} draft={draft} setDraft={setDraft} ruleSets={view.ruleSets || []} />
                             <RulesCard rules={view.rules.filter(r => !r.ruleSet || (draft.ruleSets || []).includes(r.ruleSet))} draft={draft} setDraft={setDraft} />
                             <RuleSetsCard sets={view.ruleSets || []} onChanged={v => { setView(v); }} />
@@ -257,7 +257,7 @@ function RuleSetsCard({ sets, onChanged }: { sets: RuleSetInfo[]; onChanged: (v:
             {sets.length > 0 && (
                 <ul className="mb-4 divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-white/[0.05] dark:border-white/[0.07]">
                     {sets.map(s => (
-                        <li key={s.name} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                        <li key={s.name} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
                             <div className="min-w-0">
                                 <p className="text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">{s.name}</p>
                                 <p className="text-[12px] text-slate-500 dark:text-slate-400">
@@ -333,7 +333,7 @@ function RulesCard({ rules, draft, setDraft }: { rules: Rule[]; draft: Policy; s
                     const isOpen = open[cat] ?? false;
                     return (
                         <div key={cat} className="overflow-hidden rounded-xl border border-slate-200 dark:border-white/[0.07]">
-                            <div className="flex items-center justify-between gap-3 bg-slate-50/80 px-4 py-3 dark:bg-white/[0.02]">
+                            <div className="flex items-center justify-between gap-3 bg-slate-50/80 px-4 py-2 dark:bg-white/[0.02]">
                                 <button className="flex min-w-0 items-center gap-2 text-left" onClick={() => setOpen({ ...open, [cat]: !isOpen })} aria-expanded={isOpen}>
                                     <FiChevronDown className={`shrink-0 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
                                     <span className="truncate text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">{cat}</span>
@@ -349,7 +349,7 @@ function RulesCard({ rules, draft, setDraft }: { rules: Rule[]; draft: Policy; s
                                     {list.map(r => {
                                         const s = setting(r);
                                         return (
-                                            <li key={r.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
+                                            <li key={r.id} className="flex flex-wrap items-start gap-3 px-4 py-2">
                                                 <input type="checkbox" id={`rule-${r.id}`} checked={s.enabled} onChange={e => update(r, { enabled: e.target.checked })}
                                                     className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-teal-500" />
                                                 <label htmlFor={`rule-${r.id}`} className="min-w-0 flex-1 cursor-pointer">
@@ -542,7 +542,7 @@ function TestCard({ routeId, draft }: { routeId: string; draft: Policy }) {
 
                 {/* Run button */}
                 <button onClick={run} disabled={busy}
-                    className="inline-flex h-9 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 px-5 text-[13px] font-semibold text-white shadow-sm disabled:opacity-50 hover:brightness-110 transition-all">
+                    className="inline-flex h-9 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 px-3.5 text-[13px] font-semibold text-white shadow-sm disabled:opacity-50 hover:brightness-110 transition-all">
                     {busy
                         ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                         : <FiPlay />}
@@ -609,25 +609,25 @@ function EventsCard({ events, routeId }: { events: WafEvent[]; routeId: string }
         <Card icon={FiAlertTriangle} title="Recent events" description="Blocked and logged requests · refreshes every 5s"
             right={<Segmented id="ev-scope" size="sm" value={all ? "all" : "route"} onChange={v => setAll(v === "all")} options={[{ value: "route", label: "This route" }, { value: "all", label: "All routes" }]} />}>
             {list.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-300 px-3 py-6 text-center text-[12.5px] text-slate-500 dark:border-white/10">No firewall events yet.</p>
+                <p className="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-[12.5px] text-slate-500 dark:border-white/10">No firewall events yet.</p>
             ) : (
-                <div className="-mx-5 overflow-x-auto sm:-mx-6">
+                <div className="-mx-3.5 overflow-x-auto sm:-mx-4">
                     <table className="min-w-full text-left text-[12.5px]">
                         <thead>
                             <tr className="border-y border-slate-200/70 text-[10.5px] uppercase tracking-[0.12em] text-slate-500 dark:border-white/[0.05]">
-                                <th className="px-5 py-2 font-semibold sm:px-6">When</th><th className="px-3 py-2 font-semibold">Action</th><th className="px-3 py-2 font-semibold">Client</th>
-                                <th className="px-3 py-2 font-semibold">Request</th><th className="px-3 py-2 font-semibold">Rule</th><th className="px-3 py-2 pr-6 font-semibold">Incident</th>
+                                <th className="px-3.5 py-2 font-semibold sm:px-4">When</th><th className="px-3 py-2 font-semibold">Action</th><th className="px-3 py-2 font-semibold">Client</th>
+                                <th className="px-3 py-2 font-semibold">Request</th><th className="px-3 py-2 font-semibold">Rule</th><th className="px-3 py-2 pr-4 font-semibold">Incident</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
                             {list.map(e => (
                                 <tr key={e.incidentId} className="align-top text-slate-700 dark:text-slate-300">
-                                    <td className="whitespace-nowrap px-5 py-2.5 text-slate-500 sm:px-6">{ago(e.time)}</td>
+                                    <td className="whitespace-nowrap px-3.5 py-2.5 text-slate-500 sm:px-4">{ago(e.time)}</td>
                                     <td className="px-3 py-2.5">{e.action === "blocked" ? <Pill tone="bad">Blocked</Pill> : <Pill tone="warn">Logged</Pill>}</td>
                                     <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[11.5px]">{e.clientIp}</td>
                                     <td className="max-w-[280px] px-3 py-2.5"><span className="block truncate font-mono text-[11.5px]" title={e.uri}>{e.method} {e.uri}</span>{all && <span className="text-[11px] text-slate-500">{e.route}</span>}</td>
                                     <td className="px-3 py-2.5"><span className="block font-semibold">{e.matches[0]?.ruleName}</span><span className="text-[11px] text-slate-500">{e.matches[0]?.location}</span></td>
-                                    <td className="px-3 py-2.5 pr-6 font-mono text-[11px] text-slate-500">{e.incidentId}</td>
+                                    <td className="px-3 py-2.5 pr-4 font-mono text-[11px] text-slate-500">{e.incidentId}</td>
                                 </tr>
                             ))}
                         </tbody>

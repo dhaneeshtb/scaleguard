@@ -277,7 +277,7 @@ function GeoSettings({ host, headers, status, onSaved }: { host: string; headers
     };
 
     return (
-        <Card title="IP location" icon={FiGlobe} className="mb-5"
+        <Card title="IP location" icon={FiGlobe} className="mb-3"
             description="Looks up where client IPs are, using the service you choose. Private and local addresses are never sent, each public IP is looked up once and stored in the analytics database, and lookups stop at the daily limit.">
             <div className="grid gap-4 md:grid-cols-2">
                 <ToggleRow id="geo-enabled" label="Locate client IPs" description="Covers every request ScaleGuard logs: routed traffic, recordings, replays and mirrored routes." checked={enabled} onChange={setEnabled} />

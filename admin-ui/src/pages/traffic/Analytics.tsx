@@ -88,7 +88,7 @@ export default function Analytics() {
     const routes: { id: string; name: string }[] = (summary?.routes || []).filter((r: any) => r.id).map((r: any) => ({ id: r.id, name: r.name }));
 
     return (
-        <div className="mx-auto max-w-7xl pb-16">
+        <div className="pb-14">
             <PageHeader icon={FiBarChart2} eyebrow="Traffic" title="Analytics"
                 description="Every request through the gateway, stored in ScaleGuard's built-in DuckDB: traffic, errors, latency, blocked attacks and full access logs, queryable with SQL. Nothing leaves the server."
                 actions={tab === "overview" ? (
@@ -97,7 +97,7 @@ export default function Analytics() {
                     </button>
                 ) : undefined} />
 
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <Segmented id="an-tab" value={tab} onChange={setTab} options={[
                     { value: "overview", label: "Overview" }, { value: "logs", label: "Access logs" },
                     { value: "sql", label: "SQL" }, { value: "settings", label: "Settings" }]} />
@@ -134,7 +134,7 @@ export default function Analytics() {
 }
 
 export function ErrorCard({ message }: { message: string }) {
-    return <div className="sg-card mx-auto max-w-xl p-8 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{message}</p></div>;
+    return <div className="sg-card mx-auto max-w-xl p-5 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{message}</p></div>;
 }
 export function Skeleton() {
     return <div className="space-y-4">{[0, 1, 2].map(i => <div key={i} className="sg-card h-48 animate-pulse" />)}</div>;
@@ -170,7 +170,7 @@ function Overview({ s, loading, onRefresh, acl }: { s: any; loading: boolean; on
         );
     }
     return (
-        <div className="space-y-5">
+        <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
                 <Kpi label="Requests" value={fmt(t.requests)} sub={`${t.rps >= 10 ? Math.round(t.rps).toLocaleString() : t.rps.toFixed(2)} per second`} />
                 <Kpi label="Server errors" value={pct(t.errors5xx, t.requests)} sub={`${fmt(t.errors5xx)} × 5xx`} tone={t.errors5xx / t.requests > 0.01 ? "bad" : undefined} />
@@ -180,7 +180,7 @@ function Overview({ s, loading, onRefresh, acl }: { s: any; loading: boolean; on
                 <Kpi label="Data served" value={bytes(t.bytesOut || 0)} sub={`${bytes(t.bytesIn || 0)} received`} />
             </div>
 
-            <div className="grid gap-5 xl:grid-cols-2">
+            <div className="grid gap-3 xl:grid-cols-2">
                 <Card icon={FiActivity} title="Requests" description={`Per ${humanBucket(s.bucketMs)}, by result`}
                     right={<button aria-label="Refresh" onClick={onRefresh} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"><FiRefreshCw className={loading ? "animate-spin" : ""} /></button>}>
                     <StackedBars buckets={buckets} series={STATUS_SERIES} bucketMs={s.bucketMs} />
@@ -190,7 +190,7 @@ function Overview({ s, loading, onRefresh, acl }: { s: any; loading: boolean; on
                 </Card>
             </div>
 
-            <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid gap-3 lg:grid-cols-2">
                 <TopTable title="Routes" rows={s.routes} cols={[
                     { label: "Route", render: (r: any) => <span className="font-medium">{r.name}</span> },
                     { label: "Requests", num: true, render: (r: any) => fmt(r.requests) },
@@ -213,7 +213,7 @@ function Overview({ s, loading, onRefresh, acl }: { s: any; loading: boolean; on
                     { label: "p95", num: true, render: (r: any) => ms(r.p95) }]} />
             </div>
 
-            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                 <Breakdown title="Status codes" rows={s.statuses} label={(r: any) => <Pill tone={statusTone(r.status)}>{r.status}</Pill>} />
                 <Breakdown title="Outcomes" rows={s.outcomes} label={(r: any) => OUTCOME_LABEL[r.outcome] || r.outcome} />
                 <Breakdown title="Protocols" rows={s.protocols} label={(r: any) => r.protocol} />
@@ -374,7 +374,7 @@ function Logs({ host, headers, range, route, node, acl }: { host: string; header
                                         </tr>
                                         {open === key && (
                                             <tr className="bg-slate-50/70 dark:bg-white/[0.02]">
-                                                <td colSpan={8} className="px-3 py-3">
+                                                <td colSpan={8} className="px-3 py-2">
                                                     {r.client_ip && <div className="mb-2 flex items-center justify-between gap-3"><span className="text-[12px] text-slate-500">Client <span className="font-mono text-slate-700 dark:text-slate-200">{r.client_ip}</span></span><BlockMenu ip={r.client_ip} acl={acl} /></div>}
                                                     <dl className="grid gap-x-6 gap-y-1.5 text-[12px] sm:grid-cols-2 lg:grid-cols-3">
                                                         {[["Trace ID", r.trace_id], ["Host", r.host], ["Protocol", r.protocol + (r.tls ? " · TLS" : "")],
@@ -397,7 +397,7 @@ function Logs({ host, headers, range, route, node, acl }: { host: string; header
                             })}
                         </tbody>
                     </table>
-                    {!rows.length && !busy && <p className="py-8 text-center text-[13px] text-slate-500">No requests match these filters.</p>}
+                    {!rows.length && !busy && <p className="py-5 text-center text-[13px] text-slate-500">No requests match these filters.</p>}
                     {next && <div className="mt-3 text-center"><button disabled={busy} onClick={() => load(next)} className="h-9 rounded-xl border border-slate-200 px-4 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:text-slate-200">{busy ? "Loading…" : "Load older"}</button></div>}
                 </div>
             )}
@@ -430,14 +430,14 @@ function SqlConsole({ host, headers, node }: { host: string; headers: any; node:
         } finally { setBusy(false); }
     };
     return (
-        <div className="space-y-5">
+        <div className="space-y-3">
             <Card icon={FiTerminal} title="Query the access log" description="Read-only DuckDB SQL over the access_log view: one row per request, ts in UTC. Up to 1,000 rows, 15 s per query. Press ⌘/Ctrl + Enter to run.">
                 <div className="mb-3 flex flex-wrap gap-1.5">
                     {EXAMPLES.map(e => <button key={e.label} onClick={() => { setSql(e.sql); setErr(null); }} className="rounded-full border border-slate-200 px-3 py-1 text-[12px] text-slate-600 hover:border-teal-400/50 hover:text-teal-600 dark:border-white/10 dark:text-slate-300 dark:hover:text-teal-300">{e.label}</button>)}
                 </div>
                 <textarea aria-label="SQL query" value={sql} onChange={e => setSql(e.target.value)} spellCheck={false} rows={8}
                     onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); run(); } }}
-                    className={`${inputCls} h-auto py-3 font-mono text-[12.5px] leading-relaxed`} />
+                    className={`${inputCls} h-auto py-2 font-mono text-[12.5px] leading-relaxed`} />
                 <div className="mt-3 flex items-center justify-between gap-3">
                     <p className="text-[12px] text-slate-500 dark:text-slate-400">{res ? `${fmt(res.rows.length)} row${res.rows.length === 1 ? "" : "s"}${res.truncated ? " (first 1,000)" : ""} · ${res.ms} ms` : "Columns: ts, trace_id, client_ip, method, host, path, query, protocol, route_id, route_name, backend, status, grpc_status, bytes_in, bytes_out, duration_ms, outcome, waf_rule, user_agent, referer, tls, node"}</p>
                     <button onClick={run} disabled={busy || !sql.trim()} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[12.5px] font-semibold text-slate-950 disabled:opacity-50"><FiPlay aria-hidden />{busy ? "Running…" : "Run"}</button>
@@ -491,7 +491,7 @@ function Settings({ host, headers }: { host: string; headers: any }) {
     if (!s) return <Skeleton />;
     const st = s.status || {};
     return (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
             <Card icon={FiSettings} title="Recording" description="Applies immediately, no restart.">
                 <div className="space-y-4">
                     <ToggleRow id="an-enabled" label="Record every request" checked={s.enabled} onChange={v => save({ enabled: v })}

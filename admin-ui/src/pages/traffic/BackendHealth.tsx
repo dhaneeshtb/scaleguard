@@ -108,25 +108,25 @@ export default function BackendHealth() {
         }
     };
 
-    if (loadError) return <div className="sg-card mx-auto max-w-xl p-8 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{loadError}</p></div>;
+    if (loadError) return <div className="sg-card mx-auto max-w-xl p-5 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{loadError}</p></div>;
     if (!view || !draft) return <div className="space-y-4">{[0, 1, 2].map(i => <div key={i} className="sg-card h-40 animate-pulse" />)}</div>;
 
     const maxBackoff = Math.min(draft.maxEjectionSeconds, draft.baseEjectionSeconds * 8);
 
     return (
-        <div className="mx-auto max-w-6xl pb-24">
+        <div className="pb-14">
             <PageHeader icon={FiHeart} eyebrow="Traffic" title="Backend health"
                 description="ScaleGuard polls each backend's health URL and also watches real requests. A backend that keeps failing is taken out of rotation within seconds and tried again later, so clients don't wait for the next poll." />
 
-            <div className="mb-5"><FailureCalendar host={host} headers={headers} /></div>
+            <div className="mb-3"><FailureCalendar host={host} headers={headers} /></div>
 
-            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-                <div className="min-w-0 space-y-5">
+            <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="min-w-0 space-y-3">
                     {!!view.circuits?.length && (
                         <Card icon={FiZap} title="Circuit breakers" description="Per upstream route. Turn them on in the route's Resilience settings.">
                             <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                                 {view.circuits.map(c => (
-                                    <li key={c.targetId} className="flex flex-wrap items-center gap-3 py-3">
+                                    <li key={c.targetId} className="flex flex-wrap items-center gap-3 py-2">
                                         <Pill tone={CIRCUIT[c.state].tone}>{CIRCUIT[c.state].label}</Pill>
                                         <div className="min-w-0 flex-1">
                                             <p className="truncate text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">{c.name}</p>
@@ -158,7 +158,7 @@ export default function BackendHealth() {
                                     const st = STATE[h.state];
                                     const failRate = h.requests ? (100 * h.failures / h.requests) : 0;
                                     return (
-                                        <li key={h.id} className="py-3">
+                                        <li key={h.id} className="py-2">
                                             <div className="flex flex-wrap items-center justify-between gap-3">
                                                 <div className="min-w-0">
                                                     <p className="truncate font-mono text-[13px] font-semibold text-slate-800 dark:text-slate-100">{h.address}</p>
@@ -225,7 +225,7 @@ export default function BackendHealth() {
                                 { label: "Ejected", value: view.summary.ejected, tone: view.summary.ejected ? "text-amber-600 dark:text-amber-300" : "text-slate-900 dark:text-white" },
                                 { label: "Down", value: view.summary.down, tone: view.summary.down ? "text-rose-600 dark:text-rose-300" : "text-slate-900 dark:text-white" },
                             ].map(s => (
-                                <div key={s.label} className="px-2 py-3">
+                                <div key={s.label} className="px-2 py-2">
                                     <dd className={`text-[22px] font-bold tabular-nums ${s.tone}`}>{fmt(s.value)}</dd>
                                     <dt className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">{s.label}</dt>
                                 </div>

@@ -65,7 +65,7 @@ export function ConfigureSystem({ onUpdate, auth, load = true }) {
                             backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
                             backgroundSize: '20px 20px'
                         }}></div>
-                        <div className="relative px-8 py-5">
+                        <div className="relative px-5 py-2">
                             <div className="flex items-center gap-3">
                                 <div className="p-2 bg-white/15 rounded-xl">
                                     <FaServer className="text-white text-sm" />
@@ -79,8 +79,8 @@ export function ConfigureSystem({ onUpdate, auth, load = true }) {
                     </div>
                     {!load && <ModalCloseButton color="white" rounded="full" top={4} right={4} />}
 
-                    <ModalBody py={6} px={8}>
-                        <div className="space-y-5">
+                    <ModalBody py={4} px={5}>
+                        <div className="space-y-3">
                             <div className="space-y-1.5">
                                 <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
                                     System Hostname <span className="text-red-400 text-xs">*</span>
@@ -106,7 +106,7 @@ export function ConfigureSystem({ onUpdate, auth, load = true }) {
                     </ModalBody>
 
                     <ModalFooter
-                        px={8} pb={6}
+                        px={5} pb={4}
                         gap={3}
                         className="!border-t !border-slate-100 dark:!border-slate-700"
                     >
@@ -116,7 +116,7 @@ export function ConfigureSystem({ onUpdate, auth, load = true }) {
                             onClick={onCreate}
                             rounded="xl"
                             size="sm"
-                            px={6}
+                            px={4}
                             leftIcon={<FaSave />}
                             _hover={{ transform: "translateY(-1px)", shadow: "lg" }}
                             transition="all 0.2s"

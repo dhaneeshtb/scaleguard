@@ -79,6 +79,12 @@ code, kbd, pre, .font-mono {
   -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
 }
 
+/* Signed-in console: every rem-based size (spacing, controls, icons) shrinks; font sizes have a px floor in the themes. */
+html.sg-compact { font-size: 14px; }
+@media (min-width: 768px) { html.sg-compact { font-size: 13px; } }
+html.sg-compact .leading-relaxed { line-height: 1.45; }
+html.sg-compact .sg-card { border-radius: 10px; }
+
 @layer components {
   .sg-card {
     @apply relative rounded-2xl border border-slate-200/70 bg-white/80 backdrop-blur-xl

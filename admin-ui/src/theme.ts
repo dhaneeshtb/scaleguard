@@ -28,6 +28,8 @@ const theme = extendTheme({
     body:    `'Inter', ui-sans-serif, system-ui, sans-serif`,
     mono:    `'JetBrains Mono', ui-monospace, monospace`,
   },
+  // same px floors as tailwind.config.js, for the console's smaller rem
+  fontSizes: { xs: 'max(0.75rem, 11.5px)', sm: 'max(0.875rem, 12.5px)', md: 'max(1rem, 13.5px)' },
   colors: { gray: ink, slate: ink },
   radii: { md: '0.5rem', lg: '0.75rem', xl: '1rem' },
   styles: {
@@ -69,6 +71,7 @@ const theme = extendTheme({
     },
     Button: {
       baseStyle: { fontWeight: 600, letterSpacing: '-0.005em' },
+      sizes: { xs: { h: '24px', minW: '24px' } },
     },
     Input: {
       defaultProps: { focusBorderColor: 'teal.400' },

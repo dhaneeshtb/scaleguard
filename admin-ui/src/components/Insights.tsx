@@ -74,7 +74,7 @@ export default function Insights({ insights, loading }: { insights: Insight[]; l
     return (
         <div className="sg-card sg-ring-gradient h-full overflow-hidden">
             <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-violet-500/20 blur-3xl" />
-            <div className="relative flex items-center justify-between px-5 pb-3 pt-5">
+            <div className="relative flex items-center justify-between px-3.5 pb-3 pt-3.5">
                 <div className="flex items-center gap-2.5">
                     <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-teal-400 to-violet-500 text-white shadow-glow-violet">
                         <HiSparkles className="text-[15px]" />

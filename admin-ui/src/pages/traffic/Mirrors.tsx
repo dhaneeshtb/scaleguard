@@ -226,10 +226,10 @@ export default function Mirrors() {
             <PageHeader icon={FiCopy} eyebrow="Traffic" title="Mirroring"
                 description="Copies of live requests sent to other systems to keep them in sync, like Envoy's request mirroring. Durable mirrors store every copy and deliver in order, so a system that's down or paused catches up later. Add mirrors on a target, under Mirroring." />
 
-            {loadError && <Card className="mb-5"><p className="text-[13px] text-rose-600 dark:text-rose-300">{loadError}</p></Card>}
-            {!storage && <Card className="mb-5"><p className="text-[13px] text-amber-700 dark:text-amber-300">Analytics storage (DuckDB) isn't available on this node, so durable mirrors drop their copies. Fire-and-forget mirrors still work.</p></Card>}
+            {loadError && <Card className="mb-3"><p className="text-[13px] text-rose-600 dark:text-rose-300">{loadError}</p></Card>}
+            {!storage && <Card className="mb-3"><p className="text-[13px] text-amber-700 dark:text-amber-300">Analytics storage (DuckDB) isn't available on this node, so durable mirrors drop their copies. Fire-and-forget mirrors still work.</p></Card>}
 
-            <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
                 <Stat label="Mirrors" value={fmt(mirrors?.length ?? 0)} />
                 <Stat label="Waiting to deliver" value={fmt(sum("pending"))} tone={sum("pending") ? "warn" : undefined} />
                 <Stat label="Furthest behind" value={maxLag ? dur(maxLag) : "Caught up"} tone={maxLag > 60_000 ? "warn" : maxLag ? undefined : "good"} />

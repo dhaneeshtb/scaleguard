@@ -62,11 +62,11 @@ export default function Seo() {
     useEffect(() => { load(); }, [load]);
 
     return (
-        <div className="mx-auto max-w-7xl pb-16">
+        <div className="pb-14">
             <PageHeader icon={FiTrendingUp} eyebrow="Traffic" title="SEO & AEO"
                 description="How search engines and AI assistants see your sites: which crawlers fetch them, what they get back, whether they read robots.txt, sitemaps and llms.txt, and how many people they send you. Built from the access log; nothing extra runs per request." />
 
-            <div className="mb-5 flex flex-wrap items-center justify-end gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
                 <div className="w-44">
                     <select aria-label="Platform" value={platform} onChange={e => setPlatform(e.target.value)} className={`${inputCls} h-9`}>
                         <option value="">All platforms</option>
@@ -100,7 +100,7 @@ export default function Seo() {
 /** No source has SEO & AEO switched on: nothing is analysed until one is. */
 function Off() {
     return (
-        <Card className="p-8 text-center">
+        <Card className="p-5 text-center">
             <FiTrendingUp className="mx-auto text-2xl text-slate-400" />
             <h3 className="mt-3 text-[15px] font-semibold text-slate-800 dark:text-slate-100">SEO &amp; AEO is off for every source</h3>
             <p className="mx-auto mt-1 max-w-lg text-[13px] text-slate-500">
@@ -128,7 +128,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
     const sites = Array.from(new Set<string>([...(d.content || []).map((r: any) => r.host), ...routeHosts].filter(Boolean)));
     if (!t.requests) {
         return (
-            <div className="space-y-5">
+            <div className="space-y-3">
             <div className="sg-card p-10 text-center">
                 <FiCompass className="mx-auto mb-3 text-2xl text-slate-400" />
                 <p className="text-[14px] font-semibold text-slate-800 dark:text-slate-100">No requests in this time range</p>
@@ -142,7 +142,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
     const crawlErrorPct = t.crawls ? t.crawlErrors / t.crawls : 0;
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
                 <Kpi label="Search crawls" value={fmt(t.search)} sub={`${fmt(t.seoTools)} by SEO tools`} />
                 <Kpi label="AI crawls" value={fmt(ai)} sub={`${fmt(t.aiSearch)} search · ${fmt(t.aiUser)} live · ${fmt(t.aiTraining)} training`} />
@@ -152,7 +152,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                 <Kpi label="AI share of referrals" value={pct(t.aiVisits, referred)} sub="of search + AI visits" />
             </div>
 
-            <div className="grid gap-5 xl:grid-cols-2">
+            <div className="grid gap-3 xl:grid-cols-2">
                 <Card icon={FiCpu} title="Crawler activity" description={`Search and AI crawler requests per ${humanBucket(d.bucketMs)}`}>
                     <StackedBars buckets={buckets} series={CRAWL_SERIES} bucketMs={d.bucketMs} />
                 </Card>
@@ -208,7 +208,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                 )}
             </Card>
 
-            <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid gap-3 lg:grid-cols-2">
                 <Card icon={FiAlertTriangle} title="Crawl errors" description="Pages that answered search or AI crawlers with an error. Fix or redirect these: they drop out of search results and AI answers.">
                     {!d.crawlErrors?.length ? <p className="text-[13px] text-slate-500">None. Every crawled page answered without an error.</p> : (
                         <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
@@ -238,7 +238,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                 </Card>
             </div>
 
-            <div className="grid gap-5 md:grid-cols-2">
+            <div className="grid gap-3 md:grid-cols-2">
                 <Breakdown title="AI assistants sending visitors" rows={sources.filter((s: any) => s.kind === "ai")} label={(r: any) => r.source}
                     empty="No visits from AI assistants yet. Visits are counted from the referrer (and ChatGPT's utm_source)." />
                 <Breakdown title="Search engines sending visitors" rows={sources.filter((s: any) => s.kind === "search")} label={(r: any) => r.source}
@@ -250,7 +250,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                     { label: "Search", num: true, render: (r: any) => fmt(r.search) },
                     { label: "AI", num: true, render: (r: any) => fmt(r.ai) },
                     { label: "Errors", num: true, render: (r: any) => <span className={r.errors ? "text-rose-600 dark:text-rose-300" : ""}>{fmt(r.errors)}</span> }]} />
-            <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid gap-3 lg:grid-cols-2">
                 <TopTable title="Landing pages from AI" rows={(d.aiLanding || []).map((r: any) => ({ ...r, requests: r.visits }))} empty="No visits from AI assistants yet." cols={[
                     { label: "Page", render: (r: any) => <PagePath host={r.host} path={r.path} note={`from ${r.sources}`} /> },
                     { label: "Visits", num: true, render: (r: any) => fmt(r.visits) }]} />
@@ -473,7 +473,7 @@ function Leads({ l, goals, onGoals, range }: { l: any; goals: string; onGoals: (
             {!l ? (
                 <p className="text-[13px] text-slate-500">Set your goals to start: the request a visitor makes when they become a lead, such as <code>POST /contact</code> (the form is sent) or <code>/thank-you</code>. Saved in this browser.</p>
             ) : (
-                <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
+                <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
                     <div>
                         <div className="mb-3 grid grid-cols-3 gap-3">
                             <Kpi label="Leads" value={fmt(t.leads)} sub="all visitors who reached a goal" />
@@ -552,7 +552,7 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
                 </div>}>
             {err && <p className="mb-3 text-[13px] text-rose-600 dark:text-rose-300">{err}</p>}
             {r?.error ? <p className="text-[13px] text-rose-600 [overflow-wrap:anywhere] dark:text-rose-300">{r.error}</p> : !r ? <p className="text-[13px] text-slate-500">{busy ? `Fetching ${chosen}'s sitemaps and pages; this can take up to a minute.` : "Pick a site and run the audit. It fetches up to 40 pages, so it runs only when you ask."}</p> : (
-                <div className="space-y-5">
+                <div className="space-y-3">
                     <Compliance score={r.score} items={r.checklist || []} />
                     <Keywords rows={r.keywords || []} pages={(r.health || []).filter((h: any) => h.title !== undefined).length} />
                     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -570,7 +570,7 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
                             {cov.sitemaps.filter((m: any) => m.error).map((m: any) => <li key={m.url} className="[overflow-wrap:anywhere]"><span className="font-mono">{m.readFrom || m.url}</span>: {m.error}</li>)}
                         </ul>
                     ) : null}
-                    <div className="grid gap-5 xl:grid-cols-3">
+                    <div className="grid gap-3 xl:grid-cols-3">
                         <PathList title="In the sitemap, never crawled" hint="Nobody fetched these in 30 days: link them from crawled pages and check they're worth indexing." rows={cov.notCrawled} total={cov.notCrawledCount} />
                         <PathList title="Crawled by AI, not by search" hint="AI crawlers read these but search engines don't: check internal links and that the page is indexable." rows={cov.noSearch} total={cov.noSearchCount} />
                         <PathList title="Crawled, but not in the sitemap" hint="Crawlers found these elsewhere. Add the ones that matter to the sitemap, and redirect or remove the rest." rows={cov.notInSitemap} total={cov.notInSitemap.length} />

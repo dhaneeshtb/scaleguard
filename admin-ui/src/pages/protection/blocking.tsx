@@ -83,12 +83,12 @@ export function Confirm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
     return createPortal(
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm" onClick={onClose}>
             <div role="alertdialog" aria-modal="true" aria-labelledby="sg-confirm-title" onClick={e => e.stopPropagation()}
-                className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-slate-900">
+                className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl dark:border-white/10 dark:bg-slate-900">
                 <h2 id="sg-confirm-title" className="flex items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-white">
                     <Icon className={ask.danger ? "text-rose-500" : "text-teal-500"} aria-hidden />{ask.title}
                 </h2>
                 <p className="mt-2 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">{ask.body}</p>
-                <div className="mt-5 flex justify-end gap-2">
+                <div className="mt-3 flex justify-end gap-2">
                     <button type="button" onClick={onClose} className="h-9 rounded-xl border border-slate-200 px-3 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">Cancel</button>
                     <button type="button" autoFocus disabled={busy} onClick={go}
                         className={`h-9 rounded-xl px-3 text-[12.5px] font-semibold disabled:opacity-50 ${ask.danger ? "bg-rose-500 text-white hover:bg-rose-600" : "bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 hover:brightness-110"}`}>
@@ -217,7 +217,7 @@ export function BlockedList({ acl }: { acl: Acl }) {
     const { byIp, places } = useBlockStats(rows.slice(0, 8), "24h");
     if (!acl.data) return null;
     return (
-        <div className="mt-5">
+        <div className="mt-3">
             <Card icon={FiSlash} title={`Blocked IPs${rows.length ? ` (${rows.length})` : ""}`} description="Refused with 403 straight from memory, before any other work."
                 right={<Link to="/blocked" className="inline-flex h-9 items-center rounded-xl border border-slate-200 px-3 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">Open Blocked IPs</Link>}>
                 {!rows.length ? <p className="text-[13px] text-slate-500">No blocked IPs. Use <b>Block</b> next to a client to block it everywhere or on one route.</p>
@@ -261,7 +261,7 @@ export default function BlockedIps() {
     };
 
     return (
-        <div className="mx-auto max-w-7xl pb-16">
+        <div className="pb-14">
             <PageHeader icon={FiSlash} eyebrow="Protect" title="Blocked IPs"
                 description="Every client blocked on all routes or on one route, how often each is still trying, and where it's from. Blocks are checked in memory on every node before any other work; blocked clients get 403."
                 actions={<div className="flex items-center gap-2">
@@ -269,7 +269,7 @@ export default function BlockedIps() {
                     <button aria-label="Refresh" onClick={() => { acl.reload(); load(); }} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"><FiRefreshCw /></button>
                 </div>} />
 
-            <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Kpi label="Blocked everywhere" value={fmt((acl.data?.access?.blocked || []).length)} sub="IPs and ranges" />
                 <Kpi label="Route blocks" value={fmt(rows.filter(r => r.route).length)} sub={`on ${routes.filter((r: any) => r.ipDeny).length} route(s)`} />
                 <Kpi label="Requests refused" value={fmt(refused)} sub={`last ${range}`} tone={refused ? "bad" : undefined} />
@@ -291,7 +291,7 @@ export default function BlockedIps() {
                 </form>
             </Card>
 
-            <div className="mt-5">
+            <div className="mt-3">
                 <Card icon={FiSlash} title={`Blocked (${rows.length})`} description="Unblocking takes effect straight away on every node."
                     right={rows.length > 0 ? <input aria-label="Find a blocked IP" placeholder="Find IP, route or place…" value={q} onChange={e => setQ(e.target.value)} className={`${inputCls} h-9 !w-56`} /> : undefined}>
                     {!rows.length ? <p className="text-[13px] text-slate-500">Nothing is blocked. Block an IP above, or from the Clients list and access log rows on the Analytics page.</p>
@@ -301,7 +301,7 @@ export default function BlockedIps() {
             </div>
 
             {unlisted.length > 0 && (
-                <div className="mt-5">
+                <div className="mt-3">
                     <Card title="Also refused" description={`Clients refused in the last ${range} that aren't on a list by their own address: inside a blocked range, refused by a route's allow-list, or since unblocked.`}>
                         <div className="-mx-2 overflow-x-auto">
                             <table className="w-full min-w-[640px] text-[12.5px]">

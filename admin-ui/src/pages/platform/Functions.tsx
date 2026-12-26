@@ -186,16 +186,16 @@ export default function Functions() {
         finally { setTesting(false); }
     };
 
-    if (!overview) return <div className="p-6 text-slate-500">Loading…</div>;
+    if (!overview) return <div className="p-4 text-slate-500">Loading…</div>;
 
     return (
-        <div className="mx-auto max-w-5xl pb-24">
+        <div className="pb-14">
             <PageHeader icon={FiZap} eyebrow="Platform" title="Cloud functions"
                 description="Small Groovy programs that answer a route directly — no backend needed. They run in a sandbox and can do only what you allow below."
                 actions={<button type="button" onClick={create} className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[13px] font-semibold text-slate-950"><FiPlus /> New function</button>} />
 
             {!overview.enabled && (
-                <div className="mb-5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-[13px] text-amber-800 dark:text-amber-200">
+                <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-[13px] text-amber-800 dark:text-amber-200">
                     Cloud functions are switched off on this server (<code>scaleguard.functions=false</code>). Routes that use them answer 503.
                 </div>
             )}
@@ -205,7 +205,7 @@ export default function Functions() {
                     {overview.functions.length === 0 && <p className="text-[13px] text-slate-500">No functions yet.</p>}
                     <div className="divide-y divide-slate-200 dark:divide-white/10">
                         {overview.functions.map(f => (
-                            <button key={f.id} type="button" onClick={() => setParams({ id: f.id })} className="flex w-full items-center justify-between gap-3 py-3 text-left">
+                            <button key={f.id} type="button" onClick={() => setParams({ id: f.id })} className="flex w-full items-center justify-between gap-3 py-2 text-left">
                                 <span className="min-w-0">
                                     <span className="block truncate text-[14px] font-semibold text-slate-900 dark:text-white">{f.name}</span>
                                     <span className="block truncate text-[12px] text-slate-500">{f.description || "No description"} · {f.methods.length ? f.methods.join(", ") : "any method"}</span>
@@ -223,7 +223,7 @@ export default function Functions() {
             )}
 
             {current && (
-                <div className="space-y-5">
+                <div className="space-y-3">
                     <Card title="Function" icon={FiCode} right={current.id && <button type="button" onClick={remove} className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-rose-600"><FiTrash2 /> Delete</button>}>
                         <div className="grid gap-4 sm:grid-cols-2">
                             <Field label="Name" htmlFor="fn-name"><input id="fn-name" className={inputCls} value={current.name} onChange={e => set({ name: e.target.value })} /></Field>
@@ -284,7 +284,7 @@ export default function Functions() {
                                 </div>
                             </div>
                         )}
-                        <div className="mt-5">
+                        <div className="mt-3">
                             <Field label="Secrets this function may read" hint="ctx.secret('NAME') returns the value only for the names ticked here. Values are write-only and shared across the cluster.">
                                 <div className="flex flex-wrap gap-2">
                                     {overview.secrets.length === 0 && <span className="text-[12.5px] text-slate-500">No secrets defined yet.</span>}
@@ -302,7 +302,7 @@ export default function Functions() {
                                 <button type="button" onClick={addSecret} disabled={!secretName || !secretValue} className="h-10 rounded-xl border border-slate-200 px-3 text-[12.5px] font-semibold disabled:opacity-50 dark:border-white/10">Save secret</button>
                             </div>
                         </div>
-                        <div className="mt-5">
+                        <div className="mt-3">
                             <Field label="Config values (KEY=value per line)" hint="Not secret. Read as config.KEY.">
                                 <textarea className={`${inputCls} h-20 py-2 font-mono`} value={configText} onChange={e => setConfigText(e.target.value)} />
                             </Field>

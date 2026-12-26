@@ -66,7 +66,7 @@ export default function TrafficFlow({ sources, targets, loading }: { sources?: a
 
     return (
         <div className="relative h-full w-full">
-            <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full" role="img" aria-label="Traffic topology from source systems through ScaleGuard to target upstreams">
+            <svg viewBox={`0 0 ${W} ${H}`} className="h-full max-h-[230px] w-full" role="img" aria-label="Traffic topology from source systems through ScaleGuard to target upstreams">
                 <defs>
                     <linearGradient id="sg-in" x1="0" x2="1">
                         <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.15" />

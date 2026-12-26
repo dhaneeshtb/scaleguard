@@ -247,7 +247,7 @@ function Overlay({ title, onClose, children, wide }: { title: string; onClose: (
     }, [onClose]);
     return (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm sm:items-center" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-            <div role="dialog" aria-modal="true" aria-label={title} className={`w-full ${wide ? "max-w-3xl" : "max-w-md"} rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-white/10 dark:bg-[#161616]`}>
+            <div role="dialog" aria-modal="true" aria-label={title} className={`w-full ${wide ? "max-w-3xl" : "max-w-md"} rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl dark:border-white/10 dark:bg-[#161616]`}>
                 <div className="mb-4 flex items-center justify-between gap-3">
                     <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white">{title}</h3>
                     <button type="button" aria-label="Close" onClick={onClose} className={iconBtn}><FiX /></button>
@@ -262,7 +262,7 @@ function Confirm({ title, body, action, danger, onConfirm, onClose }: { title: s
     return (
         <Overlay title={title} onClose={onClose}>
             <div className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">{body}</div>
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="mt-3 flex justify-end gap-2">
                 <button type="button" className={btnGhost} onClick={onClose}>Cancel</button>
                 <button type="button" className={danger ? `${btn} bg-rose-500 text-white hover:bg-rose-600` : btnPrimary} onClick={() => { onConfirm(); onClose(); }}>{action}</button>
             </div>
@@ -293,11 +293,11 @@ function CredentialsModal({ issued, tokenUrl, apiUrl, onClose }: { issued: Issue
                 <button type="button" className={btnPrimary} onClick={() => download(`${file}.credentials.json`, json, "application/json")}><FiDownload /> Download JSON</button>
                 <button type="button" className={btnGhost} onClick={() => download(`${file}.env`, env, "text/plain")}><FiDownload /> Download .env</button>
             </div>
-            <div className="mt-5">
+            <div className="mt-3">
                 <p className="mb-2 text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">Try it</p>
                 <SamplePanel tokenUrl={tokenUrl} apiUrl={apiUrl} client={client} secret={secret} />
             </div>
-            <div className="mt-5 flex justify-end"><button type="button" className={btnGhost} onClick={onClose}>I've saved it</button></div>
+            <div className="mt-3 flex justify-end"><button type="button" className={btnGhost} onClick={onClose}>I've saved it</button></div>
         </Overlay>
     );
 }
@@ -366,7 +366,7 @@ function ClientRow({ c, onAction, editing, form }: { c: Client; onAction: (a: st
     const expired = c.expiry > 0 && c.expiry < Date.now();
     if (editing) return <li className="p-3">{form}</li>;
     return (
-        <li className="px-3 py-3">
+        <li className="px-3 py-2">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -536,14 +536,14 @@ export default function AppSecurity() {
     const legacyInUse = !!oauth?.settings.legacyHeaders;
 
     return (
-        <div className="mx-auto max-w-6xl pb-24">
+        <div className="pb-14">
             <PageHeader icon={FiShield} eyebrow="Protect" title="App security"
                 description="Protect routes with OAuth 2.0. Each app has clients; a client trades its ID and secret for a short-lived access token (a signed JWT) at the token endpoint and sends it as “Authorization: Bearer …”. Attach an app to a route in the route editor." />
 
             {loadError && <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-800 dark:text-amber-200"><FiAlertTriangle aria-hidden /> {loadError}</div>}
 
-            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-                <div className="min-w-0 space-y-5">
+            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="min-w-0 space-y-3">
                     <Card title="New app" description="An app stands for one API you protect. Its clients get tokens that only that API accepts.">
                         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] sm:items-start">
                             <Field label="Name" htmlFor="a-name" error={appErr ?? undefined}>
@@ -557,7 +557,7 @@ export default function AppSecurity() {
                     </Card>
 
                     {apps.length === 0 && !loadError && (
-                        <p className="rounded-2xl border border-dashed border-slate-300 px-4 py-8 text-center text-[13px] text-slate-500 dark:border-white/10">No apps yet. Create one above, add a client, then attach the app to a route.</p>
+                        <p className="rounded-2xl border border-dashed border-slate-300 px-4 py-5 text-center text-[13px] text-slate-500 dark:border-white/10">No apps yet. Create one above, add a client, then attach the app to a route.</p>
                     )}
 
                     {apps.map(app => {
@@ -594,7 +594,7 @@ export default function AppSecurity() {
                     })}
                 </div>
 
-                <div className="min-w-0 space-y-5">
+                <div className="min-w-0 space-y-3">
                     <Card title="Endpoints" description="Served on this admin address and on every route that has an app attached.">
                         {oauth ? (
                             <ul className="space-y-2">

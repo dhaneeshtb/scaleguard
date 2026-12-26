@@ -88,7 +88,7 @@ export default function Backup() {
                 description="Save the whole configuration, certificates included, as one zip, and load it back here or on another server." />
             {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
 
-            <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid gap-3 lg:grid-cols-2">
                 <Card title="Download a backup" icon={FiDownload}
                     description="Routes, targets, servers and health checks, settings (rate limits, blocked IPs, firewall, analytics), DNS, cloud functions, apps and clients, async engines, and certificates with their private keys and the ACME account.">
                     <ul className="mb-4 space-y-1.5 text-[12.5px] text-slate-600 dark:text-slate-300">
@@ -105,7 +105,7 @@ export default function Backup() {
                 <Card title="Restore from a backup" icon={FiUploadCloud}
                     description="Pick a backup zip. You'll see what's in it before anything changes.">
                     <label htmlFor="backup-file"
-                        className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 px-4 py-6 text-center text-[13px] text-slate-600 hover:border-teal-400/60 dark:border-white/15 dark:text-slate-300"
+                        className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 px-4 py-4 text-center text-[13px] text-slate-600 hover:border-teal-400/60 dark:border-white/15 dark:text-slate-300"
                         onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); pick(e.dataTransfer.files?.[0]); }}>
                         <FiUploadCloud className="text-[20px] text-teal-500" aria-hidden />
                         <span className="font-semibold">{file ? file.name : "Choose a backup zip"}</span>

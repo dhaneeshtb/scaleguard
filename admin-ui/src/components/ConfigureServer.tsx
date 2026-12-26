@@ -32,10 +32,10 @@ export function ConfigureServer({ onUpdate }) {
                     overflow="hidden"
                     className="!bg-white dark:!bg-slate-900 !border !border-slate-200 dark:!border-slate-700"
                 >
-                    <ModalBody py={10} px={8}>
+                    <ModalBody py={10} px={5}>
                         <div className="flex flex-col items-center text-center">
                             {/* Warning Icon */}
-                            <div className="w-16 h-16 rounded-full bg-amber-500/10 flex items-center justify-center mb-5">
+                            <div className="w-16 h-16 rounded-full bg-amber-500/10 flex items-center justify-center mb-3">
                                 <FaExclamationCircle className="text-amber-500 text-2xl" />
                             </div>
 
@@ -48,16 +48,16 @@ export function ConfigureServer({ onUpdate }) {
                             <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">
                                 Unable to reach the configured host
                             </p>
-                            <p className="text-xs font-mono text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-lg mb-5 break-all max-w-xs">
+                            <p className="text-xs font-mono text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-lg mb-3 break-all max-w-xs">
                                 {auth.data?.host}
                             </p>
 
                             {/* Loader */}
-                            <div className="mb-5">
+                            <div className="mb-3">
                                 <Loader />
                             </div>
 
-                            <p className="text-xs text-slate-400 dark:text-slate-500 mb-5">
+                            <p className="text-xs text-slate-400 dark:text-slate-500 mb-3">
                                 Attempting to reconnect automatically...
                             </p>
 
@@ -68,7 +68,7 @@ export function ConfigureServer({ onUpdate }) {
                                 colorScheme="red"
                                 rounded="xl"
                                 size="sm"
-                                px={6}
+                                px={4}
                                 leftIcon={<FaSignOutAlt />}
                                 _hover={{ bg: "red.50", _dark: { bg: "red.900/20" } }}
                             >

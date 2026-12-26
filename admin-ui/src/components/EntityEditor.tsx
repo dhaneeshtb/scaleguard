@@ -157,14 +157,14 @@ function Section({ id, icon: Icon, title, description, children, collapsible, de
         </div>
     );
     return (
-        <section id={id} className="sg-card scroll-mt-24 p-5 sm:p-6">
+        <section id={id} className="sg-card scroll-mt-24 p-3.5 sm:p-4">
             {collapsible
                 ? <button type="button" className="w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400" onClick={() => setOpen(o => !o)} aria-expanded={open}>{header}</button>
                 : header}
             <AnimatePresence initial={false}>
                 {open && (
                     <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden">
-                        <div className="grid gap-4 pt-5 sm:grid-cols-2">{children}</div>
+                        <div className="grid gap-4 pt-3.5 sm:grid-cols-2">{children}</div>
                     </motion.div>
                 )}
             </AnimatePresence>
@@ -184,7 +184,7 @@ function KeyValueEditor({ id, value, onChange, valuePlaceholder = "value", keyOn
     };
     return (
         <div className="space-y-2">
-            {rows.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-3 text-[12.5px] text-slate-500 dark:border-white/10">None yet.</p>}
+            {rows.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-2 text-[12.5px] text-slate-500 dark:border-white/10">None yet.</p>}
             {rows.map((r, i) => (
                 <div key={i} className="flex gap-2">
                     <input id={`${id}-k${i}`} aria-label="Header name" value={r.k} placeholder="X-Header-Name" spellCheck={false}
@@ -262,7 +262,7 @@ export function CacheRulesEditor({ id, value, onChange }: { id: string; value: a
                 </div>
             ) : (
                 <>
-                    {rules.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-3 text-[12.5px] text-slate-500 dark:border-white/10">No cache rules. Add a URL pattern to cache its responses at the edge.</p>}
+                    {rules.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-2 text-[12.5px] text-slate-500 dark:border-white/10">No cache rules. Add a URL pattern to cache its responses at the edge.</p>}
                     {rules.map((r, i) => {
                         const cached = r.cached === true || r.cached === "true";
                         const headers = headerList(r.keyLookupHeaders);
@@ -364,8 +364,8 @@ function PickList({ items, value, onChange, label, searchPlaceholder, empty }: {
                 </div>
             )}
             <div role="radiogroup" aria-label={label} className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
-                {!items.length ? <p className="py-3 text-[13px] text-slate-500">{empty}</p>
-                    : !shown.length ? <p className="py-3 text-[13px] text-slate-500">Nothing matches “{q}”.</p>
+                {!items.length ? <p className="py-2 text-[13px] text-slate-500">{empty}</p>
+                    : !shown.length ? <p className="py-2 text-[13px] text-slate-500">Nothing matches “{q}”.</p>
                     : shown.map(i => {
                         const selected = i.key === value;
                         return (
@@ -518,7 +518,7 @@ function MirrorsEditor({ id, value, onChange, showErrors, targets, hostGroups, s
     const names = list.map(m => asText(m.name).trim());
     return (
         <div className="space-y-3">
-            {list.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-3 text-[12.5px] text-slate-500 dark:border-white/10">No mirrors. Add one to send a copy of this target's requests to another system, for example the new system during a migration.</p>}
+            {list.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-2 text-[12.5px] text-slate-500 dark:border-white/10">No mirrors. Add one to send a copy of this target's requests to another system, for example the new system during a migration.</p>}
             {list.map((m, i) => {
                 const nameErr = showErrors && (!names[i] ? "Name it." : names.indexOf(names[i]) !== i ? "Names must be unique." : undefined);
                 const toTarget = mirrorsToTarget(m);
@@ -915,7 +915,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             <div className="mx-auto max-w-lg py-20 text-center">
                 <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-500"><FiAlertCircle /></div>
                 <p className="text-[15px] font-semibold text-slate-900 dark:text-white">{loadError}</p>
-                <RouterLink to="/home" className="mt-5 inline-flex items-center gap-2 text-[13px] font-semibold text-teal-600 dark:text-teal-300"><FiArrowLeft /> Back to overview</RouterLink>
+                <RouterLink to="/home" className="mt-3 inline-flex items-center gap-2 text-[13px] font-semibold text-teal-600 dark:text-teal-300"><FiArrowLeft /> Back to overview</RouterLink>
             </div>
         );
     }
@@ -1374,34 +1374,34 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             : [{ k: "Host group", v: asText(draft.groupId) || "not set" }, { k: "This server", v: listenUrl }, { k: "Role", v: `${(asText(draft.type) || "active").toLowerCase() === "standby" ? "backup" : "active"}${draft.active === false ? " · down" : ""}${Number(draft.maxConns) > 0 ? ` · max ${draft.maxConns} conns` : ""}` }];
 
     return (
-        <div className="mx-auto max-w-6xl pb-24">
+        <div className="pb-14">
             {/* Header */}
-            <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                 <div className="min-w-0">
-                    <RouterLink to="/home" className="mb-3 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
+                    <RouterLink to="/home" className="mb-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
                         <FiArrowLeft /> Overview
                     </RouterLink>
                     <div className="flex items-center gap-3">
-                        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${meta.tint} text-slate-950 shadow-glow`}><Icon className="text-[18px]" /></span>
+                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${meta.tint} text-slate-950 shadow-glow`}><Icon className="text-[14px]" /></span>
                         <div className="min-w-0">
                             <p className="sg-eyebrow">{isNew ? `New ${meta.noun.toLowerCase()}` : meta.noun}</p>
-                            <h1 className="truncate text-[24px] font-bold tracking-tight text-slate-900 dark:text-white sm:text-[28px]">{title}</h1>
+                            <h1 className="truncate text-[17px] font-bold tracking-tight text-slate-900 dark:text-white">{title}</h1>
                         </div>
                     </div>
-                    <p className="mt-2 max-w-xl text-[13px] text-slate-500 dark:text-slate-400">{meta.blurb}</p>
+                    <p className="mt-1 text-[12.5px] text-slate-500 dark:text-slate-400">{meta.blurb}</p>
                 </div>
                 {!isNew && <span className="max-w-full self-start truncate rounded-lg sm:self-auto border border-slate-200 px-2.5 py-1 font-mono text-[11px] text-slate-500 dark:border-white/10 dark:text-slate-400" title={id}>ID {id}</span>}
             </div>
 
-            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
                 <form key={formVersion} className="min-w-0 space-y-4" onSubmit={e => { e.preventDefault(); save(); }} noValidate>
                     {type === "sourcesystems" ? sourceSections : type === "targetsystems" ? targetSections : hostGroupSections}
                     <button type="submit" hidden />
                 </form>
 
                 {/* Summary rail */}
-                <aside className="space-y-4 lg:sticky lg:top-24">
-                    <div className="sg-card sg-ring-gradient overflow-hidden p-5">
+                <aside className="space-y-4 lg:sticky lg:top-16">
+                    <div className="sg-card sg-ring-gradient overflow-hidden p-3.5">
                         <p className="sg-eyebrow">Live preview</p>
                         <ol className="relative mt-4 space-y-4">
                             <span className="absolute bottom-3 left-[9px] top-3 w-px bg-gradient-to-b from-teal-400 via-cyan-400 to-violet-400 opacity-60" />
@@ -1417,7 +1417,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                         </ol>
                     </div>
 
-                    <div className="sg-card p-5">
+                    <div className="sg-card p-3.5">
                         <p className="sg-eyebrow">Ready to save</p>
                         {errorCount === 0 ? (
                             <p className="mt-3 flex items-center gap-2 text-[13px] font-medium text-emerald-600 dark:text-emerald-300"><FiCheck /> All required fields are filled.</p>
@@ -1443,7 +1443,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             {/* Sticky action bar */}
             <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/80 backdrop-blur-xl dark:border-white/[0.06] dark:bg-slate-950/70 md:left-[var(--sg-sidebar,0px)]"
                 style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
-                <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6 lg:px-10">
+                <div className="mx-auto flex h-12 max-w-[1920px] items-center gap-3 px-3 sm:px-4">
                     <AnimatePresence mode="wait" initial={false}>
                         {dirty ? (
                             <motion.span key="dirty" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
@@ -1465,7 +1465,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                         )}
                         <RouterLink to="/home" className="hidden h-10 items-center rounded-xl px-3.5 text-[13px] font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5 sm:inline-flex">Cancel</RouterLink>
                         <button type="button" onClick={save} disabled={saving || (!dirty && !isNew)}
-                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-5 text-[13.5px] font-semibold text-slate-950 shadow-glow transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
+                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-3.5 text-[13.5px] font-semibold text-slate-950 shadow-glow transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
                             {saving ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-950/30 border-t-slate-950" /> : <FiCheck />}
                             {isNew ? `Create ${meta.noun.toLowerCase()}` : "Save changes"}
                         </button>

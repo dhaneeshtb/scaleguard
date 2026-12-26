@@ -154,16 +154,16 @@ export default function Replay() {
             <PageHeader icon={FiRepeat} eyebrow="Traffic" title="Record & replay"
                 description="Record the real API calls a route receives, with the backend's responses, then replay them against a new system and see every response that differs. Built for migrations." />
 
-            {loadError && <Card className="mb-5"><p className="text-[13px] text-rose-600 dark:text-rose-300">{loadError}</p></Card>}
+            {loadError && <Card className="mb-3"><p className="text-[13px] text-rose-600 dark:text-rose-300">{loadError}</p></Card>}
 
-            <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
                 <Stat label="Recording now" value={fmt(view?.recorder.active ?? 0)} tone={view?.recorder.active ? "good" : undefined} />
                 <Stat label="Recordings" value={fmt(view?.recordings.length ?? 0)} />
                 <Stat label="Captured requests" value={fmt(captured)} />
                 <Stat label="Dropped" value={fmt(view?.recorder.dropped ?? 0)} tone={view?.recorder.dropped ? "warn" : undefined} />
             </div>
 
-            <Card title="New recording" icon={FiCircle} description="Matching requests are stored in the analytics database with their full bodies until you delete the recording." className="mb-5">
+            <Card title="New recording" icon={FiCircle} description="Matching requests are stored in the analytics database with their full bodies until you delete the recording." className="mb-3">
                 <div className="grid gap-4 md:grid-cols-3">
                     <Field label="Name" htmlFor="rec-name"><input id="rec-name" className={inputCls} placeholder="orders api before migration" value={rec.name} onChange={e => setRec({ ...rec, name: e.target.value })} /></Field>
                     <Field label="Route" htmlFor="rec-route">
@@ -185,12 +185,12 @@ export default function Replay() {
                         <input id="rec-max" type="number" min={0} className={inputCls} value={rec.maxRequests} onChange={e => setRec({ ...rec, maxRequests: Number(e.target.value) })} />
                     </Field>
                 </div>
-                <div className="mt-5 flex justify-end">
+                <div className="mt-3 flex justify-end">
                     <button type="button" className={primary} disabled={busy || !rec.name.trim()} onClick={startRecording}><FiCircle /> Start recording</button>
                 </div>
             </Card>
 
-            <Card title="Recordings" icon={FiDatabase} className="mb-5">
+            <Card title="Recordings" icon={FiDatabase} className="mb-3">
                 {!view?.recordings.length ? <p className="text-[13px] text-slate-500">No recordings yet.</p> : (
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[760px] text-[12.5px]">
@@ -229,7 +229,7 @@ export default function Replay() {
             </Card>
 
             {replayFor && (
-                <Card title={`Replay "${replayFor.name}"`} icon={FiPlay} className="mb-5"
+                <Card title={`Replay "${replayFor.name}"`} icon={FiPlay} className="mb-3"
                     description={`Sends the ${fmt(replayFor.captures)} recorded requests to the new server, in order, and compares each response with the recorded one.`}
                     right={<button type="button" aria-label="Close" className={btn} onClick={() => setReplayFor(null)}><FiX /></button>}>
                     <div className="grid gap-4 md:grid-cols-2">
@@ -251,13 +251,13 @@ export default function Replay() {
                             </Field>
                         </div>
                     </div>
-                    <div className="mt-5 flex justify-end">
+                    <div className="mt-3 flex justify-end">
                         <button type="button" className={primary} disabled={busy || !rp.target.trim()} onClick={startReplay}><FiPlay /> Start replay</button>
                     </div>
                 </Card>
             )}
 
-            <Card title="Replays" icon={FiRepeat} className="mb-5">
+            <Card title="Replays" icon={FiRepeat} className="mb-3">
                 {!view?.replays.length ? <p className="text-[13px] text-slate-500">No replays yet. Press Replay on a recording.</p> : (
                     <ul className="space-y-2">
                         {view.replays.map(x => {

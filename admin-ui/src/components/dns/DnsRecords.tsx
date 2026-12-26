@@ -76,7 +76,7 @@ export default function DnsRecords({ records, busy, error, setupHint, onSetup, o
         <input value={f[k] || ""} onChange={e => set(k, e.target.value)} placeholder={placeholder} className={`${inputCls} ${extra}`} />;
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-3">
             <Card title="Add record" description={setupHint ? undefined : HELP[type]}>
                 {setupHint && (
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3.5 text-[13px] text-amber-800 dark:text-amber-200">
@@ -152,7 +152,7 @@ export default function DnsRecords({ records, busy, error, setupHint, onSetup, o
                     ))}
                 </div>
                 {shown.length === 0 ? (
-                    <p className="py-8 text-center text-[13px] text-slate-400">{records.length ? "No records match." : "No records yet. Add one above."}</p>
+                    <p className="py-5 text-center text-[13px] text-slate-400">{records.length ? "No records match." : "No records yet. Add one above."}</p>
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="min-w-full text-left text-[13px]">

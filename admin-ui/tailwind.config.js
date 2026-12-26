@@ -4,6 +4,13 @@ module.exports = {
   content: ["./src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
+      // px floors keep text readable where the console shrinks the rem (.sg-compact); at 16px these are Tailwind's defaults
+      fontSize: {
+        xs:   ['max(0.75rem, 11.5px)', { lineHeight: '1.3333' }],
+        sm:   ['max(0.875rem, 12.5px)', { lineHeight: '1.4286' }],
+        base: ['max(1rem, 13.5px)', { lineHeight: '1.5' }],
+      },
+      maxWidth: { xs: '320px', sm: '384px', md: '448px', lg: '512px', xl: '576px', '2xl': '672px', '3xl': '768px', '6xl': '1152px' },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],

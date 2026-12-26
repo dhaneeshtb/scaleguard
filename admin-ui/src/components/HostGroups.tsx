@@ -109,7 +109,7 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
                                 <div className="flex items-center gap-2">
                                     <Badge
                                         colorScheme={allOk ? 'green' : noneOk ? 'red' : 'yellow'}
-                                        fontSize="9px" px={2} py={0} borderRadius="full" variant="subtle"
+                                        fontSize="10px" px={2} py={0} borderRadius="full" variant="subtle"
                                     >
                                         {up}/{instances.length} up
                                     </Badge>
@@ -153,7 +153,7 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
                                             {s.type && (
                                                 <Badge
                                                     colorScheme={s.type?.toLowerCase() === 'active' ? 'blue' : 'orange'}
-                                                    fontSize="8px" px={1.5} borderRadius="full" textTransform="capitalize"
+                                                    fontSize="10px" px={1.5} borderRadius="full" textTransform="capitalize"
                                                     variant="subtle"
                                                 >
                                                     {s.type}
@@ -161,7 +161,7 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
                                             )}
                                             {(s.weight ?? 1) > 1 && (
                                                 <Tooltip label={`Weight: ${s.weight}`} hasArrow>
-                                                    <Badge fontSize="8px" px={1.5} borderRadius="full" colorScheme="purple" variant="subtle">
+                                                    <Badge fontSize="10px" px={1.5} borderRadius="full" colorScheme="purple" variant="subtle">
                                                         w{s.weight}
                                                     </Badge>
                                                 </Tooltip>

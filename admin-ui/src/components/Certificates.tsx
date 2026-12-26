@@ -92,7 +92,7 @@ export default function Certificates() {
                         className="!bg-white dark:!bg-slate-900 !border !border-slate-200 dark:!border-slate-700"
                     >
                         <ModalCloseButton rounded="full" top={4} right={4} />
-                        <ModalBody pt={8} pb={4} px={8}>
+                        <ModalBody pt={5} pb={4} px={5}>
                             <div className="flex flex-col items-center text-center">
                                 <div className={`w-14 h-14 rounded-full ${isExpired ? 'bg-red-500/10' : 'bg-amber-500/10'} flex items-center justify-center mb-4`}>
                                     <FaSyncAlt className={`${isExpired ? 'text-red-500' : 'text-amber-500'} text-xl`} />
@@ -111,13 +111,13 @@ export default function Certificates() {
                                 </p>
                             </div>
                         </ModalBody>
-                        <ModalFooter px={8} pb={6} gap={3} className="!border-t !border-slate-100 dark:!border-slate-700">
-                            <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={5}>Cancel</Button>
+                        <ModalFooter px={5} pb={4} gap={3} className="!border-t !border-slate-100 dark:!border-slate-700">
+                            <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={4}>Cancel</Button>
                             <Button
                                 isLoading={renewing}
                                 colorScheme={isExpired ? 'red' : 'orange'}
                                 onClick={handleRenew}
-                                rounded="xl" size="sm" px={5}
+                                rounded="xl" size="sm" px={4}
                                 leftIcon={<FaSyncAlt />}
                                 _hover={{ transform: "translateY(-1px)", shadow: "lg" }}
                                 transition="all 0.2s"
@@ -167,7 +167,7 @@ export default function Certificates() {
                                 backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
                                 backgroundSize: '20px 20px'
                             }}></div>
-                            <div className="relative px-8 py-5">
+                            <div className="relative px-5 py-2">
                                 <div className="flex items-center gap-3">
                                     <div className="p-2 bg-white/15 rounded-xl">
                                         <FaCertificate className="text-white text-sm" />
@@ -181,7 +181,7 @@ export default function Certificates() {
                         </div>
                         <ModalCloseButton color="white" rounded="full" top={4} right={4} />
 
-                        <ModalBody py={6} px={8}>
+                        <ModalBody py={4} px={5}>
                             <div className="space-y-1.5">
                                 <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
                                     Domain Names <span className="text-red-400 text-xs">*</span>
@@ -196,9 +196,9 @@ export default function Certificates() {
                             </div>
                         </ModalBody>
 
-                        <ModalFooter px={8} pb={6} gap={3} className="!border-t !border-slate-100 dark:!border-slate-700">
-                            <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={5}>Cancel</Button>
-                            <Button isLoading={saving} colorScheme='teal' onClick={onCreate} rounded="xl" size="sm" px={5} leftIcon={<FaPlusCircle />}
+                        <ModalFooter px={5} pb={4} gap={3} className="!border-t !border-slate-100 dark:!border-slate-700">
+                            <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={4}>Cancel</Button>
+                            <Button isLoading={saving} colorScheme='teal' onClick={onCreate} rounded="xl" size="sm" px={4} leftIcon={<FaPlusCircle />}
                                 _hover={{ transform: "translateY(-1px)", shadow: "lg" }} transition="all 0.2s">
                                 Request Certificate
                             </Button>
@@ -229,7 +229,7 @@ export default function Certificates() {
                                 backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
                                 backgroundSize: '20px 20px'
                             }}></div>
-                            <div className="relative px-8 py-5">
+                            <div className="relative px-5 py-2">
                                 <div className="flex items-center gap-3">
                                     <div className="p-2 bg-white/15 rounded-xl">
                                         <FaShieldAlt className="text-white text-sm" />
@@ -243,12 +243,12 @@ export default function Certificates() {
                         </div>
                         <ModalCloseButton color="white" rounded="full" top={4} right={4} />
 
-                        <ModalBody py={6} px={8}>
-                            <div className="space-y-5">
+                        <ModalBody py={4} px={5}>
+                            <div className="space-y-3">
                                 {/* HTTP Challenge */}
                                 <div className="space-y-2">
                                     <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                                        <Badge colorScheme="blue" fontSize="9px" px={2} borderRadius="full">HTTP</Badge>
+                                        <Badge colorScheme="blue" fontSize="10px" px={2} borderRadius="full">HTTP</Badge>
                                         Challenge Info
                                     </h4>
                                     <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 border border-slate-200 dark:border-slate-700/40">
@@ -260,7 +260,7 @@ export default function Certificates() {
                                 {info.dnsChallenge && (
                                     <div className="space-y-2">
                                         <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                                            <Badge colorScheme="purple" fontSize="9px" px={2} borderRadius="full">DNS</Badge>
+                                            <Badge colorScheme="purple" fontSize="10px" px={2} borderRadius="full">DNS</Badge>
                                             Challenge Info
                                         </h4>
                                         <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3 border border-slate-200 dark:border-slate-700/40">
@@ -289,8 +289,8 @@ export default function Certificates() {
                             </div>
                         </ModalBody>
 
-                        <ModalFooter px={8} pb={6} className="!border-t !border-slate-100 dark:!border-slate-700">
-                            <Button onClick={onClose} colorScheme="gray" variant="ghost" rounded="xl" size="sm" px={5}>Close</Button>
+                        <ModalFooter px={5} pb={4} className="!border-t !border-slate-100 dark:!border-slate-700">
+                            <Button onClick={onClose} colorScheme="gray" variant="ghost" rounded="xl" size="sm" px={4}>Close</Button>
                         </ModalFooter>
                     </ModalContent>
                 </Modal>
@@ -339,7 +339,7 @@ export default function Certificates() {
                                 backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
                                 backgroundSize: '20px 20px'
                             }}></div>
-                            <div className="relative px-8 py-5">
+                            <div className="relative px-5 py-2">
                                 <div className="flex items-center gap-3">
                                     <div className="p-2 bg-white/15 rounded-xl">
                                         <FaKey className="text-white text-sm" />
@@ -353,8 +353,8 @@ export default function Certificates() {
                         </div>
                         <ModalCloseButton color="white" rounded="full" top={4} right={4} />
 
-                        <ModalBody py={6} px={8}>
-                            <div className="space-y-5">
+                        <ModalBody py={4} px={5}>
+                            <div className="space-y-3">
                                 {/* Private Key */}
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
@@ -408,22 +408,23 @@ export default function Certificates() {
 
     return (
         <div className="flex flex-col">
-            <div className='flex gap-2 justify-end px-5 py-3'>
+            <div className='mb-2 flex items-center justify-between gap-2'>
+                <h1 className="text-[17px] font-bold tracking-tight text-slate-900 dark:text-white">Certificates <span className="ml-1 text-[12px] font-medium text-slate-400">{systems.length}</span></h1>
                 <NewCertificate onUpdate={load} />
             </div>
             <div className="overflow-x-auto">
-                <div className="inline-block min-w-full py-2 px-4">
+                <div className="inline-block min-w-full">
                     <div className="overflow-hidden rounded-xl border border-slate-200/40 dark:border-slate-700/40">
                         <table className="min-w-full text-left text-sm">
                             <thead>
                                 <tr className="bg-slate-50/80 dark:bg-slate-800/80 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                    <th className="px-5 py-3 font-medium">#ID</th>
-                                    <th className="px-5 py-3 font-medium">Status</th>
-                                    <th className="px-5 py-3 font-medium">Expiry</th>
-                                    <th className="px-5 py-3 font-medium">Domains</th>
-                                    <th className="px-5 py-3 font-medium">Auth</th>
-                                    <th className="px-5 py-3 font-medium">Download</th>
-                                    <th className="px-5 py-3 font-medium">Actions</th>
+                                    <th className="whitespace-nowrap px-2.5 py-1 font-medium">#ID</th>
+                                    <th className="whitespace-nowrap px-2.5 py-1 font-medium">Status</th>
+                                    <th className="whitespace-nowrap px-2.5 py-1 font-medium">Expiry</th>
+                                    <th className="whitespace-nowrap px-2.5 py-1 font-medium">Domains</th>
+                                    <th className="whitespace-nowrap px-2.5 py-1 font-medium">Auth</th>
+                                    <th className="whitespace-nowrap px-2.5 py-1 font-medium">Download</th>
+                                    <th className="whitespace-nowrap px-2.5 py-1 font-medium">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/40">
@@ -439,8 +440,8 @@ export default function Certificates() {
 
                                     return (
                                     <tr key={system.id} className="text-slate-700 dark:text-slate-300 hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors">
-                                        <td className="px-5 py-3 font-mono text-xs">{system.id}</td>
-                                        <td className="px-5 py-3">
+                                        <td className="whitespace-nowrap px-2.5 py-1 font-mono text-xs text-slate-400" title={system.id}>{String(system.id).slice(0, 8)}</td>
+                                        <td className="whitespace-nowrap px-2.5 py-1">
                                             <div className='flex items-center gap-1.5'>
                                                 {isFailed ? (
                                                     <><span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span><Badge colorScheme="red" fontSize="10px" px={2} borderRadius="full">failed</Badge></>
@@ -455,30 +456,30 @@ export default function Certificates() {
                                                 )}
                                             </div>
                                         </td>
-                                        <td className="px-5 py-3 text-xs">
+                                        <td className="whitespace-nowrap px-2.5 py-1 text-xs">
                                             {isValid ? (
-                                                <div className="flex flex-col">
+                                                <div className="flex items-baseline gap-1.5">
                                                     <span className={isExpired ? "text-red-500 font-medium" : isExpiringSoon ? "text-amber-500 font-medium" : "text-slate-600 dark:text-slate-400"}>
                                                         {new Date(expiryMs).toLocaleDateString()}
                                                     </span>
                                                     {daysLeft !== null && (
-                                                        <span className={`text-[10px] ${isExpired ? "text-red-400" : isExpiringSoon ? "text-amber-400" : "text-slate-400"}`}>
+                                                        <span className={`text-[11px] ${isExpired ? "text-red-400" : isExpiringSoon ? "text-amber-400" : "text-slate-400"}`}>
                                                             {isExpired ? `Expired ${Math.abs(daysLeft)} days ago` : `${daysLeft} days left`}
                                                         </span>
                                                     )}
                                                 </div>
                                             ) : (
-                                                <span className="text-slate-400">{system.json.expires ? new Date(system.json.expires).toLocaleString() : "N/A"}</span>
+                                                <span className="text-slate-400">{system.json.expires ? new Date(system.json.expires).toLocaleDateString() : "N/A"}</span>
                                             )}
                                         </td>
-                                        <td className="px-5 py-3 text-xs font-mono">{system.json.identifiers.map(s => s.value).join(", ")}</td>
-                                        <td className="px-5 py-3">
+                                        <td className="min-w-[220px] px-2.5 py-1 text-xs font-mono [overflow-wrap:anywhere]">{system.json.identifiers.map(s => s.value).join(", ")}</td>
+                                        <td className="whitespace-nowrap px-2.5 py-1">
                                             {isValid ?
                                                 <Button isDisabled colorScheme='green' leftIcon={<FaCheckCircle />} size="xs" variant="outline" rounded="full">Valid</Button>
                                                 : <DnsChallenge info={system} />}
                                         </td>
-                                        <td className="px-5 py-3"><HttpChallenge id={system.id} /></td>
-                                        <td className="px-5 py-3">
+                                        <td className="whitespace-nowrap px-2.5 py-1"><HttpChallenge id={system.id} /></td>
+                                        <td className="whitespace-nowrap px-2.5 py-1">
                                             <div className="flex gap-1.5 items-center">
                                                 {canRenew && (() => {
                                                     const domains = system.json.identifiers.map(s => s.value).join(", ");

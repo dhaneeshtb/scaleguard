@@ -63,9 +63,9 @@ export default function DnsGuide({ status, domains, onOpenSettings }: { status: 
     const ns = nameServer.replace(/\.$/, "") || `ns1.${parent}`;
 
     return (
-        <div className="space-y-5 pb-8">
+        <div className="space-y-3 pb-5">
             <Card title="Set up ScaleGuard as your DNS server" description="Follow these steps in order. Names, IPs and the port below come from your configuration; examples are shown where nothing is set yet.">
-                <ol className="space-y-5">
+                <ol className="space-y-3">
                     <Step n={1} title="Prepare the host">
                         <p>You need a server with a <b>public IP</b>, <b>UDP and TCP port {port}</b> open to the internet (firewall and cloud security group, on every node), and a domain you control.</p>
                     </Step>
@@ -111,7 +111,7 @@ export default function DnsGuide({ status, domains, onOpenSettings }: { status: 
             <Card title="Troubleshooting" description="What the common results mean.">
                 <dl className="divide-y divide-slate-100 dark:divide-white/5">
                     {TROUBLE.map(([sym, fix]) => (
-                        <div key={sym} className="grid gap-1 py-3 sm:grid-cols-3 sm:gap-4">
+                        <div key={sym} className="grid gap-1 py-2 sm:grid-cols-3 sm:gap-4">
                             <dt className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">{sym}</dt>
                             <dd className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-300 sm:col-span-2">{fix}</dd>
                         </div>

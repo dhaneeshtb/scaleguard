@@ -46,7 +46,7 @@ const Modal = () => {
     <>
       <button
         className="bg-blue-200 text-black active:bg-blue-500 
-      font-bold px-6 py-3 rounded shadow hover:shadow-lg outline-none focus:outline-none mr-1 mb-1"
+      font-bold px-4 py-2 rounded shadow hover:shadow-lg outline-none focus:outline-none mr-1 mb-1"
         type="button"
         onClick={() => setShowModal(true)}
       >
@@ -81,12 +81,12 @@ const Modal = () => {
               opacity: 0
             }}
             transition={{ type: "spring", bounce: 0, duration: 0.4 }}
-            className=" max-h-[800px] absolute z-10 p-5 bg-indigo-600 h-auto w-full max-w-md rounded text-white"
+            className=" max-h-[800px] absolute z-10 p-3.5 bg-indigo-600 h-auto w-full max-w-md rounded text-white"
           >
 
-            <div className={`relative w-auto my-6 mx-auto max-w-3xl h-full `}>
+            <div className={`relative w-auto my-4 mx-auto max-w-3xl h-full `}>
               <div className="border-0 rounded-lg shadow-lg relative flex flex-col w-full bg-white outline-none focus:outline-none max-h-[800px] overflow-auto">
-                <div className="flex items-start justify-between p-5 border-b border-solid border-gray-300 rounded-t  ">
+                <div className="flex items-start justify-between p-3.5 border-b border-solid border-gray-300 rounded-t  ">
                   <h3 className="text-3xl font=semibold">General Info</h3>
                   <IconButton
                   rounded={"full"}
@@ -98,10 +98,10 @@ const Modal = () => {
                     
                   </IconButton>
                 </div>
-                <div className="relative p-6 flex-auto">
+                <div className="relative p-4 flex-auto">
 
 
-                  <form className="bg-gray-200 shadow-md rounded px-8 pt-6 pb-8 w-full">
+                  <form className="bg-gray-200 shadow-md rounded px-5 pt-4 pb-5 w-full">
 
                     {
                         Object.keys(schema).map((k)=>{
@@ -118,16 +118,16 @@ const Modal = () => {
                     
                   </form>
                 </div>
-                <div className="flex items-center justify-end p-6 border-t border-solid border-blueGray-200 rounded-b">
+                <div className="flex items-center justify-end p-4 border-t border-solid border-blueGray-200 rounded-b">
                   <button
-                    className="text-red-500 background-transparent font-bold uppercase px-6 py-2 text-sm outline-none focus:outline-none mr-1 mb-1"
+                    className="text-red-500 background-transparent font-bold uppercase px-4 py-2 text-sm outline-none focus:outline-none mr-1 mb-1"
                     type="button"
                     onClick={() => setShowModal(false)}
                   >
                     Close
                   </button>
                   <button
-                    className="text-white bg-yellow-500 active:bg-yellow-700 font-bold uppercase text-sm px-6 py-3 rounded shadow hover:shadow-lg outline-none focus:outline-none mr-1 mb-1"
+                    className="text-white bg-yellow-500 active:bg-yellow-700 font-bold uppercase text-sm px-4 py-2 rounded shadow hover:shadow-lg outline-none focus:outline-none mr-1 mb-1"
                     type="button"
                     onClick={() => setShowModal(false)}
                   >

@@ -139,7 +139,7 @@ export default function Cluster() {
         } finally { setPromoting(false); }
     };
 
-    if (loadError) return <div className="sg-card mx-auto max-w-xl p-8 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{loadError}</p></div>;
+    if (loadError) return <div className="sg-card mx-auto max-w-xl p-5 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{loadError}</p></div>;
     if (!view) return <div className="space-y-4">{[0, 1, 2].map(i => <div key={i} className="sg-card h-40 animate-pulse" />)}</div>;
 
     const alive = view.nodes.filter(n => n.alive);
@@ -153,7 +153,7 @@ export default function Cluster() {
     const standby = !!L?.dr?.standby;
 
     return (
-        <div className="mx-auto max-w-6xl pb-24">
+        <div className="pb-14">
             <PageHeader icon={FiServer} eyebrow="Platform" title="Cluster"
                 description={ledger
                     ? "Nodes find each other through their peers, elect a master by majority vote, and keep identical copies of the configuration in a tamper-evident DuckDB ledger. No shared database. Changes are made on the master and reach every node within milliseconds; analytics flow through the master to every node."
@@ -166,7 +166,7 @@ export default function Cluster() {
                 ) : undefined} />
 
             {!view.enabled && (
-                <div className="mb-5 flex items-start gap-3 rounded-2xl border border-sky-500/25 bg-sky-500/[0.07] p-4 text-[13px] text-slate-700 dark:text-slate-200">
+                <div className="mb-3 flex items-start gap-3 rounded-2xl border border-sky-500/25 bg-sky-500/[0.07] p-4 text-[13px] text-slate-700 dark:text-slate-200">
                     <FiDatabase className="mt-0.5 shrink-0 text-sky-500" aria-hidden />
                     <div className="min-w-0">
                         <p className="font-semibold">Running as a single node</p>
@@ -183,9 +183,9 @@ password=…`}</pre>
                     </div>
                 </div>
             )}
-            {view.error && <div className="mb-5 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-[13px] text-rose-700 dark:text-rose-300">{view.error}</div>}
+            {view.error && <div className="mb-3 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-[13px] text-rose-700 dark:text-rose-300">{view.error}</div>}
 
-            <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Stat label="Live nodes" value={`${alive.length}${view.nodes.length > alive.length ? ` / ${view.nodes.length}` : ""}`} tone={down.length ? "warn" : "good"} />
                 <Stat label="Cluster req/s" value={rate(clusterRps)} />
                 <Stat label={ledger ? "Master" : "Leader"} tone={ledger && view.enabled && !view.master ? "bad" : undefined}
@@ -196,15 +196,15 @@ password=…`}</pre>
                     : <Stat label="Changes applied here" value={fmt(view.sync.reloads)} />}
             </div>
 
-            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-                <div className="min-w-0 space-y-5">
+            <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="min-w-0 space-y-3">
                     <Card icon={FiServer} title="Nodes" description={`Heartbeat every ${view.sync.heartbeatMs / 1000}s · a node is marked down after ${view.sync.nodeTimeoutMs / 1000}s of silence`}>
                         <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                             {view.nodes.map(n => {
                                 const i = n.info || {};
                                 const heap = i.heapMaxMb ? Math.round(100 * (i.heapUsedMb ?? 0) / i.heapMaxMb) : null;
                                 return (
-                                    <li key={n.node} className={`py-3.5 ${n.alive ? "" : "opacity-60"}`}>
+                                    <li key={n.node} className={`py-2 ${n.alive ? "" : "opacity-60"}`}>
                                         <div className="flex flex-wrap items-center justify-between gap-3">
                                             <div className="flex min-w-0 items-center gap-2.5">
                                                 <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${n.alive ? "bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.18)]" : "bg-rose-500"}`} aria-hidden />
@@ -226,7 +226,7 @@ password=…`}</pre>
                                                 </div>
                                             )}
                                         </div>
-                                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-5 text-[11.5px] text-slate-500 dark:text-slate-400">
+                                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-3.5 text-[11.5px] text-slate-500 dark:text-slate-400">
                                             <span>{fmt(i.requests ?? 0)} requests</span>
                                             <span className={i.rateLimited ? "text-amber-600 dark:text-amber-300" : ""}>{fmt(i.rateLimited ?? 0)} rate-limited</span>
                                             <span className={i.wafBlocked ? "text-rose-600 dark:text-rose-300" : ""}>{fmt(i.wafBlocked ?? 0)} blocked by WAF</span>
@@ -249,7 +249,7 @@ password=…`}</pre>
                             description="Every change is an entry chained to the one before it by SHA-256, one chain per writer. Nodes check each link before storing a copy, so an edited or missing entry is refused."
                             right={
                                 <button type="button" onClick={runVerify} disabled={verifying}
-                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-[12px] font-semibold text-slate-700 hover:border-teal-400/50 disabled:opacity-60 dark:border-white/10 dark:text-slate-200">
+                                    className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-[12px] font-semibold text-slate-700 hover:border-teal-400/50 disabled:opacity-60 dark:border-white/10 dark:text-slate-200">
                                     <FiCheckCircle className={verifying ? "animate-pulse" : ""} aria-hidden /> Verify chains
                                 </button>}>
                             {verify && (

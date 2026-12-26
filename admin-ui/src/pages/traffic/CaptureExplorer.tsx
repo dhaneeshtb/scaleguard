@@ -142,7 +142,7 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
 
     return (
         <>
-            <Card title={`Captured requests — ${recording.name}`} icon={FiDatabase} className="mb-5"
+            <Card title={`Captured requests — ${recording.name}`} icon={FiDatabase} className="mb-3"
                 description="Every recorded request with its response. Filter, then click a row to see it in full and send it to any server."
                 right={<button type="button" aria-label="Close" className={btn} onClick={onClose}><FiX /></button>}>
                 <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -192,7 +192,7 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
                                     <td className="truncate px-2.5 py-1.5 text-slate-500">{r.backend || "—"}</td>
                                 </tr>
                             ))}
-                            {!rows.length && <tr><td colSpan={10} className="px-3 py-6 text-center font-sans text-[13px] text-slate-500">{total === 0 ? "No requests match." : "Loading…"}</td></tr>}
+                            {!rows.length && <tr><td colSpan={10} className="px-3 py-4 text-center font-sans text-[13px] text-slate-500">{total === 0 ? "No requests match." : "Loading…"}</td></tr>}
                         </tbody>
                     </table>
                 </div>
@@ -254,7 +254,7 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
             <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[1px]" onClick={onClose} />
             <aside role="dialog" aria-modal="true" aria-label={`Request #${seq}`}
                 className="relative flex h-full w-[min(960px,94vw)] flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900">
-                <div className="flex items-start gap-3 border-b border-slate-200 px-5 py-3 dark:border-white/10">
+                <div className="flex items-start gap-3 border-b border-slate-200 px-3.5 py-2 dark:border-white/10">
                     <div className="min-w-0 flex-1">{head}</div>
                     <div className="flex shrink-0 gap-1.5">
                         <button type="button" aria-label="Previous request" title="Previous (↑)" className={btn} disabled={!prev} onClick={prev}><FiChevronUp /></button>
@@ -266,8 +266,8 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
             </aside>
         </div>, document.body);
 
-    if (error) return drawer(<p className="font-semibold">Request #{seq}</p>, <p className="p-5 text-[13px] text-rose-600 dark:text-rose-300">{error}</p>);
-    if (!c) return drawer(<p className="font-semibold">Request #{seq}</p>, <p className="p-5 text-[13px] text-slate-500">Loading…</p>);
+    if (error) return drawer(<p className="font-semibold">Request #{seq}</p>, <p className="p-3.5 text-[13px] text-rose-600 dark:text-rose-300">{error}</p>);
+    if (!c) return drawer(<p className="font-semibold">Request #{seq}</p>, <p className="p-3.5 text-[13px] text-slate-500">Loading…</p>);
 
     const binary = isBinary(c.req_body);
     const headerList = () => hdrs.split("\n").map(l => { const i = l.indexOf(":"); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : null; }).filter(Boolean) as [string, string][];
@@ -303,7 +303,7 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
             {c.client_ip && <p className="mt-0.5 text-[11.5px] text-slate-500">From <span className="font-mono">{c.client_ip}</span>{place(c) ? ` · ${place(c)}` : ""}</p>}
         </>,
         <>
-            <div role="tablist" className="flex items-center gap-1 border-b border-slate-200 px-5 dark:border-white/10">
+            <div role="tablist" className="flex items-center gap-1 border-b border-slate-200 px-3.5 dark:border-white/10">
                 {TABS.map(([k, label]) => (
                     <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
                         className={`-mb-px border-b-2 px-3 py-2.5 text-[12.5px] font-semibold ${tab === k ? "border-teal-400 text-slate-900 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"}`}>
@@ -312,14 +312,14 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
                 ))}
                 <button type="button" className={`${btn} ml-auto`} onClick={() => copy(curl)}><FiCopy /> Copy as cURL</button>
             </div>
-            <div className="min-h-0 flex-1 overflow-auto p-5" role="tabpanel">
+            <div className="min-h-0 flex-1 overflow-auto p-3.5" role="tabpanel">
                 {tab === "location" && (c.client_ip ? <ClientCard c={c} />
                     : <p className="text-[13px] text-slate-500">This capture has no client IP.</p>)}
-                {tab === "request" && <div className="space-y-5">
+                {tab === "request" && <div className="space-y-3">
                     <Section title="Headers"><Headers list={c.req_headers} /></Section>
                     <Section title={`Body${c.req_bytes != null ? ` (${bytes(c.req_bytes)})` : ""}`}><BodyView body={c.req_body} truncated={c.req_truncated} /></Section>
                 </div>}
-                {tab === "response" && <div className="space-y-5">
+                {tab === "response" && <div className="space-y-3">
                     <Section title="Headers"><Headers list={c.resp_headers} /></Section>
                     <Section title={`Body${c.resp_bytes != null ? ` (${bytes(c.resp_bytes)})` : ""}`}><BodyView body={c.resp_body} truncated={c.resp_truncated} /></Section>
                 </div>}

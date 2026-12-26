@@ -118,11 +118,11 @@ export default function Sites() {
         run: async () => { try { setData(await api("delete", "/github")); } catch (e) { fail(e, "Couldn't disconnect"); } },
     });
 
-    if (!data) return <div className="p-6 text-slate-500">Loading…</div>;
+    if (!data) return <div className="p-4 text-slate-500">Loading…</div>;
     const site = id ? data.sites.find(s => s.id === id) : undefined;
 
     return (
-        <div className="mx-auto max-w-5xl pb-24">
+        <div className="pb-14">
             <PageHeader icon={FiLayout} eyebrow="Platform" title="Sites"
                 description="Host websites with no backend to run. Upload a zip, or connect GitHub and every push goes live by itself."
                 actions={!creating && !site && <button type="button" onClick={() => setParams({ new: "1" })} className={primary}><FiPlus /> New site</button>} />
@@ -130,7 +130,7 @@ export default function Sites() {
             {(creating || id) && <button type="button" onClick={() => setParams({})} className={`${small} mb-4`}><FiArrowLeft /> All sites</button>}
 
             {!data.github.connected && !creating && !site && (
-                <Card title="Connect GitHub" icon={FiGithub} description="GitHub asks you to create a private app that belongs to you, then which repositories it may use. You do this once." className="mb-5">
+                <Card title="Connect GitHub" icon={FiGithub} description="GitHub asks you to create a private app that belongs to you, then which repositories it may use. You do this once." className="mb-3">
                     <div className="flex flex-wrap items-end gap-3">
                         <button type="button" onClick={connect} disabled={connecting} className={primary}><FiGithub /> {connecting ? "Opening GitHub…" : "Connect GitHub"}</button>
                         <details className="text-[12.5px] text-slate-500">
@@ -151,7 +151,7 @@ export default function Sites() {
                                 {data.sites.length === 0 && <p className="text-[13px] text-slate-500">No sites yet. Press <b>New site</b> and upload a zip or choose a repository.</p>}
                                 <div className="divide-y divide-slate-200 dark:divide-white/10">
                                     {data.sites.map(s => (
-                                        <button key={s.id} type="button" onClick={() => setParams({ id: s.id })} className="flex w-full flex-wrap items-center justify-between gap-3 py-3 text-left">
+                                        <button key={s.id} type="button" onClick={() => setParams({ id: s.id })} className="flex w-full flex-wrap items-center justify-between gap-3 py-2 text-left">
                                             <span className="min-w-0">
                                                 <span className="block truncate text-[14px] font-semibold text-slate-900 dark:text-white">{s.name}</span>
                                                 <span className="block truncate text-[12px] text-slate-500">{s.routes[0] ? urlOf(s.routes[0]) : "No address yet"} · {s.repo ? `${s.repo} · ${s.branch}` : "Uploaded"}</span>
@@ -161,7 +161,7 @@ export default function Sites() {
                                     ))}
                                 </div>
                             </Card>}
-                            <div className="mt-5 grid gap-5 lg:grid-cols-2">
+                            <div className="mt-3 grid gap-3 lg:grid-cols-2">
                                 {data.github.connected && <Card title="GitHub" icon={FiGithub} right={<button type="button" onClick={disconnect} className={small}>Disconnect</button>}>
                                     <p className="text-[13px] text-slate-600 dark:text-slate-300">Connected to <b>{data.github.owner}</b>. {data.github.webhook ? "GitHub announces each push, and ScaleGuard also checks every minute." : "ScaleGuard checks for new pushes every minute."}</p>
                                     <a href={`${data.github.url}/installations/new`} target="_blank" rel="noreferrer" className={`${small} mt-3`}><FiExternalLink /> Choose repositories on GitHub</a>
@@ -238,7 +238,7 @@ const CLUSTER_NOTE = <p className={note}>This gateway is a cluster. Files kept o
 
 function ZipPicker({ file, onPick, disabled }: { file: File | null; onPick: (f: File) => void; disabled?: boolean }) {
     return (
-        <label className={`flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 px-4 py-6 text-center text-[13px] text-slate-600 focus-within:border-teal-400 dark:border-white/15 dark:text-slate-300 ${disabled ? "opacity-60" : "cursor-pointer hover:border-teal-400/60"}`}
+        <label className={`flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 px-4 py-4 text-center text-[13px] text-slate-600 focus-within:border-teal-400 dark:border-white/15 dark:text-slate-300 ${disabled ? "opacity-60" : "cursor-pointer hover:border-teal-400/60"}`}
             onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f && !disabled) onPick(f); }}>
             <FiUploadCloud className="text-[20px] text-teal-500" aria-hidden />
             <span className="font-semibold">{file ? `${file.name} (${size(file.size)})` : "Choose a zip"}</span>
@@ -280,7 +280,7 @@ function UploadedSite({ data, api, fail, done, setUpS3 }: NewSiteProps) {
         }
     };
     return (
-        <div className="space-y-5">
+        <div className="space-y-3">
             <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Name" htmlFor="site-name"><input id="site-name" value={d.name} onChange={e => set({ name: e.target.value })} placeholder="shop" className={inputCls} /></Field>
                 {data.domain ? <Field label="Address" htmlFor="site-sub" hint="You can add your own domain later.">
@@ -339,7 +339,7 @@ function GitHubSite({ data, api, host, headers, fail, done, setUpS3 }: NewSitePr
     };
 
     return (
-            <div className="space-y-5">
+            <div className="space-y-3">
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Repository" htmlFor="site-repo" hint={repos && !repos.length ? <>No repositories yet. <a className="underline" target="_blank" rel="noreferrer" href={`${data.github.url}/installations/new`}>Choose them on GitHub</a>, then reload.</>
                         : <a className="underline" target="_blank" rel="noreferrer" href={`${data.github.url}/installations/new`}>Missing one? Give the app access to it.</a>}>
@@ -414,7 +414,7 @@ function SiteDetail({ site, data, api, host, headers, load, fail, setAsk, close 
     });
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-3">
             {site.error && <p className={note}><FiAlertTriangle className="mr-1.5 inline" />{site.error}</p>}
             <Card title={site.name} icon={FiLayout} description={site.repo ? `${site.repo} · ${site.branch}` : "Uploaded as a zip"} right={<span className="flex items-center gap-2"><SiteStatus site={site} /></span>}>
                 <div className="space-y-2">
@@ -426,7 +426,7 @@ function SiteDetail({ site, data, api, host, headers, load, fail, setAsk, close 
                     {suggested && <button type="button" className={secondary} onClick={() => act(() => api("post", `/${site.id}/address`, { subdomain: suggested }), "Address added", "Couldn't add the address")}><FiPlus /> Use {suggested}.{data.domain}</button>}
                     {data.domain && <DomainNote domain={data.domain} api={api} />}
                 </div>
-                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <div className="mt-3 grid gap-4 sm:grid-cols-2">
                     <Field label="Add an address" htmlFor="site-add">
                         <div className="flex gap-2"><input id="site-add" value={address} onChange={e => setAddress(e.target.value)} placeholder="https://shop.example.com" className={inputCls} />
                             <button type="button" onClick={addAddress} disabled={!address.trim()} className={secondary}>Add</button></div>
@@ -447,7 +447,7 @@ function SiteDetail({ site, data, api, host, headers, load, fail, setAsk, close 
                 {!site.deploys.length && <p className="text-[13px] text-slate-500">{!site.repo ? "Nothing uploaded yet." : site.build ? "Waiting for GitHub to start the first build…" : "Fetching the first version…"}</p>}
                 <div className="divide-y divide-slate-200 dark:divide-white/10">
                     {site.deploys.map(p => (
-                        <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
                             <div className="min-w-0">
                                 <p className="truncate text-[13.5px] font-medium text-slate-900 dark:text-white">{p.sha && <span className="mr-2 font-mono text-[12px] text-slate-500">{p.sha.slice(0, 7)}</span>}{p.message}</p>
                                 <p className="text-[12px] text-slate-500">{ago(p.at)}{p.files ? ` · ${fmt(p.files)} files, ${size(p.bytes)}` : ""}</p>

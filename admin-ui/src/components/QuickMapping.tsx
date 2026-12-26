@@ -80,7 +80,7 @@ export default function QuickMapping({ onMappingComplete }) {
 
     return (
         <>
-            <Button isLoading={saving} onClick={onOpen} colorScheme='green' leftIcon={<FaPlusCircle />} variant={"solid"} size={"md"} rounded={"full"}>Quick Mapping</Button>
+            <Button isLoading={saving} onClick={onOpen} colorScheme='green' leftIcon={<FaPlusCircle />} variant={"solid"} size={"sm"} rounded={"full"}>Quick Mapping</Button>
 
             <Modal isOpen={isOpen} onClose={close} isCentered motionPreset="slideInBottom" size="md">
                 <ModalOverlay bg="blackAlpha.600" backdropFilter="blur(8px)" />
@@ -98,7 +98,7 @@ export default function QuickMapping({ onMappingComplete }) {
                             backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
                             backgroundSize: '20px 20px'
                         }}></div>
-                        <div className="relative px-8 py-5">
+                        <div className="relative px-5 py-2">
                             <div className="flex items-center gap-3">
                                 <div className="p-2 bg-white/15 rounded-xl">
                                     <FaLink className="text-white text-sm" />
@@ -112,7 +112,7 @@ export default function QuickMapping({ onMappingComplete }) {
                     </div>
                     <ModalCloseButton color="white" rounded="full" top={4} right={4} />
 
-                    <ModalBody py={6} px={8}>
+                    <ModalBody py={4} px={5}>
                         {cert ? <CertificateSteps cert={cert} /> :
                         <VStack spacing={5} align="stretch">
                             {/* System Name */}
@@ -210,17 +210,17 @@ export default function QuickMapping({ onMappingComplete }) {
                     </ModalBody>
 
                     <ModalFooter
-                        px={8} pb={6}
+                        px={5} pb={4}
                         gap={3}
                         className="!border-t !border-slate-100 dark:!border-slate-700"
                     >
                         {cert ? <>
-                            {cert.state === "failed" && <Button onClick={retry} variant="outline" colorScheme="teal" rounded="xl" size="sm" px={5}>Retry</Button>}
-                            <Button onClick={close} colorScheme="teal" rounded="xl" size="sm" px={5}>
+                            {cert.state === "failed" && <Button onClick={retry} variant="outline" colorScheme="teal" rounded="xl" size="sm" px={4}>Retry</Button>}
+                            <Button onClick={close} colorScheme="teal" rounded="xl" size="sm" px={4}>
                                 {["issued", "failed", "none"].includes(cert.state) ? "Done" : "Close, keep going in background"}
                             </Button>
                         </> : <>
-                        <Button onClick={close} variant="ghost" rounded="xl" size="sm" px={5}>
+                        <Button onClick={close} variant="ghost" rounded="xl" size="sm" px={4}>
                             Cancel
                         </Button>
                         <Button
@@ -230,7 +230,7 @@ export default function QuickMapping({ onMappingComplete }) {
                             isDisabled={kind === "function" && !functionId}
                             rounded="xl"
                             size="sm"
-                            px={5}
+                            px={4}
                             leftIcon={<FaRocket />}
                             _hover={{ transform: "translateY(-1px)", shadow: "lg" }}
                             transition="all 0.2s"

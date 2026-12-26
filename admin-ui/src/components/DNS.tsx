@@ -64,7 +64,7 @@ export default function DNS() {
         : status.enabled ? <Pill tone="warn">Enabled, not running here</Pill> : <Pill tone="muted">Stopped</Pill>;
 
     return (
-        <div className="mx-auto max-w-5xl p-6 sm:p-8">
+        <div className="pb-14">
             <PageHeader icon={FiGlobe} eyebrow="Platform" title="DNS"
                 description="Authoritative DNS server with forwarding. Records, settings and start/stop are replicated to every connected node."
                 actions={status && <>
@@ -75,10 +75,10 @@ export default function DNS() {
                     </button>
                 </>} />
 
-            <div role="tablist" className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-white/10">
+            <div role="tablist" className="mb-3 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-white/10">
                 {TABS.map(([id, label]) => (
                     <button key={id} role="tab" aria-selected={tab === id} type="button" onClick={() => setTab(id)}
-                        className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-[13.5px] font-medium ${tab === id ? "border-teal-400 text-slate-900 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400"}`}>
+                        className={`-mb-px whitespace-nowrap border-b-2 px-3 py-1.5 text-[13px] font-medium ${tab === id ? "border-teal-400 text-slate-900 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400"}`}>
                         {label}{id === "records" && <span className="ml-1.5 text-[11px] opacity-60">{records.length}</span>}
                     </button>
                 ))}
@@ -89,14 +89,14 @@ export default function DNS() {
             {tab === "records" && <DnsRecords records={records} busy={busy} error={error} setupHint={status && !status.setup ? status.setupHint : undefined} onSetup={() => setTab("settings")} onAdd={addRecord} onDelete={deleteRecord} />}
 
             {tab === "settings" && (
-                <div className="space-y-5 pb-16">
+                <div className="space-y-3 pb-16">
                     <DnsSettings onSaved={load} />
                     <DnsZones domains={domains} busy={busy} setupHint={status && !status.setup ? status.setupHint : undefined}
                         onAdd={addDomain} onDelete={deleteRecord} onTest={d => { setTestDomain(d); runTest(d); }} />
                     <Card title="Test your setup" description="Test everything checks the server, name servers, forwarders, cluster nodes and every domain above. Or test one domain.">
                         <div className="flex flex-wrap gap-2">
                             <button type="button" onClick={() => runTest()} disabled={testing}
-                                className="h-10 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-5 text-[13px] font-semibold text-slate-950 disabled:opacity-50">{testing ? "Testing…" : "Test everything"}</button>
+                                className="h-10 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-3.5 text-[13px] font-semibold text-slate-950 disabled:opacity-50">{testing ? "Testing…" : "Test everything"}</button>
                             <input value={testDomain} onChange={e => setTestDomain(e.target.value)} className={`${inputCls} max-w-xs`} placeholder="one domain, e.g. app.example.com" aria-label="Domain to test" />
                             <button type="button" onClick={() => runTest(testDomain.trim())} disabled={testing || !testDomain.trim()}
                                 className="h-10 rounded-xl border border-slate-200 px-4 text-[13px] font-semibold text-slate-700 disabled:opacity-50 dark:border-white/10 dark:text-slate-200">Test domain</button>

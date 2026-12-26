@@ -6,20 +6,22 @@ import type { IconType } from "react-icons";
 /** Shared form/layout atoms for the protection pages. */
 
 export const inputCls =
-    "w-full h-10 rounded-xl border border-slate-200 bg-white/80 px-3.5 text-[13.5px] text-slate-900 outline-none transition " +
+    "w-full h-9 rounded-xl border border-slate-200 bg-white/80 px-3.5 text-[13.5px] text-slate-900 outline-none transition " +
     "placeholder:text-slate-400 focus:border-teal-400 focus:ring-4 focus:ring-teal-400/15 dark:border-white/10 dark:bg-[#1c1c1c] dark:text-white";
 
 export function PageHeader({ icon: Icon, eyebrow, title, description, actions }: {
     icon: IconType; eyebrow: string; title: string; description: string; actions?: React.ReactNode;
 }) {
     return (
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-400 to-violet-500 text-slate-950 shadow-glow"><Icon className="text-[18px]" /></span>
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-400 to-violet-500 text-slate-950 shadow-glow"><Icon className="text-[14px]" /></span>
                 <div className="min-w-0">
-                    <p className="sg-eyebrow">{eyebrow}</p>
-                    <h1 className="text-[24px] font-bold tracking-tight text-slate-900 dark:text-white sm:text-[28px]">{title}</h1>
-                    <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">{description}</p>
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                        <h1 className="text-[17px] font-bold tracking-tight text-slate-900 dark:text-white">{title}</h1>
+                        <span className="sg-eyebrow">{eyebrow}</span>
+                    </div>
+                    <p className="text-[12.5px] leading-snug text-slate-500 dark:text-slate-400">{description}</p>
                 </div>
             </div>
             {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
@@ -31,9 +33,9 @@ export function Card({ title, description, icon: Icon, right, children, classNam
     title?: string; description?: string; icon?: IconType; right?: React.ReactNode; children: React.ReactNode; className?: string;
 }) {
     return (
-        <section className={`sg-card p-5 sm:p-6 ${className}`}>
+        <section className={`sg-card p-3.5 sm:p-4 ${className}`}>
             {(title || right) && (
-                <div className="mb-5 flex items-start justify-between gap-4">
+                <div className="mb-2.5 flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
                         {Icon && <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300"><Icon className="text-[14px]" /></span>}
                         <div className="min-w-0">
@@ -64,7 +66,7 @@ export function ToggleRow({ id, label, description, checked, onChange, disabled 
     id: string; label: string; description?: React.ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean;
 }) {
     return (
-        <label htmlFor={id} className={`flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white/60 p-3.5 transition-colors dark:border-white/10 dark:bg-white/[0.02] ${disabled ? "opacity-60" : "cursor-pointer hover:border-teal-400/40"}`}>
+        <label htmlFor={id} className={`flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white/60 px-3 py-2 transition-colors dark:border-white/10 dark:bg-white/[0.02] ${disabled ? "opacity-60" : "cursor-pointer hover:border-teal-400/40"}`}>
             <span className="min-w-0">
                 <span className="block text-[13.5px] font-medium text-slate-800 dark:text-slate-100">{label}</span>
                 {description && <span className="mt-0.5 block text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">{description}</span>}
@@ -97,9 +99,9 @@ export function Segmented<T extends string>({ id, value, options, onChange, size
 export function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: "good" | "bad" | "warn" }) {
     const c = tone === "good" ? "text-emerald-600 dark:text-emerald-300" : tone === "bad" ? "text-rose-600 dark:text-rose-300" : tone === "warn" ? "text-amber-600 dark:text-amber-300" : "text-slate-900 dark:text-white";
     return (
-        <div className="rounded-xl border border-slate-200 bg-white/60 px-4 py-3 dark:border-white/[0.07] dark:bg-white/[0.02]">
+        <div className="rounded-xl border border-slate-200 bg-white/60 px-3 py-2 dark:border-white/[0.07] dark:bg-white/[0.02]">
             <p className="sg-eyebrow">{label}</p>
-            <p className={`mt-1 text-[22px] font-semibold tabular-nums tracking-tight ${c}`}>{value}</p>
+            <p className={`text-[18px] font-semibold tabular-nums tracking-tight ${c}`}>{value}</p>
         </div>
     );
 }

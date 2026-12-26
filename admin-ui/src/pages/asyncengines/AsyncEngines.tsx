@@ -226,7 +226,7 @@ export default function AsyncEngines() {
     const canSave = form.name.trim() && form.topic.trim() && (!isKafkaForm || !!form.brokers?.trim());
 
     return (
-        <div className="mx-auto max-w-4xl pb-24">
+        <div className="pb-14">
             <PageHeader
                 icon={FiZap}
                 eyebrow="Delivery"
@@ -243,7 +243,7 @@ export default function AsyncEngines() {
             />
 
             {/* ── How it works callout ─────────────────────────────────── */}
-            <div className="mb-5 flex gap-3 rounded-2xl border border-slate-200/70 bg-white/50 p-4 dark:border-white/[0.06] dark:bg-white/[0.02]">
+            <div className="mb-3 flex gap-3 rounded-2xl border border-slate-200/70 bg-white/50 p-4 dark:border-white/[0.06] dark:bg-white/[0.02]">
                 <FiInfo className="mt-0.5 shrink-0 text-[16px] text-teal-500" />
                 <div className="text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
                     <span className="font-semibold text-slate-700 dark:text-slate-200">How async delivery works: </span>
@@ -254,7 +254,7 @@ export default function AsyncEngines() {
 
             {/* ── Load error ───────────────────────────────────────────── */}
             {loadErr && (
-                <div className="mb-5 flex items-center gap-3 rounded-2xl border border-rose-400/30 bg-rose-500/[0.07] p-4">
+                <div className="mb-3 flex items-center gap-3 rounded-2xl border border-rose-400/30 bg-rose-500/[0.07] p-4">
                     <FiAlertTriangle className="shrink-0 text-rose-400" />
                     <p className="text-[13px] text-slate-700 dark:text-slate-200">{loadErr}</p>
                 </div>
@@ -280,7 +280,7 @@ export default function AsyncEngines() {
                         Add your first engine to enable asynchronous request delivery.
                     </p>
                     <button onClick={openAdd}
-                        className="mt-5 inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-[13px] font-semibold text-slate-600 hover:border-teal-400/40 dark:border-white/[0.08] dark:text-slate-300">
+                        className="mt-3 inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-[13px] font-semibold text-slate-600 hover:border-teal-400/40 dark:border-white/[0.08] dark:text-slate-300">
                         <FiPlus /> Add engine
                     </button>
                 </div>
@@ -301,9 +301,9 @@ export default function AsyncEngines() {
                             <FiX />
                         </button>
                     }
-                    className="mt-5"
+                    className="mt-3"
                 >
-                    <div className="space-y-5">
+                    <div className="space-y-3">
 
                         {/* Step 1 — Engine type */}
                         <div>
@@ -353,7 +353,7 @@ export default function AsyncEngines() {
 
                         {/* Connection preview */}
                         {(form.topic || form.brokers) && (
-                            <div className="flex items-center gap-3 rounded-xl border border-slate-200/70 bg-slate-50/60 px-4 py-3 dark:border-white/[0.06] dark:bg-white/[0.02]">
+                            <div className="flex items-center gap-3 rounded-xl border border-slate-200/70 bg-slate-50/60 px-4 py-2 dark:border-white/[0.06] dark:bg-white/[0.02]">
                                 <FiChevronRight className="shrink-0 text-teal-500 text-[14px]" />
                                 <div className="min-w-0">
                                     <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Connection URL preview</p>
@@ -366,7 +366,7 @@ export default function AsyncEngines() {
 
                         {/* Error */}
                         {formErr && (
-                            <div className="flex items-center gap-2.5 rounded-xl border border-rose-400/30 bg-rose-500/[0.07] px-4 py-3">
+                            <div className="flex items-center gap-2.5 rounded-xl border border-rose-400/30 bg-rose-500/[0.07] px-4 py-2">
                                 <FiAlertTriangle className="shrink-0 text-rose-400" />
                                 <p className="text-[12.5px] text-rose-600 dark:text-rose-300">{formErr}</p>
                             </div>
@@ -379,7 +379,7 @@ export default function AsyncEngines() {
                                 Cancel
                             </button>
                             <button onClick={submit} disabled={saving || !canSave}
-                                className="inline-flex h-9 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 px-5 text-[13px] font-semibold text-white disabled:opacity-50 hover:brightness-110 transition-all">
+                                className="inline-flex h-9 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 px-3.5 text-[13px] font-semibold text-white disabled:opacity-50 hover:brightness-110 transition-all">
                                 {saving
                                     ? <><span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Saving…</>
                                     : <>{editId ? "Update engine" : "Add engine"}</>}

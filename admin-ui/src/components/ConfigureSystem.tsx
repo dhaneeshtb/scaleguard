@@ -66,12 +66,12 @@ export function ConfigureSystem({ onUpdate, auth, load = true }) {
                             backgroundSize: '20px 20px'
                         }}></div>
                         <div className="relative px-5 py-2">
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-4">
                                 <div className="p-2 bg-white/15 rounded-xl">
                                     <FaServer className="text-white text-sm" />
                                 </div>
                                 <div>
-                                    <h3 className="text-lg font-bold text-white">Configure System</h3>
+                                    <h3 className="text-base font-bold text-white">Configure System</h3>
                                     <p className="text-xs text-white/60">Set up your system hostname and certificates</p>
                                 </div>
                             </div>
@@ -80,25 +80,25 @@ export function ConfigureSystem({ onUpdate, auth, load = true }) {
                     {!load && <ModalCloseButton color="white" rounded="full" top={4} right={4} />}
 
                     <ModalBody py={4} px={5}>
-                        <div className="space-y-3">
-                            <div className="space-y-1.5">
+                        <div className="space-y-4">
+                            <div className="space-y-2">
                                 <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
                                     System Hostname <span className="text-red-400 text-xs">*</span>
                                 </label>
                                 <input
                                     value={domainNames}
                                     onChange={(e) => setDomainNames(e.target.value)}
-                                    className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-sm focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500 transition-all outline-none"
+                                    className="w-full px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-sm focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500 transition-all outline-none"
                                     placeholder="e.g. router.example.com"
                                 />
-                                <p className="text-[11px] text-slate-400 pl-1">The primary hostname for this Scaleguard instance. It's saved even if its DNS isn't set up yet: ScaleGuard rechecks it and requests the certificate once it points here.</p>
-                                {error && <p role="alert" className="pl-1 text-[12px] text-rose-600 dark:text-rose-300 [overflow-wrap:anywhere]">{error}</p>}
+                                <p className="text-2xs text-slate-400 pl-1">The primary hostname for this Scaleguard instance. It's saved even if its DNS isn't set up yet: ScaleGuard rechecks it and requests the certificate once it points here.</p>
+                                {error && <p role="alert" className="pl-1 text-xs text-rose-600 dark:text-rose-300 [overflow-wrap:anywhere]">{error}</p>}
                             </div>
 
-                            <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30">
+                            <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30">
                                 <div className="flex flex-col">
                                     <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Auto-procure certificates</span>
-                                    <span className="text-[11px] text-slate-400">Automatically request and renew SSL certificates</span>
+                                    <span className="text-2xs text-slate-400">Automatically request and renew SSL certificates</span>
                                 </div>
                                 <Switch id="autoCertificates" isChecked={autoCertificates} onChange={(e) => setAutocertificate(e.target.checked)} colorScheme="teal" size="md" />
                             </div>

@@ -22,8 +22,8 @@ interface Result {
     result: "match" | "mismatch" | "error"; reason: string | null; actual_body: Body; duration_ms: number;
 }
 
-const btn = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-[12px] font-semibold text-slate-700 hover:border-teal-400/50 disabled:opacity-50 dark:border-white/10 dark:text-slate-200";
-const primary = "inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[13px] font-semibold text-slate-950 shadow-glow hover:brightness-110 disabled:opacity-60";
+const btn = "inline-flex h-8 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:border-teal-400/50 disabled:opacity-50 dark:border-white/10 dark:text-slate-200";
+const primary = "inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950 shadow-glow hover:brightness-110 disabled:opacity-60";
 const textOf = (b: Body) => (b == null ? "" : typeof b === "string" ? b : `(binary, ${Math.round(b.base64.length * 0.75)} bytes)`);
 const errMsg = (e: any, d: string) => e?.response?.data?.message || d;
 
@@ -32,7 +32,7 @@ function BodyBlock({ label, body }: { label: string; body: Body }) {
     return (
         <div className="min-w-0">
             <p className="sg-eyebrow mb-1">{label}</p>
-            <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-100 p-2.5 font-mono text-[11.5px] text-slate-700 dark:bg-white/[0.04] dark:text-slate-300">{t || "(empty)"}</pre>
+            <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-100 p-4 font-mono text-xs text-slate-700 dark:bg-white/[0.04] dark:text-slate-300">{t || "(empty)"}</pre>
         </div>
     );
 }
@@ -42,13 +42,13 @@ function ResultRow({ r }: { r: Result }) {
     const tone = r.result === "match" ? "good" : r.result === "mismatch" ? "warn" : "bad";
     return (
         <li className="border-b border-slate-100 py-2 last:border-0 dark:border-white/[0.05]">
-            <button type="button" onClick={() => setOpen(o => !o)} className="flex w-full items-center gap-3 text-left">
+            <button type="button" onClick={() => setOpen(o => !o)} className="flex w-full items-center gap-4 text-left">
                 <Pill tone={tone}>{r.result}</Pill>
-                <span className="w-14 shrink-0 font-mono text-[11.5px] font-semibold text-slate-500">{r.method}</span>
-                <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-slate-800 dark:text-slate-200">{r.uri}</span>
-                <span className="shrink-0 font-mono text-[12px] tabular-nums text-slate-500">{r.expected_status} → {r.actual_status || "—"}</span>
+                <span className="w-14 shrink-0 font-mono text-xs font-semibold text-slate-500">{r.method}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-800 dark:text-slate-200">{r.uri}</span>
+                <span className="shrink-0 font-mono text-xs tabular-nums text-slate-500">{r.expected_status} → {r.actual_status || "—"}</span>
             </button>
-            {(r.reason || open) && <p className="ml-[4.5rem] mt-1 text-[12px] text-slate-600 dark:text-slate-400">{r.reason}</p>}
+            {(r.reason || open) && <p className="ml-[4.5rem] mt-1 text-xs text-slate-600 dark:text-slate-400">{r.reason}</p>}
             {open && r.actual_body != null && <div className="ml-[4.5rem] mt-2"><BodyBlock label="New server's response" body={r.actual_body} /></div>}
         </li>
     );
@@ -154,16 +154,16 @@ export default function Replay() {
             <PageHeader icon={FiRepeat} eyebrow="Traffic" title="Record & replay"
                 description="Record the real API calls a route receives, with the backend's responses, then replay them against a new system and see every response that differs. Built for migrations." />
 
-            {loadError && <Card className="mb-3"><p className="text-[13px] text-rose-600 dark:text-rose-300">{loadError}</p></Card>}
+            {loadError && <Card className="mb-4"><p className="text-sm text-rose-600 dark:text-rose-300">{loadError}</p></Card>}
 
-            <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
                 <Stat label="Recording now" value={fmt(view?.recorder.active ?? 0)} tone={view?.recorder.active ? "good" : undefined} />
                 <Stat label="Recordings" value={fmt(view?.recordings.length ?? 0)} />
                 <Stat label="Captured requests" value={fmt(captured)} />
                 <Stat label="Dropped" value={fmt(view?.recorder.dropped ?? 0)} tone={view?.recorder.dropped ? "warn" : undefined} />
             </div>
 
-            <Card title="New recording" icon={FiCircle} description="Matching requests are stored in the analytics database with their full bodies until you delete the recording." className="mb-3">
+            <Card title="New recording" icon={FiCircle} description="Matching requests are stored in the analytics database with their full bodies until you delete the recording." className="mb-4">
                 <div className="grid gap-4 md:grid-cols-3">
                     <Field label="Name" htmlFor="rec-name"><input id="rec-name" className={inputCls} placeholder="orders api before migration" value={rec.name} onChange={e => setRec({ ...rec, name: e.target.value })} /></Field>
                     <Field label="Route" htmlFor="rec-route">
@@ -185,30 +185,30 @@ export default function Replay() {
                         <input id="rec-max" type="number" min={0} className={inputCls} value={rec.maxRequests} onChange={e => setRec({ ...rec, maxRequests: Number(e.target.value) })} />
                     </Field>
                 </div>
-                <div className="mt-3 flex justify-end">
+                <div className="mt-4 flex justify-end">
                     <button type="button" className={primary} disabled={busy || !rec.name.trim()} onClick={startRecording}><FiCircle /> Start recording</button>
                 </div>
             </Card>
 
-            <Card title="Recordings" icon={FiDatabase} className="mb-3">
-                {!view?.recordings.length ? <p className="text-[13px] text-slate-500">No recordings yet.</p> : (
+            <Card title="Recordings" icon={FiDatabase} className="mb-4">
+                {!view?.recordings.length ? <p className="text-sm text-slate-500">No recordings yet.</p> : (
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[760px] text-[12.5px]">
+                        <table className="w-full min-w-[760px] text-xs">
                             <thead>
-                                <tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
+                                <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
                                     {["Name", "Route / pattern", "Captured", "Started", "Status", ""].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}
                                 </tr>
                             </thead>
                             <tbody>
                                 {view.recordings.map(r => (
                                     <tr key={r.id} className="border-t border-slate-100 dark:border-white/[0.05]">
-                                        <td className="px-2 py-2.5 font-semibold text-slate-800 dark:text-slate-100">{r.name}</td>
-                                        <td className="px-2 py-2.5 text-slate-600 dark:text-slate-400">{routeName(r.route_id)}{r.pattern && <span className="ml-1.5 font-mono text-[11.5px]">{r.pattern}</span>}{r.methods && <span className="ml-1.5 text-[11.5px]">({r.methods})</span>}</td>
-                                        <td className="px-2 py-2.5 tabular-nums">{fmt(r.captures)}</td>
-                                        <td className="px-2 py-2.5 text-slate-500">{ago(r.started_ms)}</td>
-                                        <td className="px-2 py-2.5">{r.stopped_ms ? <Pill tone="muted">Stopped</Pill> : <Pill tone="good">● Recording</Pill>}</td>
-                                        <td className="px-2 py-2.5">
-                                            <div className="flex justify-end gap-1.5">
+                                        <td className="px-2 py-2 font-semibold text-slate-800 dark:text-slate-100">{r.name}</td>
+                                        <td className="px-2 py-2 text-slate-600 dark:text-slate-400">{routeName(r.route_id)}{r.pattern && <span className="ml-1.5 font-mono text-xs">{r.pattern}</span>}{r.methods && <span className="ml-1.5 text-xs">({r.methods})</span>}</td>
+                                        <td className="px-2 py-2 tabular-nums">{fmt(r.captures)}</td>
+                                        <td className="px-2 py-2 text-slate-500">{ago(r.started_ms)}</td>
+                                        <td className="px-2 py-2">{r.stopped_ms ? <Pill tone="muted">Stopped</Pill> : <Pill tone="good">● Recording</Pill>}</td>
+                                        <td className="px-2 py-2">
+                                            <div className="flex justify-end gap-2">
                                                 {!r.stopped_ms && <button type="button" className={btn} disabled={busy} onClick={() => act(() => axios.post(api(`/recordings/${r.id}/stop`), {}, { headers }), "Recording stopped")}><FiSquare /> Stop</button>}
                                                 <button type="button" className={btn} disabled={!r.captures} onClick={() => setDetail({ kind: "captures", id: r.id })}>View</button>
                                                 <button type="button" className={btn} disabled={busy || !r.captures} onClick={() => setReplayFor(r)}><FiPlay /> Replay</button>
@@ -229,7 +229,7 @@ export default function Replay() {
             </Card>
 
             {replayFor && (
-                <Card title={`Replay "${replayFor.name}"`} icon={FiPlay} className="mb-3"
+                <Card title={`Replay "${replayFor.name}"`} icon={FiPlay} className="mb-4"
                     description={`Sends the ${fmt(replayFor.captures)} recorded requests to the new server, in order, and compares each response with the recorded one.`}
                     right={<button type="button" aria-label="Close" className={btn} onClick={() => setReplayFor(null)}><FiX /></button>}>
                     <div className="grid gap-4 md:grid-cols-2">
@@ -251,14 +251,14 @@ export default function Replay() {
                             </Field>
                         </div>
                     </div>
-                    <div className="mt-3 flex justify-end">
+                    <div className="mt-4 flex justify-end">
                         <button type="button" className={primary} disabled={busy || !rp.target.trim()} onClick={startReplay}><FiPlay /> Start replay</button>
                     </div>
                 </Card>
             )}
 
-            <Card title="Replays" icon={FiRepeat} className="mb-3">
-                {!view?.replays.length ? <p className="text-[13px] text-slate-500">No replays yet. Press Replay on a recording.</p> : (
+            <Card title="Replays" icon={FiRepeat} className="mb-4">
+                {!view?.replays.length ? <p className="text-sm text-slate-500">No replays yet. Press Replay on a recording.</p> : (
                     <ul className="space-y-2">
                         {view.replays.map(x => {
                             const done = x.matched + x.mismatched + x.errors;
@@ -267,14 +267,14 @@ export default function Replay() {
                             return (
                                 <li key={x.id}>
                                     <button type="button" onClick={() => { setFilter(x.mismatched || x.errors ? "mismatch" : "all"); setDetail({ kind: "replay", id: x.id }); }}
-                                        className={`w-full rounded-xl border p-3 text-left transition-colors ${selected ? "border-teal-400/60 bg-teal-400/[0.04]" : "border-slate-200 hover:border-teal-400/40 dark:border-white/10"}`}>
+                                        className={`w-full rounded-xl border p-4 text-left transition-colors ${selected ? "border-teal-400/60 bg-teal-400/[0.04]" : "border-slate-200 hover:border-teal-400/40 dark:border-white/10"}`}>
                                         <div className="flex flex-wrap items-center gap-2">
                                             <span className="font-semibold text-slate-800 dark:text-slate-100">{recName(x.recording_id)}</span>
                                             <span className="text-slate-400">→</span>
-                                            <span className="font-mono text-[12px] text-slate-600 dark:text-slate-300">{x.target}</span>
+                                            <span className="font-mono text-xs text-slate-600 dark:text-slate-300">{x.target}</span>
                                             <span className="ml-auto flex items-center gap-2">
                                                 <Pill tone={x.state === "running" ? "info" : x.state === "done" ? "good" : "warn"}>{x.state}</Pill>
-                                                <span className="text-[12px] text-slate-500">{ago(x.started_ms)}</span>
+                                                <span className="text-xs text-slate-500">{ago(x.started_ms)}</span>
                                             </span>
                                         </div>
                                         <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-white/[0.05]">
@@ -282,7 +282,7 @@ export default function Replay() {
                                             <span className="bg-amber-400" style={{ width: `${pct(x.mismatched)}%` }} />
                                             <span className="bg-rose-500" style={{ width: `${pct(x.errors)}%` }} />
                                         </div>
-                                        <p className="mt-1.5 text-[12px] tabular-nums text-slate-500">
+                                        <p className="mt-2 text-xs tabular-nums text-slate-500">
                                             <span className="text-emerald-600 dark:text-emerald-300">{fmt(x.matched)} match</span> · <span className="text-amber-600 dark:text-amber-300">{fmt(x.mismatched)} differ</span> · <span className="text-rose-600 dark:text-rose-300">{fmt(x.errors)} errors</span> · {fmt(x.total)} sent
                                         </p>
                                     </button>
@@ -300,7 +300,7 @@ export default function Replay() {
                             options={[{ value: "mismatch", label: "Differs", tone: "warn" }, { value: "error", label: "Errors", tone: "danger" }, { value: "match", label: "Matches" }, { value: "all", label: "All" }]} />
                         {running && <button type="button" className={btn} onClick={() => act(() => axios.post(api(`/replays/${detail.id}/cancel`), {}, { headers }), "Cancelling replay")}><FiSquare /> Cancel</button>}
                     </div>}>
-                    {!results.length ? <p className="text-[13px] text-slate-500">Nothing here{running ? " yet" : ""}.</p> : <ul>{results.map(r => <ResultRow key={r.seq} r={r} />)}</ul>}
+                    {!results.length ? <p className="text-sm text-slate-500">Nothing here{running ? " yet" : ""}.</p> : <ul>{results.map(r => <ResultRow key={r.seq} r={r} />)}</ul>}
                 </Card>
             )}
 

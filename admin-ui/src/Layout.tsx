@@ -156,15 +156,15 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     const renderSidebar = (compact: boolean) => (
         <div className="flex h-full flex-col">
             {/* Brand */}
-            <div className={`flex h-12 items-center ${compact ? "justify-center" : "gap-2.5 px-3.5"}`}>
+            <div className={`flex h-14 items-center ${compact ? "justify-center" : "gap-2.5 px-3.5"}`}>
                 <Link to="/home" className="group flex items-center gap-2.5">
                     <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-teal-400/20 to-violet-500/20 ring-1 ring-inset ring-white/10">
                         <img src={`${process.env.PUBLIC_URL}/lb.svg`} alt="" className="h-6 w-6 transition-transform duration-500 group-hover:rotate-[20deg]" />
                     </span>
                     {!compact && (
                         <span className="leading-none">
-                            <span className="block text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">ScaleGuard</span>
-                            <span className="mt-0.5 block text-[9.5px] font-medium uppercase tracking-[0.18em] text-teal-600 dark:text-teal-300/80">Control plane</span>
+                            <span className="block text-base font-bold tracking-tight text-slate-900 dark:text-white">ScaleGuard</span>
+                            <span className="mt-0.5 block text-2xs font-medium uppercase tracking-[0.18em] text-teal-600 dark:text-teal-300/80">Control plane</span>
                         </span>
                     )}
                 </Link>
@@ -174,23 +174,23 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             <div className={compact ? "px-2" : "px-3"}>
                 <button
                     onClick={() => setPaletteOpen(true)}
-                    className={`group flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white/60 text-slate-500 transition-colors hover:border-teal-400/40 hover:text-slate-700 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-slate-400 dark:hover:text-slate-200 ${compact ? "h-8 justify-center" : "h-8 px-2.5"}`}
+                    className={`group flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white/60 text-slate-500 transition-colors hover:border-teal-400/40 hover:text-slate-700 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-slate-400 dark:hover:text-slate-200 ${compact ? "h-10 justify-center" : "h-10 px-3"}`}
                     aria-label="Open command palette"
                 >
-                    <FiSearch className="text-[14px]" />
+                    <FiSearch className="text-base" />
                     {!compact && <>
-                        <span className="flex-1 text-left text-[13px]">Search…</span>
-                        <span className="flex items-center gap-0.5"><span className="sg-kbd"><FiCommand className="text-[9px]" /></span><span className="sg-kbd">K</span></span>
+                        <span className="flex-1 text-left text-sm">Search…</span>
+                        <span className="flex items-center gap-0.5"><span className="sg-kbd"><FiCommand className="text-2xs" /></span><span className="sg-kbd">K</span></span>
                     </>}
                 </button>
             </div>
 
             {/* Nav */}
-            <nav className="mt-2.5 flex-1 space-y-2.5 overflow-y-auto px-2 pb-2">
+            <nav className="mt-2.5 flex-1 space-y-3 overflow-y-auto px-2 pb-2">
                 {navSections.map(section => (
                     <div key={section.title}>
                         {!compact
-                            ? <p className="sg-eyebrow mb-0.5 px-2.5">{section.title}</p>
+                            ? <p className="sg-eyebrow mb-1 px-3">{section.title}</p>
                             : <div className="mx-auto mb-1 h-px w-6 bg-slate-200 dark:bg-white/10" />}
                         <div>
                             {section.links.map(link => {
@@ -200,7 +200,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                     <Link
                                         key={link.to}
                                         to={link.to}
-                                        className={`group relative flex items-center rounded-xl text-[13px] font-medium transition-colors ${compact ? "h-8 justify-center" : "h-[27px] gap-2.5 px-2.5"} ${active
+                                        className={`group relative flex items-center rounded-xl text-sm font-medium transition-colors ${compact ? "h-8 justify-center" : "h-[27px] gap-3 px-3"} ${active
                                             ? "text-slate-900 dark:text-white"
                                             : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.04] dark:hover:text-white"}`}
                                     >
@@ -212,7 +212,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                             />
                                         )}
                                         {active && <span className="absolute -left-2 top-1.5 h-4 w-[3px] rounded-r-full bg-gradient-to-b from-teal-300 to-cyan-400" />}
-                                        <Icon className={`relative text-[14px] ${active ? "text-teal-600 dark:text-teal-300" : ""}`} />
+                                        <Icon className={`relative text-base ${active ? "text-teal-600 dark:text-teal-300" : ""}`} />
                                         {!compact && <span className="relative">{link.label}</span>}
                                     </Link>
                                 );
@@ -237,8 +237,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                             <span className="sg-eyebrow">Control plane</span>
                             <StatusDot state={plane.state} />
                         </div>
-                        <p className="mt-1 truncate text-[12.5px] font-semibold text-slate-800 dark:text-slate-100" title={hostname}>{hostname}</p>
-                        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                        <p className="mt-1 truncate text-xs font-semibold text-slate-800 dark:text-slate-100" title={hostname}>{hostname}</p>
+                        <div className="flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
                             <span className="truncate font-mono" title={auth?.data?.host}>{(auth?.data?.host || "").replace(/^https?:\/\//, "")}</span>
                             <span className="ml-2 shrink-0 font-mono">
                                 {plane.state === "online" ? `${plane.latency} ms` : plane.state === "offline" ? "offline" : "…"}
@@ -248,7 +248,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 )}
                 <button
                     onClick={() => setCollapsed(c => !c)}
-                    className={`mt-1 hidden h-7 w-full items-center rounded-xl text-[12px] font-medium text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/[0.04] dark:hover:text-slate-200 md:flex ${compact ? "justify-center" : "gap-2 px-3"}`}
+                    className={`mt-1 hidden h-7 w-full items-center rounded-xl text-xs font-medium text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/[0.04] dark:hover:text-slate-200 md:flex ${compact ? "justify-center" : "gap-2 px-3"}`}
                     aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}
                 >
                     {compact ? <FiChevronsRight /> : <><FiChevronsLeft /> Collapse</>}
@@ -284,12 +284,12 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             <div className={`relative z-10 transition-[padding] duration-300 ease-out ${contentPad}`}>
                 {/* Top bar */}
                 <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/60 dark:bg-[#0f0f0f]/80 backdrop-blur-xl dark:border-white/[0.05]">
-                    <div className="mx-auto flex h-12 max-w-[1920px] items-center gap-3 px-3 sm:px-4">
+                    <div className="mx-auto flex h-14 max-w-[1920px] items-center gap-3 px-4 sm:px-5">
                         <button className="-ml-1 rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5 md:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu">
-                            <FiMenu className="text-lg" />
+                            <FiMenu className="text-base" />
                         </button>
 
-                        <div className="flex min-w-0 items-center gap-2 text-[13px]">
+                        <div className="flex min-w-0 items-center gap-2 text-sm">
                             <span className="hidden text-slate-400 sm:inline">{hostname}</span>
                             <span className="hidden text-slate-300 dark:text-slate-600 sm:inline">/</span>
                             <span className="truncate font-semibold text-slate-900 dark:text-white">{current?.label || "Overview"}</span>
@@ -321,17 +321,17 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                             <Menu placement="bottom-end">
                                 <MenuButton className="rounded-xl border border-transparent py-1 pl-1 pr-2 transition-colors hover:border-slate-200 hover:bg-white/60 dark:hover:border-white/[0.07] dark:hover:bg-white/[0.03]">
                                     <span className="flex items-center gap-2">
-                                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-teal-400 to-violet-500 text-[11px] font-bold uppercase text-white shadow-glow">
+                                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-teal-400 to-violet-500 text-2xs font-bold uppercase text-white shadow-glow">
                                             {username.charAt(0)}
                                         </span>
-                                        <span className="hidden text-[13px] font-medium text-slate-700 dark:text-slate-200 sm:inline">{username}</span>
+                                        <span className="hidden text-sm font-medium text-slate-700 dark:text-slate-200 sm:inline">{username}</span>
                                         <FiChevronDown className="hidden text-xs text-slate-400 sm:inline" />
                                     </span>
                                 </MenuButton>
                                 <MenuList minW="220px" zIndex={60}>
                                     <div className="mb-1 border-b border-slate-200 px-3 pb-2.5 pt-1.5 dark:border-white/[0.07]">
-                                        <p className="text-[13px] font-semibold text-slate-900 dark:text-white">{username}</p>
-                                        <p className="text-[11px] text-slate-500">Administrator</p>
+                                        <p className="text-sm font-semibold text-slate-900 dark:text-white">{username}</p>
+                                        <p className="text-2xs text-slate-500">Administrator</p>
                                     </div>
                                     <MenuItem icon={<FiSearch />} fontSize="13px" onClick={() => setPaletteOpen(true)} command="⌘K">Command palette</MenuItem>
                                     <MenuItem icon={<FiLogOut />} fontSize="13px" color="red.400" onClick={logout}>Sign out</MenuItem>
@@ -347,7 +347,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.45, ease: [0.165, 0.84, 0.44, 1] }}
-                    className="mx-auto max-w-[1920px] px-3 pb-10 pt-3 sm:px-4"
+                    className="mx-auto max-w-[1920px] px-4 pb-10 pt-4 sm:px-5"
                 >
                     {children}
                 </motion.main>

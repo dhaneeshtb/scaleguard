@@ -21,8 +21,8 @@ interface Sent {
 }
 
 const PAGE = 500;
-const btn = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-[12px] font-semibold text-slate-700 hover:border-teal-400/50 disabled:opacity-50 dark:border-white/10 dark:text-slate-200";
-const primary = "inline-flex h-9 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[13px] font-semibold text-slate-950 hover:brightness-110 disabled:opacity-60";
+const btn = "inline-flex h-8 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:border-teal-400/50 disabled:opacity-50 dark:border-white/10 dark:text-slate-200";
+const primary = "inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950 hover:brightness-110 disabled:opacity-60";
 const errMsg = (e: any, d: string) => e?.response?.data?.message || d;
 // the server drops these when sending (it sets its own), so they aren't offered for editing
 const SKIP = new Set(["host", "connection", "content-length", "expect", "upgrade", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding"]);
@@ -43,9 +43,9 @@ const copy = (t: string) => navigator.clipboard?.writeText(t);
 const shq = (s: string) => "'" + s.replace(/'/g, "'\\''") + "'";
 
 function Headers({ list }: { list: [string, string][] }) {
-    if (!list.length) return <p className="text-[12px] text-slate-400">(none)</p>;
+    if (!list.length) return <p className="text-xs text-slate-400">(none)</p>;
     return (
-        <table className="w-full text-[12px]">
+        <table className="w-full text-xs">
             <tbody>
                 {list.map(([n, v], i) => (
                     <tr key={i} className="border-t border-slate-100 align-top first:border-0 dark:border-white/[0.05]">
@@ -62,9 +62,9 @@ function BodyView({ body, truncated }: { body: Body; truncated?: boolean }) {
     const t = pretty(body);
     return (
         <div className="relative">
-            {!!t && !isBinary(body) && <button type="button" aria-label="Copy body" className={`${btn} absolute right-2 top-2 h-7`} onClick={() => copy(t)}><FiCopy /></button>}
-            <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-100 p-3 font-mono text-[12px] text-slate-700 dark:bg-white/[0.04] dark:text-slate-300">{t || "(empty)"}</pre>
-            {truncated && <p className="mt-1 text-[11.5px] text-amber-600 dark:text-amber-300">Cut at the recording's maximum body size.</p>}
+            {!!t && !isBinary(body) && <button type="button" aria-label="Copy body" className={`${btn} absolute right-2 top-2 h-8`} onClick={() => copy(t)}><FiCopy /></button>}
+            <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-100 p-4 font-mono text-xs text-slate-700 dark:bg-white/[0.04] dark:text-slate-300">{t || "(empty)"}</pre>
+            {truncated && <p className="mt-1 text-xs text-amber-600 dark:text-amber-300">Cut at the recording's maximum body size.</p>}
         </div>
     );
 }
@@ -82,7 +82,7 @@ function ClientCard({ c }: { c: Row }) {
     ];
     return (
         <Section title="Client">
-            <table className="w-full text-[12.5px]"><tbody>
+            <table className="w-full text-xs"><tbody>
                 {rows.map(([k, v]) => (
                     <tr key={k} className="border-t border-slate-100 align-top first:border-0 dark:border-white/[0.05]">
                         <td className="w-1/3 py-1 pr-3 font-semibold text-slate-600 dark:text-slate-300">{k}</td>
@@ -142,10 +142,10 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
 
     return (
         <>
-            <Card title={`Captured requests — ${recording.name}`} icon={FiDatabase} className="mb-3"
+            <Card title={`Captured requests — ${recording.name}`} icon={FiDatabase} className="mb-4"
                 description="Every recorded request with its response. Filter, then click a row to see it in full and send it to any server."
                 right={<button type="button" aria-label="Close" className={btn} onClick={onClose}><FiX /></button>}>
-                <div className="mb-3 flex flex-wrap items-center gap-2">
+                <div className="mb-4 flex flex-wrap items-center gap-2">
                     <input aria-label="Search path" className={`${inputCls} max-w-xs font-mono`} placeholder="Search path, e.g. /orders" value={q} onChange={e => setQ(e.target.value)} />
                     <input aria-label="Client IP or place" className={`${inputCls} !w-56`} placeholder="Client IP, city or country" value={client} onChange={e => setClient(e.target.value)} />
                     <select aria-label="Method" className={`${inputCls} !w-36`} value={method} onChange={e => setMethod(e.target.value)}>
@@ -161,42 +161,42 @@ export default function CaptureExplorer({ api, headers, recording, onClose }: {
                         <option value="desc">Newest first</option>
                         <option value="asc">Oldest first</option>
                     </select>
-                    <span className="ml-auto text-[12px] tabular-nums text-slate-500">
+                    <span className="ml-auto text-xs tabular-nums text-slate-500">
                         {total == null ? "…" : `Showing ${fmt(rows.length)} of ${fmt(total)}`}
                     </span>
                 </div>
-                {error && <p className="mb-2 text-[13px] text-rose-600 dark:text-rose-300">{error}</p>}
+                {error && <p className="mb-2 text-sm text-rose-600 dark:text-rose-300">{error}</p>}
                 <div className="max-h-[60vh] overflow-auto rounded-lg border border-slate-200 dark:border-white/10">
-                    <table className="w-full min-w-[900px] text-[12px]">
+                    <table className="w-full min-w-[900px] text-xs">
                         <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900">
-                            <tr className="text-left text-[11px] uppercase tracking-wide text-slate-500">
+                            <tr className="text-left text-2xs uppercase tracking-wide text-slate-500">
                                 {["#", "Time", "Method", "Path", "Status", "Time taken", "Request", "Response", "Client", "Backend"].map(h =>
-                                    <th key={h} className="whitespace-nowrap px-2.5 py-2 font-medium">{h}</th>)}
+                                    <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}
                             </tr>
                         </thead>
                         <tbody className="font-mono">
                             {rows.map(r => (
                                 <tr key={r.seq} onClick={() => setSeq(r.seq)} aria-selected={seq === r.seq}
                                     className={`cursor-pointer border-t border-slate-100 dark:border-white/[0.05] ${seq === r.seq ? "bg-teal-400/10" : "hover:bg-slate-50 dark:hover:bg-white/[0.03]"}`}>
-                                    <td className="px-2.5 py-1.5 tabular-nums text-slate-400">{r.seq}</td>
-                                    <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums text-slate-500">{time(r.ts_ms)}</td>
-                                    <td className="px-2.5 py-1.5 font-semibold text-slate-600 dark:text-slate-300">{r.method}</td>
-                                    <td className="max-w-[28rem] truncate px-2.5 py-1.5 text-slate-800 dark:text-slate-100" title={r.uri}>{r.uri}</td>
-                                    <td className={`px-2.5 py-1.5 font-semibold tabular-nums ${statusCls(r.status)}`}>{r.status}</td>
-                                    <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums text-slate-500">{Math.round(r.duration_ms)} ms</td>
-                                    <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums text-slate-500">{bytes(r.req_bytes)}{r.req_truncated ? " ✂" : ""}</td>
-                                    <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums text-slate-500">{bytes(r.resp_bytes)}{r.resp_truncated ? " ✂" : ""}</td>
-                                    <td className="max-w-[14rem] truncate px-2.5 py-1.5 font-sans text-slate-600 dark:text-slate-300" title={[r.client_ip, place(r), r.org].filter(Boolean).join(" · ")}>
+                                    <td className="px-3 py-2 tabular-nums text-slate-400">{r.seq}</td>
+                                    <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-500">{time(r.ts_ms)}</td>
+                                    <td className="px-3 py-2 font-semibold text-slate-600 dark:text-slate-300">{r.method}</td>
+                                    <td className="max-w-[28rem] truncate px-3 py-2 text-slate-800 dark:text-slate-100" title={r.uri}>{r.uri}</td>
+                                    <td className={`px-3 py-2 font-semibold tabular-nums ${statusCls(r.status)}`}>{r.status}</td>
+                                    <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-500">{Math.round(r.duration_ms)} ms</td>
+                                    <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-500">{bytes(r.req_bytes)}{r.req_truncated ? " ✂" : ""}</td>
+                                    <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-500">{bytes(r.resp_bytes)}{r.resp_truncated ? " ✂" : ""}</td>
+                                    <td className="max-w-[14rem] truncate px-3 py-2 font-sans text-slate-600 dark:text-slate-300" title={[r.client_ip, place(r), r.org].filter(Boolean).join(" · ")}>
                                         {place(r) ? <>{r.city || r.region || r.country}{r.country_code ? <span className="text-slate-400">, {r.country_code}</span> : null}</> : <span className="font-mono text-slate-500">{r.client_ip || "—"}</span>}
                                     </td>
-                                    <td className="truncate px-2.5 py-1.5 text-slate-500">{r.backend || "—"}</td>
+                                    <td className="truncate px-3 py-2 text-slate-500">{r.backend || "—"}</td>
                                 </tr>
                             ))}
-                            {!rows.length && <tr><td colSpan={10} className="px-3 py-4 text-center font-sans text-[13px] text-slate-500">{total === 0 ? "No requests match." : "Loading…"}</td></tr>}
+                            {!rows.length && <tr><td colSpan={10} className="px-3 py-4 text-center font-sans text-sm text-slate-500">{total === 0 ? "No requests match." : "Loading…"}</td></tr>}
                         </tbody>
                     </table>
                 </div>
-                {more && <div className="mt-3 flex justify-center"><button type="button" className={btn} onClick={() => fetchPage(rows[rows.length - 1].seq)}>Load {PAGE} more</button></div>}
+                {more && <div className="mt-4 flex justify-center"><button type="button" className={btn} onClick={() => fetchPage(rows[rows.length - 1].seq)}>Load {PAGE} more</button></div>}
             </Card>
             {seq != null && (() => {
                 const i = rows.findIndex(r => r.seq === seq);
@@ -254,9 +254,9 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
             <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[1px]" onClick={onClose} />
             <aside role="dialog" aria-modal="true" aria-label={`Request #${seq}`}
                 className="relative flex h-full w-[min(960px,94vw)] flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900">
-                <div className="flex items-start gap-3 border-b border-slate-200 px-3.5 py-2 dark:border-white/10">
+                <div className="flex items-start gap-4 border-b border-slate-200 px-4 py-2 dark:border-white/10">
                     <div className="min-w-0 flex-1">{head}</div>
-                    <div className="flex shrink-0 gap-1.5">
+                    <div className="flex shrink-0 gap-2">
                         <button type="button" aria-label="Previous request" title="Previous (↑)" className={btn} disabled={!prev} onClick={prev}><FiChevronUp /></button>
                         <button type="button" aria-label="Next request" title="Next (↓)" className={btn} disabled={!next} onClick={next}><FiChevronDown /></button>
                         <button type="button" aria-label="Close" title="Close (Esc)" className={btn} onClick={onClose}><FiX /></button>
@@ -266,8 +266,8 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
             </aside>
         </div>, document.body);
 
-    if (error) return drawer(<p className="font-semibold">Request #{seq}</p>, <p className="p-3.5 text-[13px] text-rose-600 dark:text-rose-300">{error}</p>);
-    if (!c) return drawer(<p className="font-semibold">Request #{seq}</p>, <p className="p-3.5 text-[13px] text-slate-500">Loading…</p>);
+    if (error) return drawer(<p className="font-semibold">Request #{seq}</p>, <p className="p-4 text-sm text-rose-600 dark:text-rose-300">{error}</p>);
+    if (!c) return drawer(<p className="font-semibold">Request #{seq}</p>, <p className="p-4 text-sm text-slate-500">Loading…</p>);
 
     const binary = isBinary(c.req_body);
     const headerList = () => hdrs.split("\n").map(l => { const i = l.indexOf(":"); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : null; }).filter(Boolean) as [string, string][];
@@ -293,38 +293,38 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
 
     return drawer(
         <>
-            <p className="flex items-center gap-2 text-[12px] text-slate-500">
+            <p className="flex items-center gap-2 text-xs text-slate-500">
                 <span className="tabular-nums">#{c.seq}</span>
                 <span className={`font-mono font-semibold ${statusCls(c.status)}`}>{c.status}</span>
                 <span className="tabular-nums">{Math.round(c.duration_ms)} ms</span>
             </p>
-            <p className="mt-0.5 break-all font-mono text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">{c.method} {c.uri}</p>
-            <p className="mt-0.5 text-[11.5px] text-slate-500">{new Date(c.ts_ms).toLocaleString()}{c.host ? ` · ${c.host}` : ""}{c.backend ? ` · served by ${c.backend}` : ""}{c.trace_id ? ` · trace ${c.trace_id}` : ""}</p>
-            {c.client_ip && <p className="mt-0.5 text-[11.5px] text-slate-500">From <span className="font-mono">{c.client_ip}</span>{place(c) ? ` · ${place(c)}` : ""}</p>}
+            <p className="mt-0.5 break-all font-mono text-sm font-semibold text-slate-800 dark:text-slate-100">{c.method} {c.uri}</p>
+            <p className="mt-0.5 text-xs text-slate-500">{new Date(c.ts_ms).toLocaleString()}{c.host ? ` · ${c.host}` : ""}{c.backend ? ` · served by ${c.backend}` : ""}{c.trace_id ? ` · trace ${c.trace_id}` : ""}</p>
+            {c.client_ip && <p className="mt-0.5 text-xs text-slate-500">From <span className="font-mono">{c.client_ip}</span>{place(c) ? ` · ${place(c)}` : ""}</p>}
         </>,
         <>
-            <div role="tablist" className="flex items-center gap-1 border-b border-slate-200 px-3.5 dark:border-white/10">
+            <div role="tablist" className="flex items-center gap-1 border-b border-slate-200 px-4 dark:border-white/10">
                 {TABS.map(([k, label]) => (
                     <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                        className={`-mb-px border-b-2 px-3 py-2.5 text-[12.5px] font-semibold ${tab === k ? "border-teal-400 text-slate-900 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"}`}>
+                        className={`-mb-px border-b-2 px-3 py-2 text-xs font-semibold ${tab === k ? "border-teal-400 text-slate-900 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"}`}>
                         {label}
                     </button>
                 ))}
                 <button type="button" className={`${btn} ml-auto`} onClick={() => copy(curl)}><FiCopy /> Copy as cURL</button>
             </div>
-            <div className="min-h-0 flex-1 overflow-auto p-3.5" role="tabpanel">
+            <div className="min-h-0 flex-1 overflow-auto p-4" role="tabpanel">
                 {tab === "location" && (c.client_ip ? <ClientCard c={c} />
-                    : <p className="text-[13px] text-slate-500">This capture has no client IP.</p>)}
-                {tab === "request" && <div className="space-y-3">
+                    : <p className="text-sm text-slate-500">This capture has no client IP.</p>)}
+                {tab === "request" && <div className="space-y-4">
                     <Section title="Headers"><Headers list={c.req_headers} /></Section>
                     <Section title={`Body${c.req_bytes != null ? ` (${bytes(c.req_bytes)})` : ""}`}><BodyView body={c.req_body} truncated={c.req_truncated} /></Section>
                 </div>}
-                {tab === "response" && <div className="space-y-3">
+                {tab === "response" && <div className="space-y-4">
                     <Section title="Headers"><Headers list={c.resp_headers} /></Section>
                     <Section title={`Body${c.resp_bytes != null ? ` (${bytes(c.resp_bytes)})` : ""}`}><BodyView body={c.resp_body} truncated={c.resp_truncated} /></Section>
                 </div>}
                 {tab === "send" && <div>
-                <div className="grid gap-3 md:grid-cols-[8rem_1fr]">
+                <div className="grid gap-4 md:grid-cols-[8rem_1fr]">
                     <select aria-label="Method to send" className={`${inputCls} font-mono`} value={m} onChange={e => setM(e.target.value)}>
                         {Array.from(new Set([c.method, "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])).map(x => <option key={x}>{x}</option>)}
                     </select>
@@ -333,22 +333,22 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
                         <input aria-label="Path to send" className={`${inputCls} min-w-0 flex-1 font-mono`} value={uri} onChange={e => setUri(e.target.value)} />
                     </div>
                 </div>
-                <div className="mt-3 grid gap-3 lg:grid-cols-2">
-                    <label className="block text-[12px] text-slate-500">Headers (Name: value, one per line)
-                        <textarea rows={8} className={`${inputCls} mt-1 h-auto py-2 font-mono text-[12px]`} value={hdrs} onChange={e => setHdrs(e.target.value)} />
+                <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                    <label className="block text-xs text-slate-500">Headers (Name: value, one per line)
+                        <textarea rows={8} className={`${inputCls} mt-1 h-auto py-2 font-mono text-xs`} value={hdrs} onChange={e => setHdrs(e.target.value)} />
                     </label>
-                    <label className="block text-[12px] text-slate-500">Body{binary ? " (binary: sent as recorded)" : ""}
-                        <textarea rows={8} disabled={binary} className={`${inputCls} mt-1 h-auto py-2 font-mono text-[12px]`} value={binary ? pretty(c.req_body) : body} onChange={e => setBody(e.target.value)} />
+                    <label className="block text-xs text-slate-500">Body{binary ? " (binary: sent as recorded)" : ""}
+                        <textarea rows={8} disabled={binary} className={`${inputCls} mt-1 h-auto py-2 font-mono text-xs`} value={binary ? pretty(c.req_body) : body} onChange={e => setBody(e.target.value)} />
                     </label>
                 </div>
-                <div className="mt-3 flex items-center justify-end gap-3">
-                    {m !== "GET" && m !== "HEAD" && <span className="text-[12px] text-amber-600 dark:text-amber-300">{m} may change data on the target server.</span>}
+                <div className="mt-4 flex items-center justify-end gap-4">
+                    {m !== "GET" && m !== "HEAD" && <span className="text-xs text-amber-600 dark:text-amber-300">{m} may change data on the target server.</span>}
                     <button type="button" className={primary} disabled={sending || !target.trim()} onClick={send}><FiSend /> {sending ? "Sending…" : "Send"}</button>
                 </div>
 
                 {res && (
-                    <div className="mt-4 space-y-3 rounded-xl border border-slate-200 p-4 dark:border-white/10" role="status">
-                        <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                    <div className="mt-4 space-y-4 rounded-xl border border-slate-200 p-4 dark:border-white/10" role="status">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
                             <span className="break-all font-mono text-slate-500">{res.sent.method} {res.sent.url}</span>
                             <span className="ml-auto flex items-center gap-2">
                                 {res.status != null && <span className={`font-mono font-semibold ${statusCls(res.status)}`}>{res.status}</span>}
@@ -356,9 +356,9 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
                                 {res.matches != null && <Pill tone={res.matches ? "good" : "warn"}>{res.matches ? "Same as recorded" : "Differs"}</Pill>}
                             </span>
                         </div>
-                        {res.error && <p className="text-[13px] text-rose-600 dark:text-rose-300">{res.error}</p>}
-                        {res.matches === false && <p className="text-[12.5px] text-amber-700 dark:text-amber-300">{res.comparison}</p>}
-                        {res.droppedHeaders?.length ? <p className="text-[12px] text-slate-500">Not sent (refused by the HTTP client): {res.droppedHeaders.join(", ")}</p> : null}
+                        {res.error && <p className="text-sm text-rose-600 dark:text-rose-300">{res.error}</p>}
+                        {res.matches === false && <p className="text-xs text-amber-700 dark:text-amber-300">{res.comparison}</p>}
+                        {res.droppedHeaders?.length ? <p className="text-xs text-slate-500">Not sent (refused by the HTTP client): {res.droppedHeaders.join(", ")}</p> : null}
                         {res.headers && (
                             <div className="grid gap-4 lg:grid-cols-2">
                                 <Section title="Response headers">
@@ -366,7 +366,7 @@ function CaptureDetail({ api, headers, base, seq, tab, setTab, prev, next, onClo
                                 </Section>
                                 <Section title={`Response body (${bytes(res.bodyBytes)})`}>
                                     <BodyView body={res.body ?? null} />
-                                    {res.bodyTruncated && <p className="text-[11.5px] text-amber-600 dark:text-amber-300">Showing the first 1 MB.</p>}
+                                    {res.bodyTruncated && <p className="text-xs text-amber-600 dark:text-amber-300">Showing the first 1 MB.</p>}
                                 </Section>
                             </div>
                         )}

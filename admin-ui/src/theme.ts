@@ -29,7 +29,7 @@ const theme = extendTheme({
     mono:    `'JetBrains Mono', ui-monospace, monospace`,
   },
   // same px floors as tailwind.config.js, for the console's smaller rem
-  fontSizes: { xs: 'max(0.75rem, 11.5px)', sm: 'max(0.875rem, 12.5px)', md: 'max(1rem, 13.5px)' },
+  fontSizes: { xs: 'max(0.75rem, 12px)', sm: 'max(0.875rem, 13px)', md: 'max(1rem, 14px)', lg: 'max(1.125rem, 18px)' },
   colors: { gray: ink, slate: ink },
   radii: { md: '0.5rem', lg: '0.75rem', xl: '1rem' },
   styles: {

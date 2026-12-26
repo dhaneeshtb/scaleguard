@@ -51,7 +51,7 @@ const defaultPort = (scheme: string) => (scheme === "https" ? "443" : scheme ===
 
 // ---------- small UI atoms ----------
 const inputCls =
-    "w-full h-11 rounded-xl border bg-white/80 px-3.5 text-[14px] text-slate-900 outline-none transition " +
+    "w-full h-11 rounded-xl border bg-white/80 px-4 text-base text-slate-900 outline-none transition " +
     "placeholder:text-slate-400 focus:border-teal-400 focus:ring-4 focus:ring-teal-400/15 " +
     "dark:bg-slate-950/40 dark:text-white";
 const okBorder = "border-slate-200 dark:border-white/10";
@@ -62,13 +62,13 @@ function Field({ label, required, hint, error, children, htmlFor, span = 1 }: {
 }) {
     return (
         <div className={`min-w-0 ${span === 2 ? "sm:col-span-2" : ""}`}>
-            <label htmlFor={htmlFor} className="mb-1.5 flex items-center gap-1 text-[12.5px] font-medium text-slate-700 dark:text-slate-300">
+            <label htmlFor={htmlFor} className="mb-2 flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300">
                 {label}{required && <span className="text-rose-400">*</span>}
             </label>
             {children}
             {error
-                ? <p className="mt-1.5 flex items-center gap-1 text-[11.5px] text-rose-500 dark:text-rose-300"><FiAlertCircle className="shrink-0" />{error}</p>
-                : hint ? <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-500 dark:text-slate-400">{hint}</p> : null}
+                ? <p className="mt-2 flex items-center gap-1 text-xs text-rose-500 dark:text-rose-300"><FiAlertCircle className="shrink-0" />{error}</p>
+                : hint ? <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{hint}</p> : null}
         </div>
     );
 }
@@ -79,7 +79,7 @@ function TextInput({ id, value, onChange, placeholder, error, mono, list, type =
     return (
         <input id={id} type={type} inputMode={inputMode} list={list} value={asText(value)} placeholder={placeholder}
             onChange={e => onChange(e.target.value)} autoComplete="off" spellCheck={false}
-            className={`${inputCls} ${error ? errBorder : okBorder} ${mono ? "font-mono text-[13px]" : ""}`} />
+            className={`${inputCls} ${error ? errBorder : okBorder} ${mono ? "font-mono text-sm" : ""}`} />
     );
 }
 
@@ -90,10 +90,10 @@ function Segmented<T extends string>({ value, options, onChange, id }: { value: 
                 const active = o.value === value;
                 return (
                     <button key={o.value} type="button" role="radio" aria-checked={active} onClick={() => onChange(o.value)}
-                        className={`relative flex-1 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${active ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"}`}>
+                        className={`relative flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${active ? "text-slate-900 dark:text-white" : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"}`}>
                         {active && <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-lg bg-white shadow-sm ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-white/10" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
                         <span className="relative uppercase tracking-wide">{o.label}</span>
-                        {o.sub && <span className="relative mt-0.5 block text-[10.5px] font-normal normal-case tracking-normal text-slate-400">{o.sub}</span>}
+                        {o.sub && <span className="relative mt-0.5 block text-2xs font-normal normal-case tracking-normal text-slate-400">{o.sub}</span>}
                     </button>
                 );
             })}
@@ -103,10 +103,10 @@ function Segmented<T extends string>({ value, options, onChange, id }: { value: 
 
 function Toggle({ id, label, description, checked, onChange, disabled, badge }: { id: string; label: string; description?: React.ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; badge?: React.ReactNode }) {
     return (
-        <label htmlFor={id} className={`flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white/60 p-3.5 transition-colors dark:border-white/10 dark:bg-white/[0.02] sm:col-span-2 ${disabled ? "cursor-not-allowed opacity-55" : "cursor-pointer hover:border-teal-400/40"}`}>
+        <label htmlFor={id} className={`flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white/60 p-4 transition-colors dark:border-white/10 dark:bg-white/[0.02] sm:col-span-2 ${disabled ? "cursor-not-allowed opacity-55" : "cursor-pointer hover:border-teal-400/40"}`}>
             <span className="min-w-0">
-                <span className="flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-slate-800 dark:text-slate-100">{label}{badge}</span>
-                {description && <span className="mt-0.5 block text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">{description}</span>}
+                <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800 dark:text-slate-100">{label}{badge}</span>
+                {description && <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{description}</span>}
             </span>
             <Switch id={id} isChecked={checked} isDisabled={disabled} onChange={e => onChange(e.target.checked)} colorScheme="teal" size="md" mt={0.5} />
         </label>
@@ -115,7 +115,7 @@ function Toggle({ id, label, description, checked, onChange, disabled, badge }: 
 
 /** Small monospace tag. */
 function Tag({ children }: { children: React.ReactNode }) {
-    return <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-px font-mono text-[10.5px] font-medium text-slate-500 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-400">{children}</span>;
+    return <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-px font-mono text-2xs font-medium text-slate-500 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-400">{children}</span>;
 }
 
 /** Optional number with a default shown as the placeholder; blank = default. */
@@ -124,8 +124,8 @@ function OptionalNumber({ id, value, onChange, placeholder, unit }: { id: string
         <div className="flex items-center gap-2">
             <input id={id} inputMode="numeric" value={numText(value)} placeholder={placeholder} autoComplete="off"
                 onChange={e => { const t = e.target.value.replace(/[^\d]/g, ""); onChange(t === "" ? null : parseInt(t, 10)); }}
-                className={`${inputCls} ${okBorder} font-mono text-[13px]`} />
-            {unit && <span className="shrink-0 text-[12px] text-slate-500">{unit}</span>}
+                className={`${inputCls} ${okBorder} font-mono text-sm`} />
+            {unit && <span className="shrink-0 text-xs text-slate-500">{unit}</span>}
         </div>
     );
 }
@@ -147,17 +147,17 @@ function Section({ id, icon: Icon, title, description, children, collapsible, de
 }) {
     const [open, setOpen] = useState(defaultOpen);
     const header = (
-        <div className="flex items-start gap-3">
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300"><Icon className="text-[14px]" /></span>
+        <div className="flex items-start gap-4">
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300"><Icon className="text-base" /></span>
             <div className="min-w-0 flex-1 text-left">
-                <h2 className="flex items-center gap-2 text-[14.5px] font-semibold text-slate-900 dark:text-white">{title}{badge}</h2>
-                {description && <p className="mt-0.5 text-[12.5px] text-slate-500 dark:text-slate-400">{description}</p>}
+                <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white">{title}{badge}</h2>
+                {description && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{description}</p>}
             </div>
             {collapsible && <FiChevronDown className={`mt-2 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />}
         </div>
     );
     return (
-        <section id={id} className="sg-card scroll-mt-24 p-3.5 sm:p-4">
+        <section id={id} className="sg-card scroll-mt-24 p-5">
             {collapsible
                 ? <button type="button" className="w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400" onClick={() => setOpen(o => !o)} aria-expanded={open}>{header}</button>
                 : header}
@@ -184,21 +184,21 @@ function KeyValueEditor({ id, value, onChange, valuePlaceholder = "value", keyOn
     };
     return (
         <div className="space-y-2">
-            {rows.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-2 text-[12.5px] text-slate-500 dark:border-white/10">None yet.</p>}
+            {rows.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-500 dark:border-white/10">None yet.</p>}
             {rows.map((r, i) => (
                 <div key={i} className="flex gap-2">
                     <input id={`${id}-k${i}`} aria-label="Header name" value={r.k} placeholder="X-Header-Name" spellCheck={false}
                         onChange={e => push(rows.map((x, j) => j === i ? { ...x, k: e.target.value } : x))}
-                        className={`${inputCls} ${okBorder} h-10 min-w-0 flex-1 font-mono text-[12.5px]`} />
+                        className={`${inputCls} ${okBorder} h-10 min-w-0 flex-1 font-mono text-xs`} />
                     {!keyOnly && <input id={`${id}-v${i}`} aria-label="Header value" value={r.v} placeholder={valuePlaceholder} spellCheck={false}
                         onChange={e => push(rows.map((x, j) => j === i ? { ...x, v: e.target.value } : x))}
-                        className={`${inputCls} ${okBorder} h-10 min-w-0 flex-1 font-mono text-[12.5px]`} />}
+                        className={`${inputCls} ${okBorder} h-10 min-w-0 flex-1 font-mono text-xs`} />}
                     <button type="button" onClick={() => push(rows.filter((_, j) => j !== i))} aria-label="Remove header"
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:border-rose-400/50 hover:text-rose-500 dark:border-white/10"><FiTrash2 /></button>
                 </div>
             ))}
             <button type="button" onClick={() => setRows([...rows, { k: "", v: "" }])}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
+                className="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
                 <FiPlus /> Add header
             </button>
         </div>
@@ -239,8 +239,8 @@ export function CacheRulesEditor({ id, value, onChange }: { id: string; value: a
     return (
         <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] text-slate-500 dark:text-slate-400">{rules.length} rule{rules.length === 1 ? "" : "s"} · first match wins</span>
-                <div role="radiogroup" aria-label="Edit cache rules as" className="inline-flex rounded-lg border border-slate-200 bg-slate-100/70 p-0.5 text-[12px] font-semibold dark:border-white/10 dark:bg-white/[0.03]">
+                <span className="text-xs text-slate-500 dark:text-slate-400">{rules.length} rule{rules.length === 1 ? "" : "s"} · first match wins</span>
+                <div role="radiogroup" aria-label="Edit cache rules as" className="inline-flex rounded-lg border border-slate-200 bg-slate-100/70 p-0.5 text-xs font-semibold dark:border-white/10 dark:bg-white/[0.03]">
                     {(["form", "json"] as const).map(m => (
                         <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => m === "json" ? toJson() : toForm()}
                             disabled={m === "form" && !!jsonErr} title={m === "form" && jsonErr ? "Fix the JSON first" : undefined}
@@ -255,64 +255,64 @@ export function CacheRulesEditor({ id, value, onChange }: { id: string; value: a
                 <div>
                     <textarea id={`${id}-json`} aria-label="Cache rules as JSON" value={text} onChange={e => editJson(e.target.value)} spellCheck={false}
                         rows={Math.min(18, Math.max(6, text.split("\n").length + 1))}
-                        className={`${inputCls} ${jsonErr ? "border-rose-400/70" : okBorder} !h-auto min-h-[160px] w-full resize-y py-2.5 font-mono text-[12px] leading-[1.55]`} />
+                        className={`${inputCls} ${jsonErr ? "border-rose-400/70" : okBorder} !h-auto min-h-[160px] w-full resize-y py-2 font-mono text-xs leading-[1.55]`} />
                     {jsonErr
-                        ? <p className="mt-1 text-[12px] text-rose-500">{jsonErr} Changes apply once it's valid.</p>
-                        : <p className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">Fields: <code>pattern</code>, <code>method</code> (<code>*</code> = any), <code>ttl</code> (seconds), <code>cached</code>, <code>keyLookupHeaders</code>, <code>async</code>.</p>}
+                        ? <p className="mt-1 text-xs text-rose-500">{jsonErr} Changes apply once it's valid.</p>
+                        : <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Fields: <code>pattern</code>, <code>method</code> (<code>*</code> = any), <code>ttl</code> (seconds), <code>cached</code>, <code>keyLookupHeaders</code>, <code>async</code>.</p>}
                 </div>
             ) : (
                 <>
-                    {rules.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-2 text-[12.5px] text-slate-500 dark:border-white/10">No cache rules. Add a URL pattern to cache its responses at the edge.</p>}
+                    {rules.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-500 dark:border-white/10">No cache rules. Add a URL pattern to cache its responses at the edge.</p>}
                     {rules.map((r, i) => {
                         const cached = r.cached === true || r.cached === "true";
                         const headers = headerList(r.keyLookupHeaders);
                         const extra = Object.keys(r).filter(k => !["pattern", "method", "ttl", "cached", "keyLookupHeaders"].includes(k) && r[k] !== null && r[k] !== undefined && r[k] !== "" && r[k] !== false);
                         return (
-                            <div key={i} className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
+                            <div key={i} className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
                                 <div className="flex items-end gap-2">
                                     <label className="min-w-0 flex-1">
-                                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Path prefix</span>
+                                        <span className="mb-1 block text-2xs font-semibold uppercase tracking-wide text-slate-400">Path prefix</span>
                                         <input id={`${id}-p${i}`} value={asText(r.pattern)} placeholder="/api/catalog/" spellCheck={false}
                                             onChange={e => put(i, { pattern: e.target.value })}
-                                            className={`${inputCls} ${okBorder} h-10 w-full font-mono text-[12.5px]`} />
+                                            className={`${inputCls} ${okBorder} h-10 w-full font-mono text-xs`} />
                                     </label>
                                     <button type="button" onClick={() => onChange(rules.filter((_, j) => j !== i))} aria-label={`Remove rule ${asText(r.pattern) || i + 1}`}
                                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:border-rose-400/50 hover:text-rose-500 dark:border-white/10"><FiTrash2 /></button>
                                 </div>
                                 <div className="mt-2 flex flex-wrap items-end gap-2">
                                     <label className="w-[108px]">
-                                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Method</span>
+                                        <span className="mb-1 block text-2xs font-semibold uppercase tracking-wide text-slate-400">Method</span>
                                         <select id={`${id}-m${i}`} value={asText(r.method).toUpperCase() || "GET"} onChange={e => put(i, { method: e.target.value })}
-                                            className={`${inputCls} ${okBorder} h-10 w-full px-2 text-[12.5px]`}>
+                                            className={`${inputCls} ${okBorder} h-10 w-full px-2 text-xs`}>
                                             {CACHE_METHODS.map(m => <option key={m.v} value={m.v}>{m.l}</option>)}
                                         </select>
                                     </label>
                                     <label className="relative w-[108px]">
-                                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Keep for</span>
+                                        <span className="mb-1 block text-2xs font-semibold uppercase tracking-wide text-slate-400">Keep for</span>
                                         <input id={`${id}-t${i}`} inputMode="numeric" value={asText(r.ttl ?? 300)}
                                             onChange={e => put(i, { ttl: parseInt(e.target.value.replace(/\D/g, "") || "0", 10) || 0 })}
-                                            className={`${inputCls} ${okBorder} h-10 w-full pr-6 text-right font-mono text-[12.5px]`} />
-                                        <span className="pointer-events-none absolute bottom-3 right-2 text-[10px] text-slate-400">s</span>
+                                            className={`${inputCls} ${okBorder} h-10 w-full pr-6 text-right font-mono text-xs`} />
+                                        <span className="pointer-events-none absolute bottom-3 right-2 text-2xs text-slate-400">s</span>
                                     </label>
-                                    <label className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-[12.5px] text-slate-700 dark:text-slate-200">
+                                    <label className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-xs text-slate-700 dark:text-slate-200">
                                         <Switch id={`${id}-c${i}`} size="sm" colorScheme="teal" isChecked={cached} onChange={e => put(i, { cached: e.target.checked })} />
                                         Cache responses
                                     </label>
                                 </div>
                                 <label className="mt-2 block">
-                                    <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Vary by headers <span className="font-normal normal-case tracking-normal">(part of the cache key)</span></span>
+                                    <span className="mb-1 block text-2xs font-semibold uppercase tracking-wide text-slate-400">Vary by headers <span className="font-normal normal-case tracking-normal">(part of the cache key)</span></span>
                                     <input id={`${id}-h${i}`} value={headerDraft[i] ?? headers.join(", ")} placeholder="Accept-Language, Authorization" spellCheck={false}
                                         onChange={e => setHeaderDraft(d => ({ ...d, [i]: e.target.value }))}
                                         onBlur={e => { const l = headerList(e.target.value); put(i, { keyLookupHeaders: l.length ? l : undefined }); setHeaderDraft(d => { const n = { ...d }; delete n[i]; return n; }); }}
-                                        className={`${inputCls} ${okBorder} h-10 w-full font-mono text-[12.5px]`} />
+                                        className={`${inputCls} ${okBorder} h-10 w-full font-mono text-xs`} />
                                 </label>
-                                {!cached && <p className="mt-1.5 text-[11.5px] text-slate-500 dark:text-slate-400">Not cached: the rule only picks calls for “Serve last good response”.</p>}
-                                {extra.length > 0 && <p className="mt-1.5 text-[11.5px] text-slate-500 dark:text-slate-400">Also set in JSON: {extra.map(k => <code key={k} className="mr-1">{k}</code>)}</p>}
+                                {!cached && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Not cached: the rule only picks calls for “Serve last good response”.</p>}
+                                {extra.length > 0 && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Also set in JSON: {extra.map(k => <code key={k} className="mr-1">{k}</code>)}</p>}
                             </div>
                         );
                     })}
                     <button type="button" onClick={() => onChange([...rules, { pattern: "", method: "GET", ttl: 300, cached: true }])}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
+                        className="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
                         <FiPlus /> Add cache rule
                     </button>
                 </>
@@ -360,29 +360,29 @@ function PickList({ items, value, onChange, label, searchPlaceholder, empty }: {
                 <div className="relative">
                     <FiSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input aria-label={searchPlaceholder} value={q} onChange={e => setQ(e.target.value)} placeholder={searchPlaceholder}
-                        className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-[13px] outline-none focus:border-teal-400 dark:border-white/10 dark:bg-white/[0.03]" />
+                        className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-teal-400 dark:border-white/10 dark:bg-white/[0.03]" />
                 </div>
             )}
-            <div role="radiogroup" aria-label={label} className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
-                {!items.length ? <p className="py-2 text-[13px] text-slate-500">{empty}</p>
-                    : !shown.length ? <p className="py-2 text-[13px] text-slate-500">Nothing matches “{q}”.</p>
+            <div role="radiogroup" aria-label={label} className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                {!items.length ? <p className="py-2 text-sm text-slate-500">{empty}</p>
+                    : !shown.length ? <p className="py-2 text-sm text-slate-500">Nothing matches “{q}”.</p>
                     : shown.map(i => {
                         const selected = i.key === value;
                         return (
-                            <div key={i.key} className="flex items-stretch gap-1.5">
+                            <div key={i.key} className="flex items-stretch gap-2">
                                 <button type="button" role="radio" aria-checked={selected} disabled={!!busy}
                                     onClick={async () => { if (!i.onPick) { onChange(i.key); return; } setBusy(i.key); try { await i.onPick(); } finally { setBusy(""); } }}
-                                    className={`flex w-full items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${selected
+                                    className={`flex w-full items-start gap-4 rounded-xl border px-4 py-2 text-left transition-colors ${selected
                                         ? "border-teal-400/60 bg-teal-400/[0.07] ring-1 ring-teal-400/30" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:hover:border-white/20 dark:hover:bg-white/[0.03]"}`}>
-                                    <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-teal-500 bg-teal-500 text-white" : "border-slate-300 dark:border-white/20"}`}>{selected && <FiCheck className="text-[10px]" />}</span>
+                                    <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-teal-500 bg-teal-500 text-white" : "border-slate-300 dark:border-white/20"}`}>{selected && <FiCheck className="text-2xs" />}</span>
                                     <span className="min-w-0 flex-1">
-                                        <span className="block text-[13px] font-semibold text-slate-900 dark:text-white">{i.title}</span>
-                                        {(i.sub || busy === i.key) && <span className="block font-mono text-[11.5px] text-slate-500 [overflow-wrap:anywhere]">{busy === i.key ? "Connecting…" : i.sub}</span>}
+                                        <span className="block text-sm font-semibold text-slate-900 dark:text-white">{i.title}</span>
+                                        {(i.sub || busy === i.key) && <span className="block font-mono text-xs text-slate-500 [overflow-wrap:anywhere]">{busy === i.key ? "Connecting…" : i.sub}</span>}
                                     </span>
                                 </button>
                                 {i.editTo && (
                                     <RouterLink to={i.editTo} target="_blank" title="Open in a new tab" aria-label={i.editLabel || "Open in a new tab"}
-                                        className="flex items-center rounded-xl border border-slate-200 px-2.5 text-slate-400 hover:text-slate-700 dark:border-white/10 dark:hover:text-slate-200"><FiExternalLink /></RouterLink>
+                                        className="flex items-center rounded-xl border border-slate-200 px-3 text-slate-400 hover:text-slate-700 dark:border-white/10 dark:hover:text-slate-200"><FiExternalLink /></RouterLink>
                                 )}
                             </div>
                         );
@@ -398,8 +398,8 @@ function PickActions({ newTo, newLabel, onReload }: { newTo?: string; newLabel: 
         <div className="flex items-center gap-1">
             <button type="button" onClick={onReload} title="Reload the list" aria-label="Reload the list" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"><FiRefreshCw /></button>
             {newTo && <RouterLink to={newTo} target="_blank"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5">
-                <FiPlus /> {newLabel} <FiExternalLink className="text-[11px] opacity-60" />
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5">
+                <FiPlus /> {newLabel} <FiExternalLink className="text-2xs opacity-60" />
             </RouterLink>}
         </div>
     );
@@ -428,7 +428,7 @@ function TargetPicker({ value, onChange, targets, functions, error, onPickFuncti
             return {
                 key: g, editTo: `/managehost/targetsystems/${t.id}`, editLabel: `Edit ${t.name || g}`,
                 search: g + " " + members.map(x => `${x.name} ${x.hostGroupId} ${x.basePath}`).join(" "),
-                title: <>{t.name || g}{members.length > 1 && <span className="ml-1.5 text-[11.5px] font-normal text-slate-500">+{members.length - 1} more in this group</span>}</>,
+                title: <>{t.name || g}{members.length > 1 && <span className="ml-1.5 text-xs font-normal text-slate-500">+{members.length - 1} more in this group</span>}</>,
                 sub: asText(t.scheme) === "site" ? `Hosted site · group ${g}` : `${asText(t.scheme) || "https"} → ${t.hostGroupId ? `backends ${t.hostGroupId}` : "no backends"}${t.basePath && t.basePath !== "/" ? ` · ${t.basePath}` : ""} · group ${g}`,
             };
         });
@@ -437,13 +437,13 @@ function TargetPicker({ value, onChange, targets, functions, error, onPickFuncti
         const g = targets.find(t => isFnTarget(t) && asText(t.host) === f.id)?.groupId;
         return {
             key: g || `fn:${f.id}`, search: `${f.name} ${f.id}`, onPick: g ? undefined : () => onPickFunction(f),
-            title: <span className="flex items-center gap-1.5"><FiCode className="text-slate-400" />{f.name}</span>,
+            title: <span className="flex items-center gap-2"><FiCode className="text-slate-400" />{f.name}</span>,
             sub: g ? `runs as target ${g}` : "first use creates its target",
         };
     });
 
     return (
-        <div className="space-y-3">
+        <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <Segmented id="f-target-mode" value={mode} onChange={setMode} options={[
                     { value: "target", label: "Target system", sub: "Proxy to your servers" }, { value: "function", label: "Cloud function", sub: "Answer with a script" },
@@ -455,9 +455,9 @@ function TargetPicker({ value, onChange, targets, functions, error, onPickFuncti
                     empty={<>No target systems yet. Create one with <b>New target</b>, then reload.</>} />
                 : <PickList key="f" items={fnItems} value={value} onChange={onChange} label="Cloud functions" searchPlaceholder="Search functions"
                     empty={<>No cloud functions yet. Write one with <b>New function</b>, then reload.</>} />}
-            {value && !current && <p className="text-[12px] text-amber-600 dark:text-amber-300">No target system has the group ID <span className="font-mono">{value}</span>, so this route can't forward traffic yet. Pick one above.</p>}
-            {error && <p className="text-[12px] text-rose-600 dark:text-rose-300">{error}</p>}
-            <details className="text-[12px] text-slate-500">
+            {value && !current && <p className="text-xs text-amber-600 dark:text-amber-300">No target system has the group ID <span className="font-mono">{value}</span>, so this route can't forward traffic yet. Pick one above.</p>}
+            {error && <p className="text-xs text-rose-600 dark:text-rose-300">{error}</p>}
+            <details className="text-xs text-slate-500">
                 <summary className="cursor-pointer select-none">Type a group ID instead</summary>
                 <div className="mt-2 max-w-sm"><TextInput id="f-target" value={value} onChange={onChange} placeholder="t-my-service" mono error={!!error} /></div>
             </details>
@@ -478,20 +478,20 @@ function HostGroupPicker({ id, value, onChange, hostGroups, error, onReload, new
             return {
                 key: g, editTo: `/managehost/hostgroups/${members[0].id}`, editLabel: `Edit a server in ${g}`,
                 search: g + " " + members.map(h => `${h.name || ""} ${h.host}:${h.port}`).join(" "),
-                title: <>{g}<span className="ml-1.5 text-[11.5px] font-normal text-slate-500">{members.length} server{members.length > 1 ? "s" : ""}{active.length < members.length ? `, ${members.length - active.length} disabled` : ""}</span></>,
+                title: <>{g}<span className="ml-1.5 text-xs font-normal text-slate-500">{members.length} server{members.length > 1 ? "s" : ""}{active.length < members.length ? `, ${members.length - active.length} disabled` : ""}</span></>,
                 sub: members.slice(0, 4).map(h => `${asText(h.scheme) ? h.scheme + "://" : ""}${h.host}${h.port ? ":" + h.port : ""}`).join("  ·  ") + (members.length > 4 ? `  · +${members.length - 4} more` : ""),
             };
         });
     }, [hostGroups]);
     const unknown = value && !items.some(i => i.key === value);
     return (
-        <div className="space-y-3">
+        <div className="space-y-4">
             <div className="flex justify-end"><PickActions newTo={newServer ? "/managehost/hostgroups/new" : undefined} newLabel="New server" onReload={onReload} /></div>
             <PickList items={items} value={value} onChange={onChange} label="Host groups" searchPlaceholder="Search groups by ID or server address"
                 empty={<>No host groups yet. Add a server with <b>New server</b>, then reload.</>} />
-            {unknown && <p className="text-[12px] text-amber-600 dark:text-amber-300">No server is in the group <span className="font-mono">{value}</span> yet.</p>}
-            {error && <p className="text-[12px] text-rose-600 dark:text-rose-300">{error}</p>}
-            <details className="text-[12px] text-slate-500" open={!items.length || !!unknown}>
+            {unknown && <p className="text-xs text-amber-600 dark:text-amber-300">No server is in the group <span className="font-mono">{value}</span> yet.</p>}
+            {error && <p className="text-xs text-rose-600 dark:text-rose-300">{error}</p>}
+            <details className="text-xs text-slate-500" open={!items.length || !!unknown}>
                 <summary className="cursor-pointer select-none">{newGroup}</summary>
                 <div className="mt-2 max-w-sm"><TextInput id={id} value={value} onChange={onChange} placeholder={placeholder} mono error={!!error} /></div>
             </details>
@@ -517,8 +517,8 @@ function MirrorsEditor({ id, value, onChange, showErrors, targets, hostGroups, s
     const num = (v: any) => (v === null || v === undefined || v === "" || Number(v) <= 0 ? "" : String(v));
     const names = list.map(m => asText(m.name).trim());
     return (
-        <div className="space-y-3">
-            {list.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-2 text-[12.5px] text-slate-500 dark:border-white/10">No mirrors. Add one to send a copy of this target's requests to another system, for example the new system during a migration.</p>}
+        <div className="space-y-4">
+            {list.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-500 dark:border-white/10">No mirrors. Add one to send a copy of this target's requests to another system, for example the new system during a migration.</p>}
             {list.map((m, i) => {
                 const nameErr = showErrors && (!names[i] ? "Name it." : names.indexOf(names[i]) !== i ? "Names must be unique." : undefined);
                 const toTarget = mirrorsToTarget(m);
@@ -532,13 +532,13 @@ function MirrorsEditor({ id, value, onChange, showErrors, targets, hostGroups, s
                     : m.onlyIfPrimaryOk === false || m.onlyIfPrimaryOk === "false" ? "any" : "accepted") as "success" | "accepted" | "any";
                 const mode = (["sync", "strict"].includes(asText(m.mode).toLowerCase()) ? asText(m.mode).toLowerCase() : "async") as "async" | "sync" | "strict";
                 return (
-                    <div key={i} className={`rounded-2xl border p-3.5 ${enabled ? "border-slate-200 dark:border-white/10" : "border-dashed border-slate-300 opacity-70 dark:border-white/10"}`}>
+                    <div key={i} className={`rounded-2xl border p-4 ${enabled ? "border-slate-200 dark:border-white/10" : "border-dashed border-slate-300 opacity-70 dark:border-white/10"}`}>
                         <div className="grid grid-cols-[minmax(0,1fr)_40px] gap-2">
                             <Field label="Name" htmlFor={`${id}-n${i}`} error={nameErr || undefined}>
                                 <TextInput id={`${id}-n${i}`} value={asText(m.name)} onChange={v => put(i, "name", v.replace(/[:/\s]/g, "-"))} placeholder="new-system" error={!!nameErr} />
                             </Field>
                             <button type="button" onClick={() => onChange(list.filter((_, j) => j !== i))} aria-label={`Remove mirror ${names[i] || i + 1}`}
-                                className="mt-[26px] flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:border-rose-400/50 hover:text-rose-500 dark:border-white/10"><FiTrash2 /></button>
+                                className="mt-[22px] flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:border-rose-400/50 hover:text-rose-500 dark:border-white/10"><FiTrash2 /></button>
                         </div>
                         <div className="mt-2">
                             <Field label="Mirror to" htmlFor={`${id}-dst${i}`}>
@@ -560,24 +560,24 @@ function MirrorsEditor({ id, value, onChange, showErrors, targets, hostGroups, s
                                         {asText(m.target) && !picked && <option value={asText(m.target)}>{asText(m.target)} (not found)</option>}
                                     </SelectInput>
                                     {picked && (
-                                        <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-[12.5px] dark:border-white/10 dark:bg-white/[0.03]">
+                                        <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs dark:border-white/10 dark:bg-white/[0.03]">
                                             <div className="flex items-baseline justify-between gap-2">
                                                 <span className="font-semibold text-slate-800 dark:text-slate-100">{asText(picked.name).trim() || "Unnamed target"}</span>
-                                                <span className="font-mono text-[11px] text-slate-400">{picked.id}</span>
+                                                <span className="font-mono text-2xs text-slate-400">{picked.id}</span>
                                             </div>
                                             <div className="mt-1 text-slate-500 dark:text-slate-400">
                                                 {asText(picked.scheme).toUpperCase()} · host group <span className="font-mono">{asText(picked.hostGroupId) || "none"}</span>
                                                 {asText(picked.basePath) && asText(picked.basePath) !== "/" && <> · base path <span className="font-mono">{asText(picked.basePath)}</span></>}
                                             </div>
-                                            <ul className="mt-1.5 space-y-0.5">
+                                            <ul className="mt-2 space-y-0.5">
                                                 {hostsOf(picked).length === 0 && <li className="text-amber-600 dark:text-amber-300">No hosts in this group yet: copies will wait until it has one.</li>}
                                                 {hostsOf(picked).map((h, k) => {
                                                     const down = h.active === false || h.reachable === false;
                                                     return (
-                                                        <li key={k} className="flex items-center gap-2 font-mono text-[12px]">
+                                                        <li key={k} className="flex items-center gap-2 font-mono text-xs">
                                                             <span className={`h-1.5 w-1.5 rounded-full ${down ? "bg-rose-400" : "bg-emerald-400"}`} aria-hidden />
                                                             {asText(h.scheme || picked.scheme).toLowerCase()}://{addr(h)}
-                                                            <span className="font-sans text-[11px] text-slate-400">{asText(h.type).toLowerCase() === "standby" ? "backup" : "active"}{h.active === false ? " · marked down" : h.reachable === false ? " · unreachable" : ""}</span>
+                                                            <span className="font-sans text-2xs text-slate-400">{asText(h.type).toLowerCase() === "standby" ? "backup" : "active"}{h.active === false ? " · marked down" : h.reachable === false ? " · unreachable" : ""}</span>
                                                         </li>
                                                     );
                                                 })}
@@ -599,7 +599,7 @@ function MirrorsEditor({ id, value, onChange, showErrors, targets, hostGroups, s
                                 <TextInput id={`${id}-p${i}`} value={asText(m.pattern)} onChange={v => put(i, "pattern", v)} placeholder="^/api/" mono />
                             </Field>
                         </div>
-                        <div className="mt-3">
+                        <div className="mt-4">
                             <Field label="Client waits for this mirror?" htmlFor={`${id}-mode${i}`}
                                 hint={mode === "strict" ? "The client's answer waits for the mirror. If the mirror fails, the client gets 502 even though the primary already handled the request, so use it with requests that are safe to retry."
                                     : mode === "sync" ? "The client's answer waits for the mirror, but a mirror failure is ignored: the client still gets the primary's answer. Durable mirrors retry the failed copy from their queue."
@@ -608,7 +608,7 @@ function MirrorsEditor({ id, value, onChange, showErrors, targets, hostGroups, s
                                     options={[{ value: "async", label: "Async", sub: "don't wait" }, { value: "sync", label: "Sync", sub: "wait, ignore failure" }, { value: "strict", label: "Strict", sub: "wait, fail with it" }]} />
                             </Field>
                         </div>
-                        <div className="mt-3">
+                        <div className="mt-4">
                             <Field label="Send a copy when the primary…" htmlFor={`${id}-op${i}`}
                                 hint={onPrimary === "success" ? "Pure backup: only requests the primary answered with 2xx, so the mirror never gets a write the primary didn't commit (redirects, refusals and errors are skipped)."
                                     : onPrimary === "accepted" ? "Requests the primary answered below 400 (2xx and redirects); refused and failed ones are skipped."
@@ -620,7 +620,7 @@ function MirrorsEditor({ id, value, onChange, showErrors, targets, hostGroups, s
                         <div className="mt-2 space-y-2">
                             <Toggle id={`${id}-e${i}`} label="Enabled" checked={enabled} onChange={v => put(i, "disabled", !v)} />
                         </div>
-                        <div className="mt-3">
+                        <div className="mt-4">
                             <Field label="Delivery" htmlFor={`${id}-dl${i}`}
                                 hint={delivery === "kafka" ? "Copies go to a Kafka topic, one partition per mirror, so order holds across every ScaleGuard node. One node at a time delivers them in order, retrying until the mirror takes each one."
                                     : delivery === "embedded" ? "Copies are kept in this node's DuckDB and sent one at a time in arrival order. If the mirror is down or paused they wait, and it catches up when it's back."
@@ -666,7 +666,7 @@ function MirrorsEditor({ id, value, onChange, showErrors, targets, hostGroups, s
                 );
             })}
             <button type="button" onClick={() => onChange([...list, { name: list.length ? `mirror-${list.length + 1}` : "new-system", url: "", ...(choices.length ? { target: "" } : {}), durable: true, onPrimary: "success" }])}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
+                className="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
                 <FiPlus /> Add mirror
             </button>
         </div>
@@ -914,8 +914,8 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
         return (
             <div className="mx-auto max-w-lg py-20 text-center">
                 <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-500"><FiAlertCircle /></div>
-                <p className="text-[15px] font-semibold text-slate-900 dark:text-white">{loadError}</p>
-                <RouterLink to="/home" className="mt-3 inline-flex items-center gap-2 text-[13px] font-semibold text-teal-600 dark:text-teal-300"><FiArrowLeft /> Back to overview</RouterLink>
+                <p className="text-base font-semibold text-slate-900 dark:text-white">{loadError}</p>
+                <RouterLink to="/home" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-teal-600 dark:text-teal-300"><FiArrowLeft /> Back to overview</RouterLink>
             </div>
         );
     }
@@ -976,7 +976,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
 
             <Section id="sec-routing" icon={FiArrowRight} title="Routing" description="Where matched traffic is forwarded.">
                 <div className="sm:col-span-2">
-                    <p className="mb-2 text-[13px] font-medium text-slate-700 dark:text-slate-200">Send traffic to <span className="text-rose-500">*</span></p>
+                    <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">Send traffic to <span className="text-rose-500">*</span></p>
                     <TargetPicker value={asText(draft.target)} onChange={v => set("target", v)} targets={targets} functions={functions}
                         error={err("target")} onPickFunction={pickFunction} onReload={reloadRouting} />
                 </div>
@@ -987,9 +987,9 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
 
             {isHttp && (
                 <Section id="sec-protocols" icon={FiRadio} title="Protocols" description="What clients can speak to this route. HTTP/1.1 always works; turn the others on or off per route.">
-                    <div className="flex flex-wrap gap-1.5 sm:col-span-2" aria-label="Enabled protocols">
+                    <div className="flex flex-wrap gap-2 sm:col-span-2" aria-label="Enabled protocols">
                         {protocolChips.map(c => (
-                            <span key={c.label} className={`rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold ${c.on ? "border-teal-400/40 bg-teal-400/10 text-teal-700 dark:text-teal-300" : "border-slate-200 text-slate-400 line-through dark:border-white/10"}`}>{c.label}</span>
+                            <span key={c.label} className={`rounded-full border px-3 py-0.5 text-xs font-semibold ${c.on ? "border-teal-400/40 bg-teal-400/10 text-teal-700 dark:text-teal-300" : "border-slate-200 text-slate-400 line-through dark:border-white/10"}`}>{c.label}</span>
                         ))}
                     </div>
                     <Toggle id="f-http2" label="HTTP/2" checked={h2On} onChange={v => set("http2", v)}
@@ -1056,8 +1056,8 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                         {rlMode === "custom" && (
                             <span className="flex items-center gap-2">
                                 <input id="f-rl-value" inputMode="numeric" value={asText(draft.rateLimit)} onChange={e => set("rateLimit", parseInt(e.target.value.replace(/[^\d]/g, "") || "1", 10))}
-                                    className={`${inputCls} ${okBorder} w-32 font-mono text-[13px]`} />
-                                <span className="text-[12px] text-slate-500">per minute</span>
+                                    className={`${inputCls} ${okBorder} w-32 font-mono text-sm`} />
+                                <span className="text-xs text-slate-500">per minute</span>
                             </span>
                         )}
                     </div>
@@ -1071,8 +1071,8 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                     <TextInput id="f-ipDeny" value={draft.ipDeny} onChange={v => set("ipDeny", v)} placeholder="203.0.113.0/24" mono error={!!err("ipDeny")} />
                 </Field>
                 {!isNew && (
-                    <RouterLink to={`/firewall?route=${id}`} className="flex items-center justify-between rounded-xl border border-slate-200 bg-white/60 p-3.5 text-[13.5px] font-medium text-slate-800 transition-colors hover:border-teal-400/40 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-100 sm:col-span-2">
-                        <span>Web application firewall rules for this route<span className="mt-0.5 block text-[12px] font-normal text-slate-500 dark:text-slate-400">SQL injection, XSS, path traversal and more — configured on the Firewall page.</span></span>
+                    <RouterLink to={`/firewall?route=${id}`} className="flex items-center justify-between rounded-xl border border-slate-200 bg-white/60 p-4 text-sm font-medium text-slate-800 transition-colors hover:border-teal-400/40 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-100 sm:col-span-2">
+                        <span>Web application firewall rules for this route<span className="mt-0.5 block text-xs font-normal text-slate-500 dark:text-slate-400">SQL injection, XSS, path traversal and more — configured on the Firewall page.</span></span>
                         <FiArrowRight className="shrink-0 text-slate-400" />
                     </RouterLink>
                 )}
@@ -1084,8 +1084,8 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                     <Field label={label} htmlFor={`f-lg-${k}`} error={err(`login.${k}`)} hint={hint}>
                         <span className="flex items-center gap-2">
                             <input id={`f-lg-${k}`} inputMode="numeric" value={asText((lg as any)[k])} onChange={e => setLg(k, e.target.value.replace(/[^\d]/g, ""))}
-                                className={`${inputCls} ${err(`login.${k}`) ? errBorder : okBorder} w-28 font-mono text-[13px]`} />
-                            {unit && <span className="text-[12px] text-slate-500">{unit}</span>}
+                                className={`${inputCls} ${err(`login.${k}`) ? errBorder : okBorder} w-28 font-mono text-sm`} />
+                            {unit && <span className="text-xs text-slate-500">{unit}</span>}
                         </span>
                     </Field>
                 );
@@ -1160,12 +1160,12 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                     <TextInput id="f-name" value={draft.name} onChange={v => set("name", v)} placeholder="Orders API backend" error={!!err("name")} />
                 </Field>
                 {isSite ? (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-[12.5px] leading-relaxed text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-300 sm:col-span-2">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs leading-relaxed text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-300 sm:col-span-2">
                         This target serves a <b>hosted site</b>, so it has no host group or upstream path.
                         Its deploys and settings are under <a className="font-semibold underline" href={`${process.env.PUBLIC_URL || ""}/sites?id=${encodeURIComponent(asText(draft.host))}`}>Platform → Sites</a>.
                     </div>
                 ) : isFn ? (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-[12.5px] leading-relaxed text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-300 sm:col-span-2">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs leading-relaxed text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-300 sm:col-span-2">
                         This target is answered by a <b>cloud function</b> ({asText(draft.host) || "unknown"}), so it has no host group or upstream path.
                         Edit the code, limits and permissions under <a className="font-semibold underline" href={`${process.env.PUBLIC_URL || ""}/functions?id=${encodeURIComponent(asText(draft.host))}`}>Platform → Cloud functions</a>.
                     </div>
@@ -1178,7 +1178,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 )}
                 {!isFn && (
                     <div className="sm:col-span-2">
-                        <p className="mb-2 text-[13px] font-medium text-slate-700 dark:text-slate-200">Host group <span className="text-rose-500">*</span> <span className="font-normal text-slate-500">· the servers that handle this target</span></p>
+                        <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">Host group <span className="text-rose-500">*</span> <span className="font-normal text-slate-500">· the servers that handle this target</span></p>
                         <HostGroupPicker id="f-hg" value={asText(draft.hostGroupId)} onChange={v => set("hostGroupId", v)} hostGroups={hostGroups}
                             error={err("hostGroupId")} onReload={reloadHostGroups} newGroup="Type a group ID instead" placeholder="h-orders" />
                     </div>
@@ -1195,7 +1195,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
 
             {isHttp && (
                 <Section id="sec-upstream" icon={FiClock} title="Upstream connection" description="How ScaleGuard talks to the servers in the host group.">
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-[12.5px] leading-relaxed text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-300 sm:col-span-2">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs leading-relaxed text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-300 sm:col-span-2">
                         Requests reach the servers over <b>HTTP/1.1 with keep-alive</b>, whatever the client used (HTTP/1.1, HTTP/2 or HTTP/3).
                         {" "}gRPC calls go over <b>HTTP/2</b>: {scheme === "https" ? <><span className="font-mono">h2</span> over TLS</> : <>cleartext <span className="font-mono">h2c</span></>}.
                     </div>
@@ -1279,7 +1279,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                     description={<>Send a copy of each request to other systems to keep them in sync. Clients only get this target's answer. Watch delivery on the <RouterLink to="/mirrors" className="font-semibold text-teal-600 hover:underline dark:text-teal-300">Mirroring</RouterLink> page.</>}>
                     <div className="sm:col-span-2">
                         <MirrorsEditor key={`mir-${formVersion}`} id="f-mir" value={draft.mirrors} onChange={v => set("mirrors", v)} showErrors={showErrors} targets={targets} hostGroups={hostGroups} selfId={id} />
-                        {showErrors && errors.mirrors && <p className="mt-2 text-[12px] text-rose-500">{errors.mirrors}</p>}
+                        {showErrors && errors.mirrors && <p className="mt-2 text-xs text-rose-500">{errors.mirrors}</p>}
                     </div>
                 </Section>
             )}
@@ -1317,7 +1317,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
 
             <Section id="sec-group" icon={FiGitBranch} title="Group & role" description="Which group this server joins and whether it takes traffic now.">
                 <div className="sm:col-span-2">
-                    <p className="mb-2 text-[13px] font-medium text-slate-700 dark:text-slate-200">Host group <span className="text-rose-500">*</span> <span className="font-normal text-slate-500">· servers in the same group are balanced together</span></p>
+                    <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">Host group <span className="text-rose-500">*</span> <span className="font-normal text-slate-500">· servers in the same group are balanced together</span></p>
                     <HostGroupPicker id="f-group" value={asText(draft.groupId)} onChange={v => set("groupId", v)} hostGroups={hostGroups}
                         error={err("groupId")} onReload={reloadHostGroups} newGroup="Start a new group" placeholder="h-orders" newServer={false} />
                 </div>
@@ -1350,7 +1350,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                     <div className="flex items-center gap-4">
                         <input id="f-lf" type="range" min={0} max={1} step={0.05} value={lf} onChange={e => set("loadFactor", e.target.value)}
                             className="h-2 min-w-0 flex-1 cursor-pointer appearance-none rounded-full bg-slate-200 accent-teal-500 dark:bg-white/10" />
-                        <span className="w-16 rounded-lg border border-slate-200 py-1.5 text-center font-mono text-[13px] tabular-nums text-slate-800 dark:border-white/10 dark:text-slate-100">{lf.toFixed(2)}</span>
+                        <span className="w-16 rounded-lg border border-slate-200 py-2 text-center font-mono text-sm tabular-nums text-slate-800 dark:border-white/10 dark:text-slate-100">{lf.toFixed(2)}</span>
                     </div>
                 </Field>
                 <Field label="Priority" htmlFor="f-prio" error={err("priority")} hint="Lower numbers are tried first within a role (active/standby strategy).">
@@ -1376,24 +1376,24 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
     return (
         <div className="pb-14">
             {/* Header */}
-            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                 <div className="min-w-0">
-                    <RouterLink to="/home" className="mb-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
+                    <RouterLink to="/home" className="mb-2 inline-flex items-center gap-2 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
                         <FiArrowLeft /> Overview
                     </RouterLink>
-                    <div className="flex items-center gap-3">
-                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${meta.tint} text-slate-950 shadow-glow`}><Icon className="text-[14px]" /></span>
+                    <div className="flex items-center gap-4">
+                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${meta.tint} text-slate-950 shadow-glow`}><Icon className="text-base" /></span>
                         <div className="min-w-0">
                             <p className="sg-eyebrow">{isNew ? `New ${meta.noun.toLowerCase()}` : meta.noun}</p>
-                            <h1 className="truncate text-[17px] font-bold tracking-tight text-slate-900 dark:text-white">{title}</h1>
+                            <h1 className="truncate text-lg font-bold tracking-tight text-slate-900 dark:text-white">{title}</h1>
                         </div>
                     </div>
-                    <p className="mt-1 text-[12.5px] text-slate-500 dark:text-slate-400">{meta.blurb}</p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{meta.blurb}</p>
                 </div>
-                {!isNew && <span className="max-w-full self-start truncate rounded-lg sm:self-auto border border-slate-200 px-2.5 py-1 font-mono text-[11px] text-slate-500 dark:border-white/10 dark:text-slate-400" title={id}>ID {id}</span>}
+                {!isNew && <span className="max-w-full self-start truncate rounded-lg sm:self-auto border border-slate-200 px-3 py-1 font-mono text-2xs text-slate-500 dark:border-white/10 dark:text-slate-400" title={id}>ID {id}</span>}
             </div>
 
-            <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
                 <form key={formVersion} className="min-w-0 space-y-4" onSubmit={e => { e.preventDefault(); save(); }} noValidate>
                     {type === "sourcesystems" ? sourceSections : type === "targetsystems" ? targetSections : hostGroupSections}
                     <button type="submit" hidden />
@@ -1401,39 +1401,39 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
 
                 {/* Summary rail */}
                 <aside className="space-y-4 lg:sticky lg:top-16">
-                    <div className="sg-card sg-ring-gradient overflow-hidden p-3.5">
+                    <div className="sg-card sg-ring-gradient overflow-hidden p-5">
                         <p className="sg-eyebrow">Live preview</p>
                         <ol className="relative mt-4 space-y-4">
                             <span className="absolute bottom-3 left-[9px] top-3 w-px bg-gradient-to-b from-teal-400 via-cyan-400 to-violet-400 opacity-60" />
                             {flow.map((s, i) => (
-                                <li key={i} className="relative flex gap-3">
+                                <li key={i} className="relative flex gap-4">
                                     <span className={`relative z-10 mt-0.5 h-[19px] w-[19px] shrink-0 rounded-full border-2 ${i === 1 ? "border-teal-400 bg-teal-400/20" : "border-slate-300 bg-white dark:border-white/20 dark:bg-slate-900"}`} />
                                     <div className="min-w-0">
-                                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">{s.k}</p>
-                                        <p className="break-all font-mono text-[12.5px] text-slate-800 dark:text-slate-100">{s.v}</p>
+                                        <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-slate-400">{s.k}</p>
+                                        <p className="break-all font-mono text-xs text-slate-800 dark:text-slate-100">{s.v}</p>
                                     </div>
                                 </li>
                             ))}
                         </ol>
                     </div>
 
-                    <div className="sg-card p-3.5">
+                    <div className="sg-card p-5">
                         <p className="sg-eyebrow">Ready to save</p>
                         {errorCount === 0 ? (
-                            <p className="mt-3 flex items-center gap-2 text-[13px] font-medium text-emerald-600 dark:text-emerald-300"><FiCheck /> All required fields are filled.</p>
+                            <p className="mt-4 flex items-center gap-2 text-sm font-medium text-emerald-600 dark:text-emerald-300"><FiCheck /> All required fields are filled.</p>
                         ) : (
-                            <ul className="mt-3 space-y-2">
+                            <ul className="mt-4 space-y-2">
                                 {Object.entries(errors).map(([k, m]) => (
                                     <li key={k}>
                                         <button type="button" onClick={() => { setShowErrors(true); document.getElementById(`f-${k === "basePath" ? "base" : k === "hostGroupId" ? "hg" : k === "groupId" ? "group" : k === "asyncEngine" ? "engine" : k === "loadFactor" ? "lf" : k === "priority" ? "prio" : k}`)?.focus(); }}
-                                            className="flex w-full items-start gap-2 rounded-lg text-left text-[12.5px] text-amber-700 hover:underline dark:text-amber-300">
+                                            className="flex w-full items-start gap-2 rounded-lg text-left text-xs text-amber-700 hover:underline dark:text-amber-300">
                                             <FiAlertCircle className="mt-0.5 shrink-0" /> {m}
                                         </button>
                                     </li>
                                 ))}
                             </ul>
                         )}
-                        <p className="mt-4 border-t border-slate-200 pt-3 text-[11.5px] text-slate-500 dark:border-white/[0.06] dark:text-slate-400">
+                        <p className="mt-4 border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-white/[0.06] dark:text-slate-400">
                             Press <span className="sg-kbd">⌘</span> <span className="sg-kbd">S</span> to save from anywhere on the page.
                         </p>
                     </div>
@@ -1443,29 +1443,29 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             {/* Sticky action bar */}
             <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/80 backdrop-blur-xl dark:border-white/[0.06] dark:bg-slate-950/70 md:left-[var(--sg-sidebar,0px)]"
                 style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
-                <div className="mx-auto flex h-12 max-w-[1920px] items-center gap-3 px-3 sm:px-4">
+                <div className="mx-auto flex h-12 max-w-[1920px] items-center gap-4 px-4 sm:px-5">
                     <AnimatePresence mode="wait" initial={false}>
                         {dirty ? (
                             <motion.span key="dirty" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
-                                className="flex items-center gap-2 text-[13px] font-medium text-amber-600 dark:text-amber-300">
+                                className="flex items-center gap-2 text-sm font-medium text-amber-600 dark:text-amber-300">
                                 <span className="h-2 w-2 rounded-full bg-amber-400" /> Unsaved changes
                             </motion.span>
                         ) : (
                             <motion.span key="clean" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
-                                className="text-[13px] text-slate-500 dark:text-slate-400">
+                                className="text-sm text-slate-500 dark:text-slate-400">
                                 {isNew ? "Fill in the required fields to create it." : "No changes yet."}
                             </motion.span>
                         )}
                     </AnimatePresence>
                     <div className="ml-auto flex items-center gap-2">
                         {dirty && !isNew && (
-                            <button type="button" onClick={discard} className="inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5">
+                            <button type="button" onClick={discard} className="inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5">
                                 <FiRotateCcw /> Discard
                             </button>
                         )}
-                        <RouterLink to="/home" className="hidden h-10 items-center rounded-xl px-3.5 text-[13px] font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5 sm:inline-flex">Cancel</RouterLink>
+                        <RouterLink to="/home" className="hidden h-10 items-center rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5 sm:inline-flex">Cancel</RouterLink>
                         <button type="button" onClick={save} disabled={saving || (!dirty && !isNew)}
-                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-3.5 text-[13.5px] font-semibold text-slate-950 shadow-glow transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
+                            className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950 shadow-glow transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
                             {saving ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-950/30 border-t-slate-950" /> : <FiCheck />}
                             {isNew ? `Create ${meta.noun.toLowerCase()}` : "Save changes"}
                         </button>

@@ -76,12 +76,12 @@ export default function DnsRecords({ records, busy, error, setupHint, onSetup, o
         <input value={f[k] || ""} onChange={e => set(k, e.target.value)} placeholder={placeholder} className={`${inputCls} ${extra}`} />;
 
     return (
-        <div className="space-y-3">
+        <div className="space-y-4">
             <Card title="Add record" description={setupHint ? undefined : HELP[type]}>
                 {setupHint && (
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3.5 text-[13px] text-amber-800 dark:text-amber-200">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
                         <span>{setupHint}</span>
-                        <button type="button" onClick={onSetup} className="rounded-lg border border-amber-500/40 px-3 py-1.5 text-[12.5px] font-semibold hover:bg-amber-500/10">Open Server settings</button>
+                        <button type="button" onClick={onSetup} className="rounded-lg border border-amber-500/40 px-3 py-2 text-xs font-semibold hover:bg-amber-500/10">Open Server settings</button>
                     </div>
                 )}
                 <fieldset disabled={!!setupHint} className={setupHint ? "opacity-50" : ""}>
@@ -130,10 +130,10 @@ export default function DnsRecords({ records, busy, error, setupHint, onSetup, o
                     {!["MX", "SRV", "CAA"].includes(type) &&
                         <div className="sm:col-span-6"><Field label="Value">{input("value", VALUE_PLACEHOLDER[type] || "")}</Field></div>}
                 </div>
-                {error && <p className="mt-3 text-[12.5px] text-rose-500 dark:text-rose-300">{error}</p>}
+                {error && <p className="mt-4 text-xs text-rose-500 dark:text-rose-300">{error}</p>}
                 <div className="mt-4 flex justify-end">
                     <button type="button" onClick={save} disabled={!!setupHint || busy || !name || !ready(type, f)}
-                        className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[13px] font-semibold text-slate-950 shadow-glow hover:brightness-110 disabled:opacity-50">
+                        className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950 shadow-glow hover:brightness-110 disabled:opacity-50">
                         <FiPlus /> Add record
                     </button>
                 </div>
@@ -143,21 +143,21 @@ export default function DnsRecords({ records, busy, error, setupHint, onSetup, o
             <Card title="Records" description={`${records.length} record${records.length === 1 ? "" : "s"}, replicated to every node.`}
                 right={<div className="relative"><FiSearch className="pointer-events-none absolute left-3 top-3 text-slate-400" />
                     <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search" className={`${inputCls} pl-9`} /></div>}>
-                <div className="mb-4 flex flex-wrap gap-1.5">
+                <div className="mb-4 flex flex-wrap gap-2">
                     {["ALL", ...RECORD_TYPES.filter(t => counts[t])].map(t => (
                         <button key={t} type="button" onClick={() => setFilter(t)}
-                            className={`rounded-full border px-3 py-1 text-[12px] font-semibold ${filter === t ? "border-teal-400 bg-teal-400/15 text-teal-700 dark:text-teal-300" : "border-slate-200 text-slate-500 dark:border-white/10 dark:text-slate-400"}`}>
+                            className={`rounded-full border px-3 py-1 text-xs font-semibold ${filter === t ? "border-teal-400 bg-teal-400/15 text-teal-700 dark:text-teal-300" : "border-slate-200 text-slate-500 dark:border-white/10 dark:text-slate-400"}`}>
                             {t}{t !== "ALL" && <span className="ml-1 opacity-60">{counts[t]}</span>}
                         </button>
                     ))}
                 </div>
                 {shown.length === 0 ? (
-                    <p className="py-5 text-center text-[13px] text-slate-400">{records.length ? "No records match." : "No records yet. Add one above."}</p>
+                    <p className="py-5 text-center text-sm text-slate-400">{records.length ? "No records match." : "No records yet. Add one above."}</p>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="min-w-full text-left text-[13px]">
+                        <table className="min-w-full text-left text-sm">
                             <thead>
-                                <tr className="text-[11px] uppercase tracking-wider text-slate-400">
+                                <tr className="text-2xs uppercase tracking-wider text-slate-400">
                                     <th className="py-2 pr-4 font-medium">Type</th><th className="py-2 pr-4 font-medium">Name</th>
                                     <th className="py-2 pr-4 font-medium">Value</th><th className="py-2 pr-4 font-medium">TTL</th><th />
                                 </tr>
@@ -165,11 +165,11 @@ export default function DnsRecords({ records, busy, error, setupHint, onSetup, o
                             <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                                 {shown.map(r => (
                                     <tr key={r.id} className="text-slate-700 dark:text-slate-300">
-                                        <td className="py-2.5 pr-4"><Pill tone="info">{String(r.type).toUpperCase()}</Pill></td>
-                                        <td className="py-2.5 pr-4 font-medium text-slate-900 dark:text-white">{r.name}</td>
-                                        <td className="max-w-[28rem] truncate py-2.5 pr-4 font-mono text-[12px]" title={r.ip}>{r.ip}</td>
-                                        <td className="py-2.5 pr-4 font-mono text-[12px] text-slate-500">{r.ttl}s</td>
-                                        <td className="py-2.5 text-right">
+                                        <td className="py-2 pr-4"><Pill tone="info">{String(r.type).toUpperCase()}</Pill></td>
+                                        <td className="py-2 pr-4 font-medium text-slate-900 dark:text-white">{r.name}</td>
+                                        <td className="max-w-[28rem] truncate py-2 pr-4 font-mono text-xs" title={r.ip}>{r.ip}</td>
+                                        <td className="py-2 pr-4 font-mono text-xs text-slate-500">{r.ttl}s</td>
+                                        <td className="py-2 text-right">
                                             <button type="button" aria-label={`Delete ${r.name}`} onClick={() => onDelete(r.id)} disabled={busy}
                                                 className="rounded-lg p-2 text-slate-400 hover:bg-rose-500/10 hover:text-rose-500"><FiTrash2 /></button>
                                         </td>

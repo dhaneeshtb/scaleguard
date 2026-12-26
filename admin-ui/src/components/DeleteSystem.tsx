@@ -46,13 +46,13 @@ export default function DeleteSystem({ source, id, onUpdate = () => { }, buttonT
                             <div className="w-14 h-14 rounded-full bg-red-500/10 flex items-center justify-center mb-4">
                                 <FaExclamationTriangle className="text-red-500 text-xl" />
                             </div>
-                            <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-1">
+                            <h3 className="text-base font-bold text-slate-800 dark:text-white mb-1">
                                 Confirm Deletion
                             </h3>
                             <p className="text-sm text-slate-500 dark:text-slate-400">
                                 Are you sure you want to delete this <span className="font-semibold text-slate-700 dark:text-slate-300">{source}</span>?
                             </p>
-                            <p className="text-[11px] text-slate-400 dark:text-slate-500 font-mono mt-2 break-all max-w-xs">
+                            <p className="text-2xs text-slate-400 dark:text-slate-500 font-mono mt-2 break-all max-w-xs">
                                 {id}
                             </p>
                         </div>

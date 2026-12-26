@@ -99,12 +99,12 @@ export default function QuickMapping({ onMappingComplete }) {
                             backgroundSize: '20px 20px'
                         }}></div>
                         <div className="relative px-5 py-2">
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-4">
                                 <div className="p-2 bg-white/15 rounded-xl">
                                     <FaLink className="text-white text-sm" />
                                 </div>
                                 <div>
-                                    <h3 className="text-lg font-bold text-white">Quick Mapping</h3>
+                                    <h3 className="text-base font-bold text-white">Quick Mapping</h3>
                                     <p className="text-xs text-white/60">Create source-to-target routing in one step</p>
                                 </div>
                             </div>
@@ -116,7 +116,7 @@ export default function QuickMapping({ onMappingComplete }) {
                         {cert ? <CertificateSteps cert={cert} /> :
                         <VStack spacing={5} align="stretch">
                             {/* System Name */}
-                            <div className="space-y-1.5">
+                            <div className="space-y-2">
                                 <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
                                     System Name <span className="text-red-400 text-xs">*</span>
                                 </label>
@@ -128,11 +128,11 @@ export default function QuickMapping({ onMappingComplete }) {
                                     className="!bg-slate-50 dark:!bg-slate-800"
                                     _focus={{ borderColor: "teal.500", boxShadow: "0 0 0 1px var(--chakra-colors-teal-500)" }}
                                 />
-                                <p className="text-[11px] text-slate-400 pl-1">A unique identifier for this mapping</p>
+                                <p className="text-2xs text-slate-400 pl-1">A unique identifier for this mapping</p>
                             </div>
 
                             {/* Source URL */}
-                            <div className="space-y-1.5">
+                            <div className="space-y-2">
                                 <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
                                     Source URL <span className="text-red-400 text-xs">*</span>
                                 </label>
@@ -144,7 +144,7 @@ export default function QuickMapping({ onMappingComplete }) {
                                     className="!bg-slate-50 dark:!bg-slate-800"
                                     _focus={{ borderColor: "teal.500", boxShadow: "0 0 0 1px var(--chakra-colors-teal-500)" }}
                                 />
-                                <p className="text-[11px] text-slate-400 pl-1">The incoming source system URL</p>
+                                <p className="text-2xs text-slate-400 pl-1">The incoming source system URL</p>
                             </div>
 
                             <div className="flex gap-2" role="radiogroup" aria-label="Target type">
@@ -159,7 +159,7 @@ export default function QuickMapping({ onMappingComplete }) {
                                         <option value="">Choose a function…</option>
                                         {functions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
                                     </select>
-                                    <p className="text-[11px] text-slate-400 pl-1">Define functions under Platform → Cloud functions. No backend is needed.</p>
+                                    <p className="text-2xs text-slate-400 pl-1">Define functions under Platform → Cloud functions. No backend is needed.</p>
                                 </div>
                             )}
 
@@ -183,7 +183,7 @@ export default function QuickMapping({ onMappingComplete }) {
                                 {targets.map((target, index) => (
                                     <HStack key={index}>
                                         <div className="w-6 h-6 rounded-full bg-teal-500/10 flex items-center justify-center flex-shrink-0">
-                                            <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400">{index + 1}</span>
+                                            <span className="text-2xs font-bold text-teal-600 dark:text-teal-400">{index + 1}</span>
                                         </div>
                                         <Input
                                             placeholder="http://192.168.1.10:8080"
@@ -267,7 +267,7 @@ function CertificateSteps({ cert }: { cert: { host: string; state: string; messa
                     const done = cert.state === "issued" || i < at;
                     const current = i === at && !done;
                     return (
-                        <li key={s.key} className="flex items-center gap-3 text-sm">
+                        <li key={s.key} className="flex items-center gap-4 text-sm">
                             <span className={"flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold " +
                                 (done ? "bg-emerald-500 text-white" : current && failed ? "bg-red-500 text-white" : current ? "bg-teal-500 text-white animate-pulse" : "bg-slate-200 text-slate-500 dark:bg-slate-700")}>
                                 {done ? "✓" : current && failed ? "!" : i + 1}
@@ -277,7 +277,7 @@ function CertificateSteps({ cert }: { cert: { host: string; state: string; messa
                     );
                 })}
             </ol>
-            <div role="status" className={"rounded-xl p-3 text-sm " + (failed ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"
+            <div role="status" className={"rounded-xl p-4 text-sm " + (failed ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"
                 : cert.state === "issued" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
                 : "bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300")}>
                 {cert.message}

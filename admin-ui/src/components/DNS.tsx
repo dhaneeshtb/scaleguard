@@ -70,47 +70,47 @@ export default function DNS() {
                 actions={status && <>
                     {state}
                     <button type="button" onClick={toggleServer} disabled={busy}
-                        className={`h-10 rounded-xl px-4 text-[13px] font-semibold text-white disabled:opacity-60 ${status.enabled ? "bg-rose-500 hover:bg-rose-600" : "bg-emerald-500 hover:bg-emerald-600"}`}>
+                        className={`h-10 rounded-xl px-4 text-sm font-semibold text-white disabled:opacity-60 ${status.enabled ? "bg-rose-500 hover:bg-rose-600" : "bg-emerald-500 hover:bg-emerald-600"}`}>
                         {status.enabled ? "Stop DNS server" : "Start DNS server"}
                     </button>
                 </>} />
 
-            <div role="tablist" className="mb-3 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-white/10">
+            <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-white/10">
                 {TABS.map(([id, label]) => (
                     <button key={id} role="tab" aria-selected={tab === id} type="button" onClick={() => setTab(id)}
-                        className={`-mb-px whitespace-nowrap border-b-2 px-3 py-1.5 text-[13px] font-medium ${tab === id ? "border-teal-400 text-slate-900 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400"}`}>
-                        {label}{id === "records" && <span className="ml-1.5 text-[11px] opacity-60">{records.length}</span>}
+                        className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${tab === id ? "border-teal-400 text-slate-900 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400"}`}>
+                        {label}{id === "records" && <span className="ml-1.5 text-2xs opacity-60">{records.length}</span>}
                     </button>
                 ))}
             </div>
 
-            {error && tab !== "records" && <p className="mb-4 text-[12.5px] text-rose-500 dark:text-rose-300">{error}</p>}
+            {error && tab !== "records" && <p className="mb-4 text-xs text-rose-500 dark:text-rose-300">{error}</p>}
 
             {tab === "records" && <DnsRecords records={records} busy={busy} error={error} setupHint={status && !status.setup ? status.setupHint : undefined} onSetup={() => setTab("settings")} onAdd={addRecord} onDelete={deleteRecord} />}
 
             {tab === "settings" && (
-                <div className="space-y-3 pb-16">
+                <div className="space-y-4 pb-16">
                     <DnsSettings onSaved={load} />
                     <DnsZones domains={domains} busy={busy} setupHint={status && !status.setup ? status.setupHint : undefined}
                         onAdd={addDomain} onDelete={deleteRecord} onTest={d => { setTestDomain(d); runTest(d); }} />
                     <Card title="Test your setup" description="Test everything checks the server, name servers, forwarders, cluster nodes and every domain above. Or test one domain.">
                         <div className="flex flex-wrap gap-2">
                             <button type="button" onClick={() => runTest()} disabled={testing}
-                                className="h-10 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-3.5 text-[13px] font-semibold text-slate-950 disabled:opacity-50">{testing ? "Testing…" : "Test everything"}</button>
+                                className="h-10 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950 disabled:opacity-50">{testing ? "Testing…" : "Test everything"}</button>
                             <input value={testDomain} onChange={e => setTestDomain(e.target.value)} className={`${inputCls} max-w-xs`} placeholder="one domain, e.g. app.example.com" aria-label="Domain to test" />
                             <button type="button" onClick={() => runTest(testDomain.trim())} disabled={testing || !testDomain.trim()}
-                                className="h-10 rounded-xl border border-slate-200 px-4 text-[13px] font-semibold text-slate-700 disabled:opacity-50 dark:border-white/10 dark:text-slate-200">Test domain</button>
+                                className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 disabled:opacity-50 dark:border-white/10 dark:text-slate-200">Test domain</button>
                         </div>
                         {testResult && (
                             <div className="mt-4 space-y-4">
                                 <Pill tone={testResult.ok ? "good" : "bad"}>{testResult.ok ? "Everything is configured" : "Needs attention"}</Pill>
                                 {sections.map(sec => (
                                     <div key={sec.title} className="space-y-2">
-                                        <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-800 dark:text-slate-100">{sec.title}<Pill tone={sec.ok ? "good" : "bad"}>{sec.ok ? "OK" : "Failing"}</Pill></div>
+                                        <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">{sec.title}<Pill tone={sec.ok ? "good" : "bad"}>{sec.ok ? "OK" : "Failing"}</Pill></div>
                                         {sec.checks.map((c: any, i: number) => (
-                                            <div key={i} className="flex gap-2 text-[13px]">
+                                            <div key={i} className="flex gap-2 text-sm">
                                                 <span className={c.ok ? "text-emerald-500" : "text-rose-500"}>{c.ok ? "✓" : "✗"}</span>
-                                                <span className="text-slate-700 dark:text-slate-300">{c.name}<span className="block text-[12px] text-slate-400">{c.detail}</span></span>
+                                                <span className="text-slate-700 dark:text-slate-300">{c.name}<span className="block text-xs text-slate-400">{c.detail}</span></span>
                                             </div>
                                         ))}
                                     </div>
@@ -120,10 +120,10 @@ export default function DNS() {
                     </Card>
                     {steps && (
                         <Card title="Next steps" description="For the first domain that needs attention.">
-                            <ol className="space-y-1.5 text-[13px] text-slate-600 dark:text-slate-300">
+                            <ol className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
                                 {steps.map((t: string, i: number) => <li key={i}>{t}</li>)}
                             </ol>
-                            <button type="button" onClick={() => setTab("guide")} className="mt-3 text-[13px] font-semibold text-teal-600 hover:underline dark:text-teal-300">Open the full setup guide</button>
+                            <button type="button" onClick={() => setTab("guide")} className="mt-4 text-sm font-semibold text-teal-600 hover:underline dark:text-teal-300">Open the full setup guide</button>
                         </Card>
                     )}
                 </div>

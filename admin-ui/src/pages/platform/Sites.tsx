@@ -27,10 +27,10 @@ const urlOf = (r: Site["routes"][0]) => {
     const https = r.scheme === "https", std = r.port === (https ? "443" : "80") || r.host.includes(":");
     return `${https ? "https" : "http"}://${r.host}${std ? "" : ":" + r.port}${r.path || "/"}`;
 };
-const primary = "inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[13px] font-semibold text-slate-950 hover:brightness-110 disabled:opacity-50";
-const secondary = "inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 text-[13px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5";
-const small = "inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-500 hover:text-teal-600 dark:hover:text-teal-300";
-const note = "rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-[12.5px] leading-relaxed text-amber-800 dark:text-amber-200";
+const primary = "inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950 hover:brightness-110 disabled:opacity-50";
+const secondary = "inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5";
+const small = "inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-teal-600 dark:hover:text-teal-300";
+const note = "rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs leading-relaxed text-amber-800 dark:text-amber-200";
 const STATE_KEY = "sg-github-state";
 const randomHex = () => Array.from(window.crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, "0")).join("");
 const subdomainOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 63).replace(/^-+|-+$/g, "");
@@ -130,41 +130,41 @@ export default function Sites() {
             {(creating || id) && <button type="button" onClick={() => setParams({})} className={`${small} mb-4`}><FiArrowLeft /> All sites</button>}
 
             {!data.github.connected && !creating && !site && (
-                <Card title="Connect GitHub" icon={FiGithub} description="GitHub asks you to create a private app that belongs to you, then which repositories it may use. You do this once." className="mb-3">
-                    <div className="flex flex-wrap items-end gap-3">
+                <Card title="Connect GitHub" icon={FiGithub} description="GitHub asks you to create a private app that belongs to you, then which repositories it may use. You do this once." className="mb-4">
+                    <div className="flex flex-wrap items-end gap-4">
                         <button type="button" onClick={connect} disabled={connecting} className={primary}><FiGithub /> {connecting ? "Opening GitHub…" : "Connect GitHub"}</button>
-                        <details className="text-[12.5px] text-slate-500">
+                        <details className="text-xs text-slate-500">
                             <summary className="cursor-pointer select-none">The repositories belong to an organization</summary>
                             <div className="mt-2 w-64"><input aria-label="Organization name" value={org} onChange={e => setOrg(e.target.value)} placeholder="organization name" className={inputCls} /></div>
                         </details>
                     </div>
-                    <p className="mt-4 text-[12px] leading-relaxed text-slate-500">The app may read and write code, because ScaleGuard adds a small workflow file to repositories that need a build. The build runs on GitHub, never on this server.</p>
+                    <p className="mt-4 text-xs leading-relaxed text-slate-500">The app may read and write code, because ScaleGuard adds a small workflow file to repositories that need a build. The build runs on GitHub, never on this server.</p>
                 </Card>
             )}
 
             {creating ? <NewSite data={data} api={api} host={host} headers={headers} fail={fail} setUpS3={() => { setParams({}); setShowS3(true); }}
                 done={s => { load().catch(() => { }); setParams({ id: s }); }} />
                 : site ? <SiteDetail key={site.id} site={site} data={data} api={api} host={host} headers={headers} load={load} fail={fail} setAsk={setAsk} close={() => setParams({})} />
-                    : id ? <p className="text-[13px] text-slate-500">This site no longer exists.</p> : (
+                    : id ? <p className="text-sm text-slate-500">This site no longer exists.</p> : (
                         <>
                             {(data.github.connected || data.sites.length > 0) && <Card title="Your sites" icon={FiLayout}>
-                                {data.sites.length === 0 && <p className="text-[13px] text-slate-500">No sites yet. Press <b>New site</b> and upload a zip or choose a repository.</p>}
+                                {data.sites.length === 0 && <p className="text-sm text-slate-500">No sites yet. Press <b>New site</b> and upload a zip or choose a repository.</p>}
                                 <div className="divide-y divide-slate-200 dark:divide-white/10">
                                     {data.sites.map(s => (
-                                        <button key={s.id} type="button" onClick={() => setParams({ id: s.id })} className="flex w-full flex-wrap items-center justify-between gap-3 py-2 text-left">
+                                        <button key={s.id} type="button" onClick={() => setParams({ id: s.id })} className="flex w-full flex-wrap items-center justify-between gap-4 py-2 text-left">
                                             <span className="min-w-0">
-                                                <span className="block truncate text-[14px] font-semibold text-slate-900 dark:text-white">{s.name}</span>
-                                                <span className="block truncate text-[12px] text-slate-500">{s.routes[0] ? urlOf(s.routes[0]) : "No address yet"} · {s.repo ? `${s.repo} · ${s.branch}` : "Uploaded"}</span>
+                                                <span className="block truncate text-base font-semibold text-slate-900 dark:text-white">{s.name}</span>
+                                                <span className="block truncate text-xs text-slate-500">{s.routes[0] ? urlOf(s.routes[0]) : "No address yet"} · {s.repo ? `${s.repo} · ${s.branch}` : "Uploaded"}</span>
                                             </span>
                                             <span className="flex shrink-0 items-center gap-2"><SiteStatus site={s} /><Pill tone="muted">{s.storage === "s3" ? "S3" : "This server"}</Pill></span>
                                         </button>
                                     ))}
                                 </div>
                             </Card>}
-                            <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                            <div className="mt-4 grid gap-4 lg:grid-cols-2">
                                 {data.github.connected && <Card title="GitHub" icon={FiGithub} right={<button type="button" onClick={disconnect} className={small}>Disconnect</button>}>
-                                    <p className="text-[13px] text-slate-600 dark:text-slate-300">Connected to <b>{data.github.owner}</b>. {data.github.webhook ? "GitHub announces each push, and ScaleGuard also checks every minute." : "ScaleGuard checks for new pushes every minute."}</p>
-                                    <a href={`${data.github.url}/installations/new`} target="_blank" rel="noreferrer" className={`${small} mt-3`}><FiExternalLink /> Choose repositories on GitHub</a>
+                                    <p className="text-sm text-slate-600 dark:text-slate-300">Connected to <b>{data.github.owner}</b>. {data.github.webhook ? "GitHub announces each push, and ScaleGuard also checks every minute." : "ScaleGuard checks for new pushes every minute."}</p>
+                                    <a href={`${data.github.url}/installations/new`} target="_blank" rel="noreferrer" className={`${small} mt-4`}><FiExternalLink /> Choose repositories on GitHub</a>
                                 </Card>}
                                 <S3Card s3={data.s3} open={showS3} setOpen={setShowS3} api={api} setData={setData} fail={fail} />
                             </div>
@@ -238,11 +238,11 @@ const CLUSTER_NOTE = <p className={note}>This gateway is a cluster. Files kept o
 
 function ZipPicker({ file, onPick, disabled }: { file: File | null; onPick: (f: File) => void; disabled?: boolean }) {
     return (
-        <label className={`flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 px-4 py-4 text-center text-[13px] text-slate-600 focus-within:border-teal-400 dark:border-white/15 dark:text-slate-300 ${disabled ? "opacity-60" : "cursor-pointer hover:border-teal-400/60"}`}
+        <label className={`flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 px-4 py-4 text-center text-sm text-slate-600 focus-within:border-teal-400 dark:border-white/15 dark:text-slate-300 ${disabled ? "opacity-60" : "cursor-pointer hover:border-teal-400/60"}`}
             onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f && !disabled) onPick(f); }}>
-            <FiUploadCloud className="text-[20px] text-teal-500" aria-hidden />
+            <FiUploadCloud className="text-xl text-teal-500" aria-hidden />
             <span className="font-semibold">{file ? `${file.name} (${size(file.size)})` : "Choose a zip"}</span>
-            <span className="text-[12px] text-slate-500">or drop it here. It needs an index.html at the top.</span>
+            <span className="text-xs text-slate-500">or drop it here. It needs an index.html at the top.</span>
             <input type="file" aria-label="Zip of the site" accept=".zip,application/zip" disabled={disabled} className="sr-only" onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onPick(f); }} />
         </label>
     );
@@ -280,12 +280,12 @@ function UploadedSite({ data, api, fail, done, setUpS3 }: NewSiteProps) {
         }
     };
     return (
-        <div className="space-y-3">
+        <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Name" htmlFor="site-name"><input id="site-name" value={d.name} onChange={e => set({ name: e.target.value })} placeholder="shop" className={inputCls} /></Field>
                 {data.domain ? <Field label="Address" htmlFor="site-sub" hint="You can add your own domain later.">
-                    <div className="flex items-center gap-2"><input id="site-sub" value={subdomain} onChange={e => setSub(e.target.value)} placeholder="shop" className={inputCls} /><span className="shrink-0 text-[13px] text-slate-500">.{data.domain}</span></div>
-                </Field> : <Field label="Address"><p className="text-[13px] text-slate-500">Set the system hostname (System, top right) to get an address automatically. You can also add one after uploading.</p></Field>}
+                    <div className="flex items-center gap-2"><input id="site-sub" value={subdomain} onChange={e => setSub(e.target.value)} placeholder="shop" className={inputCls} /><span className="shrink-0 text-sm text-slate-500">.{data.domain}</span></div>
+                </Field> : <Field label="Address"><p className="text-sm text-slate-500">Set the system hostname (System, top right) to get an address automatically. You can also add one after uploading.</p></Field>}
             </div>
             {data.domain && <DomainNote domain={data.domain} api={api} />}
             <ZipPicker file={file} disabled={percent !== null} onPick={f => { setFile(f); if (!d.name) set({ name: f.name.replace(/\.zip$/i, "") }); }} />
@@ -339,7 +339,7 @@ function GitHubSite({ data, api, host, headers, fail, done, setUpS3 }: NewSitePr
     };
 
     return (
-            <div className="space-y-3">
+            <div className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Repository" htmlFor="site-repo" hint={repos && !repos.length ? <>No repositories yet. <a className="underline" target="_blank" rel="noreferrer" href={`${data.github.url}/installations/new`}>Choose them on GitHub</a>, then reload.</>
                         : <a className="underline" target="_blank" rel="noreferrer" href={`${data.github.url}/installations/new`}>Missing one? Give the app access to it.</a>}>
@@ -360,8 +360,8 @@ function GitHubSite({ data, api, host, headers, fail, done, setUpS3 }: NewSitePr
                     <StorageField d={d} set={set} data={data} setUpS3={setUpS3} />
                 </div>
                 {data.clustered && d.storage === "local" && CLUSTER_NOTE}
-                {looking && <p className="text-[13px] text-slate-500">Looking at the repository…</p>}
-                {found && <p className="text-[13px] text-slate-600 dark:text-slate-300">Detected: <b>{found.framework}</b>. Check the settings below.</p>}
+                {looking && <p className="text-sm text-slate-500">Looking at the repository…</p>}
+                {found && <p className="text-sm text-slate-600 dark:text-slate-300">Detected: <b>{found.framework}</b>. Check the settings below.</p>}
                 {found?.note && <p className={note}>{found.note}</p>}
                 {d.repo && !looking && <BuildFields d={d} set={set} />}
                 <button type="button" onClick={create} disabled={saving || looking || !d.repo || !d.name.trim()} className={primary}>{saving ? "Creating…" : "Deploy"}</button>
@@ -414,19 +414,19 @@ function SiteDetail({ site, data, api, host, headers, load, fail, setAsk, close 
     });
 
     return (
-        <div className="space-y-3">
+        <div className="space-y-4">
             {site.error && <p className={note}><FiAlertTriangle className="mr-1.5 inline" />{site.error}</p>}
             <Card title={site.name} icon={FiLayout} description={site.repo ? `${site.repo} · ${site.branch}` : "Uploaded as a zip"} right={<span className="flex items-center gap-2"><SiteStatus site={site} /></span>}>
                 <div className="space-y-2">
-                    {site.routes.map(r => <p key={r.sourceId} className="flex items-center justify-between gap-3 text-[13.5px]">
-                        <a href={urlOf(r)} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1.5 truncate font-semibold text-teal-700 underline dark:text-teal-300">{urlOf(r)} <FiExternalLink /></a>
+                    {site.routes.map(r => <p key={r.sourceId} className="flex items-center justify-between gap-4 text-sm">
+                        <a href={urlOf(r)} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-2 truncate font-semibold text-teal-700 underline dark:text-teal-300">{urlOf(r)} <FiExternalLink /></a>
                         <Link to={`/managehost/sourcesystems/${r.sourceId}`} className={small}>Route settings</Link>
                     </p>)}
-                    {!site.routes.length && <p className="text-[13px] text-slate-500">No address yet, so nobody can open this site.</p>}
+                    {!site.routes.length && <p className="text-sm text-slate-500">No address yet, so nobody can open this site.</p>}
                     {suggested && <button type="button" className={secondary} onClick={() => act(() => api("post", `/${site.id}/address`, { subdomain: suggested }), "Address added", "Couldn't add the address")}><FiPlus /> Use {suggested}.{data.domain}</button>}
                     {data.domain && <DomainNote domain={data.domain} api={api} />}
                 </div>
-                <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
                     <Field label="Add an address" htmlFor="site-add">
                         <div className="flex gap-2"><input id="site-add" value={address} onChange={e => setAddress(e.target.value)} placeholder="https://shop.example.com" className={inputCls} />
                             <button type="button" onClick={addAddress} disabled={!address.trim()} className={secondary}>Add</button></div>
@@ -443,17 +443,17 @@ function SiteDetail({ site, data, api, host, headers, load, fail, setAsk, close 
 
             <Card title="Deploys" icon={FiRefreshCw} description="The last 10 good ones are kept."
                 right={site.repo && data.github.connected && <button type="button" onClick={() => act(() => api("post", `/${site.id}/deploy`), site.build ? "Build requested on GitHub" : "Deploying again", "Couldn't deploy")} className={small}><FiRefreshCw /> Deploy again</button>}>
-                {!site.repo && <div className="mb-4">{percent === null ? <ZipPicker file={null} onPick={newVersion} /> : <p role="status" className="text-[13px] text-slate-500">Uploading {percent}%</p>}</div>}
-                {!site.deploys.length && <p className="text-[13px] text-slate-500">{!site.repo ? "Nothing uploaded yet." : site.build ? "Waiting for GitHub to start the first build…" : "Fetching the first version…"}</p>}
+                {!site.repo && <div className="mb-4">{percent === null ? <ZipPicker file={null} onPick={newVersion} /> : <p role="status" className="text-sm text-slate-500">Uploading {percent}%</p>}</div>}
+                {!site.deploys.length && <p className="text-sm text-slate-500">{!site.repo ? "Nothing uploaded yet." : site.build ? "Waiting for GitHub to start the first build…" : "Fetching the first version…"}</p>}
                 <div className="divide-y divide-slate-200 dark:divide-white/10">
                     {site.deploys.map(p => (
-                        <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                        <div key={p.id} className="flex flex-wrap items-center justify-between gap-4 py-2">
                             <div className="min-w-0">
-                                <p className="truncate text-[13.5px] font-medium text-slate-900 dark:text-white">{p.sha && <span className="mr-2 font-mono text-[12px] text-slate-500">{p.sha.slice(0, 7)}</span>}{p.message}</p>
-                                <p className="text-[12px] text-slate-500">{ago(p.at)}{p.files ? ` · ${fmt(p.files)} files, ${size(p.bytes)}` : ""}</p>
-                                {p.error && <p className="mt-0.5 text-[12px] text-rose-600 dark:text-rose-300">{p.error}</p>}
+                                <p className="truncate text-sm font-medium text-slate-900 dark:text-white">{p.sha && <span className="mr-2 font-mono text-xs text-slate-500">{p.sha.slice(0, 7)}</span>}{p.message}</p>
+                                <p className="text-xs text-slate-500">{ago(p.at)}{p.files ? ` · ${fmt(p.files)} files, ${size(p.bytes)}` : ""}</p>
+                                {p.error && <p className="mt-0.5 text-xs text-rose-600 dark:text-rose-300">{p.error}</p>}
                             </div>
-                            <div className="flex shrink-0 items-center gap-3">
+                            <div className="flex shrink-0 items-center gap-4">
                                 {p.runUrl && <a href={p.runUrl} target="_blank" rel="noreferrer" className={small}><FiExternalLink /> Build log</a>}
                                 {p.id !== site.live && p.status === "ready" && <button type="button" onClick={() => rollBack(p)} className={small}><FiRotateCcw /> Roll back</button>}
                                 {p.id === site.live ? <Pill tone="good">Live</Pill> : <Pill tone={STATUS[p.status]?.tone || "muted"}>{STATUS[p.status]?.label || p.status}</Pill>}
@@ -464,7 +464,7 @@ function SiteDetail({ site, data, api, host, headers, load, fail, setAsk, close 
             </Card>
 
             <Card title="Settings" icon={FiSettings} description={`Files are kept ${site.storage === "s3" ? "in S3" : "on this server"}. To move them, create the site again.`}
-                right={<button type="button" onClick={remove} className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-rose-600 dark:text-rose-300"><FiTrash2 /> Delete</button>}>
+                right={<button type="button" onClick={remove} className="inline-flex items-center gap-2 text-xs font-semibold text-rose-600 dark:text-rose-300"><FiTrash2 /> Delete</button>}>
                 <div className="mb-4 grid gap-4 sm:grid-cols-3">
                     <Field label="Name" htmlFor="site-name"><input id="site-name" value={d.name} onChange={e => set({ name: e.target.value })} className={inputCls} /></Field>
                     {site.repo && <>
@@ -493,7 +493,7 @@ function S3Card({ s3, open, setOpen, api, setData, fail }: { s3: S3; open: boole
     };
     return (
         <Card title="S3 storage" icon={FiDatabase} right={<button type="button" onClick={() => setOpen(!open)} className={small}>{open ? "Close" : s3.configured ? "Change" : "Set up"}</button>}>
-            {!open && <p className="text-[13px] text-slate-600 dark:text-slate-300">{s3.configured ? <>New sites can keep their files in the bucket <b>{s3.bucket}</b>.</> : "Optional. Keep site files in Amazon S3, Cloudflare R2, MinIO or another S3-compatible service."}</p>}
+            {!open && <p className="text-sm text-slate-600 dark:text-slate-300">{s3.configured ? <>New sites can keep their files in the bucket <b>{s3.bucket}</b>.</> : "Optional. Keep site files in Amazon S3, Cloudflare R2, MinIO or another S3-compatible service."}</p>}
             {open && <div className="space-y-4">
                 {input("bucket", "Bucket", "my-sites", "It can stay private; visitors never talk to S3.")}
                 {input("region", "Region", "us-east-1", "Use auto for Cloudflare R2.")}

@@ -88,7 +88,7 @@ export default function Firewall() {
         } finally { setSaving(false); }
     };
 
-    if (loadError) return <div className="sg-card mx-auto max-w-xl p-5 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{loadError}</p></div>;
+    if (loadError) return <div className="sg-card mx-auto max-w-xl p-5 text-center"><FiAlertTriangle className="mx-auto mb-4 text-xl text-amber-500" /><p className="text-base text-slate-700 dark:text-slate-200">{loadError}</p></div>;
     if (!view) return <div className="space-y-4">{[0, 1, 2].map(i => <div key={i} className="sg-card h-40 animate-pulse" />)}</div>;
 
     return (
@@ -96,16 +96,16 @@ export default function Firewall() {
             <PageHeader icon={FiShield} eyebrow="Protect" title="Web application firewall"
                 description="Inspects requests for SQL injection, cross-site scripting, path traversal, command injection and other common attacks before they reach your backends. Each route has its own policy." />
 
-            <div className="mb-3 grid grid-cols-3 gap-3">
+            <div className="mb-4 grid grid-cols-3 gap-4">
                 <Stat label="Requests inspected" value={fmt(view.stats.inspected)} />
                 <Stat label="Blocked" value={fmt(view.stats.blocked)} tone={view.stats.blocked ? "bad" : undefined} />
                 <Stat label="Logged only" value={fmt(view.stats.logged)} tone={view.stats.logged ? "warn" : undefined} />
             </div>
 
             {view.routes.length === 0 ? (
-                <Card><p className="text-[13px] text-slate-500">No routes yet. <RouterLink className="font-semibold text-teal-600 dark:text-teal-300" to="/managehost/sourcesystems/new">Add a source system</RouterLink> to protect it.</p></Card>
+                <Card><p className="text-sm text-slate-500">No routes yet. <RouterLink className="font-semibold text-teal-600 dark:text-teal-300" to="/managehost/sourcesystems/new">Add a source system</RouterLink> to protect it.</p></Card>
             ) : (
-                <div className="grid items-start gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">
+                <div className="grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
                     {/* Route list */}
                     <nav aria-label="Routes" className="sg-card p-2 lg:sticky lg:top-24">
                         <p className="sg-eyebrow px-3 pb-2 pt-2">Routes</p>
@@ -114,10 +114,10 @@ export default function Firewall() {
                             const active = r.id === routeId;
                             return (
                                 <button key={r.id} onClick={() => selectRoute(r.id)}
-                                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition-colors ${active ? "bg-teal-500/10 ring-1 ring-inset ring-teal-500/25" : "hover:bg-slate-100 dark:hover:bg-white/[0.03]"}`}>
+                                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition-colors ${active ? "bg-teal-500/10 ring-1 ring-inset ring-teal-500/25" : "hover:bg-slate-100 dark:hover:bg-white/[0.03]"}`}>
                                     <span className="min-w-0">
-                                        <span className="block truncate text-[13px] font-semibold text-slate-800 dark:text-slate-100">{r.name || r.host}</span>
-                                        <span className="block truncate font-mono text-[11px] text-slate-500">{r.host}</span>
+                                        <span className="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{r.name || r.host}</span>
+                                        <span className="block truncate font-mono text-2xs text-slate-500">{r.host}</span>
                                     </span>
                                     {!p.enabled ? <Pill tone="muted">Off</Pill> : p.mode === "detect" ? <Pill tone="warn">Detect</Pill> : p.mode === "anomaly" ? <Pill tone="good">Scoring</Pill> : <Pill tone="good">Blocking</Pill>}
                                 </button>
@@ -126,7 +126,7 @@ export default function Firewall() {
                     </nav>
 
                     {route && draft && (
-                        <div className="min-w-0 space-y-3">
+                        <div className="min-w-0 space-y-4">
                             <PolicyCard route={route} draft={draft} setDraft={setDraft} ruleSets={view.ruleSets || []} />
                             <RulesCard rules={view.rules.filter(r => !r.ruleSet || (draft.ruleSets || []).includes(r.ruleSet))} draft={draft} setDraft={setDraft} />
                             <RuleSetsCard sets={view.ruleSets || []} onChanged={v => { setView(v); }} />
@@ -165,14 +165,14 @@ function PolicyCard({ route, draft, setDraft, ruleSets }: { route: RouteRow; dra
     return (
         <Card icon={FiShield} title={`Policy for ${route.name || route.host}`} description={`${route.scheme || "http"}://${route.host}`}
             right={!draft.enabled ? <Pill tone="muted">Not protected</Pill> : draft.mode === "detect" ? <Pill tone="warn">Detect only</Pill> : <Pill tone="good"><FiCheckCircle /> Protected</Pill>}>
-            <div className="space-y-3">
+            <div className="space-y-4">
                 <ToggleRow id="waf-enabled" label="Inspect this route's traffic" description="When off, requests pass straight through without any firewall checks."
                     checked={draft.enabled} onChange={v => setDraft({ ...draft, enabled: v })} />
-                <div className={`space-y-3 rounded-xl border border-slate-200 bg-white/60 p-3.5 dark:border-white/10 dark:bg-white/[0.02] ${draft.enabled ? "" : "pointer-events-none opacity-50"}`}>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className={`space-y-4 rounded-xl border border-slate-200 bg-white/60 p-4 dark:border-white/10 dark:bg-white/[0.02] ${draft.enabled ? "" : "pointer-events-none opacity-50"}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-4">
                         <span className="min-w-0 flex-1">
-                            <span className="block text-[13.5px] font-medium text-slate-800 dark:text-slate-100">When rules match</span>
-                            <span className="mt-0.5 block text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">{MODE_HELP[draft.mode] || MODE_HELP.block}</span>
+                            <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">When rules match</span>
+                            <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{MODE_HELP[draft.mode] || MODE_HELP.block}</span>
                         </span>
                         <Segmented id="waf-mode" value={draft.mode} onChange={v => setDraft({ ...draft, mode: v, anomalyThreshold: draft.anomalyThreshold || 5, paranoiaLevel: draft.paranoiaLevel || 1 })}
                             options={[{ value: "block", label: "Block on match", tone: "danger" }, { value: "anomaly", label: "Anomaly scoring", tone: "danger" }, { value: "detect", label: "Detect only", tone: "warn" }]} />
@@ -192,20 +192,20 @@ function PolicyCard({ route, draft, setDraft, ruleSets }: { route: RouteRow; dra
                         </div>
                     )}
                 </div>
-                <div className={`rounded-xl border border-slate-200 bg-white/60 p-3.5 dark:border-white/10 dark:bg-white/[0.02] ${draft.enabled ? "" : "pointer-events-none opacity-50"}`}>
-                    <p className="text-[13.5px] font-medium text-slate-800 dark:text-slate-100">Imported rule sets</p>
+                <div className={`rounded-xl border border-slate-200 bg-white/60 p-4 dark:border-white/10 dark:bg-white/[0.02] ${draft.enabled ? "" : "pointer-events-none opacity-50"}`}>
+                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">Imported rule sets</p>
                     {ruleSets.length === 0 ? (
-                        <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">None yet. Import the OWASP Core Rule Set below to add a few hundred more rules.</p>
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">None yet. Import the OWASP Core Rule Set below to add a few hundred more rules.</p>
                     ) : (
                         <>
-                            <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">Run alongside the built-in rules on this route{draft.mode === "anomaly" ? `; ${activeRules} rule${activeRules === 1 ? "" : "s"} active at paranoia level ${pl}.` : ". Anomaly scoring is recommended with CRS."}</p>
-                            <ul className="mt-2 space-y-1.5">
+                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Run alongside the built-in rules on this route{draft.mode === "anomaly" ? `; ${activeRules} rule${activeRules === 1 ? "" : "s"} active at paranoia level ${pl}.` : ". Anomaly scoring is recommended with CRS."}</p>
+                            <ul className="mt-2 space-y-2">
                                 {ruleSets.map(rs => (
                                     <li key={rs.name}>
-                                        <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-slate-700 dark:text-slate-200">
+                                        <label className="flex cursor-pointer items-center gap-3 text-sm text-slate-700 dark:text-slate-200">
                                             <input type="checkbox" checked={active.includes(rs.name)} onChange={e => toggleSet(rs.name, e.target.checked)} className="h-4 w-4 accent-teal-500" />
                                             <span className="font-semibold">{rs.name}</span>
-                                            <span className="text-[12px] text-slate-500">{fmt(rs.rules)} rules</span>
+                                            <span className="text-xs text-slate-500">{fmt(rs.rules)} rules</span>
                                         </label>
                                     </li>
                                 ))}
@@ -257,35 +257,35 @@ function RuleSetsCard({ sets, onChanged }: { sets: RuleSetInfo[]; onChanged: (v:
             {sets.length > 0 && (
                 <ul className="mb-4 divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-white/[0.05] dark:border-white/[0.07]">
                     {sets.map(s => (
-                        <li key={s.name} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+                        <li key={s.name} className="flex flex-wrap items-center justify-between gap-4 px-4 py-2">
                             <div className="min-w-0">
-                                <p className="text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">{s.name}</p>
-                                <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{s.name}</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
                                     {fmt(s.rules)} rules · {Object.entries(s.byParanoia).map(([k, v]) => `PL${k}: ${v}`).join(" · ")} · imported {ago(s.importedAt)}
                                     {skippedTotal(s.skipped) > 0 && <> · <span title={Object.entries(s.skipped).map(([k, v]) => `${v} × ${k}`).join("\n")} className="cursor-help underline decoration-dotted">{skippedTotal(s.skipped)} skipped</span></>}
                                 </p>
                             </div>
-                            <button onClick={() => remove(s.name)} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12.5px] font-semibold text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"><FiTrash2 aria-hidden /> Delete</button>
+                            <button onClick={() => remove(s.name)} className="inline-flex items-center gap-2 rounded-lg px-3 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-500/10 dark:text-rose-300"><FiTrash2 aria-hidden /> Delete</button>
                         </li>
                     ))}
                 </ul>
             )}
-            <div className="grid gap-3 sm:grid-cols-[220px_minmax(0,1fr)_auto] sm:items-end">
+            <div className="grid gap-4 sm:grid-cols-[220px_minmax(0,1fr)_auto] sm:items-end">
                 <Field label="Rule set name" htmlFor="rs-name"><input id="rs-name" className={inputCls} value={name} onChange={e => setName(e.target.value)} /></Field>
                 <Field label="Rule files (.conf) and data files (.data)" htmlFor="rs-files">
                     <input id="rs-files" type="file" multiple accept=".conf,.data,.txt" onChange={e => setFiles(Array.from(e.target.files || []))}
-                        className="block w-full text-[12.5px] text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-[12.5px] file:font-semibold file:text-slate-700 dark:text-slate-300 dark:file:bg-white/10 dark:file:text-slate-100" />
+                        className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-700 dark:text-slate-300 dark:file:bg-white/10 dark:file:text-slate-100" />
                 </Field>
-                <button onClick={upload} disabled={busy || !files.length || !name.trim()} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[12.5px] font-semibold text-slate-950 disabled:opacity-40">
+                <button onClick={upload} disabled={busy || !files.length || !name.trim()} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-xs font-semibold text-slate-950 disabled:opacity-40">
                     <FiUploadCloud aria-hidden />{busy ? "Importing…" : "Import"}</button>
             </div>
-            <p className="mt-2 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                 Download a release from <a className="font-semibold text-teal-600 underline dark:text-teal-300" href="https://github.com/coreruleset/coreruleset/releases" target="_blank" rel="noreferrer">coreruleset/releases</a> and select every <span className="font-mono">rules/REQUEST-*.conf</span> and <span className="font-mono">rules/*.data</span> file. Re-importing a set with the same name replaces it.
                 Chained rules and libinjection checks aren't supported and are skipped; the built-in rules cover those attacks.
             </p>
-            {error && <p className="mt-2 text-[12.5px] text-rose-500">{error}</p>}
+            {error && <p className="mt-2 text-xs text-rose-500">{error}</p>}
             {result && (
-                <div className="mt-3 rounded-xl border border-teal-400/30 bg-teal-500/5 p-3 text-[12.5px] text-slate-700 dark:text-slate-200">
+                <div className="mt-4 rounded-xl border border-teal-400/30 bg-teal-500/5 p-4 text-xs text-slate-700 dark:text-slate-200">
                     <p className="font-semibold">Imported {fmt(result.imported)} rules</p>
                     <p className="mt-1 text-slate-500 dark:text-slate-400">{Object.entries(result.byCategory).map(([k, v]) => `${k.replace(" (CRS)", "")}: ${v}`).join(" · ")}</p>
                     {skippedTotal(result.skipped) > 0 && <p className="mt-1 text-slate-500 dark:text-slate-400">Skipped: {Object.entries(result.skipped).map(([k, v]) => `${v} ${k}`).join(", ")}</p>}
@@ -327,21 +327,21 @@ function RulesCard({ rules, draft, setDraft }: { rules: Rule[]; draft: Policy; s
 
     return (
         <Card icon={FiList} title="Rules" description="Every rule is on by default. Switch off any rule that blocks legitimate traffic on this route, or set it to Log only.">
-            <div className={`space-y-3 ${draft.enabled ? "" : "opacity-60"}`}>
+            <div className={`space-y-4 ${draft.enabled ? "" : "opacity-60"}`}>
                 {groups.map(([cat, list]) => {
                     const on = list.filter(r => setting(r).enabled).length;
                     const isOpen = open[cat] ?? false;
                     return (
                         <div key={cat} className="overflow-hidden rounded-xl border border-slate-200 dark:border-white/[0.07]">
-                            <div className="flex items-center justify-between gap-3 bg-slate-50/80 px-4 py-2 dark:bg-white/[0.02]">
+                            <div className="flex items-center justify-between gap-4 bg-slate-50/80 px-4 py-2 dark:bg-white/[0.02]">
                                 <button className="flex min-w-0 items-center gap-2 text-left" onClick={() => setOpen({ ...open, [cat]: !isOpen })} aria-expanded={isOpen}>
                                     <FiChevronDown className={`shrink-0 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
-                                    <span className="truncate text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">{cat}</span>
-                                    <span className="text-[12px] text-slate-500">{on}/{list.length} on</span>
+                                    <span className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{cat}</span>
+                                    <span className="text-xs text-slate-500">{on}/{list.length} on</span>
                                 </button>
                                 <div className="flex shrink-0 gap-1">
-                                    <button onClick={() => setGroup(list, true)} className="rounded-lg px-2 py-1 text-[11.5px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">All on</button>
-                                    <button onClick={() => setGroup(list, false)} className="rounded-lg px-2 py-1 text-[11.5px] font-semibold text-slate-500 hover:bg-slate-200/60 dark:hover:bg-white/5">All off</button>
+                                    <button onClick={() => setGroup(list, true)} className="rounded-lg px-2 py-1 text-xs font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">All on</button>
+                                    <button onClick={() => setGroup(list, false)} className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-200/60 dark:hover:bg-white/5">All off</button>
                                 </div>
                             </div>
                             {isOpen && (
@@ -349,19 +349,19 @@ function RulesCard({ rules, draft, setDraft }: { rules: Rule[]; draft: Policy; s
                                     {list.map(r => {
                                         const s = setting(r);
                                         return (
-                                            <li key={r.id} className="flex flex-wrap items-start gap-3 px-4 py-2">
+                                            <li key={r.id} className="flex flex-wrap items-start gap-4 px-4 py-2">
                                                 <input type="checkbox" id={`rule-${r.id}`} checked={s.enabled} onChange={e => update(r, { enabled: e.target.checked })}
                                                     className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-teal-500" />
                                                 <label htmlFor={`rule-${r.id}`} className="min-w-0 flex-1 cursor-pointer">
-                                                    <span className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-slate-800 dark:text-slate-100">
+                                                    <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
                                                         {r.name}
                                                         {r.hits > 0 && <Pill tone="info">{fmt(r.hits)} hits</Pill>}
                                                         {!r.builtIn && !r.ruleSet && <Pill tone="muted">Custom</Pill>}
                                                         {r.ruleSet && <Pill tone="muted">PL{r.paranoia} · {r.severity}</Pill>}
-                                                        {r.ruleSet && (r.paranoia || 1) > (draft.paranoiaLevel || 1) && <span className="text-[11px] font-normal text-slate-400">not active at PL{draft.paranoiaLevel || 1}</span>}
+                                                        {r.ruleSet && (r.paranoia || 1) > (draft.paranoiaLevel || 1) && <span className="text-2xs font-normal text-slate-400">not active at PL{draft.paranoiaLevel || 1}</span>}
                                                     </span>
-                                                    <span className="mt-0.5 block text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">{r.description}</span>
-                                                    <span className="mt-1 block font-mono text-[10.5px] text-slate-400">{r.id} · checks {r.targets.map(t => TARGETS.find(x => x.id === t)?.label || t).join(", ")}</span>
+                                                    <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{r.description}</span>
+                                                    <span className="mt-1 block font-mono text-2xs text-slate-400">{r.id} · checks {r.targets.map(t => TARGETS.find(x => x.id === t)?.label || t).join(", ")}</span>
                                                 </label>
                                                 <Segmented id={`act-${r.id}`} size="sm" value={s.action} onChange={v => update(r, { action: v })}
                                                     options={[{ value: "block", label: "Block", tone: "danger" }, { value: "log", label: "Log only", tone: "warn" }]} />
@@ -405,18 +405,18 @@ function CustomRulesCard({ rules, onChanged }: { rules: Rule[]; onChanged: (v: V
 
     return (
         <Card icon={FiCode} title="Custom rules" description="Your own patterns (Java regular expressions, case-insensitive). They appear in every route's rule list."
-            right={!form && <button onClick={() => setForm({ ...empty })} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-[12.5px] font-semibold text-slate-700 hover:border-teal-400/50 dark:border-white/10 dark:text-slate-200"><FiPlus /> New rule</button>}>
-            {rules.length === 0 && !form && <p className="text-[12.5px] text-slate-500">No custom rules. Example: block <code className="font-mono">^/internal/</code> on the path.</p>}
+            right={!form && <button onClick={() => setForm({ ...empty })} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:border-teal-400/50 dark:border-white/10 dark:text-slate-200"><FiPlus /> New rule</button>}>
+            {rules.length === 0 && !form && <p className="text-xs text-slate-500">No custom rules. Example: block <code className="font-mono">^/internal/</code> on the path.</p>}
             {rules.length > 0 && (
-                <ul className="mb-3 space-y-2">
+                <ul className="mb-4 space-y-2">
                     {rules.map(r => (
-                        <li key={r.id} className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-white/[0.07]">
+                        <li key={r.id} className="flex items-start justify-between gap-4 rounded-xl border border-slate-200 p-4 dark:border-white/[0.07]">
                             <div className="min-w-0">
-                                <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">{r.name} <span className="ml-1 text-[11.5px] font-normal text-slate-500">{r.defaultAction === "block" ? "blocks" : "logs"}</span></p>
-                                <p className="mt-0.5 truncate font-mono text-[11.5px] text-slate-500">{r.pattern}</p>
+                                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{r.name} <span className="ml-1 text-xs font-normal text-slate-500">{r.defaultAction === "block" ? "blocks" : "logs"}</span></p>
+                                <p className="mt-0.5 truncate font-mono text-xs text-slate-500">{r.pattern}</p>
                             </div>
                             <div className="flex shrink-0 gap-1">
-                                <button onClick={() => setForm({ id: r.id, name: r.name, description: r.description, pattern: r.pattern, targets: r.targets, action: r.defaultAction.toUpperCase() })} className="rounded-lg px-2 py-1 text-[12px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">Edit</button>
+                                <button onClick={() => setForm({ id: r.id, name: r.name, description: r.description, pattern: r.pattern, targets: r.targets, action: r.defaultAction.toUpperCase() })} className="rounded-lg px-2 py-1 text-xs font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">Edit</button>
                                 <button onClick={() => remove(r)} aria-label="Delete rule" className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/10 hover:text-rose-500"><FiTrash2 /></button>
                             </div>
                         </li>
@@ -424,8 +424,8 @@ function CustomRulesCard({ rules, onChanged }: { rules: Rule[]; onChanged: (v: V
                 </ul>
             )}
             {form && (
-                <div className="space-y-3 rounded-xl border border-teal-500/25 bg-teal-500/[0.03] p-4">
-                    <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-4 rounded-xl border border-teal-500/25 bg-teal-500/[0.03] p-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="Name" htmlFor="cr-name"><input id="cr-name" className={inputCls} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Block internal paths" /></Field>
                         <Field label="When it matches" htmlFor="cr-action">
                             <select id="cr-action" className={inputCls} value={form.action} onChange={e => setForm({ ...form, action: e.target.value })}>
@@ -434,7 +434,7 @@ function CustomRulesCard({ rules, onChanged }: { rules: Rule[]; onChanged: (v: V
                         </Field>
                     </div>
                     <Field label="Pattern (regular expression)" htmlFor="cr-pattern" error={error || undefined} hint="Matched case-insensitively against decoded input. Example: ^/admin/ or \bdrop\s+table\b">
-                        <input id="cr-pattern" className={`${inputCls} font-mono text-[12.5px]`} value={form.pattern} onChange={e => { setForm({ ...form, pattern: e.target.value }); setError(null); }} placeholder="^/internal/" spellCheck={false} />
+                        <input id="cr-pattern" className={`${inputCls} font-mono text-xs`} value={form.pattern} onChange={e => { setForm({ ...form, pattern: e.target.value }); setError(null); }} placeholder="^/internal/" spellCheck={false} />
                     </Field>
                     <Field label="Check these parts of the request">
                         <div className="flex flex-wrap gap-2">
@@ -442,15 +442,15 @@ function CustomRulesCard({ rules, onChanged }: { rules: Rule[]; onChanged: (v: V
                                 const on = form.targets.includes(t.id);
                                 return (
                                     <button key={t.id} type="button" onClick={() => setForm({ ...form, targets: on ? form.targets.filter((x: string) => x !== t.id) : [...form.targets, t.id] })}
-                                        className={`rounded-lg border px-2.5 py-1 text-[12px] font-semibold ${on ? "border-teal-500/40 bg-teal-500/10 text-teal-700 dark:text-teal-300" : "border-slate-200 text-slate-500 dark:border-white/10"}`}>{t.label}</button>
+                                        className={`rounded-lg border px-3 py-1 text-xs font-semibold ${on ? "border-teal-500/40 bg-teal-500/10 text-teal-700 dark:text-teal-300" : "border-slate-200 text-slate-500 dark:border-white/10"}`}>{t.label}</button>
                                 );
                             })}
                         </div>
                     </Field>
                     <Field label="Description (optional)" htmlFor="cr-desc"><input id="cr-desc" className={inputCls} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></Field>
                     <div className="flex justify-end gap-2">
-                        <button onClick={() => { setForm(null); setError(null); }} className="h-9 rounded-xl px-3 text-[12.5px] font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5">Cancel</button>
-                        <button disabled={busy || !form.name || !form.pattern || form.targets.length === 0} onClick={submit} className="h-9 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[12.5px] font-semibold text-slate-950 disabled:opacity-50">Save rule</button>
+                        <button onClick={() => { setForm(null); setError(null); }} className="h-10 rounded-xl px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5">Cancel</button>
+                        <button disabled={busy || !form.name || !form.pattern || form.targets.length === 0} onClick={submit} className="h-10 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-xs font-semibold text-slate-950 disabled:opacity-50">Save rule</button>
                     </div>
                 </div>
             )}
@@ -495,7 +495,7 @@ function TestCard({ routeId, draft }: { routeId: string; draft: Policy }) {
         blocked: {
             border: "border-rose-500/40",
             bg: "bg-rose-500/[0.08] dark:bg-rose-500/[0.12]",
-            icon: <FiXOctagon className="shrink-0 text-[22px] text-rose-500" />,
+            icon: <FiXOctagon className="shrink-0 text-xl text-rose-500" />,
             badge: "bg-rose-500 text-white",
             label: "BLOCKED",
             title: "This request would be blocked",
@@ -504,7 +504,7 @@ function TestCard({ routeId, draft }: { routeId: string; draft: Policy }) {
         logged: {
             border: "border-amber-400/40",
             bg: "bg-amber-400/[0.08] dark:bg-amber-400/[0.10]",
-            icon: <FiEye className="shrink-0 text-[22px] text-amber-400" />,
+            icon: <FiEye className="shrink-0 text-xl text-amber-400" />,
             badge: "bg-amber-400 text-slate-900",
             label: "LOGGED",
             title: "Request would be allowed — but logged",
@@ -513,7 +513,7 @@ function TestCard({ routeId, draft }: { routeId: string; draft: Policy }) {
         allowed: {
             border: "border-teal-500/40",
             bg: "bg-teal-500/[0.07] dark:bg-teal-500/[0.10]",
-            icon: <FiCheckCircle className="shrink-0 text-[22px] text-teal-500" />,
+            icon: <FiCheckCircle className="shrink-0 text-xl text-teal-500" />,
             badge: "bg-teal-500 text-white",
             label: "ALLOWED",
             title: "Request would pass through",
@@ -526,23 +526,23 @@ function TestCard({ routeId, draft }: { routeId: string; draft: Policy }) {
             <div className="space-y-4">
                 {/* Inputs */}
                 <Field label="Path and query" htmlFor="t-uri">
-                    <input id="t-uri" className={`${inputCls} font-mono text-[12.5px]`} value={uri}
+                    <input id="t-uri" className={`${inputCls} font-mono text-xs`} value={uri}
                         onChange={e => { setUri(e.target.value); setResult(null); }} spellCheck={false} />
                 </Field>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="User-Agent (optional)" htmlFor="t-ua">
-                        <input id="t-ua" className={`${inputCls} font-mono text-[12.5px]`} value={ua}
+                        <input id="t-ua" className={`${inputCls} font-mono text-xs`} value={ua}
                             onChange={e => { setUa(e.target.value); setResult(null); }} placeholder="sqlmap/1.7" />
                     </Field>
                     <Field label="Body (optional)" htmlFor="t-body">
-                        <input id="t-body" className={`${inputCls} font-mono text-[12.5px]`} value={body}
+                        <input id="t-body" className={`${inputCls} font-mono text-xs`} value={body}
                             onChange={e => { setBody(e.target.value); setResult(null); }} placeholder='{"comment":"<script>…"}' />
                     </Field>
                 </div>
 
                 {/* Run button */}
                 <button onClick={run} disabled={busy}
-                    className="inline-flex h-9 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 px-3.5 text-[13px] font-semibold text-white shadow-sm disabled:opacity-50 hover:brightness-110 transition-all">
+                    className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 px-4 text-sm font-semibold text-white shadow-sm disabled:opacity-50 hover:brightness-110 transition-all">
                     {busy
                         ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                         : <FiPlay />}
@@ -555,39 +555,39 @@ function TestCard({ routeId, draft }: { routeId: string; draft: Policy }) {
                     return (
                         <div className={`rounded-2xl border ${cfg.border} ${cfg.bg} p-4`}>
                             {/* Header row */}
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-4">
                                 {cfg.icon}
                                 <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold tracking-widest ${cfg.badge}`}>
+                                        <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-2xs font-bold tracking-widest ${cfg.badge}`}>
                                             {cfg.label}
                                         </span>
-                                        <span className="text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">
+                                        <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                                             {cfg.title}
                                         </span>
                                     </div>
-                                    <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">{cfg.sub}</p>
+                                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{cfg.sub}</p>
                                 </div>
                             </div>
 
                             {/* Matched rules */}
                             {result!.matches.length > 0 && (
-                                <ul className="mt-3 space-y-2">
+                                <ul className="mt-4 space-y-2">
                                     {result!.matches.map((m, i) => (
-                                        <li key={i} className="rounded-xl border border-slate-200/70 bg-white/70 p-3 dark:border-white/[0.07] dark:bg-white/[0.04]">
+                                        <li key={i} className="rounded-xl border border-slate-200/70 bg-white/70 p-4 dark:border-white/[0.07] dark:bg-white/[0.04]">
                                             <div className="flex flex-wrap items-center gap-2">
-                                                <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${m.action === "block" ? "bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400" : "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400"}`}>
+                                                <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wider ${m.action === "block" ? "bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400" : "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400"}`}>
                                                     {m.action === "block" ? "BLOCK" : "LOG"}
                                                 </span>
-                                                <span className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">{m.ruleName}</span>
-                                                <span className="text-[11.5px] text-slate-400">·</span>
-                                                <span className="text-[11.5px] text-slate-500">{m.category}</span>
+                                                <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{m.ruleName}</span>
+                                                <span className="text-xs text-slate-400">·</span>
+                                                <span className="text-xs text-slate-500">{m.category}</span>
                                             </div>
-                                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] text-slate-500">
+                                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                                                 <span>matched in</span>
-                                                <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 dark:bg-white/[0.06] dark:text-slate-300">{m.location}</code>
+                                                <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-2xs text-slate-600 dark:bg-white/[0.06] dark:text-slate-300">{m.location}</code>
                                             </div>
-                                            <code className="mt-2 block w-full overflow-x-auto rounded-lg bg-slate-950/[0.04] px-3 py-2 font-mono text-[11.5px] text-rose-600 dark:bg-black/30 dark:text-rose-300">
+                                            <code className="mt-2 block w-full overflow-x-auto rounded-lg bg-slate-950/[0.04] px-3 py-2 font-mono text-xs text-rose-600 dark:bg-black/30 dark:text-rose-300">
                                                 {m.snippet}
                                             </code>
                                         </li>
@@ -609,25 +609,25 @@ function EventsCard({ events, routeId }: { events: WafEvent[]; routeId: string }
         <Card icon={FiAlertTriangle} title="Recent events" description="Blocked and logged requests · refreshes every 5s"
             right={<Segmented id="ev-scope" size="sm" value={all ? "all" : "route"} onChange={v => setAll(v === "all")} options={[{ value: "route", label: "This route" }, { value: "all", label: "All routes" }]} />}>
             {list.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-[12.5px] text-slate-500 dark:border-white/10">No firewall events yet.</p>
+                <p className="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-500 dark:border-white/10">No firewall events yet.</p>
             ) : (
-                <div className="-mx-3.5 overflow-x-auto sm:-mx-4">
-                    <table className="min-w-full text-left text-[12.5px]">
+                <div className="-mx-4 overflow-x-auto sm:-mx-4">
+                    <table className="min-w-full text-left text-xs">
                         <thead>
-                            <tr className="border-y border-slate-200/70 text-[10.5px] uppercase tracking-[0.12em] text-slate-500 dark:border-white/[0.05]">
-                                <th className="px-3.5 py-2 font-semibold sm:px-4">When</th><th className="px-3 py-2 font-semibold">Action</th><th className="px-3 py-2 font-semibold">Client</th>
+                            <tr className="border-y border-slate-200/70 text-2xs uppercase tracking-[0.12em] text-slate-500 dark:border-white/[0.05]">
+                                <th className="px-4 py-2 font-semibold sm:px-4">When</th><th className="px-3 py-2 font-semibold">Action</th><th className="px-3 py-2 font-semibold">Client</th>
                                 <th className="px-3 py-2 font-semibold">Request</th><th className="px-3 py-2 font-semibold">Rule</th><th className="px-3 py-2 pr-4 font-semibold">Incident</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
                             {list.map(e => (
                                 <tr key={e.incidentId} className="align-top text-slate-700 dark:text-slate-300">
-                                    <td className="whitespace-nowrap px-3.5 py-2.5 text-slate-500 sm:px-4">{ago(e.time)}</td>
-                                    <td className="px-3 py-2.5">{e.action === "blocked" ? <Pill tone="bad">Blocked</Pill> : <Pill tone="warn">Logged</Pill>}</td>
-                                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[11.5px]">{e.clientIp}</td>
-                                    <td className="max-w-[280px] px-3 py-2.5"><span className="block truncate font-mono text-[11.5px]" title={e.uri}>{e.method} {e.uri}</span>{all && <span className="text-[11px] text-slate-500">{e.route}</span>}</td>
-                                    <td className="px-3 py-2.5"><span className="block font-semibold">{e.matches[0]?.ruleName}</span><span className="text-[11px] text-slate-500">{e.matches[0]?.location}</span></td>
-                                    <td className="px-3 py-2.5 pr-4 font-mono text-[11px] text-slate-500">{e.incidentId}</td>
+                                    <td className="whitespace-nowrap px-4 py-2 text-slate-500 sm:px-4">{ago(e.time)}</td>
+                                    <td className="px-3 py-2">{e.action === "blocked" ? <Pill tone="bad">Blocked</Pill> : <Pill tone="warn">Logged</Pill>}</td>
+                                    <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">{e.clientIp}</td>
+                                    <td className="max-w-[280px] px-3 py-2"><span className="block truncate font-mono text-xs" title={e.uri}>{e.method} {e.uri}</span>{all && <span className="text-2xs text-slate-500">{e.route}</span>}</td>
+                                    <td className="px-3 py-2"><span className="block font-semibold">{e.matches[0]?.ruleName}</span><span className="text-2xs text-slate-500">{e.matches[0]?.location}</span></td>
+                                    <td className="px-3 py-2 pr-4 font-mono text-2xs text-slate-500">{e.incidentId}</td>
                                 </tr>
                             ))}
                         </tbody>

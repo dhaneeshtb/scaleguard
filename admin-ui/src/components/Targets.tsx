@@ -67,14 +67,14 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
                 <table className="min-w-full text-left text-sm">
                     <thead>
                         <tr className="bg-slate-50/80 dark:bg-slate-800/80 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <th className="px-3.5 py-2 font-medium">Target ID</th>
-                            <th className="px-3.5 py-2 font-medium">Group</th>
-                            <th className="px-3.5 py-2 font-medium">Protocol</th>
-                            <th className="px-3.5 py-2 font-medium">Base Path</th>
-                            <th className="px-3.5 py-2 font-medium">Host Group</th>
-                            <th className="px-3.5 py-2 font-medium text-center">Cache</th>
-                            <th className="px-3.5 py-2 font-medium">Cache Pattern</th>
-                            <th className="px-3.5 py-2 font-medium text-right">Actions</th>
+                            <th className="px-4 py-2 font-medium">Target ID</th>
+                            <th className="px-4 py-2 font-medium">Group</th>
+                            <th className="px-4 py-2 font-medium">Protocol</th>
+                            <th className="px-4 py-2 font-medium">Base Path</th>
+                            <th className="px-4 py-2 font-medium">Host Group</th>
+                            <th className="px-4 py-2 font-medium text-center">Cache</th>
+                            <th className="px-4 py-2 font-medium">Cache Pattern</th>
+                            <th className="px-4 py-2 font-medium text-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-700/40">
@@ -82,10 +82,10 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
                             <React.Fragment key={system.id}>
                             <tr className="text-slate-700 dark:text-slate-300 hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors group">
                                 {/* Target ID */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <div className="flex items-center gap-2">
                                         <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500/20 to-purple-500/20 flex items-center justify-center flex-shrink-0">
-                                            <span className="text-violet-500 text-[10px] font-bold uppercase">
+                                            <span className="text-violet-500 text-2xs font-bold uppercase">
                                                 {system.id?.substring(0, 2)}
                                             </span>
                                         </div>
@@ -94,55 +94,55 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
                                 </td>
 
                                 {/* Group */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <span className="text-xs font-mono text-slate-500 dark:text-slate-400">{system.groupId}</span>
                                 </td>
 
                                 {/* Protocol */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <Badge
                                         colorScheme={system.scheme === 'https' ? 'green' : system.scheme === 'http' ? 'blue' : 'purple'}
-                                        fontSize="10px" px={2} py={0.5} borderRadius="full" textTransform="uppercase" fontWeight="bold"
+                                        fontSize="11px" px={2} py={0.5} borderRadius="full" textTransform="uppercase" fontWeight="bold"
                                     >
                                         {system.scheme}
                                     </Badge>
                                 </td>
 
                                 {/* Base Path */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <code className="text-xs text-slate-500 dark:text-slate-400">{system.basePath || "/"}</code>
                                 </td>
 
                                 {/* Host Group */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <span className="text-xs font-mono text-slate-600 dark:text-slate-400">{system.hostGroupId || "—"}</span>
                                 </td>
 
                                 {/* Cache */}
-                                <td className="px-3.5 py-2 text-center">
+                                <td className="px-4 py-2 text-center">
                                     <Badge
                                         colorScheme={system.enableCache ? 'green' : 'gray'}
-                                        fontSize="10px" px={2} py={0.5} borderRadius="full"
+                                        fontSize="11px" px={2} py={0.5} borderRadius="full"
                                     >
                                         {system.enableCache ? "ON" : "OFF"}
                                     </Badge>
                                 </td>
 
                                 {/* Cache Pattern */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <button type="button" onClick={() => openCache(system)} title="Edit cache rules"
                                         className="flex flex-wrap items-center gap-1 text-left rounded-md px-1 py-0.5 -mx-1 hover:bg-slate-100 dark:hover:bg-slate-700/50">
                                         {Array.isArray(system.cachedResources) && system.cachedResources.length > 0 ? system.cachedResources.map((c: any, i: number) => (
-                                            <code key={i} className="text-[10px] whitespace-nowrap text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700/50 px-2 py-0.5 rounded">
+                                            <code key={i} className="text-2xs whitespace-nowrap text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700/50 px-2 py-0.5 rounded">
                                                 {(c.method && c.method !== "GET" ? (c.method === "*" ? "ANY " : c.method + " ") : "") + (c.pattern || "?") + (c.cached === false ? "" : ` · ${c.ttl ?? 300}s`)}
                                             </code>
-                                        )) : <span className="text-[10px] text-slate-400">—</span>}
-                                        <FaEdit className="text-[10px] text-slate-400 ml-1" />
+                                        )) : <span className="text-2xs text-slate-400">—</span>}
+                                        <FaEdit className="text-2xs text-slate-400 ml-1" />
                                     </button>
                                 </td>
 
                                 {/* Actions */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <div className='flex gap-1 justify-end'>
                                         <Tooltip label="Cache rules" hasArrow>
                                             <IconButton aria-label='Cache rules' icon={<FaBolt />} size="xs" colorScheme='green'
@@ -169,7 +169,7 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
                             </tr>
                             {cacheEdit?.id === system.id && (
                                 <tr>
-                                    <td colSpan={8} className="px-3.5 py-4 bg-slate-50/60 dark:bg-slate-800/40">
+                                    <td colSpan={8} className="px-4 py-4 bg-slate-50/60 dark:bg-slate-800/40">
                                         <div className="sticky left-5 space-y-4" style={{ width: Math.min(768, (tableBox.current?.clientWidth || 808) - 40) }}>
                                             <label className="flex items-center justify-between gap-4">
                                                 <span>
@@ -208,7 +208,7 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
                 {/* Empty State */}
                 {(!systems || systems.length === 0) && (
                     <div className="text-center py-12">
-                        <FaPlug className="mx-auto text-3xl text-slate-300 dark:text-slate-600 mb-3" />
+                        <FaPlug className="mx-auto text-xl text-slate-300 dark:text-slate-600 mb-4" />
                         <p className="text-sm text-slate-400">No target upstreams configured</p>
                         <Link as={RouterLink} to='/managehost/targetsystems/new'>
                             <Button mt={3} size="sm" colorScheme="teal" rounded="full" leftIcon={<FaPlusCircle />}>

@@ -28,11 +28,11 @@ export default function RootComponents({ initialData }: { initialData?: { source
                 variant='unstyled'
                 isLazy
             >
-                <TabList className="flex gap-1 overflow-x-auto border-b border-slate-200/70 px-3 py-2.5 dark:border-white/[0.06]">
+                <TabList className="flex gap-1 overflow-x-auto border-b border-slate-200/70 px-3 py-2 dark:border-white/[0.06]">
                     {tabs.map((tab, i) => (
                         <Tab
                             key={i}
-                            className="flex shrink-0 items-center gap-2 !rounded-lg !px-3 !py-1.5 !text-[13px] !font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                            className="flex shrink-0 items-center gap-2 !rounded-lg !px-3 !py-2 !text-sm !font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                             _selected={{ bg: 'rgba(45,212,191,0.12)', color: 'var(--sg-text)', boxShadow: 'inset 0 0 0 1px rgba(45,212,191,0.28)' }}
                         >
                             {tab.icon}

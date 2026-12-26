@@ -81,13 +81,13 @@ const Modal = () => {
               opacity: 0
             }}
             transition={{ type: "spring", bounce: 0, duration: 0.4 }}
-            className=" max-h-[800px] absolute z-10 p-3.5 bg-indigo-600 h-auto w-full max-w-md rounded text-white"
+            className=" max-h-[800px] absolute z-10 p-4 bg-indigo-600 h-auto w-full max-w-md rounded text-white"
           >
 
             <div className={`relative w-auto my-4 mx-auto max-w-3xl h-full `}>
               <div className="border-0 rounded-lg shadow-lg relative flex flex-col w-full bg-white outline-none focus:outline-none max-h-[800px] overflow-auto">
-                <div className="flex items-start justify-between p-3.5 border-b border-solid border-gray-300 rounded-t  ">
-                  <h3 className="text-3xl font=semibold">General Info</h3>
+                <div className="flex items-start justify-between p-4 border-b border-solid border-gray-300 rounded-t  ">
+                  <h3 className="text-xl font=semibold">General Info</h3>
                   <IconButton
                   rounded={"full"}
                     onClick={() => setShowModal(false)}

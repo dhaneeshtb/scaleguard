@@ -81,9 +81,14 @@ code, kbd, pre, .font-mono {
 
 /* Signed-in console: every rem-based size (spacing, controls, icons) shrinks; font sizes have a px floor in the themes. */
 html.sg-compact { font-size: 14px; }
-@media (min-width: 768px) { html.sg-compact { font-size: 13px; } }
+/* 12px rem = a 3px spacing step, so padding always lands on whole pixels */
+@media (min-width: 768px) { html.sg-compact { font-size: 12px; } }
 html.sg-compact .leading-relaxed { line-height: 1.45; }
 html.sg-compact .sg-card { border-radius: 10px; }
+/* one table style for every page */
+html.sg-compact main th { padding-top: 6px; padding-bottom: 6px; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+html.sg-compact main td { padding-top: 6px; padding-bottom: 6px; }
+html.sg-compact main .max-w-6xl { max-width: none; } /* every page uses the full width */
 
 @layer components {
   .sg-card {
@@ -95,7 +100,7 @@ html.sg-compact .sg-card { border-radius: 10px; }
     box-shadow: 0 1px 0 0 rgba(255,255,255,.03) inset, 0 24px 48px -28px rgba(0,0,0,.9);
   }
   .sg-eyebrow {
-    @apply text-[10.5px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400;
+    @apply text-2xs font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400;
   }
   .sg-gradient-text {
     @apply bg-clip-text text-transparent bg-gradient-to-r from-teal-300 via-cyan-300 to-teal-200;

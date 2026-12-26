@@ -21,12 +21,12 @@ function SourceNode({ data }: { data: any }) {
             <Handle type="source" position={Position.Right} style={{ background: '#3b82f6', width: 8, height: 8, border: '2px solid white' }} />
             <div className="flex items-center gap-2 mb-1">
                 <div className="w-6 h-6 rounded-md bg-blue-500 flex items-center justify-center flex-shrink-0">
-                    <FaServer className="text-white text-[10px]" />
+                    <FaServer className="text-white text-2xs" />
                 </div>
-                <span className="text-[9px] uppercase tracking-wider font-bold text-blue-500">Source</span>
+                <span className="text-2xs uppercase tracking-wider font-bold text-blue-500">Source</span>
             </div>
             <p className="font-bold text-sm text-slate-900 dark:text-white truncate">{data.name || data.host}</p>
-            <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400 truncate">{data.scheme}://{data.host}:{data.port}</p>
+            <p className="font-mono text-2xs text-slate-500 dark:text-slate-400 truncate">{data.scheme}://{data.host}:{data.port}</p>
         </div>
     );
 }
@@ -39,12 +39,12 @@ function TargetNode({ data }: { data: any }) {
             <Handle type="source" position={Position.Right} style={{ background: '#8b5cf6', width: 8, height: 8, border: '2px solid white' }} />
             <div className="flex items-center gap-2 mb-1">
                 <div className="w-6 h-6 rounded-md bg-violet-500 flex items-center justify-center flex-shrink-0">
-                    <FaPlug className="text-white text-[10px]" />
+                    <FaPlug className="text-white text-2xs" />
                 </div>
-                <span className="text-[9px] uppercase tracking-wider font-bold text-violet-500">Target</span>
+                <span className="text-2xs uppercase tracking-wider font-bold text-violet-500">Target</span>
             </div>
             <p className="font-bold text-sm text-slate-900 dark:text-white truncate">{data.name || data.groupId}</p>
-            <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400 truncate">{data.groupId}</p>
+            <p className="font-mono text-2xs text-slate-500 dark:text-slate-400 truncate">{data.groupId}</p>
         </div>
     );
 }
@@ -61,14 +61,14 @@ function HostNode({ data }: { data: any }) {
             <Handle type="source" position={Position.Right} style={{ background: online ? '#10b981' : '#ef4444', width: 8, height: 8, border: '2px solid white' }} />
             <div className="flex items-center gap-2 mb-1">
                 <div className={`w-6 h-6 rounded-md ${online ? 'bg-emerald-500' : 'bg-red-500'} flex items-center justify-center flex-shrink-0`}>
-                    <FaNetworkWired className="text-white text-[10px]" />
+                    <FaNetworkWired className="text-white text-2xs" />
                 </div>
-                <span className={`text-[9px] uppercase tracking-wider font-bold ${online ? 'text-emerald-500' : 'text-red-500'}`}>
+                <span className={`text-2xs uppercase tracking-wider font-bold ${online ? 'text-emerald-500' : 'text-red-500'}`}>
                     Host {online ? '● ON' : '● OFF'}
                 </span>
             </div>
             <p className="font-bold text-sm text-slate-900 dark:text-white truncate">{data.host}</p>
-            <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400 truncate">{data.scheme || 'http'}://{data.host}:{data.port}</p>
+            <p className="font-mono text-2xs text-slate-500 dark:text-slate-400 truncate">{data.scheme || 'http'}://{data.host}:{data.port}</p>
         </div>
     );
 }

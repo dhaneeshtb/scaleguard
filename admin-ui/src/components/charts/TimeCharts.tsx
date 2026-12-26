@@ -54,9 +54,9 @@ const PAD = { l: 44, r: 16, t: 10, b: 26 };
 
 function Legend({ series }: { series: SeriesDef[] }) {
     return (
-        <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-600 dark:text-slate-300">
+        <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
             {series.map(s => (
-                <li key={s.key} className="flex items-center gap-1.5">
+                <li key={s.key} className="flex items-center gap-2">
                     <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} aria-hidden />{s.label}
                 </li>
             ))}
@@ -67,12 +67,12 @@ function Legend({ series }: { series: SeriesDef[] }) {
 function Tooltip({ x, width, title, rows }: { x: number; width: number; title: string; rows: { label: string; value: string; color?: string }[] }) {
     const left = Math.min(Math.max(x + 12, 0), width - 236);
     return (
-        <div className="pointer-events-none absolute top-2 z-10 w-[224px] rounded-lg border border-slate-200 bg-white/95 p-2.5 text-[12px] shadow-lg backdrop-blur dark:border-white/10 dark:bg-[#1c1c1c]/95"
+        <div className="pointer-events-none absolute top-2 z-10 w-[224px] rounded-lg border border-slate-200 bg-white/95 p-4 text-xs shadow-lg backdrop-blur dark:border-white/10 dark:bg-[#1c1c1c]/95"
             style={{ left: x + 246 > width ? x - 236 : left }}>
-            <p className="mb-1.5 font-semibold text-slate-900 dark:text-white">{title}</p>
+            <p className="mb-2 font-semibold text-slate-900 dark:text-white">{title}</p>
             {rows.map(r => (
-                <p key={r.label} className="flex items-center justify-between gap-3 text-slate-600 dark:text-slate-300">
-                    <span className="flex items-center gap-1.5">{r.color && <span className="inline-block h-2 w-2 rounded-sm" style={{ background: r.color }} />}{r.label}</span>
+                <p key={r.label} className="flex items-center justify-between gap-4 text-slate-600 dark:text-slate-300">
+                    <span className="flex items-center gap-2">{r.color && <span className="inline-block h-2 w-2 rounded-sm" style={{ background: r.color }} />}{r.label}</span>
                     <span className="font-mono tabular-nums text-slate-900 dark:text-white">{r.value}</span>
                 </p>
             ))}
@@ -86,7 +86,7 @@ function Axes({ ticks, y, w, h, fmtY, buckets, x, bucketMs }: {
 }) {
     const every = Math.max(1, Math.ceil(buckets.length / Math.max(2, Math.floor((w - PAD.l - PAD.r) / 90))));
     return (
-        <g className="text-[10.5px]" fill="currentColor">
+        <g className="text-2xs" fill="currentColor">
             {ticks.map(v => (
                 <g key={v}>
                     <line x1={PAD.l} x2={w - PAD.r} y1={y(v)} y2={y(v)} className={v === 0 ? "stroke-slate-300 dark:stroke-white/15" : "stroke-slate-200/80 dark:stroke-white/[0.06]"} strokeWidth={1} />
@@ -198,7 +198,7 @@ export function LineChart({ buckets, series, bucketMs, height = 220, unit = "ms"
                     {hover != null && <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={PAD.t + innerH} className="stroke-slate-300 dark:stroke-white/20" strokeWidth={1} />}
                     {series.map((s, k) => <path key={s.key} d={paths[k]} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />)}
                     {lastIdx >= 0 && series.map(s => (
-                        <text key={s.key} x={x(lastIdx) + 6} y={y(buckets[lastIdx][s.key] || 0) + 3.5} className="fill-slate-600 text-[10.5px] font-semibold dark:fill-slate-300">{s.label}</text>
+                        <text key={s.key} x={x(lastIdx) + 6} y={y(buckets[lastIdx][s.key] || 0) + 3.5} className="fill-slate-600 text-2xs font-semibold dark:fill-slate-300">{s.label}</text>
                     ))}
                     {hover != null && !buckets[hover]?.__empty && series.map(s => (
                         <circle key={s.key} cx={x(hover)} cy={y(buckets[hover][s.key] || 0)} r={4} fill={s.color} className="stroke-white dark:stroke-[#141414]" strokeWidth={2} />

@@ -55,21 +55,21 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
     return (
         <div>
             {/* Header */}
-            <div className='flex items-center justify-between mb-3'>
-                <div className="flex items-center gap-3">
+            <div className='flex items-center justify-between mb-4'>
+                <div className="flex items-center gap-4">
                     <span className="text-xs text-slate-500 dark:text-slate-400">
                         {grouped.size} {grouped.size === 1 ? 'group' : 'groups'} · {totalHosts} {totalHosts === 1 ? 'instance' : 'instances'}
                     </span>
                     {totalHosts > 0 && (
                         <div className="flex items-center gap-1">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                            <span className="text-[10px] text-emerald-500 font-medium">{reachableCount}/{totalHosts} reachable</span>
+                            <span className="text-2xs text-emerald-500 font-medium">{reachableCount}/{totalHosts} reachable</span>
                         </div>
                     )}
                 </div>
                 <div className="flex items-center gap-1">
                     <div className="relative">
-                        <FaSearch className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-[10px]" />
+                        <FaSearch className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-2xs" />
                         <input
                             type="text"
                             placeholder="Search groups or hosts..."
@@ -85,7 +85,7 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
             </div>
 
             {/* Group Cards Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {Array.from(grouped.entries()).map(([groupId, instances]) => {
                     const up = instances.filter(h => h.reachable).length;
                     const allOk = up === instances.length;
@@ -97,7 +97,7 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
                             className="rounded-xl border border-slate-200/30 dark:border-slate-700/30 bg-white/50 dark:bg-slate-800/40 overflow-hidden">
 
                             {/* Card Header */}
-                            <div className={`flex items-center justify-between px-3.5 py-2 border-b border-slate-100/40 dark:border-slate-700/30 bg-gradient-to-r ${
+                            <div className={`flex items-center justify-between px-4 py-2 border-b border-slate-100/40 dark:border-slate-700/30 bg-gradient-to-r ${
                                 allOk ? 'from-emerald-500/5 to-teal-500/5' 
                                 : noneOk ? 'from-red-500/5 to-orange-500/5' 
                                 : 'from-amber-500/5 to-yellow-500/5'
@@ -109,7 +109,7 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
                                 <div className="flex items-center gap-2">
                                     <Badge
                                         colorScheme={allOk ? 'green' : noneOk ? 'red' : 'yellow'}
-                                        fontSize="10px" px={2} py={0} borderRadius="full" variant="subtle"
+                                        fontSize="11px" px={2} py={0} borderRadius="full" variant="subtle"
                                     >
                                         {up}/{instances.length} up
                                     </Badge>
@@ -127,10 +127,10 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
                             </div>
 
                             {/* Instance List */}
-                            <div className="px-2 py-1.5 space-y-1">
+                            <div className="px-2 py-2 space-y-1">
                                 {instances.map((s: HostGroup) => (
                                     <div key={s.id}
-                                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-colors group ${
+                                        className={`flex items-center justify-between px-3 py-2 rounded-lg transition-colors group ${
                                             s.reachable
                                                 ? 'bg-slate-50/60 dark:bg-slate-700/20 hover:bg-slate-100/80 dark:hover:bg-slate-700/40'
                                                 : 'bg-red-50/40 dark:bg-red-900/10 hover:bg-red-50/70 dark:hover:bg-red-900/20'
@@ -149,11 +149,11 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
                                         </div>
 
                                         {/* Right: badges + actions */}
-                                        <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
+                                        <div className="flex items-center gap-2 flex-shrink-0 ml-2">
                                             {s.type && (
                                                 <Badge
                                                     colorScheme={s.type?.toLowerCase() === 'active' ? 'blue' : 'orange'}
-                                                    fontSize="10px" px={1.5} borderRadius="full" textTransform="capitalize"
+                                                    fontSize="11px" px={1.5} borderRadius="full" textTransform="capitalize"
                                                     variant="subtle"
                                                 >
                                                     {s.type}
@@ -161,7 +161,7 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
                                             )}
                                             {(s.weight ?? 1) > 1 && (
                                                 <Tooltip label={`Weight: ${s.weight}`} hasArrow>
-                                                    <Badge fontSize="10px" px={1.5} borderRadius="full" colorScheme="purple" variant="subtle">
+                                                    <Badge fontSize="11px" px={1.5} borderRadius="full" colorScheme="purple" variant="subtle">
                                                         w{s.weight}
                                                     </Badge>
                                                 </Tooltip>
@@ -198,7 +198,7 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
             {/* Empty State */}
             {(!systems || systems.length === 0) && (
                 <div className="rounded-xl border border-dashed border-slate-300/40 dark:border-slate-600/40 text-center py-10">
-                    <FaNetworkWired className="mx-auto text-2xl text-slate-300 dark:text-slate-600 mb-2" />
+                    <FaNetworkWired className="mx-auto text-xl text-slate-300 dark:text-slate-600 mb-2" />
                     <p className="text-sm text-slate-400 mb-1">No host groups yet</p>
                     <Link as={RouterLink} to='/managehost/hostgroups/new'>
                         <span className="text-sm text-teal-500 hover:text-teal-400 cursor-pointer font-medium">+ Add your first host group</span>

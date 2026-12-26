@@ -35,12 +35,12 @@ export function ConfigureServer({ onUpdate }) {
                     <ModalBody py={10} px={5}>
                         <div className="flex flex-col items-center text-center">
                             {/* Warning Icon */}
-                            <div className="w-16 h-16 rounded-full bg-amber-500/10 flex items-center justify-center mb-3">
-                                <FaExclamationCircle className="text-amber-500 text-2xl" />
+                            <div className="w-16 h-16 rounded-full bg-amber-500/10 flex items-center justify-center mb-4">
+                                <FaExclamationCircle className="text-amber-500 text-xl" />
                             </div>
 
                             {/* Title */}
-                            <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-2">
+                            <h3 className="text-base font-bold text-slate-800 dark:text-white mb-2">
                                 Host Unreachable
                             </h3>
 
@@ -48,16 +48,16 @@ export function ConfigureServer({ onUpdate }) {
                             <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">
                                 Unable to reach the configured host
                             </p>
-                            <p className="text-xs font-mono text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-lg mb-3 break-all max-w-xs">
+                            <p className="text-xs font-mono text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-3 py-2 rounded-lg mb-4 break-all max-w-xs">
                                 {auth.data?.host}
                             </p>
 
                             {/* Loader */}
-                            <div className="mb-3">
+                            <div className="mb-4">
                                 <Loader />
                             </div>
 
-                            <p className="text-xs text-slate-400 dark:text-slate-500 mb-3">
+                            <p className="text-xs text-slate-400 dark:text-slate-500 mb-4">
                                 Attempting to reconnect automatically...
                             </p>
 

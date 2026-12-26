@@ -108,7 +108,7 @@ export default function BackendHealth() {
         }
     };
 
-    if (loadError) return <div className="sg-card mx-auto max-w-xl p-5 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{loadError}</p></div>;
+    if (loadError) return <div className="sg-card mx-auto max-w-xl p-5 text-center"><FiAlertTriangle className="mx-auto mb-4 text-xl text-amber-500" /><p className="text-base text-slate-700 dark:text-slate-200">{loadError}</p></div>;
     if (!view || !draft) return <div className="space-y-4">{[0, 1, 2].map(i => <div key={i} className="sg-card h-40 animate-pulse" />)}</div>;
 
     const maxBackoff = Math.min(draft.maxEjectionSeconds, draft.baseEjectionSeconds * 8);
@@ -118,29 +118,29 @@ export default function BackendHealth() {
             <PageHeader icon={FiHeart} eyebrow="Traffic" title="Backend health"
                 description="ScaleGuard polls each backend's health URL and also watches real requests. A backend that keeps failing is taken out of rotation within seconds and tried again later, so clients don't wait for the next poll." />
 
-            <div className="mb-3"><FailureCalendar host={host} headers={headers} /></div>
+            <div className="mb-4"><FailureCalendar host={host} headers={headers} /></div>
 
-            <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
-                <div className="min-w-0 space-y-3">
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="min-w-0 space-y-4">
                     {!!view.circuits?.length && (
                         <Card icon={FiZap} title="Circuit breakers" description="Per upstream route. Turn them on in the route's Resilience settings.">
                             <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                                 {view.circuits.map(c => (
-                                    <li key={c.targetId} className="flex flex-wrap items-center gap-3 py-2">
+                                    <li key={c.targetId} className="flex flex-wrap items-center gap-4 py-2">
                                         <Pill tone={CIRCUIT[c.state].tone}>{CIRCUIT[c.state].label}</Pill>
                                         <div className="min-w-0 flex-1">
-                                            <p className="truncate text-[13.5px] font-semibold text-slate-800 dark:text-slate-100">{c.name}</p>
-                                            <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                                            <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{c.name}</p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400">
                                                 {c.state === "open" ? <>Not sending requests upstream · one trial request in {c.retryInSeconds}s</>
                                                     : c.state === "half_open" ? <>The next request is a trial: success closes the circuit, failure opens it again</>
                                                     : <>{fmt(c.failures)} of {fmt(c.requests)} failed in the last {c.settings.windowSeconds}s ({c.errorPercent}%) · opens at {c.settings.errorPercent}% of ≥ {c.settings.minRequests} requests</>}
                                             </p>
-                                            <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                                            <p className="text-xs text-slate-500 dark:text-slate-400">
                                                 Opened {fmt(c.opens)}× · {fmt(c.shortCircuited)} requests not sent · {c.serveLastGood ? "serving last good answers while open" : "503 while open"}
                                             </p>
                                         </div>
                                         {c.state !== "closed" && (
-                                            <button onClick={() => closeCircuit(c)} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12.5px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
+                                            <button onClick={() => closeCircuit(c)} className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
                                                 <FiRotateCcw /> Close now
                                             </button>
                                         )}
@@ -151,7 +151,7 @@ export default function BackendHealth() {
                     )}
                     <Card icon={FiServer} title="Backends" description="Live state · refreshes every 3 s">
                         {view.hosts.length === 0 ? (
-                            <p className="text-[13px] text-slate-500">No backend hosts configured yet.</p>
+                            <p className="text-sm text-slate-500">No backend hosts configured yet.</p>
                         ) : (
                             <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                                 {view.hosts.map(h => {
@@ -159,10 +159,10 @@ export default function BackendHealth() {
                                     const failRate = h.requests ? (100 * h.failures / h.requests) : 0;
                                     return (
                                         <li key={h.id} className="py-2">
-                                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-4">
                                                 <div className="min-w-0">
-                                                    <p className="truncate font-mono text-[13px] font-semibold text-slate-800 dark:text-slate-100">{h.address}</p>
-                                                    <p className="truncate text-[11.5px] text-slate-500 dark:text-slate-400">
+                                                    <p className="truncate font-mono text-sm font-semibold text-slate-800 dark:text-slate-100">{h.address}</p>
+                                                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                                                         {h.targets.length ? h.targets.join(", ") : h.groupId}
                                                         {" · "}health URL {h.activeCheck === "none" ? "not set" : h.activeCheck}
                                                     </p>
@@ -170,13 +170,13 @@ export default function BackendHealth() {
                                                 <div className="flex items-center gap-2">
                                                     <span title={st.help}><Pill tone={st.tone}>{st.label}{h.state === "ejected" ? ` · ${h.ejectedForSeconds}s` : ""}</Pill></span>
                                                     {(h.state === "ejected" || h.state === "probing") && (
-                                                        <button onClick={() => reset(h)} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12.5px] font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
+                                                        <button onClick={() => reset(h)} className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
                                                             <FiRotateCcw aria-hidden /> Restore now
                                                         </button>
                                                     )}
                                                 </div>
                                             </div>
-                                            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-slate-500 dark:text-slate-400">
+                                            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                                                 <span>{fmt(h.requests)} requests</span>
                                                 <span className={h.failures ? "text-rose-600 dark:text-rose-300" : ""}>{fmt(h.failures)} failed{h.requests ? ` (${failRate.toFixed(failRate < 1 ? 2 : 1)}%)` : ""}</span>
                                                 <span>{fmt(h.totalEjections)} ejection{h.totalEjections === 1 ? "" : "s"}</span>
@@ -226,14 +226,14 @@ export default function BackendHealth() {
                                 { label: "Down", value: view.summary.down, tone: view.summary.down ? "text-rose-600 dark:text-rose-300" : "text-slate-900 dark:text-white" },
                             ].map(s => (
                                 <div key={s.label} className="px-2 py-2">
-                                    <dd className={`text-[22px] font-bold tabular-nums ${s.tone}`}>{fmt(s.value)}</dd>
-                                    <dt className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">{s.label}</dt>
+                                    <dd className={`text-xl font-bold tabular-nums ${s.tone}`}>{fmt(s.value)}</dd>
+                                    <dt className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{s.label}</dt>
                                 </div>
                             ))}
                         </dl>
                     </Card>
                     <Card title="How it works">
-                        <ul className="list-disc space-y-1.5 pl-4 text-[12.5px] text-slate-600 dark:text-slate-300">
+                        <ul className="list-disc space-y-2 pl-4 text-xs text-slate-600 dark:text-slate-300">
                             <li>Health URLs are polled every {view.settings.activeIntervalSeconds ?? 10}s, all backends in parallel.</li>
                             <li>Between polls, real requests are watched. A backend that fails {draft.consecutiveFailures} in a row is ejected.</li>
                             <li>If ScaleGuard can't connect to a backend, the request is retried once on another backend before the client sees an error.</li>

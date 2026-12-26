@@ -4,11 +4,15 @@ module.exports = {
   content: ["./src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
-      // px floors keep text readable where the console shrinks the rem (.sg-compact); at 16px these are Tailwind's defaults
+      // The console's type scale: 11 caption · 12 help · 13 body · 14 card title · 18 page title · 20 figures. The console
+      // shrinks the rem (.sg-compact), so these floors apply there; at 16px rem they are Tailwind's defaults.
       fontSize: {
-        xs:   ['max(0.75rem, 11.5px)', { lineHeight: '1.3333' }],
-        sm:   ['max(0.875rem, 12.5px)', { lineHeight: '1.4286' }],
-        base: ['max(1rem, 13.5px)', { lineHeight: '1.5' }],
+        '2xs': ['11px', { lineHeight: '16px' }],
+        xs:   ['max(0.75rem, 12px)', { lineHeight: '1.3333' }],
+        sm:   ['max(0.875rem, 13px)', { lineHeight: '1.4286' }],
+        base: ['max(1rem, 14px)', { lineHeight: '1.5' }],
+        lg:   ['max(1.125rem, 18px)', { lineHeight: '1.5556' }],
+        xl:   ['max(1.25rem, 20px)', { lineHeight: '1.4' }],
       },
       maxWidth: { xs: '320px', sm: '384px', md: '448px', lg: '512px', xl: '576px', '2xl': '672px', '3xl': '768px', '6xl': '1152px' },
       fontFamily: {

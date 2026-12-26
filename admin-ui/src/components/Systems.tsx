@@ -96,12 +96,12 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                                 backgroundSize: '20px 20px'
                             }}></div>
                             <div className="relative px-5 py-2">
-                                <div className="flex items-center gap-3">
+                                <div className="flex items-center gap-4">
                                     <div className="p-2 bg-white/15 rounded-xl">
                                         <FaLock className="text-white text-sm" />
                                     </div>
                                     <div>
-                                        <h3 className="text-lg font-bold text-white">Configure Certificate</h3>
+                                        <h3 className="text-base font-bold text-white">Configure Certificate</h3>
                                         <p className="text-xs text-white/60">Attach or generate an SSL certificate</p>
                                     </div>
                                 </div>
@@ -111,13 +111,13 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
 
                         <ModalBody py={4} px={5}>
                             {currentMessage && (
-                                <div className="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40">
+                                <div className="mb-4 p-4 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40">
                                     <p className="text-sm text-red-600 dark:text-red-400 text-center">{currentMessage}</p>
                                 </div>
                             )}
 
                             {/* Auto-generate option */}
-                            <div className="mb-3">
+                            <div className="mb-4">
                                 <Button
                                     w="full"
                                     isLoading={saving}
@@ -135,14 +135,14 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                             </div>
 
                             {/* Divider */}
-                            <div className="flex items-center gap-3 mb-3">
+                            <div className="flex items-center gap-4 mb-4">
                                 <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700"></div>
-                                <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">or select existing</span>
+                                <span className="text-2xs font-medium text-slate-400 uppercase tracking-wider">or select existing</span>
                                 <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700"></div>
                             </div>
 
                             {/* Certificate selector */}
-                            <div className="space-y-1.5 mb-4">
+                            <div className="space-y-2 mb-4">
                                 <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
                                     Choose Certificate
                                 </label>
@@ -163,14 +163,14 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
 
                             {/* Selected cert info card */}
                             {selectedCert && (
-                                <div className="p-3 rounded-xl bg-emerald-50/50 dark:bg-emerald-900/10 border border-emerald-200/60 dark:border-emerald-800/30">
-                                    <div className="flex items-center gap-2 mb-1.5">
+                                <div className="p-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-900/10 border border-emerald-200/60 dark:border-emerald-800/30">
+                                    <div className="flex items-center gap-2 mb-2">
                                         <FaCheckCircle className="text-emerald-500 text-xs" />
                                         <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Associated Domains</span>
                                     </div>
-                                    <div className="flex flex-wrap gap-1.5">
+                                    <div className="flex flex-wrap gap-2">
                                         {selectedCert.json.identifiers.map((s, i) => (
-                                            <span key={i} className="text-[11px] font-mono bg-white dark:bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400">
+                                            <span key={i} className="text-2xs font-mono bg-white dark:bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400">
                                                 {s.value}
                                             </span>
                                         ))}
@@ -226,14 +226,14 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                 <table className="min-w-full text-left text-sm">
                     <thead>
                         <tr className="bg-slate-50/80 dark:bg-slate-800/80 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <th className="px-3.5 py-2 font-medium">Service</th>
-                            <th className="px-3.5 py-2 font-medium">Protocol</th>
-                            <th className="px-3.5 py-2 font-medium">Host</th>
-                            <th className="px-3.5 py-2 font-medium text-center">Port</th>
-                            <th className="px-3.5 py-2 font-medium">Target</th>
-                            <th className="px-3.5 py-2 font-medium">Path</th>
-                            <th className="px-3.5 py-2 font-medium text-center">SSL</th>
-                            <th className="px-3.5 py-2 font-medium text-right">Actions</th>
+                            <th className="px-4 py-2 font-medium">Service</th>
+                            <th className="px-4 py-2 font-medium">Protocol</th>
+                            <th className="px-4 py-2 font-medium">Host</th>
+                            <th className="px-4 py-2 font-medium text-center">Port</th>
+                            <th className="px-4 py-2 font-medium">Target</th>
+                            <th className="px-4 py-2 font-medium">Path</th>
+                            <th className="px-4 py-2 font-medium text-center">SSL</th>
+                            <th className="px-4 py-2 font-medium text-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-700/40">
@@ -241,25 +241,25 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                             <React.Fragment key={system.id}>
                             <tr className="text-slate-700 dark:text-slate-300 hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors group">
                                 {/* Service Name */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <div className="flex items-center gap-2">
                                         <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-teal-500/20 to-cyan-500/20 flex items-center justify-center flex-shrink-0">
-                                            <span className="text-teal-500 text-[10px] font-bold uppercase">
+                                            <span className="text-teal-500 text-2xs font-bold uppercase">
                                                 {system.name?.substring(0, 2)}
                                             </span>
                                         </div>
                                         <div>
                                             <p className="font-semibold text-xs text-slate-800 dark:text-white">{system.name}</p>
-                                            <p className="text-[10px] text-slate-400 font-mono">{system.groupId}</p>
+                                            <p className="text-2xs text-slate-400 font-mono">{system.groupId}</p>
                                         </div>
                                     </div>
                                 </td>
 
                                 {/* Protocol */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <Badge
                                         colorScheme={system.scheme === 'https' ? 'green' : system.scheme === 'tcp' ? 'purple' : 'gray'}
-                                        fontSize="10px"
+                                        fontSize="11px"
                                         px={2}
                                         py={0.5}
                                         borderRadius="full"
@@ -272,7 +272,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                                 </td>
 
                                 {/* Host */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <Link
                                         href={system.scheme + "://" + system.host}
                                         target='_blank'
@@ -280,31 +280,31 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                                     >
                                         {system.tunnel && <FaPiedPiper className='text-red-500' />}
                                         {system.host}
-                                        <FaExternalLinkAlt className="text-[8px] opacity-0 group-hover:opacity-100 transition-opacity" />
+                                        <FaExternalLinkAlt className="text-2xs opacity-0 group-hover:opacity-100 transition-opacity" />
                                     </Link>
                                 </td>
 
                                 {/* Port */}
-                                <td className="px-3.5 py-2 text-center">
+                                <td className="px-4 py-2 text-center">
                                     <span className="font-mono text-xs text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-700/50 px-2 py-0.5 rounded">
                                         {system.port}
                                     </span>
                                 </td>
 
                                 {/* Target */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <span className="text-xs font-mono text-slate-600 dark:text-slate-400">{system.target}</span>
                                 </td>
 
                                 {/* Base Path */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <code className="text-xs text-slate-500 dark:text-slate-400">{system.basePath || "/"}</code>
                                 </td>
 
                                 {/* SSL Certificate */}
-                                <td className="px-3.5 py-2 text-center">
+                                <td className="px-4 py-2 text-center">
                                     {system.scheme === "https" ? (
-                                        <div className='flex items-center gap-1.5 justify-center'>
+                                        <div className='flex items-center gap-2 justify-center'>
                                             {system.certificateId ? (
                                                 <Tooltip label={system.certificateId} hasArrow>
                                                     <span><FaCheckCircle className='text-emerald-500' /></span>
@@ -317,12 +317,12 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                                             <AttachCertificate source={system} id={system.certificateId} onUpdate={onLoad} />
                                         </div>
                                     ) : (
-                                        <span className="text-[10px] text-slate-400">—</span>
+                                        <span className="text-2xs text-slate-400">—</span>
                                     )}
                                 </td>
 
                                 {/* Actions */}
-                                <td className="px-3.5 py-2">
+                                <td className="px-4 py-2">
                                     <div className='flex gap-1 justify-end'>
                                         <Tooltip label="Route Flow" hasArrow>
                                             <IconButton
@@ -363,7 +363,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
                 {/* Empty State */}
                 {(!systems || systems.length === 0) && (
                     <div className="text-center py-12">
-                        <FaShieldAlt className="mx-auto text-3xl text-slate-300 dark:text-slate-600 mb-3" />
+                        <FaShieldAlt className="mx-auto text-xl text-slate-300 dark:text-slate-600 mb-4" />
                         <p className="text-sm text-slate-400">No source systems configured</p>
                         <Link as={RouterLink} to='/managehost/sourcesystems/new'>
                             <Button mt={3} size="sm" colorScheme="teal" rounded="full" leftIcon={<FaPlusCircle />}>

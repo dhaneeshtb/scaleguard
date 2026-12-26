@@ -18,7 +18,7 @@ interface Summary {
     skippedTables: string[]; safetyCopy?: string;
 }
 const MAX_UPLOAD = 7 * 1024 * 1024;   // the admin API takes 10 MB bodies; base64 adds a third
-const btn = "inline-flex h-10 items-center gap-2 rounded-xl px-4 text-[13px] font-semibold disabled:opacity-60";
+const btn = "inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-60";
 const msg = (e: any, d: string) => e?.response?.data?.message || d;
 
 export default function Backup() {
@@ -88,10 +88,10 @@ export default function Backup() {
                 description="Save the whole configuration, certificates included, as one zip, and load it back here or on another server." />
             {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
 
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid gap-4 lg:grid-cols-2">
                 <Card title="Download a backup" icon={FiDownload}
                     description="Routes, targets, servers and health checks, settings (rate limits, blocked IPs, firewall, analytics), DNS, cloud functions, apps and clients, async engines, and certificates with their private keys and the ACME account.">
-                    <ul className="mb-4 space-y-1.5 text-[12.5px] text-slate-600 dark:text-slate-300">
+                    <ul className="mb-4 space-y-2 text-xs text-slate-600 dark:text-slate-300">
                         <li>Not included: analytics data, OAuth sessions, and this server's ports and admin login (scaleguard.env).</li>
                         <li className="flex gap-2 text-amber-700 dark:text-amber-300"><FiAlertTriangle className="mt-0.5 shrink-0" />
                             The zip holds private keys and secrets. Keep it somewhere only admins can read.</li>
@@ -105,15 +105,15 @@ export default function Backup() {
                 <Card title="Restore from a backup" icon={FiUploadCloud}
                     description="Pick a backup zip. You'll see what's in it before anything changes.">
                     <label htmlFor="backup-file"
-                        className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 px-4 py-4 text-center text-[13px] text-slate-600 hover:border-teal-400/60 dark:border-white/15 dark:text-slate-300"
+                        className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 px-4 py-4 text-center text-sm text-slate-600 hover:border-teal-400/60 dark:border-white/15 dark:text-slate-300"
                         onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); pick(e.dataTransfer.files?.[0]); }}>
-                        <FiUploadCloud className="text-[20px] text-teal-500" aria-hidden />
+                        <FiUploadCloud className="text-xl text-teal-500" aria-hidden />
                         <span className="font-semibold">{file ? file.name : "Choose a backup zip"}</span>
-                        <span className="text-[12px] text-slate-500">or drop it here</span>
+                        <span className="text-xs text-slate-500">or drop it here</span>
                     </label>
                     <input id="backup-file" ref={input} type="file" accept=".zip,application/zip" className="sr-only" onChange={e => pick(e.target.files?.[0])} />
-                    {checking && <p className="mt-3 text-[12.5px] text-slate-500">Checking the backup…</p>}
-                    {error && <p role="alert" className="mt-3 text-[13px] text-rose-600 dark:text-rose-300">{error}</p>}
+                    {checking && <p className="mt-4 text-xs text-slate-500">Checking the backup…</p>}
+                    {error && <p role="alert" className="mt-4 text-sm text-rose-600 dark:text-rose-300">{error}</p>}
                     {preview && (
                         <div className="mt-4">
                             <Contents s={preview} />
@@ -123,7 +123,7 @@ export default function Backup() {
                         </div>
                     )}
                     {restored && (
-                        <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-[12.5px] text-emerald-800 dark:text-emerald-200">
+                        <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-xs text-emerald-800 dark:text-emerald-200">
                             <p className="flex items-center gap-2 font-semibold"><FiCheckCircle /> Restored and live on every node.</p>
                             <p className="mt-1">The configuration from before is saved on the server at <span className="break-all font-mono">{restored.safetyCopy}</span>; restore that file to go back.</p>
                         </div>
@@ -136,11 +136,11 @@ export default function Backup() {
 
 function Contents({ s }: { s: Summary }) {
     return (
-        <div className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
-            <p className="text-[12.5px] text-slate-600 dark:text-slate-300">
+        <div className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
                 Made {s.created ? new Date(s.created).toLocaleString() : "at an unknown time"}{s.from ? <> on <span className="font-mono">{s.from}</span></> : null}
             </p>
-            <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[12.5px]">
+            <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
                 {Object.entries(s.tables).map(([t, n]) => (
                     <li key={t} className="flex justify-between gap-2"><span className="text-slate-600 dark:text-slate-300">{label(t)}</span><span className="tabular-nums text-slate-900 dark:text-white">{fmt(n)}</span></li>
                 ))}

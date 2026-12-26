@@ -74,14 +74,14 @@ export default function Insights({ insights, loading }: { insights: Insight[]; l
     return (
         <div className="sg-card sg-ring-gradient h-full overflow-hidden">
             <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-violet-500/20 blur-3xl" />
-            <div className="relative flex items-center justify-between px-3.5 pb-3 pt-3.5">
-                <div className="flex items-center gap-2.5">
+            <div className="relative flex items-center justify-between px-4 pb-3 pt-3.5">
+                <div className="flex items-center gap-3">
                     <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-teal-400 to-violet-500 text-white shadow-glow-violet">
-                        <HiSparkles className="text-[15px]" />
+                        <HiSparkles className="text-base" />
                     </span>
                     <div>
                         <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Traffic insights</h3>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">Analyzed from live route statistics</p>
+                        <p className="text-2xs text-slate-500 dark:text-slate-400">Analyzed from live route statistics</p>
                     </div>
                 </div>
             </div>
@@ -94,14 +94,14 @@ export default function Insights({ insights, loading }: { insights: Insight[]; l
                             <motion.div
                                 key={ins.title}
                                 initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.08 * i }}
-                                className="flex gap-3 rounded-xl border border-transparent p-2.5 transition-colors hover:border-slate-200 hover:bg-white/60 dark:hover:border-white/[0.06] dark:hover:bg-white/[0.02]"
+                                className="flex gap-4 rounded-xl border border-transparent p-4 transition-colors hover:border-slate-200 hover:bg-white/60 dark:hover:border-white/[0.06] dark:hover:bg-white/[0.02]"
                             >
-                                <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${tone[ins.level]}`}>
-                                    <Icon className="text-[13px]" />
+                                <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${tone[ins.level]}`}>
+                                    <Icon className="text-sm" />
                                 </span>
                                 <div className="min-w-0">
-                                    <p className="truncate text-[13px] font-semibold text-slate-800 dark:text-slate-100">{ins.title}</p>
-                                    <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">{ins.detail}</p>
+                                    <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{ins.title}</p>
+                                    <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{ins.detail}</p>
                                 </div>
                             </motion.div>
                         );

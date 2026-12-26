@@ -35,7 +35,7 @@ export default function DnsSettings({ onSaved }: { onSaved: () => void }) {
         setSaving(false);
     };
 
-    if (!saved) return <p className="py-5 text-center text-[13px] text-slate-400">Loading…</p>;
+    if (!saved) return <p className="py-5 text-center text-sm text-slate-400">Loading…</p>;
 
     const text = (k: string, label: string, hint: string, type = "text") => (
         <Field label={label} hint={hint} htmlFor={k}>
@@ -44,11 +44,11 @@ export default function DnsSettings({ onSaved }: { onSaved: () => void }) {
     );
 
     return (
-        <div className="space-y-3">
-            <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
+        <div className="space-y-4">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
                 These settings are stored once and replicated: every connected node applies them and restarts its DNS server briefly. Leave a field blank to use its default.
             </p>
-            {error && <p className="text-[12.5px] text-rose-500 dark:text-rose-300">{error}</p>}
+            {error && <p className="text-xs text-rose-500 dark:text-rose-300">{error}</p>}
 
             <Card title="Server" description="Where this DNS server listens and how it presents itself.">
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -56,9 +56,9 @@ export default function DnsSettings({ onSaved }: { onSaved: () => void }) {
                     <Field label="Public IPs" hint={detected.length
                         ? "Detected automatically. In a cluster this lists every running node; nodes that join or stop are added or removed."
                         : "No public IP found on this host's interfaces."}>
-                        <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
-                            {detected.length ? detected.map(ip => <span key={ip} className="rounded-md bg-slate-200/70 px-2 py-0.5 font-mono text-[12px] text-slate-700 dark:bg-white/10 dark:text-slate-200">{ip}</span>)
-                                : <span className="text-[13px] text-slate-400">None detected</span>}
+                        <div className="flex min-h-10 flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+                            {detected.length ? detected.map(ip => <span key={ip} className="rounded-md bg-slate-200/70 px-2 py-0.5 font-mono text-xs text-slate-700 dark:bg-white/10 dark:text-slate-200">{ip}</span>)
+                                : <span className="text-sm text-slate-400">None detected</span>}
                         </div>
                     </Field>
                     {text("dnsNameServers", "Name servers", "Host names to give your registrar, comma separated, e.g. ns1.example.com, ns2.example.com. Each resolves to this server's public IPs.")}

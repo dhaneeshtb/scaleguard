@@ -60,7 +60,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
     );
 }
 
-const btn = "inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-semibold transition disabled:opacity-50";
+const btn = "inline-flex h-10 items-center gap-2 rounded-xl px-3 text-xs font-semibold transition disabled:opacity-50";
 const btnGhost = `${btn} border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5`;
 const btnPrimary = `${btn} bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 hover:brightness-110`;
 const iconBtn = "rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/5 dark:hover:text-slate-200";
@@ -227,12 +227,12 @@ function SamplePanel({ tokenUrl, apiUrl, client, secret }: { tokenUrl: string; a
                 <div role="tablist" aria-label="Language" className="flex flex-wrap gap-1">
                     {LANGS.map(l => (
                         <button key={l.v} role="tab" aria-selected={lang === l.v} type="button" onClick={() => setLang(l.v)}
-                            className={`h-8 rounded-lg px-2.5 text-[12px] font-semibold ${lang === l.v ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"}`}>{l.l}</button>
+                            className={`h-8 rounded-lg px-3 text-xs font-semibold ${lang === l.v ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"}`}>{l.l}</button>
                     ))}
                 </div>
                 <CopyButton text={code} label="sample code" />
             </div>
-            <pre className="max-h-[340px] overflow-auto rounded-xl bg-slate-950 p-3.5 font-mono text-[11.5px] leading-relaxed text-slate-100"><code>{code}</code></pre>
+            <pre className="max-h-[340px] overflow-auto rounded-xl bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100"><code>{code}</code></pre>
         </div>
     );
 }
@@ -247,9 +247,9 @@ function Overlay({ title, onClose, children, wide }: { title: string; onClose: (
     }, [onClose]);
     return (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm sm:items-center" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-            <div role="dialog" aria-modal="true" aria-label={title} className={`w-full ${wide ? "max-w-3xl" : "max-w-md"} rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl dark:border-white/10 dark:bg-[#161616]`}>
-                <div className="mb-4 flex items-center justify-between gap-3">
-                    <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white">{title}</h3>
+            <div role="dialog" aria-modal="true" aria-label={title} className={`w-full ${wide ? "max-w-3xl" : "max-w-md"} rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-[#161616]`}>
+                <div className="mb-4 flex items-center justify-between gap-4">
+                    <h3 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h3>
                     <button type="button" aria-label="Close" onClick={onClose} className={iconBtn}><FiX /></button>
                 </div>
                 {children}
@@ -261,8 +261,8 @@ function Overlay({ title, onClose, children, wide }: { title: string; onClose: (
 function Confirm({ title, body, action, danger, onConfirm, onClose }: { title: string; body: React.ReactNode; action: string; danger?: boolean; onConfirm: () => void; onClose: () => void }) {
     return (
         <Overlay title={title} onClose={onClose}>
-            <div className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">{body}</div>
-            <div className="mt-3 flex justify-end gap-2">
+            <div className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{body}</div>
+            <div className="mt-4 flex justify-end gap-2">
                 <button type="button" className={btnGhost} onClick={onClose}>Cancel</button>
                 <button type="button" className={danger ? `${btn} bg-rose-500 text-white hover:bg-rose-600` : btnPrimary} onClick={() => { onConfirm(); onClose(); }}>{action}</button>
             </div>
@@ -277,27 +277,27 @@ function CredentialsModal({ issued, tokenUrl, apiUrl, onClose }: { issued: Issue
     const file = client.name.replace(/[^A-Za-z0-9_-]+/g, "-").toLowerCase() || "client";
     return (
         <Overlay title={issued.reason === "created" ? `Client “${client.name}” created` : `New secret for “${client.name}”`} onClose={onClose} wide>
-            <div className="mb-4 flex gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[12.5px] text-amber-800 dark:text-amber-200">
+            <div className="mb-4 flex gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-200">
                 <FiAlertTriangle className="mt-0.5 shrink-0" aria-hidden />
                 <span>Copy or download the secret now. ScaleGuard stores only a hash of it and can't show it again — if it's lost, rotate the secret.{issued.reason === "rotated" ? " The old secret and every token issued with it have stopped working." : ""}</span>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Client ID">
-                    <div className="flex items-center gap-1"><input readOnly value={client.clientid} className={`${inputCls} font-mono text-[12.5px]`} aria-label="Client ID" /><CopyButton text={client.clientid} label="client ID" /></div>
+                    <div className="flex items-center gap-1"><input readOnly value={client.clientid} className={`${inputCls} font-mono text-xs`} aria-label="Client ID" /><CopyButton text={client.clientid} label="client ID" /></div>
                 </Field>
                 <Field label="Client secret">
-                    <div className="flex items-center gap-1"><input readOnly value={secret} className={`${inputCls} font-mono text-[12.5px]`} aria-label="Client secret" onFocus={e => e.currentTarget.select()} /><CopyButton text={secret} label="client secret" /></div>
+                    <div className="flex items-center gap-1"><input readOnly value={secret} className={`${inputCls} font-mono text-xs`} aria-label="Client secret" onFocus={e => e.currentTarget.select()} /><CopyButton text={secret} label="client secret" /></div>
                 </Field>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
                 <button type="button" className={btnPrimary} onClick={() => download(`${file}.credentials.json`, json, "application/json")}><FiDownload /> Download JSON</button>
                 <button type="button" className={btnGhost} onClick={() => download(`${file}.env`, env, "text/plain")}><FiDownload /> Download .env</button>
             </div>
-            <div className="mt-3">
-                <p className="mb-2 text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">Try it</p>
+            <div className="mt-4">
+                <p className="mb-2 text-xs font-semibold text-slate-700 dark:text-slate-300">Try it</p>
                 <SamplePanel tokenUrl={tokenUrl} apiUrl={apiUrl} client={client} secret={secret} />
             </div>
-            <div className="mt-3 flex justify-end"><button type="button" className={btnGhost} onClick={onClose}>I've saved it</button></div>
+            <div className="mt-4 flex justify-end"><button type="button" className={btnGhost} onClick={onClose}>I've saved it</button></div>
         </Overlay>
     );
 }
@@ -321,13 +321,13 @@ function ClientForm({ initial, existing, onCancel, onSave, busy }: { initial?: C
     };
     const opts = (o: { v: number; l: string }[], cur: number) => o.some(x => x.v === cur) ? o : [...o, { v: cur, l: duration(cur) }];
     return (
-        <div className="space-y-3 rounded-xl border border-teal-400/30 bg-teal-400/[0.04] p-3.5">
-            <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-4 rounded-xl border border-teal-400/30 bg-teal-400/[0.04] p-4">
+            <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Name" htmlFor="c-name" error={err ?? undefined}>
                     <input id="c-name" autoFocus value={d.name} onChange={e => set({ name: e.target.value })} placeholder="billing-service" className={inputCls} />
                 </Field>
                 <Field label="Allowed scopes" htmlFor="c-scopes" hint="Space-separated. Tokens can carry these; routes can require them.">
-                    <input id="c-scopes" value={d.scopes} onChange={e => set({ scopes: e.target.value })} placeholder="orders:read orders:write" className={`${inputCls} font-mono text-[12.5px]`} />
+                    <input id="c-scopes" value={d.scopes} onChange={e => set({ scopes: e.target.value })} placeholder="orders:read orders:write" className={`${inputCls} font-mono text-xs`} />
                 </Field>
                 <Field label="Credentials expire" htmlFor="c-exp" hint={existing ? undefined : "After this the client can't get new tokens."}>
                     <select id="c-exp" value={d.keepExpiry ? "keep" : d.expiryDays} onChange={e => e.target.value === "keep" ? set({ keepExpiry: true }) : set({ keepExpiry: false, expiryDays: Number(e.target.value) })} className={inputCls}>
@@ -364,26 +364,26 @@ function ClientForm({ initial, existing, onCancel, onSave, busy }: { initial?: C
 
 function ClientRow({ c, onAction, editing, form }: { c: Client; onAction: (a: string, c: Client) => void; editing: boolean; form: React.ReactNode }) {
     const expired = c.expiry > 0 && c.expiry < Date.now();
-    if (editing) return <li className="p-3">{form}</li>;
+    if (editing) return <li className="p-4">{form}</li>;
     return (
         <li className="px-3 py-2">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[13.5px] font-semibold text-slate-900 dark:text-white">{c.name}</span>
+                        <span className="text-sm font-semibold text-slate-900 dark:text-white">{c.name}</span>
                         {!c.enabled ? <Pill tone="muted">disabled</Pill> : expired ? <Pill tone="bad">expired</Pill>
                             : c.expiry > 0 ? <Pill tone={inDays(c.expiry) <= 14 ? "warn" : "muted"}>expires in {inDays(c.expiry)}d</Pill> : <Pill tone="good">active</Pill>}
                         {c.refreshTokens ? <Pill tone="info">refresh tokens</Pill> : null}
                     </div>
                     <div className="mt-1 flex min-w-0 items-center gap-1">
-                        <code className="truncate font-mono text-[12px] text-slate-600 dark:text-slate-300">{c.clientid}</code>
+                        <code className="truncate font-mono text-xs text-slate-600 dark:text-slate-300">{c.clientid}</code>
                         <CopyButton text={c.clientid} label="client ID" />
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
-                        {c.scopes.length ? c.scopes.map(s => <span key={s} className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 dark:bg-white/[0.06] dark:text-slate-300">{s}</span>)
-                            : <span className="text-[11.5px] text-slate-400">no scopes</span>}
+                        {c.scopes.length ? c.scopes.map(s => <span key={s} className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-2xs text-slate-600 dark:bg-white/[0.06] dark:text-slate-300">{s}</span>)
+                            : <span className="text-xs text-slate-400">no scopes</span>}
                     </div>
-                    <p className="mt-1.5 text-[11.5px] text-slate-500 dark:text-slate-400">
+                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                         Secret {c.secretHint || "…"} · set {c.secretUpdatedAt ? when(c.secretUpdatedAt) : "earlier"}
                         {" · "}access tokens {c.accessTokenTtlSeconds ? `last ${duration(c.accessTokenTtlSeconds)}` : "default lifetime"}
                         {c.refreshTokens && c.activeRefreshTokens ? ` · ${c.activeRefreshTokens} live refresh token${c.activeRefreshTokens === 1 ? "" : "s"}` : ""}
@@ -540,47 +540,47 @@ export default function AppSecurity() {
             <PageHeader icon={FiShield} eyebrow="Protect" title="App security"
                 description="Protect routes with OAuth 2.0. Each app has clients; a client trades its ID and secret for a short-lived access token (a signed JWT) at the token endpoint and sends it as “Authorization: Bearer …”. Attach an app to a route in the route editor." />
 
-            {loadError && <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-800 dark:text-amber-200"><FiAlertTriangle aria-hidden /> {loadError}</div>}
+            {loadError && <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-800 dark:text-amber-200"><FiAlertTriangle aria-hidden /> {loadError}</div>}
 
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
-                <div className="min-w-0 space-y-3">
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="min-w-0 space-y-4">
                     <Card title="New app" description="An app stands for one API you protect. Its clients get tokens that only that API accepts.">
-                        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] sm:items-start">
+                        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] sm:items-start">
                             <Field label="Name" htmlFor="a-name" error={appErr ?? undefined}>
                                 <input id="a-name" value={newApp.name} onChange={e => setNewApp(x => ({ ...x, name: e.target.value }))} onKeyDown={e => e.key === "Enter" && createApp()} placeholder="orders-api" className={inputCls} />
                             </Field>
                             <Field label="Description" htmlFor="a-desc">
                                 <input id="a-desc" value={newApp.description} onChange={e => setNewApp(x => ({ ...x, description: e.target.value }))} onKeyDown={e => e.key === "Enter" && createApp()} placeholder="Order management API" className={inputCls} />
                             </Field>
-                            <div className="sm:pt-[26px]"><button type="button" className={`${btnPrimary} h-10 w-full justify-center sm:w-auto`} disabled={busy} onClick={createApp}><FiPlus /> Create app</button></div>
+                            <div className="sm:pt-[22px]"><button type="button" className={`${btnPrimary} h-10 w-full justify-center sm:w-auto`} disabled={busy} onClick={createApp}><FiPlus /> Create app</button></div>
                         </div>
                     </Card>
 
                     {apps.length === 0 && !loadError && (
-                        <p className="rounded-2xl border border-dashed border-slate-300 px-4 py-5 text-center text-[13px] text-slate-500 dark:border-white/10">No apps yet. Create one above, add a client, then attach the app to a route.</p>
+                        <p className="rounded-2xl border border-dashed border-slate-300 px-4 py-5 text-center text-sm text-slate-500 dark:border-white/10">No apps yet. Create one above, add a client, then attach the app to a route.</p>
                     )}
 
                     {apps.map(app => {
                         const pr = protectedRoutes(app.id);
                         return (
                             <Card key={app.id} title={app.name} description={app.description || undefined} icon={FiKey}
-                                right={<div className="flex items-center gap-1.5">
+                                right={<div className="flex items-center gap-2">
                                     <button type="button" className={btnGhost} onClick={() => { setEditing(null); setAdding(app.id); }}><FiPlus /> Add client</button>
                                     <button type="button" className={`${iconBtn} hover:!bg-rose-500/10 hover:!text-rose-500`} aria-label={`Delete app ${app.name}`} title="Delete app" onClick={() => deleteApp(app)}><FiTrash2 /></button>
                                 </div>}>
-                                <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px]">
+                                <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
                                     <FiLink className="text-slate-400" aria-hidden />
                                     {pr.length ? pr.map(r => (
-                                        <span key={r.id} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-0.5 font-mono text-[11.5px] text-slate-600 dark:border-white/10 dark:text-slate-300">
+                                        <span key={r.id} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-0.5 font-mono text-xs text-slate-600 dark:border-white/10 dark:text-slate-300">
                                             {routeUrl(r)}{r.oauthScopes ? <span className="text-slate-400"> · needs {r.oauthScopes}</span> : null}
                                         </span>
                                     )) : <span className="text-amber-700 dark:text-amber-300">Not protecting any route yet — open a route and choose “{app.name}” under App security.</span>}
                                 </div>
 
-                                {adding === app.id && <div className="mb-3"><ClientForm existing={false} busy={busy} onCancel={() => setAdding(null)} onSave={d => createClient(app, d)} /></div>}
+                                {adding === app.id && <div className="mb-4"><ClientForm existing={false} busy={busy} onCancel={() => setAdding(null)} onSave={d => createClient(app, d)} /></div>}
 
                                 {app.clients.length === 0 ? (
-                                    adding !== app.id && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-[12.5px] text-slate-500 dark:border-white/10">No clients. Add one to get a client ID and secret.</p>
+                                    adding !== app.id && <p className="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-500 dark:border-white/10">No clients. Add one to get a client ID and secret.</p>
                                 ) : (
                                     <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-white/[0.05] dark:border-white/[0.07]">
                                         {app.clients.map(c => (
@@ -594,23 +594,23 @@ export default function AppSecurity() {
                     })}
                 </div>
 
-                <div className="min-w-0 space-y-3">
+                <div className="min-w-0 space-y-4">
                     <Card title="Endpoints" description="Served on this admin address and on every route that has an app attached.">
                         {oauth ? (
                             <ul className="space-y-2">
                                 {([["Token", oauth.endpoints.token], ["Revoke", oauth.endpoints.revoke], ["Introspect", oauth.endpoints.introspect], ["Public keys (JWKS)", oauth.endpoints.jwks], ["Discovery", oauth.endpoints.metadata]] as [string, string][]).map(([l, p]) => (
                                     <li key={l}>
-                                        <p className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400">{l}</p>
-                                        <div className="flex min-w-0 items-center gap-1"><code className="truncate font-mono text-[12px] text-slate-700 dark:text-slate-200">{host}{p}</code><CopyButton text={`${host}${p}`} label={`${l} URL`} /></div>
+                                        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{l}</p>
+                                        <div className="flex min-w-0 items-center gap-1"><code className="truncate font-mono text-xs text-slate-700 dark:text-slate-200">{host}{p}</code><CopyButton text={`${host}${p}`} label={`${l} URL`} /></div>
                                     </li>
                                 ))}
                             </ul>
-                        ) : <p className="text-[12.5px] text-slate-500">—</p>}
+                        ) : <p className="text-xs text-slate-500">—</p>}
                     </Card>
 
                     {settings && (
                         <Card title="Token settings" description="Defaults for every client; a client can override the lifetimes.">
-                            <div className="space-y-3">
+                            <div className="space-y-4">
                                 <Field label="Access token lifetime (seconds)" htmlFor="s-at" hint={`${duration(settings.accessTokenTtlSeconds)}. Short is safer; clients renew automatically.`}>
                                     <input id="s-at" type="number" min={60} max={86400} value={settings.accessTokenTtlSeconds} onChange={e => setSettings({ ...settings, accessTokenTtlSeconds: Number(e.target.value) })} className={inputCls} />
                                 </Field>
@@ -621,11 +621,11 @@ export default function AppSecurity() {
                                     <input id="s-iss" value={settings.issuer} onChange={e => setSettings({ ...settings, issuer: e.target.value })} placeholder="https://api.example.com" className={inputCls} />
                                 </Field>
                                 <Field label="Endpoint path" htmlFor="s-path" hint="Where the token endpoints live on protected routes.">
-                                    <input id="s-path" value={settings.pathPrefix} onChange={e => setSettings({ ...settings, pathPrefix: e.target.value })} className={`${inputCls} font-mono text-[12.5px]`} />
+                                    <input id="s-path" value={settings.pathPrefix} onChange={e => setSettings({ ...settings, pathPrefix: e.target.value })} className={`${inputCls} font-mono text-xs`} />
                                 </Field>
                                 <ToggleRow id="s-legacy" label="Accept client_id / client_secret headers" checked={settings.legacyHeaders} onChange={v => setSettings({ ...settings, legacyHeaders: v })}
                                     description="The old scheme: clients send their secret on every request. Turn off once all clients use access tokens." />
-                                {settingsErr && <p className="text-[12px] text-rose-500">{settingsErr}</p>}
+                                {settingsErr && <p className="text-xs text-rose-500">{settingsErr}</p>}
                                 {settingsDirty && <div className="flex justify-end gap-2">
                                     <button type="button" className={btnGhost} onClick={() => { setSettings(oauth!.settings); setSettingsErr(null); }}>Discard</button>
                                     <button type="button" className={btnPrimary} disabled={busy} onClick={saveSettings}>Save settings</button>
@@ -641,8 +641,8 @@ export default function AppSecurity() {
                                 {oauth.keys.map(k => (
                                     <li key={k.kid} className="flex items-center justify-between gap-2">
                                         <div className="min-w-0">
-                                            <code className="block truncate font-mono text-[12px] text-slate-700 dark:text-slate-200">{k.kid}</code>
-                                            <p className="text-[11.5px] text-slate-500 dark:text-slate-400">created {when(k.created)}{k.retired ? ` · retired ${when(k.retired)}` : ""}</p>
+                                            <code className="block truncate font-mono text-xs text-slate-700 dark:text-slate-200">{k.kid}</code>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400">created {when(k.created)}{k.retired ? ` · retired ${when(k.retired)}` : ""}</p>
                                         </div>
                                         {k.active ? <Pill tone="good">signing</Pill> : <Pill tone="muted">verify only</Pill>}
                                     </li>
@@ -652,7 +652,7 @@ export default function AppSecurity() {
                     )}
 
                     {legacyInUse && (
-                        <p className="flex gap-2 rounded-xl border border-slate-200 p-3 text-[12px] leading-relaxed text-slate-500 dark:border-white/10 dark:text-slate-400">
+                        <p className="flex gap-2 rounded-xl border border-slate-200 p-4 text-xs leading-relaxed text-slate-500 dark:border-white/10 dark:text-slate-400">
                             <FiAlertTriangle className="mt-0.5 shrink-0 text-amber-500" aria-hidden />
                             Old-style client_id / client_secret headers are still accepted. Move clients to access tokens, then turn this off in Token settings.
                         </p>
@@ -663,7 +663,7 @@ export default function AppSecurity() {
             {issued && <CredentialsModal issued={issued} tokenUrl={tokenUrlFor(issued.client.appid)} apiUrl={baseFor(issued.client.appid)} onClose={() => setIssued(null)} />}
             {sampleFor && (
                 <Overlay title={`Use “${sampleFor.c.name}”`} onClose={() => setSampleFor(null)} wide>
-                    <p className="mb-3 text-[12.5px] text-slate-600 dark:text-slate-300">
+                    <p className="mb-4 text-xs text-slate-600 dark:text-slate-300">
                         Token endpoint <code className="font-mono">{tokenUrlFor(sampleFor.app.id)}</code>. The secret isn't stored in readable form, so the samples read it from <code className="font-mono">SCALEGUARD_CLIENT_SECRET</code>. Lost it? Rotate the secret.
                     </p>
                     <SamplePanel tokenUrl={tokenUrlFor(sampleFor.app.id)} apiUrl={baseFor(sampleFor.app.id)} client={sampleFor.c} />

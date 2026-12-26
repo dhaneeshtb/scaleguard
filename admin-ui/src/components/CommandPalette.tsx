@@ -65,14 +65,14 @@ export default function CommandPalette({ open, onClose, commands }: { open: bool
                         transition={{ type: "spring", stiffness: 420, damping: 32 }}
                         onKeyDown={onKeyDown}
                     >
-                        <div className="flex items-center gap-3 border-b border-slate-200 px-4 dark:border-white/[0.07]">
+                        <div className="flex items-center gap-4 border-b border-slate-200 px-4 dark:border-white/[0.07]">
                             <FiSearch className="text-slate-400" />
                             <input
                                 ref={inputRef}
                                 value={query}
                                 onChange={e => setQuery(e.target.value)}
                                 placeholder="Jump to a page or run an action…"
-                                className="h-14 w-full bg-transparent text-[15px] text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                                className="h-14 w-full bg-transparent text-base text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
                             />
                             <span className="sg-kbd">esc</span>
                         </div>
@@ -91,14 +91,14 @@ export default function CommandPalette({ open, onClose, commands }: { open: bool
                                         <button
                                             onMouseEnter={() => setActive(i)}
                                             onClick={() => execute(c)}
-                                            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors ${isActive
+                                            className={`flex w-full items-center gap-4 rounded-xl px-3 py-2 text-left text-sm transition-colors ${isActive
                                                 ? "bg-teal-500/10 text-slate-900 dark:text-white"
                                                 : "text-slate-600 dark:text-slate-300"}`}
                                         >
-                                            <span className={`flex h-7 w-7 items-center justify-center rounded-lg border ${isActive
+                                            <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${isActive
                                                 ? "border-teal-400/40 bg-teal-400/10 text-teal-500 dark:text-teal-300"
                                                 : "border-slate-200 text-slate-400 dark:border-white/[0.07]"}`}>
-                                                <Icon className="text-[13px]" />
+                                                <Icon className="text-sm" />
                                             </span>
                                             <span className="flex-1 font-medium">{c.label}</span>
                                             {c.hint && <span className="text-xs text-slate-400">{c.hint}</span>}
@@ -108,9 +108,9 @@ export default function CommandPalette({ open, onClose, commands }: { open: bool
                                 );
                             })}
                         </div>
-                        <div className="flex items-center gap-4 border-t border-slate-200 px-4 py-2.5 text-[11px] text-slate-400 dark:border-white/[0.07]">
-                            <span className="flex items-center gap-1.5"><span className="sg-kbd">↑</span><span className="sg-kbd">↓</span> navigate</span>
-                            <span className="flex items-center gap-1.5"><span className="sg-kbd">↵</span> open</span>
+                        <div className="flex items-center gap-4 border-t border-slate-200 px-4 py-2 text-2xs text-slate-400 dark:border-white/[0.07]">
+                            <span className="flex items-center gap-2"><span className="sg-kbd">↑</span><span className="sg-kbd">↓</span> navigate</span>
+                            <span className="flex items-center gap-2"><span className="sg-kbd">↵</span> open</span>
                         </div>
                     </motion.div>
                 </motion.div>

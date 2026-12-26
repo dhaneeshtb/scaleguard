@@ -55,7 +55,7 @@ export function useAcl() {
         }),
         deny: (v: string, route: any, on: boolean) => setAsk(on ? {
             title: `Block on ${routeName(route)}?`, action: "Block on this route", danger: true,
-            body: <>Requests from {ip(v)} to <b>{routeName(route)}</b> <span className="font-mono text-[12px]">({route.host})</span> will get <b>403</b>. Other routes are not affected.</>,
+            body: <>Requests from {ip(v)} to <b>{routeName(route)}</b> <span className="font-mono text-xs">({route.host})</span> will get <b>403</b>. Other routes are not affected.</>,
             run: () => post("routeaccess", { route: route.id, ip: v, deny: true }, `${v} blocked on ${routeName(route)}`),
         } : {
             title: `Unblock on ${routeName(route)}?`, action: "Unblock", danger: false,
@@ -83,15 +83,15 @@ export function Confirm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
     return createPortal(
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm" onClick={onClose}>
             <div role="alertdialog" aria-modal="true" aria-labelledby="sg-confirm-title" onClick={e => e.stopPropagation()}
-                className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl dark:border-white/10 dark:bg-slate-900">
-                <h2 id="sg-confirm-title" className="flex items-center gap-2 text-[15px] font-semibold text-slate-900 dark:text-white">
+                className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-slate-900">
+                <h2 id="sg-confirm-title" className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white">
                     <Icon className={ask.danger ? "text-rose-500" : "text-teal-500"} aria-hidden />{ask.title}
                 </h2>
-                <p className="mt-2 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">{ask.body}</p>
-                <div className="mt-3 flex justify-end gap-2">
-                    <button type="button" onClick={onClose} className="h-9 rounded-xl border border-slate-200 px-3 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">Cancel</button>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{ask.body}</p>
+                <div className="mt-4 flex justify-end gap-2">
+                    <button type="button" onClick={onClose} className="h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">Cancel</button>
                     <button type="button" autoFocus disabled={busy} onClick={go}
-                        className={`h-9 rounded-xl px-3 text-[12.5px] font-semibold disabled:opacity-50 ${ask.danger ? "bg-rose-500 text-white hover:bg-rose-600" : "bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 hover:brightness-110"}`}>
+                        className={`h-10 rounded-xl px-3 text-xs font-semibold disabled:opacity-50 ${ask.danger ? "bg-rose-500 text-white hover:bg-rose-600" : "bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 hover:brightness-110"}`}>
                         {busy ? ask.busyLabel || "Saving…" : ask.action}
                     </button>
                 </div>
@@ -106,14 +106,14 @@ export function BlockMenu({ ip, acl }: { ip: string; acl: Acl }) {
     const close = () => setAt(null);
     const all = acl.everywhere(ip);
     const denying = acl.routesDenying(ip);
-    const item = "flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] hover:bg-slate-100 dark:hover:bg-white/[0.06]";
+    const item = "flex w-full items-center justify-between gap-4 rounded-lg px-3 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-white/[0.06]";
     return (
         <div className="relative inline-block text-left font-sans">
             <button type="button" aria-expanded={at !== null} aria-label={`Block ${ip}`} onClick={e => {
                 if (at) return close();
                 const b = e.currentTarget.getBoundingClientRect();
                 setAt({ top: Math.min(b.bottom + 4, window.innerHeight - 340), right: window.innerWidth - b.right });
-            }} className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11.5px] font-semibold ${all || denying.length
+            }} className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-semibold ${all || denying.length
                 ? "border-rose-400/40 bg-rose-500/10 text-rose-700 dark:text-rose-300" : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"}`}>
                 <FiSlash aria-hidden /> {all ? "Blocked" : denying.length ? `Blocked on ${denying.length}` : "Block"}
             </button>
@@ -122,24 +122,24 @@ export function BlockMenu({ ip, acl }: { ip: string; acl: Acl }) {
                     <div className="fixed inset-0 z-[60]" onClick={close} />
                     <div role="menu" style={{ top: Math.max(8, at.top), right: at.right }} onKeyDown={e => e.key === "Escape" && close()}
                         className="fixed z-[61] w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-slate-900">
-                        <p className="px-2.5 pb-1 pt-0.5 text-[11px] text-slate-500">{ip}</p>
+                        <p className="px-3 pb-1 pt-0.5 text-2xs text-slate-500">{ip}</p>
                         <button role="menuitem" className={item} onClick={() => { close(); all ? acl.unblock(ip) : acl.block(ip); }}>
                             <span className={all ? "" : "font-semibold text-rose-600 dark:text-rose-300"}>{all ? "Unblock everywhere" : "Block on every route…"}</span>
                             {all && <FiCheck className="text-rose-500" aria-hidden />}
                         </button>
-                        {(acl.data.routes || []).length > 0 && <p className="mt-1 border-t border-slate-100 px-2.5 pb-1 pt-2 text-[11px] text-slate-500 dark:border-white/[0.06]">Only on a route</p>}
+                        {(acl.data.routes || []).length > 0 && <p className="mt-1 border-t border-slate-100 px-3 pb-1 pt-2 text-2xs text-slate-500 dark:border-white/[0.06]">Only on a route</p>}
                         <div className="max-h-56 overflow-y-auto">
                             {(acl.data.routes || []).map((r: any) => {
                                 const on = denying.some(d => d.id === r.id);
                                 return (
                                     <button key={r.id} role="menuitemcheckbox" aria-checked={on} className={item} onClick={() => { close(); acl.deny(ip, r, !on); }}>
-                                        <span className="min-w-0 truncate">{r.name || r.host}<span className="ml-1.5 font-mono text-[11px] text-slate-400">{r.host}</span></span>
+                                        <span className="min-w-0 truncate">{r.name || r.host}<span className="ml-1.5 font-mono text-2xs text-slate-400">{r.host}</span></span>
                                         {on && <FiCheck className="shrink-0 text-rose-500" aria-hidden />}
                                     </button>
                                 );
                             })}
                         </div>
-                        <Link to="/blocked" onClick={close} className="mt-1 block border-t border-slate-100 px-2.5 pt-1.5 text-[11px] text-teal-600 hover:underline dark:border-white/[0.06] dark:text-teal-300">All blocked IPs →</Link>
+                        <Link to="/blocked" onClick={close} className="mt-1 block border-t border-slate-100 px-3 pt-1.5 text-2xs text-teal-600 hover:underline dark:border-white/[0.06] dark:text-teal-300">All blocked IPs →</Link>
                     </div>
                 </>, document.body)}
         </div>
@@ -163,8 +163,8 @@ export const placeOf = (g: any) => g ? [g.city, g.region !== g.city ? g.region :
 function BlockTable({ acl, rows, stats, places, rangeLabel }: { acl: Acl; rows: BlockRow[]; stats?: Record<string, any>; places?: Record<string, any>; rangeLabel?: string }) {
     return (
         <div className="-mx-2 overflow-x-auto">
-            <table className="w-full min-w-[760px] text-[12.5px]">
-                <thead><tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
+            <table className="w-full min-w-[760px] text-xs">
+                <thead><tr className="text-left text-xs text-slate-500 dark:text-slate-400">
                     {["IP or range", "Location", "Blocked on", "Since", `Refused${rangeLabel ? ` (${rangeLabel})` : ""}`, "Last attempt", ""].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}
                 </tr></thead>
                 <tbody>
@@ -175,15 +175,15 @@ function BlockTable({ acl, rows, stats, places, rangeLabel }: { acl: Acl; rows: 
                                 <td className="px-2 py-2 font-mono">{r.ip}</td>
                                 <td className="max-w-[220px] px-2 py-2" title={[where, org].filter(Boolean).join(" · ")}>
                                     <div className="truncate">{where || <span className="text-slate-400">–</span>}</div>
-                                    {org && <div className="truncate text-[11.5px] text-slate-400">{org}</div>}
+                                    {org && <div className="truncate text-xs text-slate-400">{org}</div>}
                                 </td>
-                                <td className="px-2 py-2">{r.route ? <span>{r.route.name || r.route.host}</span> : <Pill tone="bad">Every route</Pill>}{r.note && <span className="ml-2 text-[11.5px] text-slate-400">{r.note}</span>}</td>
-                                <td className="whitespace-nowrap px-2 py-2 text-slate-500">{r.since ? ago(r.since) : "–"}{r.expires ? <span className="ml-1 text-[11.5px]">· until {new Date(r.expires).toLocaleString()}</span> : null}</td>
+                                <td className="px-2 py-2">{r.route ? <span>{r.route.name || r.route.host}</span> : <Pill tone="bad">Every route</Pill>}{r.note && <span className="ml-2 text-xs text-slate-400">{r.note}</span>}</td>
+                                <td className="whitespace-nowrap px-2 py-2 text-slate-500">{r.since ? ago(r.since) : "–"}{r.expires ? <span className="ml-1 text-xs">· until {new Date(r.expires).toLocaleString()}</span> : null}</td>
                                 <td className="px-2 py-2 font-mono tabular-nums">{st ? fmt(st.refused) : "0"}</td>
                                 <td className="whitespace-nowrap px-2 py-2 text-slate-500">{st?.last_ms ? ago(st.last_ms) : "–"}</td>
                                 <td className="px-2 py-2 text-right">
                                     <button onClick={() => r.route ? acl.deny(r.ip, r.route, false) : acl.unblock(r.ip)}
-                                        className="h-7 rounded-lg border border-slate-200 px-2.5 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">Unblock</button>
+                                        className="h-8 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">Unblock</button>
                                 </td>
                             </tr>
                         );
@@ -217,12 +217,12 @@ export function BlockedList({ acl }: { acl: Acl }) {
     const { byIp, places } = useBlockStats(rows.slice(0, 8), "24h");
     if (!acl.data) return null;
     return (
-        <div className="mt-3">
+        <div className="mt-4">
             <Card icon={FiSlash} title={`Blocked IPs${rows.length ? ` (${rows.length})` : ""}`} description="Refused with 403 straight from memory, before any other work."
-                right={<Link to="/blocked" className="inline-flex h-9 items-center rounded-xl border border-slate-200 px-3 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">Open Blocked IPs</Link>}>
-                {!rows.length ? <p className="text-[13px] text-slate-500">No blocked IPs. Use <b>Block</b> next to a client to block it everywhere or on one route.</p>
+                right={<Link to="/blocked" className="inline-flex h-10 items-center rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">Open Blocked IPs</Link>}>
+                {!rows.length ? <p className="text-sm text-slate-500">No blocked IPs. Use <b>Block</b> next to a client to block it everywhere or on one route.</p>
                     : <BlockTable acl={acl} rows={rows.slice(0, 8)} stats={byIp} places={places} rangeLabel="24h" />}
-                {rows.length > 8 && <p className="mt-2 text-[12px] text-slate-500">and {rows.length - 8} more on the <Link to="/blocked" className="text-teal-600 hover:underline dark:text-teal-300">Blocked IPs</Link> page.</p>}
+                {rows.length > 8 && <p className="mt-2 text-xs text-slate-500">and {rows.length - 8} more on the <Link to="/blocked" className="text-teal-600 hover:underline dark:text-teal-300">Blocked IPs</Link> page.</p>}
             </Card>
         </div>
     );
@@ -269,7 +269,7 @@ export default function BlockedIps() {
                     <button aria-label="Refresh" onClick={() => { acl.reload(); load(); }} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"><FiRefreshCw /></button>
                 </div>} />
 
-            <div className="mb-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Kpi label="Blocked everywhere" value={fmt((acl.data?.access?.blocked || []).length)} sub="IPs and ranges" />
                 <Kpi label="Route blocks" value={fmt(rows.filter(r => r.route).length)} sub={`on ${routes.filter((r: any) => r.ipDeny).length} route(s)`} />
                 <Kpi label="Requests refused" value={fmt(refused)} sub={`last ${range}`} tone={refused ? "bad" : undefined} />
@@ -278,34 +278,34 @@ export default function BlockedIps() {
 
             <Card icon={FiPlus} title="Block an IP or range" description="A single address (203.0.113.7) or a CIDR range (203.0.113.0/24, 2001:db8::/32).">
                 <form onSubmit={submit} className="grid gap-2 sm:grid-cols-[1fr_220px_170px_auto]">
-                    <input aria-label="IP or CIDR range" placeholder="203.0.113.7 or 203.0.113.0/24" value={form.ip} onChange={e => setForm({ ...form, ip: e.target.value })} className={`${inputCls} h-9 font-mono`} />
-                    <select aria-label="Block on" value={form.scope} onChange={e => setForm({ ...form, scope: e.target.value })} className={`${inputCls} h-9`}>
+                    <input aria-label="IP or CIDR range" placeholder="203.0.113.7 or 203.0.113.0/24" value={form.ip} onChange={e => setForm({ ...form, ip: e.target.value })} className={`${inputCls} h-10 font-mono`} />
+                    <select aria-label="Block on" value={form.scope} onChange={e => setForm({ ...form, scope: e.target.value })} className={`${inputCls} h-10`}>
                         <option value="*">Every route</option>
                         {routes.map((r: any) => <option key={r.id} value={r.id}>Only {r.name || r.host}</option>)}
                     </select>
-                    <select aria-label="Duration" value={form.scope === "*" ? form.ttl : 0} disabled={form.scope !== "*"} onChange={e => setForm({ ...form, ttl: Number(e.target.value) })} className={`${inputCls} h-9`}
+                    <select aria-label="Duration" value={form.scope === "*" ? form.ttl : 0} disabled={form.scope !== "*"} onChange={e => setForm({ ...form, ttl: Number(e.target.value) })} className={`${inputCls} h-10`}
                         title={form.scope !== "*" ? "Route blocks last until you unblock them" : undefined}>
                         {DURATIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
-                    <button type="submit" disabled={!form.ip.trim()} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-rose-500 px-4 text-[12.5px] font-semibold text-white hover:bg-rose-600 disabled:opacity-50"><FiSlash aria-hidden /> Block…</button>
+                    <button type="submit" disabled={!form.ip.trim()} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 text-xs font-semibold text-white hover:bg-rose-600 disabled:opacity-50"><FiSlash aria-hidden /> Block…</button>
                 </form>
             </Card>
 
-            <div className="mt-3">
+            <div className="mt-4">
                 <Card icon={FiSlash} title={`Blocked (${rows.length})`} description="Unblocking takes effect straight away on every node."
-                    right={rows.length > 0 ? <input aria-label="Find a blocked IP" placeholder="Find IP, route or place…" value={q} onChange={e => setQ(e.target.value)} className={`${inputCls} h-9 !w-56`} /> : undefined}>
-                    {!rows.length ? <p className="text-[13px] text-slate-500">Nothing is blocked. Block an IP above, or from the Clients list and access log rows on the Analytics page.</p>
-                        : !shown.length ? <p className="text-[13px] text-slate-500">No block matches “{q}”.</p>
+                    right={rows.length > 0 ? <input aria-label="Find a blocked IP" placeholder="Find IP, route or place…" value={q} onChange={e => setQ(e.target.value)} className={`${inputCls} h-10 !w-56`} /> : undefined}>
+                    {!rows.length ? <p className="text-sm text-slate-500">Nothing is blocked. Block an IP above, or from the Clients list and access log rows on the Analytics page.</p>
+                        : !shown.length ? <p className="text-sm text-slate-500">No block matches “{q}”.</p>
                             : <BlockTable acl={acl} rows={shown} stats={byIp} places={places} rangeLabel={range} />}
                 </Card>
             </div>
 
             {unlisted.length > 0 && (
-                <div className="mt-3">
+                <div className="mt-4">
                     <Card title="Also refused" description={`Clients refused in the last ${range} that aren't on a list by their own address: inside a blocked range, refused by a route's allow-list, or since unblocked.`}>
                         <div className="-mx-2 overflow-x-auto">
-                            <table className="w-full min-w-[640px] text-[12.5px]">
-                                <thead><tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">{["Client", "Location", "Routes tried", "Refused", "Last attempt", ""].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}</tr></thead>
+                            <table className="w-full min-w-[640px] text-xs">
+                                <thead><tr className="text-left text-xs text-slate-500 dark:text-slate-400">{["Client", "Location", "Routes tried", "Refused", "Last attempt", ""].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}</tr></thead>
                                 <tbody>
                                     {unlisted.map((c: any) => (
                                         <tr key={c.ip} className="border-t border-slate-100 dark:border-white/[0.05]">

@@ -10,7 +10,7 @@ function Cmd({ children }: { children: string }) {
         try { await navigator.clipboard.writeText(children); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard blocked: the text is still selectable */ }
     };
     return (
-        <div className="group relative mt-2 rounded-lg bg-slate-900/90 p-3 pr-10 font-mono text-[12px] leading-relaxed text-slate-100">
+        <div className="group relative mt-2 rounded-lg bg-slate-900/90 p-4 pr-10 font-mono text-xs leading-relaxed text-slate-100">
             <pre className="overflow-x-auto whitespace-pre-wrap break-all">{children}</pre>
             <button type="button" onClick={copy} aria-label="Copy command" className="absolute right-2 top-2 rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-white">{copied ? <FiCheck /> : <FiCopy />}</button>
         </div>
@@ -19,17 +19,17 @@ function Cmd({ children }: { children: string }) {
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
     return (
-        <li className="flex gap-3">
-            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-400/15 text-[12px] font-bold text-teal-700 dark:text-teal-300">{n}</span>
-            <div className="min-w-0 flex-1 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
-                <p className="text-[13.5px] font-semibold text-slate-900 dark:text-white">{title}</p>
+        <li className="flex gap-4">
+            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-400/15 text-xs font-bold text-teal-700 dark:text-teal-300">{n}</span>
+            <div className="min-w-0 flex-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">{title}</p>
                 {children}
             </div>
         </li>
     );
 }
 
-const Em = ({ children }: { children: React.ReactNode }) => <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[12px] text-slate-800 dark:bg-white/10 dark:text-slate-100">{children}</code>;
+const Em = ({ children }: { children: React.ReactNode }) => <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-800 dark:bg-white/10 dark:text-slate-100">{children}</code>;
 
 const TROUBLE: [string, string][] = [
     ["REFUSED from your server", "The name isn't in a domain this server serves and recursion isn't allowed for your address. Declare the domain under Domains served (Server settings)."],
@@ -63,9 +63,9 @@ export default function DnsGuide({ status, domains, onOpenSettings }: { status: 
     const ns = nameServer.replace(/\.$/, "") || `ns1.${parent}`;
 
     return (
-        <div className="space-y-3 pb-5">
+        <div className="space-y-4 pb-5">
             <Card title="Set up ScaleGuard as your DNS server" description="Follow these steps in order. Names, IPs and the port below come from your configuration; examples are shown where nothing is set yet.">
-                <ol className="space-y-3">
+                <ol className="space-y-4">
                     <Step n={1} title="Prepare the host">
                         <p>You need a server with a <b>public IP</b>, <b>UDP and TCP port {port}</b> open to the internet (firewall and cloud security group, on every node), and a domain you control.</p>
                     </Step>
@@ -86,14 +86,14 @@ export default function DnsGuide({ status, domains, onOpenSettings }: { status: 
                     <Step n={6} title="Delegate the domain at your DNS host or registrar">
                         <p className="font-semibold text-slate-800 dark:text-slate-100">Option A: a subdomain such as {domain}</p>
                         <p>Only the subdomain moves here; the rest of <Em>{parent}</Em> stays where it is. At the DNS host of <Em>{parent}</Em> (Namecheap: Domain List, Manage, Advanced DNS) add two records:</p>
-                        <div className="mt-2 overflow-x-auto"><table className="min-w-full text-left text-[12.5px]">
-                            <thead><tr className="text-[11px] uppercase tracking-wider text-slate-400"><th className="py-1 pr-4 font-medium">Type</th><th className="py-1 pr-4 font-medium">Host</th><th className="py-1 font-medium">Value</th></tr></thead>
+                        <div className="mt-2 overflow-x-auto"><table className="min-w-full text-left text-xs">
+                            <thead><tr className="text-2xs uppercase tracking-wider text-slate-400"><th className="py-1 pr-4 font-medium">Type</th><th className="py-1 pr-4 font-medium">Host</th><th className="py-1 font-medium">Value</th></tr></thead>
                             <tbody className="font-mono">
                                 <tr><td className="py-1 pr-4">A</td><td className="py-1 pr-4">{ns.endsWith("." + parent) ? ns.slice(0, -(parent.length + 1)) : ns}</td><td className="py-1">{ip}</td></tr>
                                 <tr><td className="py-1 pr-4">NS</td><td className="py-1 pr-4">{sub ? label : "(not applicable)"}</td><td className="py-1">{ns}.</td></tr>
                             </tbody></table></div>
                         <p className="mt-2">The A record lets resolvers find your name server; the NS record hands the subdomain to it. Skip the A record only if the name server's host name already resolves elsewhere.</p>
-                        <p className="mt-3 font-semibold text-slate-800 dark:text-slate-100">Option B: a whole registered domain such as {parent}</p>
+                        <p className="mt-4 font-semibold text-slate-800 dark:text-slate-100">Option B: a whole registered domain such as {parent}</p>
                         <p>Add all its records in the Records tab first, because the old DNS host stops being used. Then at the registrar: register <Em>{ns}</Em> as a <b>personal / glue name server</b> with IP <Em>{ip}</Em> (Namecheap: Advanced DNS, Personal DNS Server), and set the domain's nameservers to <b>Custom DNS</b> with <Em>{ns}</Em>. Registries often want two name servers.</p>
                     </Step>
                     <Step n={7} title="Verify from the public internet">
@@ -112,8 +112,8 @@ export default function DnsGuide({ status, domains, onOpenSettings }: { status: 
                 <dl className="divide-y divide-slate-100 dark:divide-white/5">
                     {TROUBLE.map(([sym, fix]) => (
                         <div key={sym} className="grid gap-1 py-2 sm:grid-cols-3 sm:gap-4">
-                            <dt className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">{sym}</dt>
-                            <dd className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-300 sm:col-span-2">{fix}</dd>
+                            <dt className="text-sm font-semibold text-slate-800 dark:text-slate-100">{sym}</dt>
+                            <dd className="text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:col-span-2">{fix}</dd>
                         </div>
                     ))}
                 </dl>

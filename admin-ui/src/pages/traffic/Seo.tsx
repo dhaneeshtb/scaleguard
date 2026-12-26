@@ -66,15 +66,15 @@ export default function Seo() {
             <PageHeader icon={FiTrendingUp} eyebrow="Traffic" title="SEO & AEO"
                 description="How search engines and AI assistants see your sites: which crawlers fetch them, what they get back, whether they read robots.txt, sitemaps and llms.txt, and how many people they send you. Built from the access log; nothing extra runs per request." />
 
-            <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+            <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
                 <div className="w-44">
-                    <select aria-label="Platform" value={platform} onChange={e => setPlatform(e.target.value)} className={`${inputCls} h-9`}>
+                    <select aria-label="Platform" value={platform} onChange={e => setPlatform(e.target.value)} className={`${inputCls} h-10`}>
                         <option value="">All platforms</option>
                         {(platform && !platforms.includes(platform) ? [...platforms, platform] : platforms).map(p => <option key={p} value={p}>{p}</option>)}
                     </select>
                 </div>
                 <div className="w-48">
-                    <select aria-label="Route" value={route} onChange={e => setRoute(e.target.value)} className={`${inputCls} h-9`}>
+                    <select aria-label="Route" value={route} onChange={e => setRoute(e.target.value)} className={`${inputCls} h-10`}>
                         <option value="">All SEO routes</option>
                         {routes.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                     </select>
@@ -86,7 +86,7 @@ export default function Seo() {
             </div>
 
             {platform && (
-                <div className="mb-4 flex items-center gap-3 rounded-xl border border-violet-500/20 bg-violet-500/[0.06] px-4 py-2.5 text-[13px] text-slate-700 dark:text-slate-200">
+                <div className="mb-4 flex items-center gap-4 rounded-xl border border-violet-500/20 bg-violet-500/[0.06] px-4 py-2 text-sm text-slate-700 dark:text-slate-200">
                     <button onClick={() => setPlatform("")} className="flex items-center gap-1 font-medium text-violet-700 hover:underline dark:text-violet-300"><FiArrowLeft /> All platforms</button>
                     <span>Showing only <b>{platform}</b>: its crawlers and the visitors its search engine or assistant sends you.</span>
                 </div>
@@ -101,12 +101,12 @@ export default function Seo() {
 function Off() {
     return (
         <Card className="p-5 text-center">
-            <FiTrendingUp className="mx-auto text-2xl text-slate-400" />
-            <h3 className="mt-3 text-[15px] font-semibold text-slate-800 dark:text-slate-100">SEO &amp; AEO is off for every source</h3>
-            <p className="mx-auto mt-1 max-w-lg text-[13px] text-slate-500">
+            <FiTrendingUp className="mx-auto text-xl text-slate-400" />
+            <h3 className="mt-4 text-base font-semibold text-slate-800 dark:text-slate-100">SEO &amp; AEO is off for every source</h3>
+            <p className="mx-auto mt-1 max-w-lg text-sm text-slate-500">
                 It only runs for source routes you switch on. Open a source, turn on <b>Analyse SEO &amp; AEO</b> in its SEO &amp; AEO section, and its crawlers, AI assistants and search visits show up here.
             </p>
-            <Link to="/home" className="mt-4 inline-block rounded-lg bg-teal-500/10 px-3 py-1.5 text-[13px] font-medium text-teal-700 hover:bg-teal-500/20 dark:text-teal-300">Go to source systems</Link>
+            <Link to="/home" className="mt-4 inline-block rounded-lg bg-teal-500/10 px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-500/20 dark:text-teal-300">Go to source systems</Link>
         </Card>
     );
 }
@@ -128,11 +128,11 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
     const sites = Array.from(new Set<string>([...(d.content || []).map((r: any) => r.host), ...routeHosts].filter(Boolean)));
     if (!t.requests) {
         return (
-            <div className="space-y-3">
+            <div className="space-y-4">
             <div className="sg-card p-10 text-center">
-                <FiCompass className="mx-auto mb-3 text-2xl text-slate-400" />
-                <p className="text-[14px] font-semibold text-slate-800 dark:text-slate-100">No requests in this time range</p>
-                <p className="mt-1 text-[13px] text-slate-500">Crawlers and visitors show up here once traffic reaches your routes. You can still audit a site below.</p>
+                <FiCompass className="mx-auto mb-4 text-xl text-slate-400" />
+                <p className="text-base font-semibold text-slate-800 dark:text-slate-100">No requests in this time range</p>
+                <p className="mt-1 text-sm text-slate-500">Crawlers and visitors show up here once traffic reaches your routes. You can still audit a site below.</p>
             </div>
             <SiteAudit sites={sites} audit={audit} />
             </div>
@@ -142,8 +142,8 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
     const crawlErrorPct = t.crawls ? t.crawlErrors / t.crawls : 0;
 
     return (
-        <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
                 <Kpi label="Search crawls" value={fmt(t.search)} sub={`${fmt(t.seoTools)} by SEO tools`} />
                 <Kpi label="AI crawls" value={fmt(ai)} sub={`${fmt(t.aiSearch)} search · ${fmt(t.aiUser)} live · ${fmt(t.aiTraining)} training`} />
                 <Kpi label="Crawl errors" value={pct(t.crawlErrors, t.crawls)} sub={`${fmt(t.crawlErrors)} × 4xx/5xx to crawlers`} tone={crawlErrorPct > 0.05 ? "bad" : crawlErrorPct > 0.01 ? "warn" : undefined} />
@@ -152,7 +152,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                 <Kpi label="AI share of referrals" value={pct(t.aiVisits, referred)} sub="of search + AI visits" />
             </div>
 
-            <div className="grid gap-3 xl:grid-cols-2">
+            <div className="grid gap-4 xl:grid-cols-2">
                 <Card icon={FiCpu} title="Crawler activity" description={`Search and AI crawler requests per ${humanBucket(d.bucketMs)}`}>
                     <StackedBars buckets={buckets} series={CRAWL_SERIES} bucketMs={d.bucketMs} />
                 </Card>
@@ -172,11 +172,11 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
             <ContentTable rows={d.content || []} sections={d.sections || []} range={range} />
 
             <Card title="Crawlers" description="Who fetched your pages. Many IPs for one crawler is normal for Google and Bing; a big name on one odd IP may be an impostor using its user agent.">
-                {!d.bots?.length ? <p className="text-[13px] text-slate-500">No crawlers in this time range.</p> : (
+                {!d.bots?.length ? <p className="text-sm text-slate-500">No crawlers in this time range.</p> : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-[13px]">
+                        <table className="w-full text-sm">
                             <thead>
-                                <tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
+                                <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
                                     <th className="pb-2 font-medium">Crawler</th>
                                     <th className="pb-2 font-medium">Kind</th>
                                     {["Requests", "IPs", "Pages", "Redirects", "Not found", "5xx", "p95", "Last seen"].map(h => <th key={h} className="pb-2 text-right font-medium">{h}</th>)}
@@ -188,8 +188,8 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                                     return (
                                         <tr key={b.bot} className="border-t border-slate-100 dark:border-white/[0.05]">
                                             <td className="py-2 pr-3"><span className="font-medium text-slate-800 dark:text-slate-100">{b.bot}</span>{" "}
-                                                {d.platform ? <span className="text-[11.5px] text-slate-500">{b.owner}</span>
-                                                    : <button onClick={() => onPlatform(b.owner)} title={`Show only ${b.owner}`} className="text-[11.5px] text-slate-500 hover:text-violet-600 hover:underline">{b.owner}</button>}</td>
+                                                {d.platform ? <span className="text-xs text-slate-500">{b.owner}</span>
+                                                    : <button onClick={() => onPlatform(b.owner)} title={`Show only ${b.owner}`} className="text-xs text-slate-500 hover:text-violet-600 hover:underline">{b.owner}</button>}</td>
                                             <td className="py-2 pr-3"><span title={c.hint}><Pill tone={c.tone}>{c.label}</Pill></span></td>
                                             <Num>{fmt(b.requests)}</Num>
                                             <Num>{fmt(b.ips)}</Num>
@@ -208,29 +208,29 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                 )}
             </Card>
 
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid gap-4 lg:grid-cols-2">
                 <Card icon={FiAlertTriangle} title="Crawl errors" description="Pages that answered search or AI crawlers with an error. Fix or redirect these: they drop out of search results and AI answers.">
-                    {!d.crawlErrors?.length ? <p className="text-[13px] text-slate-500">None. Every crawled page answered without an error.</p> : (
+                    {!d.crawlErrors?.length ? <p className="text-sm text-slate-500">None. Every crawled page answered without an error.</p> : (
                         <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                             {d.crawlErrors.map((e: any, i: number) => (
-                                <li key={i} className="flex items-center justify-between gap-3 py-2 text-[13px]">
+                                <li key={i} className="flex items-center justify-between gap-4 py-2 text-sm">
                                     <span className="min-w-0">
                                         <PagePath host={e.host} path={e.path} />
-                                        <span className="block text-[11.5px] text-slate-500">{e.bots}</span>
+                                        <span className="block text-xs text-slate-500">{e.bots}</span>
                                     </span>
-                                    <span className="flex shrink-0 items-center gap-2"><Pill tone={statusTone(e.status)}>{e.status}</Pill><span className="font-mono text-[12px] tabular-nums">{fmt(e.requests)}</span></span>
+                                    <span className="flex shrink-0 items-center gap-2"><Pill tone={statusTone(e.status)}>{e.status}</Pill><span className="font-mono text-xs tabular-nums">{fmt(e.requests)}</span></span>
                                 </li>
                             ))}
                         </ul>
                     )}
                 </Card>
                 <Card icon={FiFileText} title="robots.txt, sitemaps and llms.txt" description="Which crawlers read your discovery files, and what they got the last time.">
-                    {!d.discovery?.length ? <p className="text-[13px] text-slate-500">No crawler fetched robots.txt, a sitemap or llms.txt in this time range.</p> : (
+                    {!d.discovery?.length ? <p className="text-sm text-slate-500">No crawler fetched robots.txt, a sitemap or llms.txt in this time range.</p> : (
                         <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                             {d.discovery.map((x: any, i: number) => (
-                                <li key={i} className="flex items-center justify-between gap-3 py-2 text-[13px]">
-                                    <span className="min-w-0"><PagePath host={x.host} path={x.path} /><span className="block text-[11.5px] text-slate-500">{x.bot}</span></span>
-                                    <span className="flex shrink-0 items-center gap-2 text-[11.5px] text-slate-500"><Pill tone={statusTone(x.lastStatus)}>{x.lastStatus}</Pill>{fmt(x.requests)} × · {ago(x.lastSeen)}</span>
+                                <li key={i} className="flex items-center justify-between gap-4 py-2 text-sm">
+                                    <span className="min-w-0"><PagePath host={x.host} path={x.path} /><span className="block text-xs text-slate-500">{x.bot}</span></span>
+                                    <span className="flex shrink-0 items-center gap-2 text-xs text-slate-500"><Pill tone={statusTone(x.lastStatus)}>{x.lastStatus}</Pill>{fmt(x.requests)} × · {ago(x.lastSeen)}</span>
                                 </li>
                             ))}
                         </ul>
@@ -238,7 +238,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                 </Card>
             </div>
 
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2">
                 <Breakdown title="AI assistants sending visitors" rows={sources.filter((s: any) => s.kind === "ai")} label={(r: any) => r.source}
                     empty="No visits from AI assistants yet. Visits are counted from the referrer (and ChatGPT's utm_source)." />
                 <Breakdown title="Search engines sending visitors" rows={sources.filter((s: any) => s.kind === "search")} label={(r: any) => r.source}
@@ -250,7 +250,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                     { label: "Search", num: true, render: (r: any) => fmt(r.search) },
                     { label: "AI", num: true, render: (r: any) => fmt(r.ai) },
                     { label: "Errors", num: true, render: (r: any) => <span className={r.errors ? "text-rose-600 dark:text-rose-300" : ""}>{fmt(r.errors)}</span> }]} />
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid gap-4 lg:grid-cols-2">
                 <TopTable title="Landing pages from AI" rows={(d.aiLanding || []).map((r: any) => ({ ...r, requests: r.visits }))} empty="No visits from AI assistants yet." cols={[
                     { label: "Page", render: (r: any) => <PagePath host={r.host} path={r.path} note={`from ${r.sources}`} /> },
                     { label: "Visits", num: true, render: (r: any) => fmt(r.visits) }]} />
@@ -259,7 +259,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                     { label: "Visits", num: true, render: (r: any) => fmt(r.visits) }]} />
             </div>
 
-            <p className="text-[12px] text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
                 Crawlers are recognised by their user agent; visitors by the page that linked to you (the referrer) or ChatGPT's <code>utm_source</code>.
                 Clicks from Google's AI Overviews arrive as Google search, and apps that send no referrer count as direct visits.
             </p>
@@ -269,7 +269,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
 
 function Num({ children, warn, bad }: { children: React.ReactNode; warn?: boolean; bad?: boolean }) {
     const c = bad ? "text-rose-600 dark:text-rose-300" : warn ? "text-amber-600 dark:text-amber-300" : "text-slate-700 dark:text-slate-200";
-    return <td className={`py-2 pl-3 text-right font-mono text-[12px] tabular-nums ${c}`}>{children}</td>;
+    return <td className={`py-2 pl-3 text-right font-mono text-xs tabular-nums ${c}`}>{children}</td>;
 }
 
 // ------------------------------------------------------------------ content insights
@@ -312,9 +312,9 @@ const SIGNALS: { key: string; label: string; tone: "good" | "bad" | "warn" | "in
 function PagePath({ host, path, note }: { host?: string; path: string; note?: string }) {
     return (
         <span className="block min-w-0" title={`${host || ""}${path}${note ? `\n${note}` : ""}`}>
-            {host && <span className="block text-[11px] text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{host}</span>}
-            <span className="block font-mono text-[12px] text-slate-800 [overflow-wrap:anywhere] dark:text-slate-100">{path}</span>
-            {note && <span className="block text-[11.5px] text-slate-500 dark:text-slate-400">{note}</span>}
+            {host && <span className="block text-2xs text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{host}</span>}
+            <span className="block font-mono text-xs text-slate-800 [overflow-wrap:anywhere] dark:text-slate-100">{path}</span>
+            {note && <span className="block text-xs text-slate-500 dark:text-slate-400">{note}</span>}
         </span>
     );
 }
@@ -323,17 +323,17 @@ function Focus({ rows, range }: { rows: any[]; range: Range }) {
     const groups = SIGNALS.map(s => ({ s, rows: rows.filter(s.test).sort((a, b) => s.rank(b) - s.rank(a)) })).filter(g => g.rows.length);
     return (
         <Card icon={FiTarget} title="What to work on" description={`Pages grouped by what their crawls and visits suggest, compared with the previous ${range}. Each page shows its site above the path.`}>
-            {!groups.length ? <p className="text-[13px] text-slate-500">Nothing stands out yet. Pages show up here once crawlers and visitors reach them.</p> : (
+            {!groups.length ? <p className="text-sm text-slate-500">Nothing stands out yet. Pages show up here once crawlers and visitors reach them.</p> : (
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {groups.map(({ s, rows }) => (
                         <div key={s.key} className="rounded-xl border border-slate-200 p-4 dark:border-white/[0.07]">
-                            <div className="mb-1 flex items-center justify-between gap-2"><Pill tone={s.tone}>{s.label}</Pill><span className="text-[11.5px] text-slate-500">{fmt(rows.length)} {rows.length === 1 ? "page" : "pages"}</span></div>
-                            <p className="mb-3 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">{s.what}</p>
-                            <ul className="space-y-1.5">
+                            <div className="mb-1 flex items-center justify-between gap-2"><Pill tone={s.tone}>{s.label}</Pill><span className="text-xs text-slate-500">{fmt(rows.length)} {rows.length === 1 ? "page" : "pages"}</span></div>
+                            <p className="mb-4 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{s.what}</p>
+                            <ul className="space-y-2">
                                 {rows.slice(0, 5).map(r => (
-                                    <li key={r.host + r.path} className="flex items-start justify-between gap-3 text-[12.5px]">
+                                    <li key={r.host + r.path} className="flex items-start justify-between gap-4 text-xs">
                                         <PagePath host={r.host} path={r.path} />
-                                        <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-slate-500">{s.metric(r)}</span>
+                                        <span className="shrink-0 font-mono text-xs tabular-nums text-slate-500">{s.metric(r)}</span>
                                     </li>
                                 ))}
                             </ul>
@@ -348,11 +348,11 @@ function Focus({ rows, range }: { rows: any[]; range: Range }) {
 function Platforms({ rows, range, onPick }: { rows: any[]; range: Range; onPick: (p: string) => void }) {
     return (
         <Card icon={FiGlobe} title="By platform" description={`Each company's crawlers and the visitors its search engine or assistant sends you (Google = Googlebot + Google search + Gemini; OpenAI = GPTBot, OAI-SearchBot, ChatGPT-User + ChatGPT). Click one for its own report.`}>
-            {!rows.length ? <p className="text-[13px] text-slate-500">No search or AI platform reached your sites in this time range.</p> : (
+            {!rows.length ? <p className="text-sm text-slate-500">No search or AI platform reached your sites in this time range.</p> : (
                 <div className="overflow-x-auto">
-                    <table className="w-full text-[13px]">
+                    <table className="w-full text-sm">
                         <thead>
-                            <tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
+                            <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
                                 <th className="pb-2 font-medium">Platform</th>
                                 {["Search crawls", "AI crawls", "AI live fetches", "Visits", `vs previous ${range}`, "Visitors", "Pages", "Crawl errors"].map(h => <th key={h} className="pb-2 pl-3 text-right font-medium">{h}</th>)}
                             </tr>
@@ -395,22 +395,22 @@ function ContentTable({ rows, sections, range }: { rows: any[]; sections: any[];
         <Card icon={view === "pages" ? FiLayers : FiFolder} title="Content performance"
             description={`Every page (or section: the first part of the path) with its crawls and visits, and the change against the previous ${range}. Each row shows the site above the path.`}
             right={<Segmented id="seo-content-view" size="sm" value={view} onChange={v => { setView(v); setAll(false); }} options={[{ value: "pages", label: "Pages" }, { value: "sections", label: "Sections" }]} />}>
-            <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
                 <input aria-label="Filter by site or path" placeholder="Filter by site or path" value={q} onChange={e => setQ(e.target.value)} className={`${inputCls} h-8 w-56`} />
                 <div className="flex flex-wrap gap-1">
                     {[{ key: "all", label: "All" }, ...SIGNALS].map(s => (
                         <button key={s.key} onClick={() => setFilter(s.key)} aria-pressed={filter === s.key}
-                            className={`rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium ${filter === s.key ? "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300" : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5"}`}>
+                            className={`rounded-full border px-3 py-0.5 text-xs font-medium ${filter === s.key ? "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300" : "border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5"}`}>
                             {s.label}
                         </button>
                     ))}
                 </div>
             </div>
-            {!shown.length ? <p className="text-[13px] text-slate-500">No {view} match.</p> : (
+            {!shown.length ? <p className="text-sm text-slate-500">No {view} match.</p> : (
                 <div className="overflow-x-auto">
-                    <table className="w-full table-fixed text-[13px]">
+                    <table className="w-full table-fixed text-sm">
                         <thead>
-                            <tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
+                            <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
                                 <th className="w-[30%] pb-2 font-medium">{view === "pages" ? "Page" : "Section"}</th>
                                 {view === "sections" && <th className="pb-2 pl-3 text-right font-medium">Pages</th>}
                                 {[["Search crawls", "Googlebot, Bingbot, …"], ["AI crawls", "AI search indexes and training crawlers"], ["AI live", "Fetched by an AI assistant for someone's question right now"],
@@ -445,7 +445,7 @@ function ContentTable({ rows, sections, range }: { rows: any[]; sections: any[];
                 </div>
             )}
             {shown.length > 25 && (
-                <button onClick={() => setAll(!all)} className="mt-3 text-[12.5px] font-medium text-violet-700 hover:underline dark:text-violet-300">
+                <button onClick={() => setAll(!all)} className="mt-4 text-xs font-medium text-violet-700 hover:underline dark:text-violet-300">
                     {all ? "Show fewer" : `Show all ${fmt(shown.length)}`}
                 </button>
             )}
@@ -463,26 +463,26 @@ function Leads({ l, goals, onGoals, range }: { l: any; goals: string; onGoals: (
         <form onSubmit={e => { e.preventDefault(); onGoals(draft.trim()); }} className="flex flex-wrap items-center gap-2">
             <input aria-label="Goals" value={draft} onChange={e => setDraft(e.target.value)} placeholder="POST /contact, /thank-you"
                 title="Requests that mean a lead, separated by commas: a path (/thank-you), a method and path (POST /contact), or a prefix (/book/*)"
-                className={`${inputCls} h-8 w-72 font-mono text-[12px]`} />
-            <button type="submit" disabled={draft.trim() === goals} className="h-8 rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white disabled:opacity-40">Save goals</button>
+                className={`${inputCls} h-8 w-72 font-mono text-xs`} />
+            <button type="submit" disabled={draft.trim() === goals} className="h-8 rounded-lg bg-violet-600 px-3 text-xs font-medium text-white disabled:opacity-40">Save goals</button>
         </form>
     );
     return (
         <Card icon={FiUserCheck} title="Leads by source" right={editor}
             description={`Which search engines and AI assistants send people who become leads. A lead is a visitor who reaches a goal (sends the contact form, sees the thank-you page) after arriving from that source in this ${range}.`}>
             {!l ? (
-                <p className="text-[13px] text-slate-500">Set your goals to start: the request a visitor makes when they become a lead, such as <code>POST /contact</code> (the form is sent) or <code>/thank-you</code>. Saved in this browser.</p>
+                <p className="text-sm text-slate-500">Set your goals to start: the request a visitor makes when they become a lead, such as <code>POST /contact</code> (the form is sent) or <code>/thank-you</code>. Saved in this browser.</p>
             ) : (
-                <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
+                <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
                     <div>
-                        <div className="mb-3 grid grid-cols-3 gap-3">
+                        <div className="mb-4 grid grid-cols-3 gap-4">
                             <Kpi label="Leads" value={fmt(t.leads)} sub="all visitors who reached a goal" />
                             <Kpi label="From search & AI" value={fmt(t.fromSearchAndAi)} sub={pct(t.fromSearchAndAi, t.leads) + " of leads"} />
                             <Kpi label="Conversion" value={pct(t.fromSearchAndAi, t.visitors)} sub={`of ${fmt(t.visitors)} search & AI visitors`} />
                         </div>
-                        {!rows.length ? <p className="text-[13px] text-slate-500">No visitors from search engines or AI assistants in this time range.</p> : (
-                            <table className="w-full text-[13px]">
-                                <thead><tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
+                        {!rows.length ? <p className="text-sm text-slate-500">No visitors from search engines or AI assistants in this time range.</p> : (
+                            <table className="w-full text-sm">
+                                <thead><tr className="text-left text-xs text-slate-500 dark:text-slate-400">
                                     <th className="pb-2 font-medium">Source</th>
                                     {["Visitors", "Leads", "Conversion"].map(h => <th key={h} className="pb-2 pl-3 text-right font-medium">{h}</th>)}
                                 </tr></thead>
@@ -501,13 +501,13 @@ function Leads({ l, goals, onGoals, range }: { l: any; goals: string; onGoals: (
                         )}
                     </div>
                     <div>
-                        <p className="mb-2 text-[12px] font-medium text-slate-500 dark:text-slate-400">Pages where leads started</p>
-                        {!l.byLanding?.length ? <p className="text-[13px] text-slate-500">No leads from search or AI yet.</p> : (
+                        <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">Pages where leads started</p>
+                        {!l.byLanding?.length ? <p className="text-sm text-slate-500">No leads from search or AI yet.</p> : (
                             <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                                 {l.byLanding.map((r: any) => (
-                                    <li key={r.host + r.path} className="flex items-start justify-between gap-3 py-2 text-[13px]">
+                                    <li key={r.host + r.path} className="flex items-start justify-between gap-4 py-2 text-sm">
                                         <PagePath host={r.host} path={r.path} note={`from ${r.sources}`} />
-                                        <span className="shrink-0 font-mono text-[12px] tabular-nums">{fmt(r.leads)} of {fmt(r.visitors)}</span>
+                                        <span className="shrink-0 font-mono text-xs tabular-nums">{fmt(r.leads)} of {fmt(r.visitors)}</span>
                                     </li>
                                 ))}
                             </ul>
@@ -515,7 +515,7 @@ function Leads({ l, goals, onGoals, range }: { l: any; goals: string; onGoals: (
                     </div>
                 </div>
             )}
-            <p className="mt-3 text-[11.5px] text-slate-500">A visitor is one IP address, credited to the first search engine or AI assistant that sent them in this period. People sharing an office or mobile network IP count as one.</p>
+            <p className="mt-4 text-xs text-slate-500">A visitor is one IP address, credited to the first search engine or AI assistant that sent them in this period. People sharing an office or mobile network IP count as one.</p>
         </Card>
     );
 }
@@ -546,23 +546,23 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
                         {!sites.length && <option value="">No routed sites</option>}
                         {sites.map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
-                    <button onClick={run} disabled={!chosen || busy} className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-violet-600 px-3 text-[12.5px] font-medium text-white disabled:opacity-40">
+                    <button onClick={run} disabled={!chosen || busy} className="flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-violet-600 px-3 text-xs font-medium text-white disabled:opacity-40">
                         <FiRefreshCw className={busy ? "animate-spin" : ""} />{busy ? "Auditing…" : r ? "Run again" : "Run audit"}
                     </button>
                 </div>}>
-            {err && <p className="mb-3 text-[13px] text-rose-600 dark:text-rose-300">{err}</p>}
-            {r?.error ? <p className="text-[13px] text-rose-600 [overflow-wrap:anywhere] dark:text-rose-300">{r.error}</p> : !r ? <p className="text-[13px] text-slate-500">{busy ? `Fetching ${chosen}'s sitemaps and pages; this can take up to a minute.` : "Pick a site and run the audit. It fetches up to 40 pages, so it runs only when you ask."}</p> : (
-                <div className="space-y-3">
+            {err && <p className="mb-4 text-sm text-rose-600 dark:text-rose-300">{err}</p>}
+            {r?.error ? <p className="text-sm text-rose-600 [overflow-wrap:anywhere] dark:text-rose-300">{r.error}</p> : !r ? <p className="text-sm text-slate-500">{busy ? `Fetching ${chosen}'s sitemaps and pages; this can take up to a minute.` : "Pick a site and run the audit. It fetches up to 40 pages, so it runs only when you ask."}</p> : (
+                <div className="space-y-4">
                     <Compliance score={r.score} items={r.checklist || []} />
                     <Keywords rows={r.keywords || []} pages={(r.health || []).filter((h: any) => h.title !== undefined).length} />
-                    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                         <Kpi label="Pages in sitemaps" value={fmt(cov.urls)} sub={`${fmt(cov.sitemaps.length)} sitemap${cov.sitemaps.length === 1 ? "" : "s"} · robots.txt ${r.robots.status}`} />
                         <Kpi label="Crawled by search" value={pct(cov.crawledBySearch, cov.urls)} sub={`${fmt(cov.crawledBySearch)} of ${fmt(cov.urls)} in 30 days`} tone={cov.urls && cov.crawledBySearch / cov.urls < 0.5 ? "warn" : undefined} />
                         <Kpi label="Crawled by AI" value={pct(cov.crawledByAi, cov.urls)} sub={`${fmt(cov.crawledByAi)} of ${fmt(cov.urls)} in 30 days`} />
                         <Kpi label="Never crawled" value={fmt(cov.notCrawledCount)} sub="in the sitemap, fetched by nobody" tone={cov.notCrawledCount ? "warn" : undefined} />
                     </div>
                     {(r.notes || []).length || cov.sitemaps.some((m: any) => m.error) || !r.robots.sitemaps.length ? (
-                        <ul className="space-y-1.5 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-3 text-[12.5px] text-slate-700 dark:text-slate-200">
+                        <ul className="space-y-2 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] p-4 text-xs text-slate-700 dark:text-slate-200">
                             {(r.notes || []).map((n: any) => (
                                 <li key={n.text} className="flex items-start gap-2"><Pill tone={n.level === "error" ? "bad" : "warn"}>{n.level === "error" ? "Fix" : "Note"}</Pill><span className="[overflow-wrap:anywhere]">{n.text}</span></li>
                             ))}
@@ -570,26 +570,26 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
                             {cov.sitemaps.filter((m: any) => m.error).map((m: any) => <li key={m.url} className="[overflow-wrap:anywhere]"><span className="font-mono">{m.readFrom || m.url}</span>: {m.error}</li>)}
                         </ul>
                     ) : null}
-                    <div className="grid gap-3 xl:grid-cols-3">
+                    <div className="grid gap-4 xl:grid-cols-3">
                         <PathList title="In the sitemap, never crawled" hint="Nobody fetched these in 30 days: link them from crawled pages and check they're worth indexing." rows={cov.notCrawled} total={cov.notCrawledCount} />
                         <PathList title="Crawled by AI, not by search" hint="AI crawlers read these but search engines don't: check internal links and that the page is indexable." rows={cov.noSearch} total={cov.noSearchCount} />
                         <PathList title="Crawled, but not in the sitemap" hint="Crawlers found these elsewhere. Add the ones that matter to the sitemap, and redirect or remove the rest." rows={cov.notInSitemap} total={cov.notInSitemap.length} />
                     </div>
                     <div>
-                        <p className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-slate-800 dark:text-slate-100">
-                            Page health <span className="text-[12px] font-normal text-slate-500">{fmt(issues.length)} with issues · {fmt(clean)} clean, of {fmt((r.health || []).length)} checked</span>
+                        <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                            Page health <span className="text-xs font-normal text-slate-500">{fmt(issues.length)} with issues · {fmt(clean)} clean, of {fmt((r.health || []).length)} checked</span>
                         </p>
-                        {!issues.length ? <p className="flex items-center gap-2 text-[13px] text-emerald-700 dark:text-emerald-300"><FiCheckCircle /> Every checked page looks right to crawlers.</p> : (
+                        {!issues.length ? <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-300"><FiCheckCircle /> Every checked page looks right to crawlers.</p> : (
                             <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                                 {issues.map((h: any) => (
-                                    <li key={h.path} className="grid gap-2 py-2.5 text-[13px] md:grid-cols-[2fr_3fr]">
+                                    <li key={h.path} className="grid gap-2 py-2 text-sm md:grid-cols-[2fr_3fr]">
                                         <span className="min-w-0">
                                             <PagePath path={h.path} note={[h.title ? `“${h.title}”` : null, h.status ? `${h.status} · ${fmt(h.ms)} ms` : null,
                                                 `${fmt(h.search)} search · ${fmt(h.ai)} AI crawls · ${fmt(h.visits)} visits`, h.inSitemap ? "in sitemap" : "not in sitemap"].filter(Boolean).join(" · ")} />
                                         </span>
                                         <ul className="space-y-1">
                                             {h.issues.map((i: any) => (
-                                                <li key={i.text} className="flex items-start gap-2 text-[12.5px]">
+                                                <li key={i.text} className="flex items-start gap-2 text-xs">
                                                     <Pill tone={i.level === "error" ? "bad" : "warn"}>{i.level === "error" ? "Fix" : "Improve"}</Pill>
                                                     <span className="text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{i.text}</span>
                                                 </li>
@@ -600,7 +600,7 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
                             </ul>
                         )}
                     </div>
-                    <p className="text-[11.5px] text-slate-500">Fetched from {r.base} as “ScaleGuard-SEO-Audit”, which these reports don't count as a crawler. Sites that serve crawlers different pages may look different to Googlebot.</p>
+                    <p className="text-xs text-slate-500">Fetched from {r.base} as “ScaleGuard-SEO-Audit”, which these reports don't count as a crawler. Sites that serve crawlers different pages may look different to Googlebot.</p>
                 </div>
             )}
         </Card>
@@ -619,16 +619,16 @@ function Keywords({ rows, pages }: { rows: any[]; pages: number }) {
     const where = (k: any) => [["Title", k.inTitle], ["H1", k.inH1], ["URL", k.inUrl], ["Description", k.inDescription]].filter(([, n]) => n > 0);
     return (
         <div className="rounded-xl border border-slate-200 p-4 dark:border-white/[0.07]">
-            <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">Keywords <span className="text-[12px] font-normal text-slate-500">ranked by relevance, from {fmt(pages)} checked page{pages === 1 ? "" : "s"}</span></p>
-            <p className="mb-3 mt-0.5 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Keywords <span className="text-xs font-normal text-slate-500">ranked by relevance, from {fmt(pages)} checked page{pages === 1 ? "" : "s"}</span></p>
+            <p className="mb-4 mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                 What the site tells search engines and AI it's about. A word or phrase scores by where it appears on each page (title 5, H1 4, URL 3, description 3, each body use 1 up to 10), summed over pages; the top one is 100.
                 Search engines don't share the queries people type, so this is the site's own wording, not search rankings.
             </p>
             <div className="overflow-x-auto">
-                <table className="min-w-full text-left text-[12.5px]">
-                    <thead><tr className="text-[11px] uppercase tracking-wide text-slate-500">
-                        <th className="py-1.5 pr-3 font-medium">#</th><th className="py-1.5 pr-3 font-medium">Keyword</th><th className="py-1.5 pr-3 font-medium">Relevance</th>
-                        <th className="py-1.5 pr-3 font-medium">Pages</th><th className="py-1.5 pr-3 font-medium">Appears in</th><th className="py-1.5 pr-3 font-medium">Body uses</th><th className="py-1.5 font-medium">Strongest pages</th>
+                <table className="min-w-full text-left text-xs">
+                    <thead><tr className="text-2xs uppercase tracking-wide text-slate-500">
+                        <th className="py-2 pr-3 font-medium">#</th><th className="py-2 pr-3 font-medium">Keyword</th><th className="py-2 pr-3 font-medium">Relevance</th>
+                        <th className="py-2 pr-3 font-medium">Pages</th><th className="py-2 pr-3 font-medium">Appears in</th><th className="py-2 pr-3 font-medium">Body uses</th><th className="py-2 font-medium">Strongest pages</th>
                     </tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                         {shown.map((k: any, i: number) => (
@@ -652,13 +652,13 @@ function Keywords({ rows, pages }: { rows: any[]; pages: number }) {
                                     {fmt(k.bodyUses)} <span className="text-slate-500">· {k.density}%</span>
                                     {k.density > 3 && <span className="ml-1" title="Over 3% of the words: reads as keyword stuffing"><Pill tone="bad">Overused</Pill></span>}
                                 </td>
-                                <td className="py-2 font-mono text-[11.5px] text-slate-500 [overflow-wrap:anywhere]">{(k.topPages || []).join(", ")}</td>
+                                <td className="py-2 font-mono text-xs text-slate-500 [overflow-wrap:anywhere]">{(k.topPages || []).join(", ")}</td>
                             </tr>
                         ))}
                     </tbody>
                 </table>
             </div>
-            {rows.length > 15 && <button onClick={() => setAll(!all)} className="mt-2 text-[12.5px] font-medium text-violet-700 hover:underline dark:text-violet-300">{all ? "Show the top 15" : `Show all ${rows.length}`}</button>}
+            {rows.length > 15 && <button onClick={() => setAll(!all)} className="mt-2 text-xs font-medium text-violet-700 hover:underline dark:text-violet-300">{all ? "Show the top 15" : `Show all ${rows.length}`}</button>}
         </div>
     );
 }
@@ -679,10 +679,10 @@ function Compliance({ score, items }: { score?: any; items: any[] }) {
         const rows = items.filter(i => i.status === status);
         return !rows.length ? null : (
             <div>
-                <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">{title} · {rows.length}</p>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{title} · {rows.length}</p>
                 <ul className="space-y-2">
                     {rows.map(i => (
-                        <li key={i.item} className="flex items-start gap-2 text-[12.5px]">
+                        <li key={i.item} className="flex items-start gap-2 text-xs">
                             <Pill tone={CHECK[status].tone}>{CHECK[status].label}</Pill>
                             <span className="min-w-0">
                                 <span className="font-medium text-slate-800 dark:text-slate-100">{i.item}</span>
@@ -703,21 +703,21 @@ function Compliance({ score, items }: { score?: any; items: any[] }) {
                         <circle cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeOpacity="0.15" strokeWidth="3" />
                         <circle cx="18" cy="18" r="15.9" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${score.score} 100`} />
                     </svg>
-                    <span className="absolute inset-0 flex items-center justify-center text-[20px] font-semibold text-slate-800 dark:text-white">{score.score}</span>
+                    <span className="absolute inset-0 flex items-center justify-center text-xl font-semibold text-slate-800 dark:text-white">{score.score}</span>
                 </div>
                 <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 text-[14px] font-semibold text-slate-800 dark:text-slate-100">
+                    <p className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">
                         SEO & AEO compliance <Pill tone={score.verdict === "compliant" ? "good" : score.verdict === "violations" ? "bad" : score.verdict === "incomplete" ? "warn" : "muted"}>{v.label}</Pill>
                     </p>
-                    <p className="mt-0.5 text-[12.5px] text-slate-500">{v.text}</p>
-                    <p className="mt-1 text-[12.5px] text-slate-600 dark:text-slate-300">
+                    <p className="mt-0.5 text-xs text-slate-500">{v.text}</p>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                         {fmt(score.passed)} passed · {fmt(score.violations)} violation{score.violations === 1 ? "" : "s"} · {fmt(score.missing)} missing{score.notChecked ? ` · ${fmt(score.notChecked)} not checked` : ""}
                     </p>
                 </div>
             </div>
             {list("Violations: must fix", "fail")}
             {list("Missing: should add", "warn")}
-            <button onClick={() => setAll(!all)} className="text-[12.5px] font-medium text-violet-700 hover:underline dark:text-violet-300">
+            <button onClick={() => setAll(!all)} className="text-xs font-medium text-violet-700 hover:underline dark:text-violet-300">
                 {all ? "Hide the full checklist" : `Show the full checklist (${items.length} checks)`}
             </button>
             {all && <Checklist items={items} />}
@@ -733,16 +733,16 @@ function Checklist({ items }: { items: any[] }) {
     const n = (s: string) => items.filter(i => i.status === s).length;
     return (
         <div>
-            <p className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-slate-800 dark:text-slate-100">
-                All checks <span className="text-[12px] font-normal text-slate-500">{fmt(n("pass"))} pass · {fmt(n("warn"))} to improve · {fmt(n("fail"))} to fix{n("skip") ? ` · ${fmt(n("skip"))} not checked` : ""}</span>
+            <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                All checks <span className="text-xs font-normal text-slate-500">{fmt(n("pass"))} pass · {fmt(n("warn"))} to improve · {fmt(n("fail"))} to fix{n("skip") ? ` · ${fmt(n("skip"))} not checked` : ""}</span>
             </p>
             <div className="grid gap-4 xl:grid-cols-2">
                 {groups.map(g => (
-                    <div key={g} className="rounded-xl border border-slate-200 p-3 dark:border-white/[0.07]">
-                        <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">{g}</p>
+                    <div key={g} className="rounded-xl border border-slate-200 p-4 dark:border-white/[0.07]">
+                        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{g}</p>
                         <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                             {items.filter(i => i.group === g).sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status)).map(i => (
-                                <li key={i.item} className="flex items-start gap-2 py-1.5 text-[12.5px]">
+                                <li key={i.item} className="flex items-start gap-2 py-2 text-xs">
                                     <span className="w-16 shrink-0"><Pill tone={(CHECK[i.status] || CHECK.skip).tone}>{(CHECK[i.status] || CHECK.skip).label}</Pill></span>
                                     <span className="min-w-0">
                                         <span className="font-medium text-slate-800 dark:text-slate-100">{i.item}</span>
@@ -765,19 +765,19 @@ function PathList({ title, hint, rows, total }: { title: string; hint: string; r
     const [all, setAll] = useState(false);
     return (
         <div className="rounded-xl border border-slate-200 p-4 dark:border-white/[0.07]">
-            <div className="mb-1 flex items-center justify-between gap-2"><span className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">{title}</span><span className="text-[11.5px] text-slate-500">{fmt(total)}</span></div>
-            <p className="mb-2 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">{hint}</p>
-            {!rows.length ? <p className="text-[12.5px] text-emerald-700 dark:text-emerald-300">None.</p> : (
-                <ul className="space-y-1.5">
+            <div className="mb-1 flex items-center justify-between gap-2"><span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</span><span className="text-xs text-slate-500">{fmt(total)}</span></div>
+            <p className="mb-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{hint}</p>
+            {!rows.length ? <p className="text-xs text-emerald-700 dark:text-emerald-300">None.</p> : (
+                <ul className="space-y-2">
                     {(all ? rows : rows.slice(0, 8)).map(r => (
-                        <li key={r.path} className="flex items-start justify-between gap-3 text-[12.5px]">
+                        <li key={r.path} className="flex items-start justify-between gap-4 text-xs">
                             <PagePath path={r.path} />
-                            {(r.search || r.ai || r.visits) ? <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-slate-500" title="search crawls · AI crawls · visits">{fmt(r.search)} · {fmt(r.ai)} · {fmt(r.visits)}</span> : null}
+                            {(r.search || r.ai || r.visits) ? <span className="shrink-0 font-mono text-xs tabular-nums text-slate-500" title="search crawls · AI crawls · visits">{fmt(r.search)} · {fmt(r.ai)} · {fmt(r.visits)}</span> : null}
                         </li>
                     ))}
                 </ul>
             )}
-            {rows.length > 8 && <button onClick={() => setAll(!all)} className="mt-2 text-[12px] font-medium text-violet-700 hover:underline dark:text-violet-300">{all ? "Show fewer" : `Show ${fmt(rows.length - 8)} more`}{total > rows.length ? ` (first ${fmt(rows.length)} of ${fmt(total)})` : ""}</button>}
+            {rows.length > 8 && <button onClick={() => setAll(!all)} className="mt-2 text-xs font-medium text-violet-700 hover:underline dark:text-violet-300">{all ? "Show fewer" : `Show ${fmt(rows.length - 8)} more`}{total > rows.length ? ` (first ${fmt(rows.length)} of ${fmt(total)})` : ""}</button>}
         </div>
     );
 }

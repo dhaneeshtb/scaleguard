@@ -96,19 +96,19 @@ export default function FailureCalendar({ host, headers }: { host: string; heade
     return (
         <Card icon={FiCalendar} title="Failure calendar"
             description="Every server, slot by slot: failed requests, slow responses, failed health checks and ejections. Hover a slot for details; click to keep it."
-            right={<div className="flex flex-wrap items-center gap-2">
+            right={<div className="flex flex-wrap items-center justify-end gap-2 lg:shrink-0 lg:flex-nowrap">
                 <Segmented id="fc-metric" value={metric} options={METRICS} onChange={setMetric} size="sm" />
                 <Segmented id="fc-range" value={range} options={RANGES} onChange={setRange} size="sm" />
                 <button type="button" onClick={load} aria-label="Refresh" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"><FiRefreshCw className={loading ? "animate-spin" : ""} /></button>
             </div>}>
-            {error && <p className="text-[13px] text-rose-600 dark:text-rose-300">{error}</p>}
+            {error && <p className="text-sm text-rose-600 dark:text-rose-300">{error}</p>}
             {data && view && (
                 <div>
-                    {!view.rows.length && <p className="text-[12.5px] text-slate-500">No servers or traffic in this range.</p>}
+                    {!view.rows.length && <p className="text-xs text-slate-500">No servers or traffic in this range.</p>}
                     <div className="space-y-4">
                         {view.rows.map(g => (
                             <div key={g.groupId}>
-                                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{g.groupId}</p>
+                                <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-slate-500">{g.groupId}</p>
                                 <div className="space-y-1">
                                     {Object.keys(g.unavailable).length > 0 && (
                                         <Row label={<span className="text-rose-600 dark:text-rose-300">No server available</span>} slots={data.slots}
@@ -119,7 +119,7 @@ export default function FailureCalendar({ host, headers }: { host: string; heade
                                     {g.servers.map(s => (
                                         <Row key={s.server} slots={data.slots}
                                             label={<span title={s.address || s.server} className={s.configured ? "" : "text-slate-400 line-through"}>
-                                                {s.server}{s.backup ? <span className="ml-1 text-[10px] text-slate-500">backup</span> : null}{s.enabled === false ? <span className="ml-1 text-[10px] text-slate-500">off</span> : null}
+                                                {s.server}{s.backup ? <span className="ml-1 text-2xs text-slate-500">backup</span> : null}{s.enabled === false ? <span className="ml-1 text-2xs text-slate-500">off</span> : null}
                                             </span>}
                                             cls={i => tone(s.bySlot[i], metric, s.base, g.unavailable[i] || 0)}
                                             focus={focus?.server === s.server ? focus.slot : null}
@@ -136,18 +136,18 @@ export default function FailureCalendar({ host, headers }: { host: string; heade
                     <Legend metric={metric} />
 
                     <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                        <div className="rounded-xl border border-slate-200 p-3 text-[12.5px] dark:border-white/10" aria-live="polite">
+                        <div className="rounded-xl border border-slate-200 p-4 text-xs dark:border-white/10" aria-live="polite">
                             {!detail ? <p className="text-slate-500">Hover a slot to see what happened then.</p> : (
                                 <div>
                                     <div className="mb-2 flex items-center justify-between gap-2">
                                         <p className="font-semibold text-slate-900 dark:text-white"><span className="font-mono">{detail.s.server}</span> · {slotLabel(focus!.slot)}</p>
-                                        {pinned && <button type="button" onClick={() => setPinned(false)} className="text-[11.5px] text-teal-600 hover:underline dark:text-teal-300">Unpin</button>}
+                                        {pinned && <button type="button" onClick={() => setPinned(false)} className="text-xs text-teal-600 hover:underline dark:text-teal-300">Unpin</button>}
                                     </div>
                                     <SlotFacts c={detail.c} unavailable={detail.unavailable} base={detail.s.base.p95} />
                                 </div>
                             )}
                         </div>
-                        <div className="rounded-xl border border-slate-200 p-3 text-[12.5px] dark:border-white/10">
+                        <div className="rounded-xl border border-slate-200 p-4 text-xs dark:border-white/10">
                             <p className="mb-2 font-semibold text-slate-900 dark:text-white">Worst moments</p>
                             {!view.worst.length ? <p className="text-slate-500">No failures in this range.</p> : (
                                 <ul className="space-y-1">
@@ -178,14 +178,14 @@ function Row({ label, right, slots, cls, focus, onHover, onPick }: {
 }) {
     return (
         <div className="flex items-center gap-2">
-            <div className="w-44 shrink-0 truncate font-mono text-[11.5px] text-slate-700 dark:text-slate-200">{label}</div>
+            <div className="w-44 shrink-0 truncate font-mono text-xs text-slate-700 dark:text-slate-200">{label}</div>
             <div className="flex h-6 min-w-0 flex-1 gap-px" role="row">
                 {Array.from({ length: slots }, (_, i) => (
                     <button key={i} type="button" aria-label={`slot ${i + 1}`} onMouseEnter={() => onHover(i)} onFocus={() => onHover(i)} onClick={() => onPick(i)}
                         className={`h-full min-w-[3px] flex-1 rounded-[2px] ${cls(i)} ${focus === i ? "ring-2 ring-slate-900 dark:ring-white" : ""}`} />
                 ))}
             </div>
-            <div className="hidden w-48 shrink-0 truncate text-right text-[11.5px] tabular-nums md:block">{right}</div>
+            <div className="hidden w-48 shrink-0 truncate text-right text-xs tabular-nums md:block">{right}</div>
         </div>
     );
 }
@@ -195,7 +195,7 @@ function Axis({ from, slots, slotMs, time }: { from: number; slots: number; slot
     return (
         <div className="mt-1 flex items-center gap-2">
             <div className="w-44 shrink-0" />
-            <div className="relative h-4 min-w-0 flex-1 text-[10.5px] tabular-nums text-slate-500">
+            <div className="relative h-4 min-w-0 flex-1 text-2xs tabular-nums text-slate-500">
                 {Array.from({ length: Math.ceil(slots / step) }, (_, k) => k * step).map(i => (
                     <span key={i} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${(i / slots) * 100}%` }}>{time(from + i * slotMs)}</span>
                 ))}
@@ -206,9 +206,9 @@ function Axis({ from, slots, slotMs, time }: { from: number; slots: number; slot
 }
 
 function Legend({ metric }: { metric: Metric }) {
-    const sw = (c: string, l: string) => <span className="flex items-center gap-1.5"><span className={`inline-block h-2.5 w-2.5 rounded-[2px] ${c}`} />{l}</span>;
+    const sw = (c: string, l: string) => <span className="flex items-center gap-2"><span className={`inline-block h-2.5 w-2.5 rounded-[2px] ${c}`} />{l}</span>;
     return (
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-2xs text-slate-500">
             {sw("bg-slate-100 dark:bg-white/[0.08]", "No traffic or checks")}
             {sw("bg-emerald-400/50", metric === "failures" ? "No failures" : "Usual speed")}
             {metric === "failures" ? <>{sw("bg-amber-300", "Under 1% failed")}{sw("bg-amber-500", "1–5%")}{sw("bg-orange-500", "5–20% or ejected")}{sw("bg-rose-600", "20%+ or no server available")}</>
@@ -220,7 +220,7 @@ function Legend({ metric }: { metric: Metric }) {
 function SlotFacts({ c, unavailable, base }: { c: Cell | undefined; unavailable: number; base: number }) {
     if (!c && !unavailable) return <p className="text-slate-500">No requests and no health checks in this slot.</p>;
     const row = (k: string, v: React.ReactNode, bad?: boolean) => (
-        <div className="flex justify-between gap-3"><dt className="text-slate-500">{k}</dt><dd className={`tabular-nums ${bad ? "font-semibold text-rose-600 dark:text-rose-300" : "text-slate-800 dark:text-slate-100"}`}>{v}</dd></div>
+        <div className="flex justify-between gap-4"><dt className="text-slate-500">{k}</dt><dd className={`tabular-nums ${bad ? "font-semibold text-rose-600 dark:text-rose-300" : "text-slate-800 dark:text-slate-100"}`}>{v}</dd></div>
     );
     return (
         <dl className="space-y-1">
@@ -233,7 +233,7 @@ function SlotFacts({ c, unavailable, base }: { c: Cell | undefined; unavailable:
             {c?.checks != null && row("Health checks", `${fmt(c.checks)}, ${fmt(c.checkFailures || 0)} failed`, (c.checkFailures || 0) > 0)}
             {c?.checkMs != null && row("Check response time", `${c.checkMs} ms`)}
             {!!c?.ejections && row("Taken out of rotation", `${c.ejections}×`, true)}
-            {c?.lastReason && <p className="mt-2 break-words rounded-lg bg-rose-500/10 px-2 py-1.5 font-mono text-[11.5px] text-rose-700 dark:text-rose-300">{c.lastReason}</p>}
+            {c?.lastReason && <p className="mt-2 break-words rounded-lg bg-rose-500/10 px-2 py-2 font-mono text-xs text-rose-700 dark:text-rose-300">{c.lastReason}</p>}
         </dl>
     );
 }

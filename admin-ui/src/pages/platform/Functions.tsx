@@ -192,29 +192,29 @@ export default function Functions() {
         <div className="pb-14">
             <PageHeader icon={FiZap} eyebrow="Platform" title="Cloud functions"
                 description="Small Groovy programs that answer a route directly — no backend needed. They run in a sandbox and can do only what you allow below."
-                actions={<button type="button" onClick={create} className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[13px] font-semibold text-slate-950"><FiPlus /> New function</button>} />
+                actions={<button type="button" onClick={create} className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950"><FiPlus /> New function</button>} />
 
             {!overview.enabled && (
-                <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-[13px] text-amber-800 dark:text-amber-200">
+                <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
                     Cloud functions are switched off on this server (<code>scaleguard.functions=false</code>). Routes that use them answer 503.
                 </div>
             )}
 
             {!current && (
                 <Card title="Functions" description="Pick one to edit, or create a new one.">
-                    {overview.functions.length === 0 && <p className="text-[13px] text-slate-500">No functions yet.</p>}
+                    {overview.functions.length === 0 && <p className="text-sm text-slate-500">No functions yet.</p>}
                     <div className="divide-y divide-slate-200 dark:divide-white/10">
                         {overview.functions.map(f => (
-                            <button key={f.id} type="button" onClick={() => setParams({ id: f.id })} className="flex w-full items-center justify-between gap-3 py-2 text-left">
+                            <button key={f.id} type="button" onClick={() => setParams({ id: f.id })} className="flex w-full items-center justify-between gap-4 py-2 text-left">
                                 <span className="min-w-0">
-                                    <span className="block truncate text-[14px] font-semibold text-slate-900 dark:text-white">{f.name}</span>
-                                    <span className="block truncate text-[12px] text-slate-500">{f.description || "No description"} · {f.methods.length ? f.methods.join(", ") : "any method"}</span>
+                                    <span className="block truncate text-base font-semibold text-slate-900 dark:text-white">{f.name}</span>
+                                    <span className="block truncate text-xs text-slate-500">{f.description || "No description"} · {f.methods.length ? f.methods.join(", ") : "any method"}</span>
                                 </span>
                                 <span className="flex shrink-0 items-center gap-2">
                                     <Pill tone={f.enabled ? "good" : "muted"}>{f.enabled ? "enabled" : "disabled"}</Pill>
                                     {f.networkEnabled && <Pill tone="warn">network</Pill>}
                                     <Pill tone={f.routes ? "info" : "muted"}>{f.routes} route{f.routes === 1 ? "" : "s"}</Pill>
-                                    <span className="text-[12px] tabular-nums text-slate-500">{fmt(f.total)} runs{f.failed ? `, ${fmt(f.failed)} failed` : ""}</span>
+                                    <span className="text-xs tabular-nums text-slate-500">{fmt(f.total)} runs{f.failed ? `, ${fmt(f.failed)} failed` : ""}</span>
                                 </span>
                             </button>
                         ))}
@@ -223,8 +223,8 @@ export default function Functions() {
             )}
 
             {current && (
-                <div className="space-y-3">
-                    <Card title="Function" icon={FiCode} right={current.id && <button type="button" onClick={remove} className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-rose-600"><FiTrash2 /> Delete</button>}>
+                <div className="space-y-4">
+                    <Card title="Function" icon={FiCode} right={current.id && <button type="button" onClick={remove} className="inline-flex items-center gap-2 text-xs font-semibold text-rose-600"><FiTrash2 /> Delete</button>}>
                         <div className="grid gap-4 sm:grid-cols-2">
                             <Field label="Name" htmlFor="fn-name"><input id="fn-name" className={inputCls} value={current.name} onChange={e => set({ name: e.target.value })} /></Field>
                             <Field label="Description" htmlFor="fn-desc"><input id="fn-desc" className={inputCls} value={current.description || ""} onChange={e => set({ description: e.target.value })} /></Field>
@@ -232,17 +232,17 @@ export default function Functions() {
                         <div className="mt-4"><ToggleRow id="fn-enabled" label="Enabled" description="A disabled function answers 503 on every route that uses it." checked={current.enabled} onChange={v => set({ enabled: v })} /></div>
                         <div className="mt-4">
                             <Field label="Code (Groovy)" hint={<>Ready-made variables: <code>method</code>, <code>path</code>, <code>headers</code>, <code>query</code>, <code>body</code> (JSON/form parsed), <code>rawBody</code>; plus <code>req</code>, <code>res</code>, <code>ctx</code>, <code>log</code>, <code>http</code>, <code>config</code>. Return a Map/List (JSON) or text, or use <code>res.status(201).json(…)</code>. Imports, classes, annotations, reflection, files, threads and System are not allowed.</>}>
-                                <div className="overflow-hidden rounded-xl border border-slate-200 text-[13px] dark:border-white/10">
+                                <div className="overflow-hidden rounded-xl border border-slate-200 text-sm dark:border-white/10">
                                     <CodeMirror value={current.code} height="320px" theme={isDark() ? "dark" : "light"} onChange={v => set({ code: v })} />
                                 </div>
                             </Field>
-                            <div className="mt-2 flex flex-wrap items-center gap-3">
-                                <select aria-label="Load an example" className="h-9 rounded-xl border border-slate-200 bg-transparent px-2 text-[12.5px] dark:border-white/10" value="" onChange={e => { const ex = EXAMPLES.find(x => x.name === e.target.value); if (ex && (current.code.trim() === "" || window.confirm("Replace the code with this example?"))) set({ code: ex.code }); }}>
+                            <div className="mt-2 flex flex-wrap items-center gap-4">
+                                <select aria-label="Load an example" className="h-10 rounded-xl border border-slate-200 bg-transparent px-2 text-xs dark:border-white/10" value="" onChange={e => { const ex = EXAMPLES.find(x => x.name === e.target.value); if (ex && (current.code.trim() === "" || window.confirm("Replace the code with this example?"))) set({ code: ex.code }); }}>
                                     <option value="">Load an example…</option>
                                     {EXAMPLES.map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
                                 </select>
-                                <button type="button" onClick={runCheck} className="h-9 rounded-xl border border-slate-200 px-3 text-[12.5px] font-semibold dark:border-white/10">Check code</button>
-                                {check && (check.ok ? <Pill tone="good"><FiCheckCircle /> compiles</Pill> : <span className="text-[12.5px] text-rose-600">{check.error}</span>)}
+                                <button type="button" onClick={runCheck} className="h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold dark:border-white/10">Check code</button>
+                                {check && (check.ok ? <Pill tone="good"><FiCheckCircle /> compiles</Pill> : <span className="text-xs text-rose-600">{check.error}</span>)}
                             </div>
                         </div>
                     </Card>
@@ -251,7 +251,7 @@ export default function Functions() {
                         <Field label="HTTP methods" hint="Leave all unchecked to answer every method. Other methods get 405 with an Allow header; the script also sees req.method.">
                             <div className="flex flex-wrap gap-2">
                                 {METHODS.map(m => (
-                                    <label key={m} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-[12.5px] dark:border-white/10">
+                                    <label key={m} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1 text-xs dark:border-white/10">
                                         <input type="checkbox" checked={current.methods.includes(m)} onChange={e => set({ methods: e.target.checked ? [...current.methods, m] : current.methods.filter(x => x !== m) })} /> {m}
                                     </label>
                                 ))}
@@ -267,8 +267,8 @@ export default function Functions() {
                     </Card>
 
                     <Card title="Permissions" icon={FiLock} description="Everything here is off by default. Review the code before you turn anything on.">
-                        <div className="mb-4 flex gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-[12.5px] leading-relaxed text-amber-900 dark:text-amber-100">
-                            <FiAlertTriangle className="mt-0.5 shrink-0 text-[16px]" />
+                        <div className="mb-4 flex gap-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs leading-relaxed text-amber-900 dark:text-amber-100">
+                            <FiAlertTriangle className="mt-0.5 shrink-0 text-base" />
                             <span>The sandbox keeps functions away from the gateway's files, processes and settings, but it runs inside the gateway's JVM and is not a hard security boundary. Only let people you trust edit functions, read the code before enabling network access, and never give a function more than it needs. Outbound calls leave from this server's network position.</span>
                         </div>
                         <ToggleRow id="fn-net" label="Allow outbound network calls" description="Lets the function call other servers through the http client, only to the hosts listed below." checked={current.networkEnabled} onChange={v => set({ networkEnabled: v })} />
@@ -284,13 +284,13 @@ export default function Functions() {
                                 </div>
                             </div>
                         )}
-                        <div className="mt-3">
+                        <div className="mt-4">
                             <Field label="Secrets this function may read" hint="ctx.secret('NAME') returns the value only for the names ticked here. Values are write-only and shared across the cluster.">
                                 <div className="flex flex-wrap gap-2">
-                                    {overview.secrets.length === 0 && <span className="text-[12.5px] text-slate-500">No secrets defined yet.</span>}
+                                    {overview.secrets.length === 0 && <span className="text-xs text-slate-500">No secrets defined yet.</span>}
                                     {overview.secrets.map(s => (
-                                        <span key={s} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-[12.5px] dark:border-white/10">
-                                            <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={current.secrets.includes(s)} onChange={e => set({ secrets: e.target.checked ? [...current.secrets, s] : current.secrets.filter(x => x !== s) })} /> {s}</label>
+                                        <span key={s} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1 text-xs dark:border-white/10">
+                                            <label className="inline-flex items-center gap-2"><input type="checkbox" checked={current.secrets.includes(s)} onChange={e => set({ secrets: e.target.checked ? [...current.secrets, s] : current.secrets.filter(x => x !== s) })} /> {s}</label>
                                             <button type="button" title="Delete secret" aria-label={`Delete secret ${s}`} className="text-rose-500" onClick={async () => { if (window.confirm(`Delete secret ${s} for all functions?`)) { await api("delete", `/secrets/${s}`); loadOverview(); } }}><FiTrash2 /></button>
                                         </span>
                                     ))}
@@ -299,10 +299,10 @@ export default function Functions() {
                             <div className="mt-2 flex flex-wrap gap-2">
                                 <input aria-label="Secret name" className={`${inputCls} max-w-[200px]`} placeholder="NAME" value={secretName} onChange={e => setSecretName(e.target.value)} />
                                 <input aria-label="Secret value" type="password" className={`${inputCls} max-w-[260px]`} placeholder="value (write-only)" value={secretValue} onChange={e => setSecretValue(e.target.value)} />
-                                <button type="button" onClick={addSecret} disabled={!secretName || !secretValue} className="h-10 rounded-xl border border-slate-200 px-3 text-[12.5px] font-semibold disabled:opacity-50 dark:border-white/10">Save secret</button>
+                                <button type="button" onClick={addSecret} disabled={!secretName || !secretValue} className="h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold disabled:opacity-50 dark:border-white/10">Save secret</button>
                             </div>
                         </div>
-                        <div className="mt-3">
+                        <div className="mt-4">
                             <Field label="Config values (KEY=value per line)" hint="Not secret. Read as config.KEY.">
                                 <textarea className={`${inputCls} h-20 py-2 font-mono`} value={configText} onChange={e => setConfigText(e.target.value)} />
                             </Field>
@@ -311,16 +311,16 @@ export default function Functions() {
 
                     {current.id && (
                         <Card title="Routes" icon={FiLink} description="A route answered by this function never contacts a host group; auth, rate limits, WAF, IP rules, CORS and logging still apply.">
-                            {(current.routes || []).map(r => <p key={r.sourceId} className="mb-1 text-[13px]"><Pill tone="info">route</Pill> {r.name || r.host} — {r.host}{r.path}</p>)}
-                            {(current.routes || []).length === 0 && <p className="mb-2 text-[13px] text-slate-500">Not attached to a route yet.</p>}
-                            <div className="mt-3 flex flex-wrap gap-2">
+                            {(current.routes || []).map(r => <p key={r.sourceId} className="mb-1 text-sm"><Pill tone="info">route</Pill> {r.name || r.host} — {r.host}{r.path}</p>)}
+                            {(current.routes || []).length === 0 && <p className="mb-2 text-sm text-slate-500">Not attached to a route yet.</p>}
+                            <div className="mt-4 flex flex-wrap gap-2">
                                 <select aria-label="Route" className={`${inputCls} max-w-sm`} value={attachTo} onChange={e => setAttachTo(e.target.value)}>
                                     <option value="">Choose a route…</option>
                                     {sources.map(s => <option key={s.id} value={s.id}>{s.name || s.host} — {s.host}{s.basePath || ""}</option>)}
                                 </select>
-                                <button type="button" onClick={attach} disabled={!attachTo || dirty} className="h-10 rounded-xl bg-slate-900 px-4 text-[12.5px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-slate-900">Use for this route</button>
+                                <button type="button" onClick={attach} disabled={!attachTo || dirty} className="h-10 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-slate-900">Use for this route</button>
                             </div>
-                            <p className="mt-2 text-[12px] text-slate-500">This replaces that route's current target. The URL and methods are the route's host and path plus the methods ticked above; to serve several URLs make one route per path.</p>
+                            <p className="mt-2 text-xs text-slate-500">This replaces that route's current target. The URL and methods are the route's host and path plus the methods ticked above; to serve several URLs make one route per path.</p>
                         </Card>
                     )}
 
@@ -335,7 +335,7 @@ export default function Functions() {
                                         <Field label="Methods">
                                             <div className="flex flex-wrap gap-2 pt-1">
                                                 {["GET", "HEAD", "POST"].map(m => (
-                                                    <label key={m} className="inline-flex items-center gap-1.5 text-[12.5px]"><input type="checkbox" checked={cache.methods.includes(m)} onChange={e => setCache({ ...cache, methods: e.target.checked ? [...cache.methods, m] : cache.methods.filter(x => x !== m) })} /> {m}</label>
+                                                    <label key={m} className="inline-flex items-center gap-2 text-xs"><input type="checkbox" checked={cache.methods.includes(m)} onChange={e => setCache({ ...cache, methods: e.target.checked ? [...cache.methods, m] : cache.methods.filter(x => x !== m) })} /> {m}</label>
                                                 ))}
                                             </div>
                                         </Field>
@@ -345,29 +345,29 @@ export default function Functions() {
                                     </Field>
                                 </div>
                             )}
-                            <button type="button" onClick={saveCache} disabled={(current.routes || []).length === 0} className="mt-4 h-10 rounded-xl border border-slate-200 px-4 text-[12.5px] font-semibold disabled:opacity-50 dark:border-white/10">Save caching</button>
-                            {(current.routes || []).length === 0 && <span className="ml-3 text-[12px] text-slate-500">Attach a route first.</span>}
+                            <button type="button" onClick={saveCache} disabled={(current.routes || []).length === 0} className="mt-4 h-10 rounded-xl border border-slate-200 px-4 text-xs font-semibold disabled:opacity-50 dark:border-white/10">Save caching</button>
+                            {(current.routes || []).length === 0 && <span className="ml-3 text-xs text-slate-500">Attach a route first.</span>}
                         </Card>
                     )}
 
                     {current.id && (
                         <Card title="Test" icon={FiPlay} description="Runs the saved function on this node exactly as a real request would (same limits and permissions).">
-                            <div className="grid gap-3 sm:grid-cols-[110px_1fr_1fr]">
+                            <div className="grid gap-4 sm:grid-cols-[110px_1fr_1fr]">
                                 <select aria-label="Method" className={inputCls} value={tm} onChange={e => setTm(e.target.value)}>{METHODS.map(m => <option key={m}>{m}</option>)}</select>
                                 <input aria-label="Path" className={inputCls} value={tpath} onChange={e => setTpath(e.target.value)} placeholder="/path" />
                                 <input aria-label="Query" className={inputCls} value={tquery} onChange={e => setTquery(e.target.value)} placeholder="a=1&b=2" />
                             </div>
-                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                            <div className="mt-4 grid gap-4 sm:grid-cols-2">
                                 <textarea aria-label="Headers" className={`${inputCls} h-24 py-2 font-mono`} value={theaders} onChange={e => setTheaders(e.target.value)} placeholder={"Header: value"} />
                                 <textarea aria-label="Body" className={`${inputCls} h-24 py-2 font-mono`} value={tbody} onChange={e => setTbody(e.target.value)} placeholder='{"name": "test"}' />
                             </div>
-                            <button type="button" onClick={runTest} disabled={testing || dirty} className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[13px] font-semibold text-slate-950 disabled:opacity-50"><FiPlay /> {dirty ? "Save first" : "Run"}</button>
+                            <button type="button" onClick={runTest} disabled={testing || dirty} className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950 disabled:opacity-50"><FiPlay /> {dirty ? "Save first" : "Run"}</button>
                             {tres && (
                                 <div className="mt-4 space-y-2">
-                                    <div className="flex items-center gap-2"><Pill tone={tres.status < 400 ? "good" : "bad"}>{tres.status}</Pill><span className="text-[12px] text-slate-500">{tres.ms} ms</span>{tres.error && <Pill tone="bad">{tres.error}</Pill>}</div>
-                                    {tres.detail && <p className="text-[12.5px] text-rose-600">{tres.detail}</p>}
-                                    <pre className="max-h-64 overflow-auto rounded-xl border border-slate-200 p-3 text-[12px] dark:border-white/10">{tres.body}</pre>
-                                    {tres.logs.length > 0 && <pre className="max-h-40 overflow-auto rounded-xl bg-slate-100 p-3 text-[12px] dark:bg-white/5">{tres.logs.join("\n")}</pre>}
+                                    <div className="flex items-center gap-2"><Pill tone={tres.status < 400 ? "good" : "bad"}>{tres.status}</Pill><span className="text-xs text-slate-500">{tres.ms} ms</span>{tres.error && <Pill tone="bad">{tres.error}</Pill>}</div>
+                                    {tres.detail && <p className="text-xs text-rose-600">{tres.detail}</p>}
+                                    <pre className="max-h-64 overflow-auto rounded-xl border border-slate-200 p-4 text-xs dark:border-white/10">{tres.body}</pre>
+                                    {tres.logs.length > 0 && <pre className="max-h-40 overflow-auto rounded-xl bg-slate-100 p-4 text-xs dark:bg-white/5">{tres.logs.join("\n")}</pre>}
                                 </div>
                             )}
                         </Card>
@@ -375,25 +375,25 @@ export default function Functions() {
 
                     {current.id && (
                         <Card title="Recent runs" description="The last 50 runs on this node (cluster nodes keep their own).">
-                            <div className="mb-3 grid grid-cols-3 gap-3">
+                            <div className="mb-4 grid grid-cols-3 gap-4">
                                 <Stat label="Total" value={fmt(current.stats?.total ?? 0)} /><Stat label="Failed" value={fmt(current.stats?.failed ?? 0)} tone={(current.stats?.failed ?? 0) > 0 ? "warn" : undefined} /><Stat label="Running" value={fmt(current.stats?.inflight ?? 0)} />
                             </div>
-                            {runs.length === 0 && <p className="text-[13px] text-slate-500">No runs yet.</p>}
+                            {runs.length === 0 && <p className="text-sm text-slate-500">No runs yet.</p>}
                             <div className="divide-y divide-slate-200 dark:divide-white/10">
                                 {runs.map(r => (
                                     <details key={r.runId} className="py-2">
-                                        <summary className="flex cursor-pointer items-center gap-2 text-[12.5px]">
+                                        <summary className="flex cursor-pointer items-center gap-2 text-xs">
                                             <Pill tone={r.status < 400 ? "good" : "bad"}>{r.status}</Pill><span className="font-mono">{r.method} {r.path}</span>
                                             <span className="text-slate-500">{r.ms} ms · {ago(r.at)}</span>{r.error && <Pill tone="bad">{r.error}</Pill>}
                                         </summary>
-                                        {r.detail && <p className="mt-1 text-[12px] text-rose-600">{r.detail}</p>}
-                                        {r.logs.length > 0 && <pre className="mt-1 overflow-auto rounded-lg bg-slate-100 p-2 text-[12px] dark:bg-white/5">{r.logs.join("\n")}</pre>}
+                                        {r.detail && <p className="mt-1 text-xs text-rose-600">{r.detail}</p>}
+                                        {r.logs.length > 0 && <pre className="mt-1 overflow-auto rounded-lg bg-slate-100 p-2 text-xs dark:bg-white/5">{r.logs.join("\n")}</pre>}
                                     </details>
                                 ))}
                             </div>
                         </Card>
                     )}
-                    <button type="button" onClick={() => { setParams({}); setDef(null); }} className="text-[12.5px] font-semibold text-slate-500">← All functions</button>
+                    <button type="button" onClick={() => { setParams({}); setDef(null); }} className="text-xs font-semibold text-slate-500">← All functions</button>
                 </div>
             )}
             <SaveBar dirty={dirty || (!!current && !current.id)} saving={saving} onSave={save} onDiscard={() => { if (id) { api("get", `/${id}`).then(r => open(r.data)); } else { setDef(null); } }} label={current?.id ? "Save changes" : "Create function"} />

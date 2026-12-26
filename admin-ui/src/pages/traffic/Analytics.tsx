@@ -92,12 +92,12 @@ export default function Analytics() {
             <PageHeader icon={FiBarChart2} eyebrow="Traffic" title="Analytics"
                 description="Every request through the gateway, stored in ScaleGuard's built-in DuckDB: traffic, errors, latency, blocked attacks and full access logs, queryable with SQL. Nothing leaves the server."
                 actions={tab === "overview" ? (
-                    <button onClick={() => setLive(!live)} className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-[12.5px] font-semibold transition ${live ? "border-teal-400/50 text-teal-600 dark:text-teal-300" : "border-slate-200 text-slate-500 dark:border-white/10"}`}>
+                    <button onClick={() => setLive(!live)} className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition ${live ? "border-teal-400/50 text-teal-600 dark:text-teal-300" : "border-slate-200 text-slate-500 dark:border-white/10"}`}>
                         <span className={`h-2 w-2 rounded-full ${live ? "animate-pulse bg-teal-400" : "bg-slate-400"}`} />{live ? "Live" : "Paused"}
                     </button>
                 ) : undefined} />
 
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
                 <Segmented id="an-tab" value={tab} onChange={setTab} options={[
                     { value: "overview", label: "Overview" }, { value: "logs", label: "Access logs" },
                     { value: "sql", label: "SQL" }, { value: "settings", label: "Settings" }]} />
@@ -105,7 +105,7 @@ export default function Analytics() {
                     <div className="flex flex-wrap items-center gap-2">
                         {nodes.length > 1 && !(replicated && tab === "sql") && (
                             <div className="w-48">
-                                <select aria-label="Node" value={node} onChange={e => setNode(e.target.value)} className={`${inputCls} h-9`}
+                                <select aria-label="Node" value={node} onChange={e => setNode(e.target.value)} className={`${inputCls} h-10`}
                                     title={replicated ? "Every node holds the whole cluster's requests; pick a node to see only the requests it served" : "Each node keeps its own access log"}>
                                     {replicated && <option value="">All nodes</option>}
                                     {nodes.map(n => <option key={n.node} value={replicated ? n.node : n.self ? "" : n.node}>{n.node}{n.self ? " (this node)" : ""}</option>)}
@@ -113,7 +113,7 @@ export default function Analytics() {
                             </div>
                         )}
                         {tab !== "sql" && <div className="w-48">
-                            <select aria-label="Route" value={route} onChange={e => setRoute(e.target.value)} className={`${inputCls} h-9`}>
+                            <select aria-label="Route" value={route} onChange={e => setRoute(e.target.value)} className={`${inputCls} h-10`}>
                                 <option value="">All routes</option>
                                 {routes.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                             </select>
@@ -134,7 +134,7 @@ export default function Analytics() {
 }
 
 export function ErrorCard({ message }: { message: string }) {
-    return <div className="sg-card mx-auto max-w-xl p-5 text-center"><FiAlertTriangle className="mx-auto mb-3 text-2xl text-amber-500" /><p className="text-[14px] text-slate-700 dark:text-slate-200">{message}</p></div>;
+    return <div className="sg-card mx-auto max-w-xl p-5 text-center"><FiAlertTriangle className="mx-auto mb-4 text-xl text-amber-500" /><p className="text-base text-slate-700 dark:text-slate-200">{message}</p></div>;
 }
 export function Skeleton() {
     return <div className="space-y-4">{[0, 1, 2].map(i => <div key={i} className="sg-card h-48 animate-pulse" />)}</div>;
@@ -143,10 +143,10 @@ export function Skeleton() {
 export function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" | "bad" | "warn" }) {
     const c = tone === "bad" ? "text-rose-600 dark:text-rose-300" : tone === "warn" ? "text-amber-600 dark:text-amber-300" : "text-slate-900 dark:text-white";
     return (
-        <div className="sg-card p-4">
-            <p className="text-[12px] font-medium text-slate-500 dark:text-slate-400">{label}</p>
-            <p className={`mt-1 text-[24px] font-bold tracking-tight ${c}`}>{value}</p>
-            {sub && <p className="mt-0.5 text-[11.5px] text-slate-500 dark:text-slate-400">{sub}</p>}
+        <div className="sg-card p-5">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
+            <p className={`mt-1 text-xl font-bold tracking-tight ${c}`}>{value}</p>
+            {sub && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{sub}</p>}
         </div>
     );
 }
@@ -162,16 +162,16 @@ function Overview({ s, loading, onRefresh, acl }: { s: any; loading: boolean; on
     if (!t.requests) {
         return (
             <div className="sg-card p-10 text-center">
-                <FiActivity className="mx-auto mb-3 text-2xl text-slate-400" />
-                <p className="text-[14px] font-semibold text-slate-800 dark:text-slate-100">No requests in this time range</p>
-                <p className="mt-1 text-[13px] text-slate-500">Requests to your routes appear here within a second. Admin and health-check calls aren't counted.</p>
-                {s.status && !s.status.available && <p className="mt-3 text-[12.5px] text-amber-600">Analytics storage is unavailable: {s.status.reason}</p>}
+                <FiActivity className="mx-auto mb-4 text-xl text-slate-400" />
+                <p className="text-base font-semibold text-slate-800 dark:text-slate-100">No requests in this time range</p>
+                <p className="mt-1 text-sm text-slate-500">Requests to your routes appear here within a second. Admin and health-check calls aren't counted.</p>
+                {s.status && !s.status.available && <p className="mt-4 text-xs text-amber-600">Analytics storage is unavailable: {s.status.reason}</p>}
             </div>
         );
     }
     return (
-        <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
                 <Kpi label="Requests" value={fmt(t.requests)} sub={`${t.rps >= 10 ? Math.round(t.rps).toLocaleString() : t.rps.toFixed(2)} per second`} />
                 <Kpi label="Server errors" value={pct(t.errors5xx, t.requests)} sub={`${fmt(t.errors5xx)} × 5xx`} tone={t.errors5xx / t.requests > 0.01 ? "bad" : undefined} />
                 <Kpi label="Latency p95" value={ms(t.p95)} sub={`p50 ${ms(t.p50)} · p99 ${ms(t.p99)}`} />
@@ -180,7 +180,7 @@ function Overview({ s, loading, onRefresh, acl }: { s: any; loading: boolean; on
                 <Kpi label="Data served" value={bytes(t.bytesOut || 0)} sub={`${bytes(t.bytesIn || 0)} received`} />
             </div>
 
-            <div className="grid gap-3 xl:grid-cols-2">
+            <div className="grid gap-4 xl:grid-cols-2">
                 <Card icon={FiActivity} title="Requests" description={`Per ${humanBucket(s.bucketMs)}, by result`}
                     right={<button aria-label="Refresh" onClick={onRefresh} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/5"><FiRefreshCw className={loading ? "animate-spin" : ""} /></button>}>
                     <StackedBars buckets={buckets} series={STATUS_SERIES} bucketMs={s.bucketMs} />
@@ -190,34 +190,34 @@ function Overview({ s, loading, onRefresh, acl }: { s: any; loading: boolean; on
                 </Card>
             </div>
 
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid gap-4 lg:grid-cols-2">
                 <TopTable title="Routes" rows={s.routes} cols={[
                     { label: "Route", render: (r: any) => <span className="font-medium">{r.name}</span> },
                     { label: "Requests", num: true, render: (r: any) => fmt(r.requests) },
                     { label: "5xx", num: true, render: (r: any) => <span className={r.errors ? "text-rose-600 dark:text-rose-300" : ""}>{pct(r.errors, r.requests)}</span> },
                     { label: "p95", num: true, render: (r: any) => ms(r.p95) }]} />
                 <TopTable title="Paths" rows={s.paths} cols={[
-                    { label: "Path", render: (r: any) => <span className="font-mono text-[12px]" title={`${r.host || ""}${r.path}`}>{r.path}</span> },
+                    { label: "Path", render: (r: any) => <span className="font-mono text-xs" title={`${r.host || ""}${r.path}`}>{r.path}</span> },
                     { label: "Requests", num: true, render: (r: any) => fmt(r.requests) },
                     { label: "4xx/5xx", num: true, render: (r: any) => pct(r.errors, r.requests) },
                     { label: "p95", num: true, render: (r: any) => ms(r.p95) }]} />
                 <TopTable title="Clients" rows={s.clients} cols={[
-                    { label: "Client IP", render: (r: any) => <span className="font-mono text-[12px]" title={r.userAgent || ""}>{r.ip}</span> },
+                    { label: "Client IP", render: (r: any) => <span className="font-mono text-xs" title={r.userAgent || ""}>{r.ip}</span> },
                     { label: "Requests", num: true, render: (r: any) => fmt(r.requests) },
                     { label: "Blocked", num: true, render: (r: any) => r.blocked ? <Pill tone="warn">{fmt(r.blocked)}</Pill> : "0" },
                     { label: "", num: true, render: (r: any) => <BlockMenu ip={r.ip} acl={acl} /> }]} />
                 <TopTable title="Backends" rows={s.backends} empty="No proxied requests yet." cols={[
-                    { label: "Backend", render: (r: any) => <span className="font-mono text-[12px]" title={r.backend}>{r.backend}</span> },
+                    { label: "Backend", render: (r: any) => <span className="font-mono text-xs" title={r.backend}>{r.backend}</span> },
                     { label: "Requests", num: true, render: (r: any) => fmt(r.requests) },
                     { label: "5xx", num: true, render: (r: any) => pct(r.errors, r.requests) },
                     { label: "p95", num: true, render: (r: any) => ms(r.p95) }]} />
             </div>
 
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <Breakdown title="Status codes" rows={s.statuses} label={(r: any) => <Pill tone={statusTone(r.status)}>{r.status}</Pill>} />
                 <Breakdown title="Outcomes" rows={s.outcomes} label={(r: any) => OUTCOME_LABEL[r.outcome] || r.outcome} />
                 <Breakdown title="Protocols" rows={s.protocols} label={(r: any) => r.protocol} />
-                <Breakdown title="Firewall rules matched" rows={s.wafRules} label={(r: any) => <span className="font-mono text-[12px]" title={r.rule}>{r.rule}</span>} empty="No rules matched." />
+                <Breakdown title="Firewall rules matched" rows={s.wafRules} label={(r: any) => <span className="font-mono text-xs" title={r.rule}>{r.rule}</span>} empty="No rules matched." />
             </div>
         </div>
     );
@@ -236,10 +236,10 @@ export function TopTable({ title, rows, cols, empty = "No data." }: { title: str
     const max = Math.max(0, ...(rows || []).map(r => r.requests || 0));
     return (
         <Card title={title}>
-            {!rows?.length ? <p className="text-[13px] text-slate-500">{empty}</p> : (
-                <table className="w-full table-fixed text-[13px]">
+            {!rows?.length ? <p className="text-sm text-slate-500">{empty}</p> : (
+                <table className="w-full table-fixed text-sm">
                     <thead>
-                        <tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
+                        <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
                             {cols.map((c, i) => <th key={c.label} className={`pb-2 font-medium ${c.num ? "text-right" : ""} ${i === 0 ? "w-[46%]" : ""}`}>{c.label}</th>)}
                         </tr>
                     </thead>
@@ -248,9 +248,9 @@ export function TopTable({ title, rows, cols, empty = "No data." }: { title: str
                             <tr key={i} className="border-t border-slate-100 align-top dark:border-white/[0.05]">
                                 <td className="py-2 pr-3">
                                     <div className="text-slate-800 [overflow-wrap:anywhere] dark:text-slate-100">{cols[0].render(r)}</div>
-                                    <div className="mt-1.5"><InlineBar value={r.requests || 0} max={max} /></div>
+                                    <div className="mt-2"><InlineBar value={r.requests || 0} max={max} /></div>
                                 </td>
-                                {cols.slice(1).map(c => <td key={c.label} className="py-2 text-right font-mono text-[12px] tabular-nums text-slate-700 dark:text-slate-200">{c.render(r)}</td>)}
+                                {cols.slice(1).map(c => <td key={c.label} className="py-2 text-right font-mono text-xs tabular-nums text-slate-700 dark:text-slate-200">{c.render(r)}</td>)}
                             </tr>
                         ))}
                     </tbody>
@@ -264,13 +264,13 @@ export function Breakdown({ title, rows, label, empty = "No data." }: { title: s
     const total = (rows || []).reduce((a, r) => a + (r.requests || 0), 0);
     return (
         <Card title={title}>
-            {!rows?.length ? <p className="text-[13px] text-slate-500">{empty}</p> : (
-                <ul className="space-y-2.5">
+            {!rows?.length ? <p className="text-sm text-slate-500">{empty}</p> : (
+                <ul className="space-y-3">
                     {rows.map((r, i) => (
                         <li key={i}>
-                            <div className="mb-1 flex items-center justify-between gap-2 text-[12.5px] text-slate-700 dark:text-slate-200">
+                            <div className="mb-1 flex items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-200">
                                 <span className="min-w-0 truncate">{label(r)}</span>
-                                <span className="shrink-0 font-mono text-[12px] tabular-nums">{fmt(r.requests)} <span className="text-slate-400">· {pct(r.requests, total)}</span></span>
+                                <span className="shrink-0 font-mono text-xs tabular-nums">{fmt(r.requests)} <span className="text-slate-400">· {pct(r.requests, total)}</span></span>
                             </div>
                             <InlineBar value={r.requests} max={rows[0].requests} />
                         </li>
@@ -332,28 +332,28 @@ function Logs({ host, headers, range, route, node, acl }: { host: string; header
     return (
         <Card icon={FiList} title="Access log" description="Newest first. Click a row for details. Times are your local time."
             right={<div className="flex gap-2">
-                <button onClick={() => download("csv")} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"><FiDownload aria-hidden /> CSV</button>
-                <button onClick={() => download("ndjson")} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"><FiDownload aria-hidden /> JSON lines</button>
+                <button onClick={() => download("csv")} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"><FiDownload aria-hidden /> CSV</button>
+                <button onClick={() => download("ndjson")} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"><FiDownload aria-hidden /> JSON lines</button>
             </div>}>
             <div className="mb-4 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
                 <div className="relative sm:col-span-2">
                     <FiSearch className="pointer-events-none absolute left-3 top-3 text-slate-400" aria-hidden />
-                    <input aria-label="Path or host contains" placeholder="Path or host contains…" value={f.q} onChange={set("q")} className={`${inputCls} h-9 pl-9`} />
+                    <input aria-label="Path or host contains" placeholder="Path or host contains…" value={f.q} onChange={set("q")} className={`${inputCls} h-10 pl-9`} />
                 </div>
-                <select aria-label="Status" value={f.status} onChange={set("status")} className={`${inputCls} h-9`}>
+                <select aria-label="Status" value={f.status} onChange={set("status")} className={`${inputCls} h-10`}>
                     <option value="">Any status</option>{["2xx", "3xx", "4xx", "5xx", "404", "429", "403", "502"].map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
-                <select aria-label="Outcome" value={f.outcome} onChange={set("outcome")} className={`${inputCls} h-9`}>
+                <select aria-label="Outcome" value={f.outcome} onChange={set("outcome")} className={`${inputCls} h-10`}>
                     <option value="">Any outcome</option>{Object.entries(OUTCOME_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
-                <input aria-label="Client IP, city or country" placeholder="Client IP, city or country" value={f.ip} onChange={set("ip")} className={`${inputCls} h-9`} />
-                <input aria-label="Trace ID" placeholder="Trace ID" value={f.trace} onChange={set("trace")} className={`${inputCls} h-9 font-mono`} />
+                <input aria-label="Client IP, city or country" placeholder="Client IP, city or country" value={f.ip} onChange={set("ip")} className={`${inputCls} h-10`} />
+                <input aria-label="Trace ID" placeholder="Trace ID" value={f.trace} onChange={set("trace")} className={`${inputCls} h-10 font-mono`} />
             </div>
-            {err ? <p className="text-[13px] text-rose-500">{err}</p> : (
+            {err ? <p className="text-sm text-rose-500">{err}</p> : (
                 <div className="-mx-2 overflow-x-auto">
-                    <table className="w-full min-w-[980px] text-[12.5px]">
+                    <table className="w-full min-w-[980px] text-xs">
                         <thead>
-                            <tr className="text-left text-[11.5px] text-slate-500 dark:text-slate-400">
+                            <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
                                 {["Time", "Request", "Status", "Duration", "Route", "Backend", "Client", "Location"].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}
                             </tr>
                         </thead>
@@ -363,20 +363,20 @@ function Logs({ host, headers, range, route, node, acl }: { host: string; header
                                 return (
                                     <Fragment key={key}>
                                         <tr onClick={() => setOpen(open === key ? null : key)} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50 dark:border-white/[0.05] dark:hover:bg-white/[0.03]">
-                                            <td className="whitespace-nowrap px-2 py-2 font-mono text-[11.5px] text-slate-500">{new Date(r.ts).toLocaleTimeString(undefined, { hour12: false })}.{String(r.ts % 1000).padStart(3, "0")}</td>
-                                            <td className="max-w-[360px] truncate px-2 py-2 font-mono text-[12px] text-slate-800 dark:text-slate-100"><span className="mr-1.5 font-semibold">{r.method}</span>{r.path}{r.query ? <span className="text-slate-400">?{r.query}</span> : null}</td>
-                                            <td className="px-2 py-2"><span className="inline-flex items-center gap-1.5"><Pill tone={statusTone(r.status)}>{r.status}</Pill>{r.outcome !== "proxied" && <span className="text-[11px] text-slate-500">{OUTCOME_LABEL[r.outcome] || r.outcome}</span>}</span></td>
+                                            <td className="whitespace-nowrap px-2 py-2 font-mono text-xs text-slate-500">{new Date(r.ts).toLocaleTimeString(undefined, { hour12: false })}.{String(r.ts % 1000).padStart(3, "0")}</td>
+                                            <td className="max-w-[360px] truncate px-2 py-2 font-mono text-xs text-slate-800 dark:text-slate-100"><span className="mr-1.5 font-semibold">{r.method}</span>{r.path}{r.query ? <span className="text-slate-400">?{r.query}</span> : null}</td>
+                                            <td className="px-2 py-2"><span className="inline-flex items-center gap-2"><Pill tone={statusTone(r.status)}>{r.status}</Pill>{r.outcome !== "proxied" && <span className="text-2xs text-slate-500">{OUTCOME_LABEL[r.outcome] || r.outcome}</span>}</span></td>
                                             <td className="px-2 py-2 text-right font-mono tabular-nums">{ms(r.duration_ms)}</td>
                                             <td className="max-w-[140px] truncate px-2 py-2">{r.route_name || "–"}</td>
-                                            <td className="max-w-[160px] truncate px-2 py-2 font-mono text-[11.5px]">{r.backend || "–"}</td>
-                                            <td className="whitespace-nowrap px-2 py-2 font-mono text-[11.5px]">{r.client_ip}{(acl.everywhere(r.client_ip) || acl.routesDenying(r.client_ip).length > 0) && <span className="ml-1.5 rounded bg-rose-500/10 px-1 font-sans text-[10.5px] font-semibold text-rose-600 dark:text-rose-300">blocked</span>}</td>
-                                            <td className="max-w-[170px] truncate px-2 py-2 text-[12px]" title={logPlace(r) || undefined}>{logPlace(r) || <span className="text-slate-400">–</span>}</td>
+                                            <td className="max-w-[160px] truncate px-2 py-2 font-mono text-xs">{r.backend || "–"}</td>
+                                            <td className="whitespace-nowrap px-2 py-2 font-mono text-xs">{r.client_ip}{(acl.everywhere(r.client_ip) || acl.routesDenying(r.client_ip).length > 0) && <span className="ml-1.5 rounded bg-rose-500/10 px-1 font-sans text-2xs font-semibold text-rose-600 dark:text-rose-300">blocked</span>}</td>
+                                            <td className="max-w-[170px] truncate px-2 py-2 text-xs" title={logPlace(r) || undefined}>{logPlace(r) || <span className="text-slate-400">–</span>}</td>
                                         </tr>
                                         {open === key && (
                                             <tr className="bg-slate-50/70 dark:bg-white/[0.02]">
                                                 <td colSpan={8} className="px-3 py-2">
-                                                    {r.client_ip && <div className="mb-2 flex items-center justify-between gap-3"><span className="text-[12px] text-slate-500">Client <span className="font-mono text-slate-700 dark:text-slate-200">{r.client_ip}</span></span><BlockMenu ip={r.client_ip} acl={acl} /></div>}
-                                                    <dl className="grid gap-x-6 gap-y-1.5 text-[12px] sm:grid-cols-2 lg:grid-cols-3">
+                                                    {r.client_ip && <div className="mb-2 flex items-center justify-between gap-4"><span className="text-xs text-slate-500">Client <span className="font-mono text-slate-700 dark:text-slate-200">{r.client_ip}</span></span><BlockMenu ip={r.client_ip} acl={acl} /></div>}
+                                                    <dl className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2 lg:grid-cols-3">
                                                         {[["Trace ID", r.trace_id], ["Host", r.host], ["Protocol", r.protocol + (r.tls ? " · TLS" : "")],
                                                         ["gRPC status", r.grpc_status >= 0 ? r.grpc_status : null], ["Bytes in / out", `${fmt(r.bytes_in)} / ${fmt(r.bytes_out)}`],
                                                         ["Firewall rule", r.waf_rule], ["User agent", r.user_agent], ["Referer", r.referer], ["Gateway node", r.node],
@@ -397,8 +397,8 @@ function Logs({ host, headers, range, route, node, acl }: { host: string; header
                             })}
                         </tbody>
                     </table>
-                    {!rows.length && !busy && <p className="py-5 text-center text-[13px] text-slate-500">No requests match these filters.</p>}
-                    {next && <div className="mt-3 text-center"><button disabled={busy} onClick={() => load(next)} className="h-9 rounded-xl border border-slate-200 px-4 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:text-slate-200">{busy ? "Loading…" : "Load older"}</button></div>}
+                    {!rows.length && !busy && <p className="py-5 text-center text-sm text-slate-500">No requests match these filters.</p>}
+                    {next && <div className="mt-4 text-center"><button disabled={busy} onClick={() => load(next)} className="h-10 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:text-slate-200">{busy ? "Loading…" : "Load older"}</button></div>}
                 </div>
             )}
         </Card>
@@ -430,32 +430,32 @@ function SqlConsole({ host, headers, node }: { host: string; headers: any; node:
         } finally { setBusy(false); }
     };
     return (
-        <div className="space-y-3">
+        <div className="space-y-4">
             <Card icon={FiTerminal} title="Query the access log" description="Read-only DuckDB SQL over the access_log view: one row per request, ts in UTC. Up to 1,000 rows, 15 s per query. Press ⌘/Ctrl + Enter to run.">
-                <div className="mb-3 flex flex-wrap gap-1.5">
-                    {EXAMPLES.map(e => <button key={e.label} onClick={() => { setSql(e.sql); setErr(null); }} className="rounded-full border border-slate-200 px-3 py-1 text-[12px] text-slate-600 hover:border-teal-400/50 hover:text-teal-600 dark:border-white/10 dark:text-slate-300 dark:hover:text-teal-300">{e.label}</button>)}
+                <div className="mb-4 flex flex-wrap gap-2">
+                    {EXAMPLES.map(e => <button key={e.label} onClick={() => { setSql(e.sql); setErr(null); }} className="rounded-full border border-slate-200 px-3 py-1 text-xs text-slate-600 hover:border-teal-400/50 hover:text-teal-600 dark:border-white/10 dark:text-slate-300 dark:hover:text-teal-300">{e.label}</button>)}
                 </div>
                 <textarea aria-label="SQL query" value={sql} onChange={e => setSql(e.target.value)} spellCheck={false} rows={8}
                     onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); run(); } }}
-                    className={`${inputCls} h-auto py-2 font-mono text-[12.5px] leading-relaxed`} />
-                <div className="mt-3 flex items-center justify-between gap-3">
-                    <p className="text-[12px] text-slate-500 dark:text-slate-400">{res ? `${fmt(res.rows.length)} row${res.rows.length === 1 ? "" : "s"}${res.truncated ? " (first 1,000)" : ""} · ${res.ms} ms` : "Columns: ts, trace_id, client_ip, method, host, path, query, protocol, route_id, route_name, backend, status, grpc_status, bytes_in, bytes_out, duration_ms, outcome, waf_rule, user_agent, referer, tls, node"}</p>
-                    <button onClick={run} disabled={busy || !sql.trim()} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[12.5px] font-semibold text-slate-950 disabled:opacity-50"><FiPlay aria-hidden />{busy ? "Running…" : "Run"}</button>
+                    className={`${inputCls} h-auto py-2 font-mono text-xs leading-relaxed`} />
+                <div className="mt-4 flex items-center justify-between gap-4">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{res ? `${fmt(res.rows.length)} row${res.rows.length === 1 ? "" : "s"}${res.truncated ? " (first 1,000)" : ""} · ${res.ms} ms` : "Columns: ts, trace_id, client_ip, method, host, path, query, protocol, route_id, route_name, backend, status, grpc_status, bytes_in, bytes_out, duration_ms, outcome, waf_rule, user_agent, referer, tls, node"}</p>
+                    <button onClick={run} disabled={busy || !sql.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-xs font-semibold text-slate-950 disabled:opacity-50"><FiPlay aria-hidden />{busy ? "Running…" : "Run"}</button>
                 </div>
-                {err && <pre className="mt-3 whitespace-pre-wrap rounded-xl border border-rose-300/50 bg-rose-50 p-3 font-mono text-[12px] text-rose-700 dark:border-rose-400/20 dark:bg-rose-500/10 dark:text-rose-300">{err}</pre>}
+                {err && <pre className="mt-4 whitespace-pre-wrap rounded-xl border border-rose-300/50 bg-rose-50 p-4 font-mono text-xs text-rose-700 dark:border-rose-400/20 dark:bg-rose-500/10 dark:text-rose-300">{err}</pre>}
             </Card>
             {res && (
                 <Card title="Results">
-                    {!res.rows.length ? <p className="text-[13px] text-slate-500">No rows.</p> : (
+                    {!res.rows.length ? <p className="text-sm text-slate-500">No rows.</p> : (
                         <div className="-mx-2 max-h-[520px] overflow-auto">
-                            <table className="w-full text-[12px]">
+                            <table className="w-full text-xs">
                                 <thead className="sticky top-0 bg-white dark:bg-[#141414]">
                                     <tr>{res.columns.map((c: string) => <th key={c} className="whitespace-nowrap px-2 pb-2 text-left font-medium text-slate-500 dark:text-slate-400">{c}</th>)}</tr>
                                 </thead>
                                 <tbody>
                                     {res.rows.map((r: any[], i: number) => (
                                         <tr key={i} className="border-t border-slate-100 dark:border-white/[0.05]">
-                                            {r.map((v, j) => <td key={j} className={`max-w-[320px] truncate px-2 py-1.5 font-mono ${typeof v === "number" ? "text-right tabular-nums" : ""} text-slate-700 dark:text-slate-200`} title={v == null ? "" : String(v)}>{v == null ? <span className="text-slate-400">null</span> : typeof v === "number" ? (Number.isInteger(v) ? v.toLocaleString() : +v.toFixed(3)) : String(v)}</td>)}
+                                            {r.map((v, j) => <td key={j} className={`max-w-[320px] truncate px-2 py-2 font-mono ${typeof v === "number" ? "text-right tabular-nums" : ""} text-slate-700 dark:text-slate-200`} title={v == null ? "" : String(v)}>{v == null ? <span className="text-slate-400">null</span> : typeof v === "number" ? (Number.isInteger(v) ? v.toLocaleString() : +v.toFixed(3)) : String(v)}</td>)}
                                         </tr>
                                     ))}
                                 </tbody>
@@ -491,7 +491,7 @@ function Settings({ host, headers }: { host: string; headers: any }) {
     if (!s) return <Skeleton />;
     const st = s.status || {};
     return (
-        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
             <Card icon={FiSettings} title="Recording" description="Applies immediately, no restart.">
                 <div className="space-y-4">
                     <ToggleRow id="an-enabled" label="Record every request" checked={s.enabled} onChange={v => save({ enabled: v })}
@@ -499,24 +499,24 @@ function Settings({ host, headers }: { host: string; headers: any }) {
                     <Field label="Keep access logs for (days)" htmlFor="an-days" hint="Older rows are deleted every hour.">
                         <div className="flex gap-2">
                             <input id="an-days" inputMode="numeric" className={`${inputCls} w-32 font-mono`} value={days} onChange={e => setDays(parseInt(e.target.value.replace(/\D/g, "") || "0", 10))} />
-                            <button disabled={days === s.retentionDays || days < 1} onClick={() => save({ retentionDays: days })} className="h-10 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-[12.5px] font-semibold text-slate-950 disabled:opacity-40">Save</button>
+                            <button disabled={days === s.retentionDays || days < 1} onClick={() => save({ retentionDays: days })} className="h-10 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-xs font-semibold text-slate-950 disabled:opacity-40">Save</button>
                         </div>
                     </Field>
-                    <div className="rounded-xl border border-slate-200 p-3.5 text-[12.5px] leading-relaxed text-slate-600 dark:border-white/10 dark:text-slate-300">
-                        <p className="mb-1 flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100"><FiShield aria-hidden /> Tracing</p>
+                    <div className="rounded-xl border border-slate-200 p-4 text-xs leading-relaxed text-slate-600 dark:border-white/10 dark:text-slate-300">
+                        <p className="mb-1 flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100"><FiShield aria-hidden /> Tracing</p>
                         Every request gets a W3C <span className="font-mono">traceparent</span> header to the backend (keeping the caller's trace ID if it sent one), and the response carries <span className="font-mono">X-Trace-Id</span>. Search for that ID under Access logs to find the request.
                     </div>
                 </div>
             </Card>
             <Card icon={FiDatabase} title="Storage">
-                {!st.available ? <p className="text-[13px] text-amber-600">Unavailable: {st.reason}</p> : (
-                    <dl className="space-y-2 text-[12.5px]">
+                {!st.available ? <p className="text-sm text-amber-600">Unavailable: {st.reason}</p> : (
+                    <dl className="space-y-2 text-xs">
                         {[[s.replication?.active ? "Requests served by this node" : "Rows written", fmt(st.written)],
                           ...(s.replication?.active ? [["Copied from other nodes", fmt(s.replication.rowsReplicatedIn || 0)]] : []),
                           ["Dropped (writer behind)", fmt(st.dropped)], ["Waiting to write", fmt(st.queued)], ["File size", bytes(st.fileBytes || 0)]].map(([k, v]) => (
-                            <div key={k} className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">{k}</dt><dd className="font-mono tabular-nums text-slate-800 dark:text-slate-100">{v}</dd></div>
+                            <div key={k} className="flex justify-between gap-4"><dt className="text-slate-500 dark:text-slate-400">{k}</dt><dd className="font-mono tabular-nums text-slate-800 dark:text-slate-100">{v}</dd></div>
                         ))}
-                        <div className="pt-1"><dt className="text-slate-500 dark:text-slate-400">File</dt><dd className="break-all font-mono text-[11.5px] text-slate-700 dark:text-slate-300">{st.path}</dd></div>
+                        <div className="pt-1"><dt className="text-slate-500 dark:text-slate-400">File</dt><dd className="break-all font-mono text-xs text-slate-700 dark:text-slate-300">{st.path}</dd></div>
                     </dl>
                 )}
             </Card>
@@ -535,11 +535,11 @@ function Replication({ repl, self }: { repl: any; self: string }) {
                     ? `This node is the master: it collects every node's requests every ${Math.round((repl.intervalMs || 2000) / 1000)} s, and the other nodes copy the whole cluster's analytics from it.`
                     : `Requests go to the master (${repl.master}) first; this node copies every node's requests from it every ${Math.round((repl.intervalMs || 2000) / 1000)} s. A node that was offline or joins later catches up on its own.`)
                 : `This node holds every node's requests. It copies new rows from each peer every ${Math.round((repl.intervalMs || 2000) / 1000)} s; a node that was offline or joins later catches up on its own.`}>
-            {peers.length === 0 ? <p className="text-[12.5px] text-slate-500">No other nodes online.</p> : (
+            {peers.length === 0 ? <p className="text-xs text-slate-500">No other nodes online.</p> : (
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left text-[12.5px]">
-                        <thead className="text-[11px] uppercase tracking-wide text-slate-400">
-                            <tr><th className="py-1.5 pr-3 font-semibold">Node</th><th className="py-1.5 pr-3 font-semibold">Via</th><th className="py-1.5 pr-3 text-right font-semibold">Rows copied</th><th className="py-1.5 pr-3 text-right font-semibold">Behind</th><th className="py-1.5 pr-3 font-semibold">Last copy</th><th className="py-1.5 font-semibold">Status</th></tr>
+                    <table className="w-full text-left text-xs">
+                        <thead className="text-2xs uppercase tracking-wide text-slate-400">
+                            <tr><th className="py-2 pr-3 font-semibold">Node</th><th className="py-2 pr-3 font-semibold">Via</th><th className="py-2 pr-3 text-right font-semibold">Rows copied</th><th className="py-2 pr-3 text-right font-semibold">Behind</th><th className="py-2 pr-3 font-semibold">Last copy</th><th className="py-2 font-semibold">Status</th></tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                             {peers.map(([name, p]) => {
@@ -560,7 +560,7 @@ function Replication({ repl, self }: { repl: any; self: string }) {
                     </table>
                 </div>
             )}
-            <p className="mt-3 text-[11.5px] text-slate-500 dark:text-slate-400">This node: <span className="font-mono">{self}</span>. The dashboards show all nodes; use the node picker to see one node's requests.</p>
+            <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">This node: <span className="font-mono">{self}</span>. The dashboards show all nodes; use the node picker to see one node's requests.</p>
         </Card>
     );
 }

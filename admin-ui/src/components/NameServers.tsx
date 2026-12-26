@@ -40,7 +40,7 @@ const NameServers = ({ nameServers, onSave, onDelete }: { nameServers: any[], on
                     </div>
                     <div>
                         <h3 className="text-sm font-bold text-slate-800 dark:text-white">Name Servers</h3>
-                        <p className="text-[10px] text-slate-400">{nameServers.length} configured</p>
+                        <p className="text-2xs text-slate-400">{nameServers.length} configured</p>
                     </div>
                 </div>
             </div>
@@ -48,9 +48,9 @@ const NameServers = ({ nameServers, onSave, onDelete }: { nameServers: any[], on
             {/* Server List */}
             <div className="space-y-2 mb-4">
                 {nameServers.map((server, index) => (
-                    <div key={index} className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30 hover:border-blue-300 dark:hover:border-blue-600 transition-all group">
-                        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-indigo-500 flex items-center justify-center flex-shrink-0">
-                            <span className="text-[10px] font-bold text-white">{index + 1}</span>
+                    <div key={index} className="flex items-center gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30 hover:border-blue-300 dark:hover:border-blue-600 transition-all group">
+                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-indigo-500 flex items-center justify-center flex-shrink-0">
+                            <span className="text-2xs font-bold text-white">{index + 1}</span>
                         </div>
                         <span className="text-sm font-mono text-slate-700 dark:text-slate-300 flex-1 truncate">{server.name}</span>
                         <IconButton
@@ -106,7 +106,7 @@ const NameServers = ({ nameServers, onSave, onDelete }: { nameServers: any[], on
                             <div className="w-14 h-14 rounded-full bg-red-500/10 flex items-center justify-center mb-4">
                                 <FaExclamationTriangle className="text-red-500 text-xl" />
                             </div>
-                            <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-1">
+                            <h3 className="text-base font-bold text-slate-800 dark:text-white mb-1">
                                 Delete Name Server
                             </h3>
                             <p className="text-sm text-slate-500 dark:text-slate-400">

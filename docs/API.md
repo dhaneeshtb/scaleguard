@@ -45,6 +45,7 @@ curl -s "$SG/backends?scaleguard=true" -H "Authorization: $TOKEN"
 
 ### `POST /signin`
 No auth. Body `{"username": "...", "password": "..."}` → `{"token": "<JWT>"}`.
+A wrong user name or password gets `401` with `{"message": "invalid user name or password"}`.
 Credentials come from `SCALEGUARD_ADMIN_USER` / `SCALEGUARD_ADMIN_PASSWORD` (or `-DadminUser` / `-DadminPassword`).
 Tokens are valid for `scaleguard.tokenTtlHours` (default 168 h = 7 days).
 

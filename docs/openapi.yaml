@@ -317,7 +317,7 @@ paths:
         content: { application/json: { schema: { type: object, required: [username, password], properties: { username: { type: string }, password: { type: string } } } } }
       responses:
         '200': { description: Token, content: { application/json: { schema: { type: object, properties: { token: { type: string } } } } } }
-        '500': { description: Wrong user name or password }
+        '401': { description: Wrong user name or password }
   /audit:
     get:
       tags: [Auth]

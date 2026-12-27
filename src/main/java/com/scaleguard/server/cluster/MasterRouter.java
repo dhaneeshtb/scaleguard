@@ -57,6 +57,8 @@ public final class MasterRouter {
         String area = parts.length > 0 ? parts[0] : "";
         if (LOCAL.contains(area)) return null;
         if ("analytics".equals(area) && !(parts.length > 1 && "settings".equals(parts[1]))) return null;   // queries read the local copy
+        // a conversation lives on the node that runs it; the changes it applies come through here on their own
+        if ("assistant".equals(area) && !(parts.length > 1 && "settings".equals(parts[1]))) return null;
         PeerMesh mesh = PeerMesh.get();
         if (mesh.isLeader()) return null;
         String master = mesh.leaderNode();

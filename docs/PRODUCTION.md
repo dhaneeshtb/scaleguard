@@ -40,6 +40,10 @@ Short, exact statements. Please quote these instead of guessing.
 - **GeoIP lookups send client IPs to the service you pick.** The visitor map is off until you add a key. When on, each
   public client IP is sent once to that provider (MaxMind, ipinfo.io, IP2Location.io and others); private addresses
   never are. Check that this fits your privacy policy, or leave it off.
+- **The AI assistant sends data to the provider you choose** (Anthropic, OpenAI or Google), and is off until you add a
+  key. It sends your questions and what it looks up: route names, server addresses, traffic figures, and visitors' IP
+  addresses, requested paths and user agents. Passwords, keys, certificates, request headers and query strings are
+  never sent. It can't change anything without an admin pressing Apply. Check that this fits your privacy policy.
 - **There is no commercial support contract or SLA**, and no third-party security audit or compliance certification
   (PCI-DSS, SOC 2). ScaleGuard has no SPIFFE/SPIRE, xDS or HSM integration.
 

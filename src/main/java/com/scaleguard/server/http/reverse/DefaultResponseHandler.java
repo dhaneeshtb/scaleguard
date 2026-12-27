@@ -187,7 +187,8 @@ public class DefaultResponseHandler {
                     }
                     boolean signIn = rr instanceof com.scaleguard.server.login.LoginRoute && "post".equalsIgnoreCase(request.method().name());
                     try {
-                      RequestRoutingResponse resp =   rr.handle(request.method().name(), rr.receivesQueryString() ? request.uri() : uri, body);
+                      RequestRoutingResponse resp =   rr.handle(request.method().name(), rr.receivesQueryString() ? request.uri() : uri, body,
+                              new RequestRoute.Caller(isValidToken ? AuthUtils.getAuthInfo(token).getUserName() : null, clientIp(ctx, request)));
                       if (signIn) auditSignIn(ctx, request, body, null);
                       handleResponse(ctx,resp);
                       return false;
@@ -222,12 +223,16 @@ public class DefaultResponseHandler {
         return true;
     }
 
+    private static String clientIp(ChannelHandlerContext ctx, HttpRequest request) {
+        java.net.InetSocketAddress peer = com.scaleguard.server.http.h3.Http3Listener.peer(ctx.channel());
+        return ClientIpResolver.resolve(peer != null && peer.getAddress() != null ? peer.getAddress().getHostAddress() : "unknown",
+                request.headers().get("X-Forwarded-For"));
+    }
+
     /** Records an admin console sign-in attempt (never the password) in the audit history. */
     private static void auditSignIn(ChannelHandlerContext ctx, HttpRequest request, String body, Exception failure) {
         try {
-            java.net.InetSocketAddress peer = com.scaleguard.server.http.h3.Http3Listener.peer(ctx.channel());
-            String ip = ClientIpResolver.resolve(peer != null ? peer.getAddress().getHostAddress() : "unknown",
-                    request.headers().get("X-Forwarded-For"));
+            String ip = clientIp(ctx, request);
             JsonNode n = null;
             try {
                 n = body == null ? null : new com.fasterxml.jackson.databind.ObjectMapper().readTree(body);

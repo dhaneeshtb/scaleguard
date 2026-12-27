@@ -5,7 +5,7 @@ import { Menu, MenuButton, MenuList, MenuItem, Tooltip, useColorMode } from '@ch
 import axios from "axios";
 import {
     FiActivity, FiBarChart2, FiHeart, FiChevronsLeft, FiChevronsRight, FiCommand, FiGlobe, FiLock, FiLogOut,
-    FiMenu, FiMoon, FiSearch, FiShield, FiSun, FiX, FiZap, FiChevronDown, FiSliders, FiKey, FiServer, FiRepeat, FiCopy, FiTrendingUp, FiSlash, FiArchive, FiUserCheck, FiLayout,
+    FiMenu, FiMoon, FiSearch, FiShield, FiSun, FiX, FiZap, FiChevronDown, FiSliders, FiKey, FiServer, FiRepeat, FiCopy, FiTrendingUp, FiSlash, FiArchive, FiUserCheck, FiLayout, FiCpu,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
 import { useAuth } from "./contexts/AuthContext";
@@ -26,6 +26,7 @@ const navSections: { title: string; links: NavLink[] }[] = [
         title: "Traffic",
         links: [
             { to: "/home", label: "Overview", icon: FiActivity, match: ["/home", "/managehost", "/hostgroups"] },
+            { to: "/assistant", label: "Assistant", icon: FiCpu },
             { to: "/analytics", label: "Analytics", icon: FiBarChart2 },
             { to: "/seo", label: "SEO & AEO", icon: FiTrendingUp },
             { to: "/backends", label: "Backend health", icon: FiHeart },

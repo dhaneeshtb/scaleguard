@@ -142,7 +142,9 @@ public class SystemManager {
 
                 properties =   SystemPropertyDB.getInstance().readAll();
 
-      return   mapper.valueToTree(properties);
+      // the assistant's AI keys are encrypted, but still not for reading back
+      return   mapper.valueToTree(properties.stream()
+              .filter(p -> !com.scaleguard.server.assistant.AssistantSettings.PROPERTY.equals(p.getName())).collect(Collectors.toList()));
     }
 
     public static Map<String,SystemProperty> readPropertyMap() throws Exception {

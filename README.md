@@ -191,6 +191,7 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 | | |
 |---|---|
 | **Admin UI** | Live traffic, analytics, SEO & AEO, visitor map, routes, backend health and failure calendar, mirroring, record & replay, firewall, rate limits, cluster, certificates, DNS, cloud functions and backup & restore, all editable |
+| **AI assistant** | Ask in plain words with your own Claude, ChatGPT or Gemini key: put a site online with HTTPS, add, drain or remove servers, change balancing, rate limits and the firewall, block an IP, or find out why a site is slow. You see the exact change first and nothing happens until you press Apply; every change is logged with who approved it and can be undone. Off until you add a key. Details in the [API reference](docs/API.md#ai-assistant) |
 | **REST API** | Everything in the UI is scriptable. [Reference](docs/API.md) and [OpenAPI 3 spec](docs/openapi.yaml) |
 | **Request analytics** | Every request recorded in a built-in DuckDB: live dashboards (traffic, status classes, p50/p95 latency, top routes, paths, clients, blocked attacks), searchable access logs with CSV/NDJSON export, and a read-only SQL console. W3C `traceparent` support and an `X-Trace-Id` on every response. No external log stack |
 | **SEO & AEO analytics** | See your sites the way search engines and AI assistants do, read from the requests the gateway already serves (no tracking script): which crawlers (Googlebot, Bingbot, GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, PerplexityBot and more) fetch which pages and what they get back, visits sent by Google, Bing, ChatGPT, Perplexity, Gemini, Claude and Copilot, **leads by source** (visitors who later reach a goal such as `POST /contact`), and a **site audit** that compares the sitemap with real crawls and checks each page for status, noindex, canonical, title, description, H1, structured data, text length and speed |
@@ -408,6 +409,7 @@ WebSockets (for example a dev server's hot reload) work through it.
 - [x] OWASP Core Rule Set import and anomaly scoring
 - [x] High availability: multi-node clusters with shared config and cluster-wide rate limits
 - [x] HTTP/3 (QUIC)
+- [x] AI assistant (Claude, ChatGPT, Gemini) that proposes changes for you to approve
 
 **Next**
 - [ ] Bot defences: proof-of-work challenge and CAPTCHA, per route

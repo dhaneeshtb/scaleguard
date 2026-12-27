@@ -55,6 +55,23 @@ components:
     TooMany:
       description: Admin rate limit exceeded (see Retry-After)
   schemas:
+    AssistantSettings:
+      type: object
+      properties:
+        configured: { type: boolean }
+        provider: { type: string }
+        model: { type: string }
+        dailyTokenLimit: { type: integer, format: int64 }
+        usedToday: { type: integer, format: int64 }
+        providers: { type: object, additionalProperties: { type: object, properties: { label: { type: string }, defaultModel: { type: string }, keyHint: { type: string, nullable: true } } } }
+    AssistantConversation:
+      type: object
+      properties:
+        id: { type: string }
+        running: { type: boolean }
+        provider: { type: string }
+        model: { type: string }
+        items: { type: array, items: { type: object, properties: { type: { type: string, enum: [user, assistant, step, error, change] }, text: { type: string }, change: { type: object } } } }
     CloudFunction:
       type: object
       required: [name, code]
@@ -318,6 +335,100 @@ paths:
       responses:
         '200': { description: Token, content: { application/json: { schema: { type: object, properties: { token: { type: string } } } } } }
         '500': { description: Wrong user name or password }
+  /assistant/settings:
+    get:
+      tags: [Assistant]
+      summary: AI provider, model, daily limit and usage, never the keys
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantSettings' } } } }
+        '400': { description: 'Refused; message says why' }
+    post:
+      tags: [Assistant]
+      summary: Save the provider, model, key or limit, or remove a key
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { provider: { type: string, enum: [anthropic, openai, gemini] }, model: { type: string }, apiKey: { type: string, writeOnly: true }, dailyTokenLimit: { type: integer }, removeKey: { type: string, enum: [anthropic, openai, gemini] } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantSettings' } } } }
+        '400': { description: 'Refused; message says why' }
+  /assistant/chat:
+    post:
+      tags: [Assistant]
+      summary: Send a message; it is answered in the background
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [message], properties: { message: { type: string, maxLength: 8000 }, conversationId: { type: string } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantConversation' } } } }
+        '400': { description: 'Refused; message says why' }
+  /assistant/conversations/{id}:
+    get:
+      tags: [Assistant]
+      summary: Messages, progress and proposed changes; poll while running
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantConversation' } } } }
+        '400': { description: 'Refused; message says why' }
+  /assistant/conversations/{id}/stop:
+    post:
+      tags: [Assistant]
+      summary: Stop answering
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantConversation' } } } }
+        '400': { description: 'Refused; message says why' }
+  /assistant/conversations/{id}/changes/{n}/apply:
+    post:
+      tags: [Assistant]
+      summary: Run a proposed change
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: n, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantConversation' } } } }
+        '400': { description: 'Refused; message says why' }
+        '409': { description: 'The configuration changed since, or a step failed; nothing was changed' }
+  /assistant/conversations/{id}/changes/{n}/cancel:
+    post:
+      tags: [Assistant]
+      summary: Decline a proposed change
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: n, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantConversation' } } } }
+        '400': { description: 'Refused; message says why' }
+  /assistant/changes:
+    get:
+      tags: [Assistant]
+      summary: Applied changes
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+      responses:
+        '200': { description: 'Changes, newest first', content: { application/json: { schema: { type: array, items: { type: object } } } } }
+        '400': { description: 'Refused; message says why' }
+  /assistant/changes/{id}/undo:
+    post:
+      tags: [Assistant]
+      summary: Put the old values back
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'Changes, newest first', content: { application/json: { schema: { type: array, items: { type: object } } } } }
+        '400': { description: 'Refused; message says why' }
   /audit:
     get:
       tags: [Auth]

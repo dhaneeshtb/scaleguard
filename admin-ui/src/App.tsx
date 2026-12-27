@@ -28,6 +28,7 @@ import RateLimiting from './pages/protection/RateLimiting';
 import BlockedIps from './pages/protection/blocking';
 import Firewall from './pages/protection/Firewall';
 import AdminAudit from './pages/protection/AdminAudit';
+import Assistant from './pages/Assistant';
 import BackendHealth from './pages/traffic/BackendHealth';
 import Analytics from './pages/traffic/Analytics';
 import Replay from './pages/traffic/Replay';
@@ -70,6 +71,7 @@ function App() {
                     <Route path="/blocked" element={<BlockedIps />} />
                     <Route path="/firewall" element={<Firewall />} />
                     <Route path="/audit" element={<AdminAudit />} />
+                    <Route path="/assistant" element={<Assistant />} />
                     <Route path="/backends" element={<BackendHealth />} />
                     <Route path="/analytics" element={<Analytics />} />
                     <Route path="/replay" element={<Replay />} />

@@ -22,6 +22,13 @@
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>dev.langchain4j</groupId>
+        <artifactId>langchain4j-bom</artifactId>
+        <version>1.25.0</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
       <!-- jjwt 0.2 pulls jackson-databind 2.4.2, which has dozens of known vulnerabilities: use a current Jackson everywhere -->
       <dependency>
         <groupId>com.fasterxml.jackson</groupId>
@@ -45,6 +52,24 @@
   </dependencyManagement>
 
   <dependencies>
+    <!-- AI assistant: one API for Claude, ChatGPT and Gemini, over the JDK HTTP client -->
+    <dependency>
+      <groupId>dev.langchain4j</groupId>
+      <artifactId>langchain4j-anthropic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>dev.langchain4j</groupId>
+      <artifactId>langchain4j-open-ai</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>dev.langchain4j</groupId>
+      <artifactId>langchain4j-google-ai-gemini</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>dev.langchain4j</groupId>
+      <artifactId>langchain4j-http-client-jdk</artifactId>
+    </dependency>
+
     <!-- https://mvnrepository.com/artifact/io.netty/netty-all -->
     <dependency>
       <groupId>io.netty</groupId>

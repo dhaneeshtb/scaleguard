@@ -307,8 +307,8 @@ public class ConfigManager {
         Field[] fields = source.getClass().getDeclaredFields();
         for(Field f:fields){
             int mod = f.getModifiers();
-            // runtime state (transient, e.g. a host's passive-health record) and constants are never copied
-            if (java.lang.reflect.Modifier.isStatic(mod) || java.lang.reflect.Modifier.isTransient(mod)) continue;
+            // runtime state (transient or final, e.g. a host's passive-health record and open-connection count) and constants are never copied
+            if (java.lang.reflect.Modifier.isStatic(mod) || java.lang.reflect.Modifier.isTransient(mod) || java.lang.reflect.Modifier.isFinal(mod)) continue;
             f.setAccessible(true);
             try {
                 Object o=f.get(source);

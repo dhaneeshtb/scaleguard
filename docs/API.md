@@ -57,6 +57,34 @@ Admin sign-in history, newest first. Query: `range` = `24h` | `7d` | `30d` (defa
 `reason` on a failure is `Wrong password`, `Unknown user name` or `Malformed sign-in request`. The place fields appear when GeoIP and analytics are on.
 Stored in the configuration database (shared by every node on Postgres; per node on SQLite) and kept `scaleguard.adminAuditDays` days (default 365).
 
+## AI assistant
+
+Answers questions about this gateway and proposes changes, using your own Claude, ChatGPT or Gemini key. The model can
+look things up by itself; a change runs only through `…/apply`, which an admin calls. All calls need a token.
+
+| Call | What it does |
+|---|---|
+| `GET /assistant/settings` | `{"configured", "provider", "model", "dailyTokenLimit", "usedToday", "providers": {"anthropic": {"label", "defaultModel", "keyHint"}, …}}`. Only the end of a saved key is ever returned |
+| `POST /assistant/settings` | `{"provider": "anthropic"\|"openai"\|"gemini", "model"?, "apiKey"?, "dailyTokenLimit"?}`. A new key or model is tried with one small request before it is saved. `{"removeKey": "openai"}` deletes a key |
+| `POST /assistant/chat` | `{"message", "conversationId"?}` → the conversation, with `"running": true` while it is being answered |
+| `GET /assistant/conversations/{id}` | `{"id", "running", "provider", "model", "items": [{"type": "user"\|"assistant"\|"step"\|"error", "text"} or {"type": "change", "change": {"n", "status", "steps", "warnings", "error", "logId"}}]}`. Poll it about once a second while `running` |
+| `POST /assistant/conversations/{id}/stop` | Stops after the step in progress |
+| `POST /assistant/conversations/{id}/changes/{n}/apply` | Runs a proposed change: all of it or nothing. 409 when the configuration changed since it was proposed, or a step failed (the ones before are taken back) |
+| `POST /assistant/conversations/{id}/changes/{n}/cancel` | Declines it |
+| `GET /assistant/changes` | Up to 200 changes, newest first: `{"id", "ts", "user", "ip", "node", "request", "steps", "status", "error", "undoneAt", "undoneBy"}` |
+| `POST /assistant/changes/{id}/undo` | Puts the old values back; 400 when the same settings were changed again since |
+
+- **Keys** are encrypted (AES-256-GCM) with a key derived from the admin credentials, and every node of a cluster can use
+  them. After changing the admin password, enter the AI key again.
+- **Limits.** `dailyTokenLimit` (default 2,000,000) counts per node and UTC day; input that Claude re-reads from its cache
+  isn't counted. An answer in progress may go slightly over it. Conversations live in the memory of the node that runs
+  them and end when it restarts or after a day unused.
+- **Change log** is kept in the configuration database for `scaleguard.adminAuditDays` days (default 365); per node on SQLite.
+- **Models.** Any model of the provider that supports tools can be entered. Claude Opus 5.6, the default for Claude, needs an
+  Anthropic account with the standard 30-day data retention; with zero data retention, enter `claude-opus-5-5`.
+- **Outgoing connections** go to `api.anthropic.com`, `api.openai.com` or `generativelanguage.googleapis.com`.
+  `-Dscaleguard.assistant.baseUrl=…` sends them to a gateway of your own instead.
+
 ## Routing configuration
 
 A request is matched to a **source system** (host + port + base path), which points at a **target system**

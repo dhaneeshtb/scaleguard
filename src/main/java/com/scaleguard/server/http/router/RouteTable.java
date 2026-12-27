@@ -110,6 +110,11 @@ public class RouteTable {
   }
   public void deleteHost(String id){
     hostGroups.removeIf(st -> st.getId().equalsIgnoreCase(id));
+    // targets keep their own list: without this a removed server went on getting requests until a restart
+    targetSystemMap.values().forEach(t -> {
+      if (t.getHostGroups() != null)
+        t.setHostGroups(t.getHostGroups().stream().filter(h -> !id.equalsIgnoreCase(h.getId())).collect(java.util.stream.Collectors.toList()));
+    });
   }
 
   public void deleteTarget(String id){

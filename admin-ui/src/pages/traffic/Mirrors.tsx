@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
-import { useToast } from "@chakra-ui/react";
 import { FiCopy, FiPause, FiPlay, FiRotateCcw, FiShield, FiSkipForward, FiTrash2 } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, Pill, Stat, ago, fmt } from "../../components/ui/controls";
+import { useToast } from "../../components/ui/kit";
 
 interface Event { ts: number; method: string; uri: string; primaryStatus: number; mirrorStatus: number; result: string; error?: string }
 interface Mirror {

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { useToast } from "@chakra-ui/react";
 import { useSearchParams, Link as RouterLink } from "react-router-dom";
 import { FiAlertTriangle, FiCheckCircle, FiChevronDown, FiCode, FiEye, FiLayers, FiList, FiPlay, FiPlus, FiShield, FiTrash2, FiUploadCloud, FiXOctagon } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, SaveBar, Segmented, Stat, ToggleRow, ago, fmt, inputCls } from "../../components/ui/controls";
+import { useToast } from "../../components/ui/kit";
 
 interface Rule { id: string; name: string; category: string; description: string; pattern: string; targets: string[]; defaultAction: "block" | "log"; builtIn: boolean; hits: number; severity?: string; paranoia?: number; ruleSet?: string }
 interface RuleSetting { enabled: boolean; action?: "block" | "log" | null }

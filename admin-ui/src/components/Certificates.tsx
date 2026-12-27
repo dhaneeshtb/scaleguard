@@ -1,8 +1,3 @@
-import {
-    Button, IconButton, Link, Badge, Tooltip,
-    Modal, ModalOverlay, ModalContent, ModalCloseButton, ModalBody, ModalFooter,
-    useDisclosure, Heading
-} from '@chakra-ui/react';
 import axios from 'axios';
 import React, { useEffect, useState } from 'react';
 import {
@@ -10,12 +5,11 @@ import {
     FaFileDownload, FaInfoCircle, FaKey, FaPlusCircle, FaShieldAlt, FaSyncAlt
 } from "react-icons/fa";
 import { CopyToClipboard } from 'react-copy-to-clipboard';
-import { useToast } from '@chakra-ui/react';
 import { useAuth } from '../contexts/AuthContext';
 import DeleteSystem from './DeleteSystem';
 import { formatData } from './sourceupdate';
 import VerificationMethodModal from './Verification';
-
+import { Badge, Button, IconButton, Modal, ModalCloseButton, Tooltip, useDisclosure, useToast } from "./ui/kit";
 
 export default function Certificates() {
     const [systems, setSystems] = useState<any>([]);
@@ -81,51 +75,37 @@ export default function Certificates() {
 
         return (
             <>
-                <Button size="xs" colorScheme={isExpired ? 'red' : 'orange'} leftIcon={<FaSyncAlt />} rounded="full" onClick={onOpen} isLoading={loading}>
+                <Button size="xs" tone={isExpired ? 'red' : 'orange'} leftIcon={<FaSyncAlt />} onClick={onOpen} isLoading={loading} className="rounded-full">
                     Renew
                 </Button>
 
-                <Modal isOpen={isOpen} onClose={onClose} isCentered motionPreset="slideInBottom">
-                    <ModalOverlay bg="blackAlpha.600" backdropFilter="blur(8px)" />
-                    <ModalContent
-                        borderRadius="2xl" shadow="2xl" mx={4}
-                        className="!bg-white dark:!bg-slate-900 !border !border-slate-200 dark:!border-slate-700"
-                    >
-                        <ModalCloseButton rounded="full" top={4} right={4} />
-                        <ModalBody pt={5} pb={4} px={5}>
-                            <div className="flex flex-col items-center text-center">
-                                <div className={`w-14 h-14 rounded-full ${isExpired ? 'bg-red-500/10' : 'bg-amber-500/10'} flex items-center justify-center mb-4`}>
-                                    <FaSyncAlt className={`${isExpired ? 'text-red-500' : 'text-amber-500'} text-xl`} />
-                                </div>
-                                <h3 className="text-base font-bold text-slate-800 dark:text-white mb-1">
-                                    Renew Certificate
-                                </h3>
-                                <p className="text-sm text-slate-500 dark:text-slate-400">
-                                    This will delete the existing certificate and create a new order for:
-                                </p>
-                                <p className="text-xs font-mono text-slate-700 dark:text-slate-300 mt-2 bg-slate-50 dark:bg-slate-800 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 break-all max-w-xs">
-                                    {domains}
-                                </p>
-                                <p className="text-2xs text-slate-400 mt-2">
-                                    You will need to verify the new certificate after renewal.
-                                </p>
+                <Modal isOpen={isOpen} onClose={onClose}>
+                    <ModalCloseButton onClick={onClose} />
+                    <div className="pt-5 pb-4 px-5">
+                        <div className="flex flex-col items-center text-center">
+                            <div className={`w-14 h-14 rounded-full ${isExpired ? 'bg-red-500/10' : 'bg-amber-500/10'} flex items-center justify-center mb-4`}>
+                                <FaSyncAlt className={`${isExpired ? 'text-red-500' : 'text-amber-500'} text-xl`} />
                             </div>
-                        </ModalBody>
-                        <ModalFooter px={5} pb={4} gap={3} className="!border-t !border-slate-100 dark:!border-slate-700">
-                            <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={4}>Cancel</Button>
-                            <Button
-                                isLoading={renewing}
-                                colorScheme={isExpired ? 'red' : 'orange'}
-                                onClick={handleRenew}
-                                rounded="xl" size="sm" px={4}
-                                leftIcon={<FaSyncAlt />}
-                                _hover={{ transform: "translateY(-1px)", shadow: "lg" }}
-                                transition="all 0.2s"
-                            >
+                            <h3 className="text-base font-bold text-slate-800 dark:text-white mb-1">
                                 Renew Certificate
-                            </Button>
-                        </ModalFooter>
-                    </ModalContent>
+                            </h3>
+                            <p className="text-sm text-slate-500 dark:text-slate-400">
+                                This will delete the existing certificate and create a new order for:
+                            </p>
+                            <p className="text-xs font-mono text-slate-700 dark:text-slate-300 mt-2 bg-slate-50 dark:bg-slate-800 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 break-all max-w-xs">
+                                {domains}
+                            </p>
+                            <p className="text-2xs text-slate-400 mt-2">
+                                You will need to verify the new certificate after renewal.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-3 px-5 pb-4 border-t border-slate-100 pt-4 dark:border-slate-700">
+                        <Button onClick={onClose} variant="ghost" size="sm" className="rounded-2xl px-4">Cancel</Button>
+                        <Button isLoading={renewing} tone={isExpired ? 'red' : 'orange'} onClick={handleRenew} size="sm" leftIcon={<FaSyncAlt />} className="rounded-2xl px-4 hover:-translate-y-px hover:shadow-lg !transition-all">
+                            Renew Certificate
+                        </Button>
+                    </div>
                 </Modal>
             </>
         );
@@ -150,149 +130,135 @@ export default function Certificates() {
 
         return (
             <>
-                <Button onClick={onOpen} leftIcon={<FaPlusCircle />} colorScheme='teal' size={"xs"} rounded="full">
+                <Button onClick={onOpen} leftIcon={<FaPlusCircle />} tone="teal" size="xs" className="rounded-full">
                     New Certificate
                 </Button>
 
-                <Modal isOpen={isOpen} onClose={onClose} isCentered motionPreset="slideInBottom">
-                    <ModalOverlay bg="blackAlpha.600" backdropFilter="blur(8px)" />
-                    <ModalContent
-                        borderRadius="2xl" shadow="2xl" mx={4} overflow="hidden"
-                        className="!bg-white dark:!bg-slate-900 !border !border-slate-200 dark:!border-slate-700"
-                    >
-                        {/* Header */}
-                        <div className="relative overflow-hidden">
-                            <div className="absolute inset-0 bg-gradient-to-br from-emerald-600 to-teal-700"></div>
-                            <div className="absolute inset-0 opacity-[0.05]" style={{
-                                backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
-                                backgroundSize: '20px 20px'
-                            }}></div>
-                            <div className="relative px-5 py-2">
-                                <div className="flex items-center gap-4">
-                                    <div className="p-2 bg-white/15 rounded-xl">
-                                        <FaCertificate className="text-white text-sm" />
-                                    </div>
-                                    <div>
-                                        <h3 className="text-base font-bold text-white">Request Certificate</h3>
-                                        <p className="text-xs text-white/60">Issue a new SSL/TLS certificate</p>
-                                    </div>
+                <Modal isOpen={isOpen} onClose={onClose}>
+                    {/* Header */}
+                    <div className="relative overflow-hidden">
+                        <div className="absolute inset-0 bg-gradient-to-br from-emerald-600 to-teal-700"></div>
+                        <div className="absolute inset-0 opacity-[0.05]" style={{
+                            backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
+                            backgroundSize: '20px 20px'
+                        }}></div>
+                        <div className="relative px-5 py-2">
+                            <div className="flex items-center gap-4">
+                                <div className="p-2 bg-white/15 rounded-xl">
+                                    <FaCertificate className="text-white text-sm" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-white">Request Certificate</h3>
+                                    <p className="text-xs text-white/60">Issue a new SSL/TLS certificate</p>
                                 </div>
                             </div>
                         </div>
-                        <ModalCloseButton color="white" rounded="full" top={4} right={4} />
+                    </div>
+                    <ModalCloseButton onClick={onClose} className="text-white" />
 
-                        <ModalBody py={4} px={5}>
-                            <div className="space-y-2">
-                                <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                                    Domain Names <span className="text-red-400 text-xs">*</span>
-                                </label>
-                                <input
-                                    value={domainNames}
-                                    onChange={(e) => setDomainNames(e.target.value)}
-                                    className="w-full px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-sm focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500 transition-all outline-none"
-                                    placeholder="example.com, api.example.com"
-                                />
-                                <p className="text-2xs text-slate-400 pl-1">Comma-separated domain names for the certificate</p>
-                            </div>
-                        </ModalBody>
+                    <div className="py-4 px-5">
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                                Domain Names <span className="text-red-400 text-xs">*</span>
+                            </label>
+                            <input
+                                value={domainNames}
+                                onChange={(e) => setDomainNames(e.target.value)}
+                                className="w-full px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-sm focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500 transition-all outline-none"
+                                placeholder="example.com, api.example.com"
+                            />
+                            <p className="text-2xs text-slate-400 pl-1">Comma-separated domain names for the certificate</p>
+                        </div>
+                    </div>
 
-                        <ModalFooter px={5} pb={4} gap={3} className="!border-t !border-slate-100 dark:!border-slate-700">
-                            <Button onClick={onClose} variant="ghost" rounded="xl" size="sm" px={4}>Cancel</Button>
-                            <Button isLoading={saving} colorScheme='teal' onClick={onCreate} rounded="xl" size="sm" px={4} leftIcon={<FaPlusCircle />}
-                                _hover={{ transform: "translateY(-1px)", shadow: "lg" }} transition="all 0.2s">
-                                Request Certificate
-                            </Button>
-                        </ModalFooter>
-                    </ModalContent>
+                    <div className="flex items-center justify-end gap-3 px-5 pb-4 border-t border-slate-100 pt-4 dark:border-slate-700">
+                        <Button onClick={onClose} variant="ghost" size="sm" className="rounded-2xl px-4">Cancel</Button>
+                        <Button isLoading={saving} tone="teal" onClick={onCreate} size="sm" leftIcon={<FaPlusCircle />} className="rounded-2xl px-4 hover:-translate-y-px hover:shadow-lg !transition-all">
+                            Request Certificate
+                        </Button>
+                    </div>
                 </Modal>
             </>
         )
     }
 
-
     function DnsChallenge({ info }) {
         const { isOpen, onOpen, onClose } = useDisclosure();
         return (
             <>
-                <Button onClick={onOpen} leftIcon={<FaInfoCircle />} size={"xs"} variant={"outline"} rounded="full" colorScheme="blue">Challenge Info</Button>
+                <Button onClick={onOpen} leftIcon={<FaInfoCircle />} size="xs" variant="outline" tone="blue" className="rounded-full">Challenge Info</Button>
 
-                <Modal isOpen={isOpen} onClose={onClose} isCentered motionPreset="slideInBottom" size="lg">
-                    <ModalOverlay bg="blackAlpha.600" backdropFilter="blur(8px)" />
-                    <ModalContent
-                        borderRadius="2xl" shadow="2xl" mx={4} overflow="hidden"
-                        className="!bg-white dark:!bg-slate-900 !border !border-slate-200 dark:!border-slate-700"
-                    >
-                        {/* Header */}
-                        <div className="relative overflow-hidden">
-                            <div className="absolute inset-0 bg-gradient-to-br from-blue-600 to-indigo-700"></div>
-                            <div className="absolute inset-0 opacity-[0.05]" style={{
-                                backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
-                                backgroundSize: '20px 20px'
-                            }}></div>
-                            <div className="relative px-5 py-2">
-                                <div className="flex items-center gap-4">
-                                    <div className="p-2 bg-white/15 rounded-xl">
-                                        <FaShieldAlt className="text-white text-sm" />
-                                    </div>
-                                    <div>
-                                        <h3 className="text-base font-bold text-white">Auth Challenge Info</h3>
-                                        <p className="text-xs text-white/60">Verification details for domain ownership</p>
-                                    </div>
+                <Modal isOpen={isOpen} onClose={onClose} size="lg">
+                    {/* Header */}
+                    <div className="relative overflow-hidden">
+                        <div className="absolute inset-0 bg-gradient-to-br from-blue-600 to-indigo-700"></div>
+                        <div className="absolute inset-0 opacity-[0.05]" style={{
+                            backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
+                            backgroundSize: '20px 20px'
+                        }}></div>
+                        <div className="relative px-5 py-2">
+                            <div className="flex items-center gap-4">
+                                <div className="p-2 bg-white/15 rounded-xl">
+                                    <FaShieldAlt className="text-white text-sm" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-white">Auth Challenge Info</h3>
+                                    <p className="text-xs text-white/60">Verification details for domain ownership</p>
                                 </div>
                             </div>
                         </div>
-                        <ModalCloseButton color="white" rounded="full" top={4} right={4} />
+                    </div>
+                    <ModalCloseButton onClick={onClose} className="text-white" />
 
-                        <ModalBody py={4} px={5}>
-                            <div className="space-y-4">
-                                {/* HTTP Challenge */}
+                    <div className="py-4 px-5">
+                        <div className="space-y-4">
+                            {/* HTTP Challenge */}
+                            <div className="space-y-2">
+                                <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                                    <Badge tone="blue" className="px-2 rounded-full">HTTP</Badge>
+                                    Challenge Info
+                                </h4>
+                                <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200 dark:border-slate-700/40">
+                                    <code className='text-slate-500 dark:text-slate-400 text-xs break-words'>{info.httpChallenge.message}</code>
+                                </div>
+                            </div>
+
+                            {/* DNS Challenge */}
+                            {info.dnsChallenge && (
                                 <div className="space-y-2">
                                     <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                                        <Badge colorScheme="blue" fontSize="11px" px={2} borderRadius="full">HTTP</Badge>
+                                        <Badge tone="purple" className="px-2 rounded-full">DNS</Badge>
                                         Challenge Info
                                     </h4>
                                     <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200 dark:border-slate-700/40">
-                                        <code className='text-slate-500 dark:text-slate-400 text-xs break-words'>{info.httpChallenge.message}</code>
+                                        <code className='text-slate-500 dark:text-slate-400 text-xs break-words'>{info.dnsChallenge.message}</code>
+                                    </div>
+                                    <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700/40 mt-2">
+                                        <table className="min-w-full text-left text-sm">
+                                            <thead>
+                                                <tr className="bg-slate-50 dark:bg-slate-800/80 text-xs uppercase tracking-wider text-slate-500">
+                                                    <th className="px-4 py-2 font-medium">Type</th>
+                                                    <th className="px-4 py-2 font-medium">Name</th>
+                                                    <th className="px-4 py-2 font-medium">Content</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr className="border-t border-slate-100 dark:border-slate-700/40">
+                                                    <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400">{info.dnsChallenge.dnsRecordType}</td>
+                                                    <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400 break-all">{info.dnsChallenge.domainRecordName}</td>
+                                                    <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400 break-all">{info.dnsChallenge.dnsRecordValue}</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
                                     </div>
                                 </div>
+                            )}
+                        </div>
+                    </div>
 
-                                {/* DNS Challenge */}
-                                {info.dnsChallenge && (
-                                    <div className="space-y-2">
-                                        <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                                            <Badge colorScheme="purple" fontSize="11px" px={2} borderRadius="full">DNS</Badge>
-                                            Challenge Info
-                                        </h4>
-                                        <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200 dark:border-slate-700/40">
-                                            <code className='text-slate-500 dark:text-slate-400 text-xs break-words'>{info.dnsChallenge.message}</code>
-                                        </div>
-                                        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700/40 mt-2">
-                                            <table className="min-w-full text-left text-sm">
-                                                <thead>
-                                                    <tr className="bg-slate-50 dark:bg-slate-800/80 text-xs uppercase tracking-wider text-slate-500">
-                                                        <th className="px-4 py-2 font-medium">Type</th>
-                                                        <th className="px-4 py-2 font-medium">Name</th>
-                                                        <th className="px-4 py-2 font-medium">Content</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    <tr className="border-t border-slate-100 dark:border-slate-700/40">
-                                                        <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400">{info.dnsChallenge.dnsRecordType}</td>
-                                                        <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400 break-all">{info.dnsChallenge.domainRecordName}</td>
-                                                        <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400 break-all">{info.dnsChallenge.dnsRecordValue}</td>
-                                                    </tr>
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </ModalBody>
-
-                        <ModalFooter px={5} pb={4} className="!border-t !border-slate-100 dark:!border-slate-700">
-                            <Button onClick={onClose} colorScheme="gray" variant="ghost" rounded="xl" size="sm" px={4}>Close</Button>
-                        </ModalFooter>
-                    </ModalContent>
+                    <div className="flex items-center justify-end gap-3 px-5 pb-4 border-t border-slate-100 pt-4 dark:border-slate-700">
+                        <Button onClick={onClose} tone="gray" variant="ghost" size="sm" className="rounded-2xl px-4">Close</Button>
+                    </div>
                 </Modal>
             </>
         )
@@ -324,83 +290,77 @@ export default function Certificates() {
 
         return (
             <>
-                <Button size={"xs"} variant={"outline"} colorScheme='teal' isLoading={loading} onClick={openView} leftIcon={<FaFileDownload />} rounded="full">Download</Button>
+                <Button size="xs" variant="outline" tone="teal" isLoading={loading} onClick={openView} leftIcon={<FaFileDownload />} className="rounded-full">Download</Button>
 
-                <Modal isOpen={isOpen} onClose={onClose} size={"xl"} isCentered motionPreset="slideInBottom">
-                    <ModalOverlay bg="blackAlpha.600" backdropFilter="blur(8px)" />
-                    <ModalContent
-                        borderRadius="2xl" shadow="2xl" mx={4} overflow="hidden"
-                        className="!bg-white dark:!bg-slate-900 !border !border-slate-200 dark:!border-slate-700"
-                    >
-                        {/* Header */}
-                        <div className="relative overflow-hidden">
-                            <div className="absolute inset-0 bg-gradient-to-br from-amber-600 to-orange-700"></div>
-                            <div className="absolute inset-0 opacity-[0.05]" style={{
-                                backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
-                                backgroundSize: '20px 20px'
-                            }}></div>
-                            <div className="relative px-5 py-2">
-                                <div className="flex items-center gap-4">
-                                    <div className="p-2 bg-white/15 rounded-xl">
-                                        <FaKey className="text-white text-sm" />
-                                    </div>
-                                    <div>
-                                        <h3 className="text-base font-bold text-white">Download Certificate</h3>
-                                        <p className="text-xs text-white/60">Private key and certificate files</p>
-                                    </div>
+                <Modal isOpen={isOpen} onClose={onClose} size="xl">
+                    {/* Header */}
+                    <div className="relative overflow-hidden">
+                        <div className="absolute inset-0 bg-gradient-to-br from-amber-600 to-orange-700"></div>
+                        <div className="absolute inset-0 opacity-[0.05]" style={{
+                            backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
+                            backgroundSize: '20px 20px'
+                        }}></div>
+                        <div className="relative px-5 py-2">
+                            <div className="flex items-center gap-4">
+                                <div className="p-2 bg-white/15 rounded-xl">
+                                    <FaKey className="text-white text-sm" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-white">Download Certificate</h3>
+                                    <p className="text-xs text-white/60">Private key and certificate files</p>
                                 </div>
                             </div>
                         </div>
-                        <ModalCloseButton color="white" rounded="full" top={4} right={4} />
+                    </div>
+                    <ModalCloseButton onClick={onClose} className="text-white" />
 
-                        <ModalBody py={4} px={5}>
-                            <div className="space-y-4">
-                                {/* Private Key */}
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                                            <FaKey className="text-amber-500 text-xs" /> Private Key
-                                        </h4>
-                                        <div className='flex gap-2'>
-                                            <Tooltip label="Download" hasArrow>
-                                                <a download="private.key" target="_blank" rel="noreferrer" href={URL.createObjectURL(filePrivateKey)}>
-                                                    <IconButton variant="ghost" size="xs" colorScheme='teal' aria-label='Download' icon={<FaFileDownload />} rounded="full" />
-                                                </a>
+                    <div className="py-4 px-5">
+                        <div className="space-y-4">
+                            {/* Private Key */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                                        <FaKey className="text-amber-500 text-xs" /> Private Key
+                                    </h4>
+                                    <div className='flex gap-2'>
+                                        <Tooltip label="Download">
+                                            <a download="private.key" target="_blank" rel="noreferrer" href={URL.createObjectURL(filePrivateKey)}>
+                                                <IconButton variant="ghost" size="xs" tone="teal" aria-label='Download' icon={<FaFileDownload />} className="rounded-full" />
+                                            </a>
+                                        </Tooltip>
+                                        <CopyToClipboard text={certificate.privateKey} onCopy={() => alertit("Private Key")}>
+                                            <Tooltip label="Copy">
+                                                <IconButton aria-label='Copy' icon={<FaClipboard />} tone="teal" size="xs" variant="ghost" className="rounded-full" />
                                             </Tooltip>
-                                            <CopyToClipboard text={certificate.privateKey} onCopy={() => alertit("Private Key")}>
-                                                <Tooltip label="Copy" hasArrow>
-                                                    <IconButton aria-label='Copy' icon={<FaClipboard />} colorScheme='teal' size="xs" variant="ghost" rounded="full" />
-                                                </Tooltip>
-                                            </CopyToClipboard>
-                                        </div>
+                                        </CopyToClipboard>
                                     </div>
-                                    <textarea value={certificate.privateKey} className='w-full dark:bg-slate-800 bg-slate-50 rounded-xl p-4 text-xs text-slate-600 dark:text-slate-400 font-mono h-[200px] border border-slate-200 dark:border-slate-700 resize-none outline-none' readOnly />
                                 </div>
-
-                                {/* Certificate */}
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                                            <FaCertificate className="text-emerald-500 text-xs" /> Certificate
-                                        </h4>
-                                        <div className='flex gap-2'>
-                                            <Tooltip label="Download" hasArrow>
-                                                <a download="server.crt" target="_blank" rel="noreferrer" href={URL.createObjectURL(fileCertificate)}>
-                                                    <IconButton variant="ghost" size="xs" colorScheme='teal' aria-label='Download' icon={<FaFileDownload />} rounded="full" />
-                                                </a>
-                                            </Tooltip>
-                                            <CopyToClipboard text={certificate.certificate} onCopy={() => alertit("Certificate")}>
-                                                <Tooltip label="Copy" hasArrow>
-                                                    <IconButton aria-label='Copy' icon={<FaClipboard />} colorScheme='teal' size="xs" variant="ghost" rounded="full" />
-                                                </Tooltip>
-                                            </CopyToClipboard>
-                                        </div>
-                                    </div>
-                                    <textarea value={certificate.certificate} className='w-full dark:bg-slate-800 bg-slate-50 rounded-xl p-4 text-xs text-slate-600 dark:text-slate-400 font-mono h-[200px] border border-slate-200 dark:border-slate-700 resize-none outline-none' readOnly />
-                                </div>
+                                <textarea value={certificate.privateKey} className='w-full dark:bg-slate-800 bg-slate-50 rounded-xl p-4 text-xs text-slate-600 dark:text-slate-400 font-mono h-[200px] border border-slate-200 dark:border-slate-700 resize-none outline-none' readOnly />
                             </div>
-                        </ModalBody>
-                    </ModalContent>
+
+                            {/* Certificate */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                                        <FaCertificate className="text-emerald-500 text-xs" /> Certificate
+                                    </h4>
+                                    <div className='flex gap-2'>
+                                        <Tooltip label="Download">
+                                            <a download="server.crt" target="_blank" rel="noreferrer" href={URL.createObjectURL(fileCertificate)}>
+                                                <IconButton variant="ghost" size="xs" tone="teal" aria-label='Download' icon={<FaFileDownload />} className="rounded-full" />
+                                            </a>
+                                        </Tooltip>
+                                        <CopyToClipboard text={certificate.certificate} onCopy={() => alertit("Certificate")}>
+                                            <Tooltip label="Copy">
+                                                <IconButton aria-label='Copy' icon={<FaClipboard />} tone="teal" size="xs" variant="ghost" className="rounded-full" />
+                                            </Tooltip>
+                                        </CopyToClipboard>
+                                    </div>
+                                </div>
+                                <textarea value={certificate.certificate} className='w-full dark:bg-slate-800 bg-slate-50 rounded-xl p-4 text-xs text-slate-600 dark:text-slate-400 font-mono h-[200px] border border-slate-200 dark:border-slate-700 resize-none outline-none' readOnly />
+                            </div>
+                        </div>
+                    </div>
                 </Modal>
             </>
         )
@@ -444,15 +404,15 @@ export default function Certificates() {
                                         <td className="whitespace-nowrap px-3 py-1">
                                             <div className='flex items-center gap-2'>
                                                 {isFailed ? (
-                                                    <><span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span><Badge colorScheme="red" fontSize="11px" px={2} borderRadius="full">failed</Badge></>
+                                                    <><span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span><Badge tone="red" className="px-2 rounded-full">failed</Badge></>
                                                 ) : isExpired ? (
-                                                    <><span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span><Badge colorScheme="red" fontSize="11px" px={2} borderRadius="full">expired</Badge></>
+                                                    <><span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span><Badge tone="red" className="px-2 rounded-full">expired</Badge></>
                                                 ) : isExpiringSoon ? (
-                                                    <><span className="w-2 h-2 rounded-full bg-amber-400"></span><Badge colorScheme="orange" fontSize="11px" px={2} borderRadius="full">expiring soon</Badge></>
+                                                    <><span className="w-2 h-2 rounded-full bg-amber-400"></span><Badge tone="orange" className="px-2 rounded-full">expiring soon</Badge></>
                                                 ) : isValid ? (
-                                                    <><span className="w-2 h-2 rounded-full bg-emerald-400"></span><Badge colorScheme="green" fontSize="11px" px={2} borderRadius="full">{system.json.status}</Badge></>
+                                                    <><span className="w-2 h-2 rounded-full bg-emerald-400"></span><Badge tone="green" className="px-2 rounded-full">{system.json.status}</Badge></>
                                                 ) : (
-                                                    <><span className="w-2 h-2 rounded-full bg-amber-400"></span><Badge colorScheme="yellow" fontSize="11px" px={2} borderRadius="full">{system.json.status}</Badge></>
+                                                    <><span className="w-2 h-2 rounded-full bg-amber-400"></span><Badge tone="yellow" className="px-2 rounded-full">{system.json.status}</Badge></>
                                                 )}
                                             </div>
                                         </td>
@@ -475,7 +435,7 @@ export default function Certificates() {
                                         <td className="min-w-[220px] px-3 py-1 text-xs font-mono [overflow-wrap:anywhere]">{system.json.identifiers.map(s => s.value).join(", ")}</td>
                                         <td className="whitespace-nowrap px-3 py-1">
                                             {isValid ?
-                                                <Button isDisabled colorScheme='green' leftIcon={<FaCheckCircle />} size="xs" variant="outline" rounded="full">Valid</Button>
+                                                <Button isDisabled tone="green" leftIcon={<FaCheckCircle />} size="xs" variant="outline" className="rounded-full">Valid</Button>
                                                 : <DnsChallenge info={system} />}
                                         </td>
                                         <td className="whitespace-nowrap px-3 py-1"><HttpChallenge id={system.id} /></td>

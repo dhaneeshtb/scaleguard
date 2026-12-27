@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Menu, MenuButton, MenuList, MenuItem, Tooltip, useColorMode } from '@chakra-ui/react';
+import { Menu, Tooltip } from './components/ui/kit';
 import axios from "axios";
 import {
     FiActivity, FiBarChart2, FiHeart, FiChevronsLeft, FiChevronsRight, FiCommand, FiGlobe, FiLock, FiLogOut,
@@ -99,13 +99,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     const { auth, setAuthData } = useAuth() as any;
     const { theme, setTheme } = useThemeContext();
     const { properties } = useSystemContext() as any;
-    const { setColorMode } = useColorMode();
     const location = useLocation();
     const navigate = useNavigate();
     const plane = useControlPlane(auth);
-
-    // Keep Chakra components in the same mode as the Tailwind theme.
-    useEffect(() => { setColorMode(theme === "light" ? "light" : "dark"); }, [theme, setColorMode]);
 
     useEffect(() => {
         try { localStorage.setItem("sg.sidebar", collapsed ? "collapsed" : "expanded"); } catch { /* ignore */ }
@@ -218,7 +214,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                     </Link>
                                 );
                                 return compact
-                                    ? <Tooltip key={link.to} label={link.label} placement="right" hasArrow>{item}</Tooltip>
+                                    ? <Tooltip key={link.to} label={link.label} placement="right">{item}</Tooltip>
                                     : item;
                             })}
                         </div>
@@ -229,7 +225,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             {/* Control plane status */}
             <div className={compact ? "px-2 pb-1.5" : "px-2 pb-1.5"}>
                 {compact ? (
-                    <Tooltip label={plane.state === "online" ? `Control plane · ${plane.latency} ms` : plane.state === "offline" ? "Control plane unreachable" : "Checking control plane…"} placement="right" hasArrow>
+                    <Tooltip label={plane.state === "online" ? `Control plane · ${plane.latency} ms` : plane.state === "offline" ? "Control plane unreachable" : "Checking control plane…"} placement="right">
                         <div className="flex h-8 items-center justify-center"><StatusDot state={plane.state} /></div>
                     </Tooltip>
                 ) : (
@@ -305,7 +301,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                 <ConfigureSystem onUpdate={() => { }} auth={auth} load={false} />
                             </div>
 
-                            <Tooltip label={theme === "dark" ? "Light theme" : "Dark theme"} hasArrow>
+                            <Tooltip label={theme === "dark" ? "Light theme" : "Dark theme"}>
                                 <button
                                     onClick={toggleTheme}
                                     className="relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white/60 text-slate-500 transition-colors hover:text-slate-900 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-slate-400 dark:hover:text-white"
@@ -319,8 +315,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                 </button>
                             </Tooltip>
 
-                            <Menu placement="bottom-end">
-                                <MenuButton className="rounded-xl border border-transparent py-1 pl-1 pr-2 transition-colors hover:border-slate-200 hover:bg-white/60 dark:hover:border-white/[0.07] dark:hover:bg-white/[0.03]">
+                            <Menu
+                                buttonClass="rounded-xl border border-transparent py-1 pl-1 pr-2 transition-colors hover:border-slate-200 hover:bg-white/60 dark:hover:border-white/[0.07] dark:hover:bg-white/[0.03]"
+                                button={
                                     <span className="flex items-center gap-2">
                                         <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-teal-400 to-violet-500 text-2xs font-bold uppercase text-white shadow-glow">
                                             {username.charAt(0)}
@@ -328,16 +325,18 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                         <span className="hidden text-sm font-medium text-slate-700 dark:text-slate-200 sm:inline">{username}</span>
                                         <FiChevronDown className="hidden text-xs text-slate-400 sm:inline" />
                                     </span>
-                                </MenuButton>
-                                <MenuList minW="220px" zIndex={60}>
+                                }
+                                header={
                                     <div className="mb-1 border-b border-slate-200 px-3 pb-2.5 pt-1.5 dark:border-white/[0.07]">
                                         <p className="text-sm font-semibold text-slate-900 dark:text-white">{username}</p>
                                         <p className="text-2xs text-slate-500">Administrator</p>
                                     </div>
-                                    <MenuItem icon={<FiSearch />} fontSize="13px" onClick={() => setPaletteOpen(true)} command="⌘K">Command palette</MenuItem>
-                                    <MenuItem icon={<FiLogOut />} fontSize="13px" color="red.400" onClick={logout}>Sign out</MenuItem>
-                                </MenuList>
-                            </Menu>
+                                }
+                                items={[
+                                    { label: "Command palette", icon: <FiSearch />, hint: "⌘K", onClick: () => setPaletteOpen(true) },
+                                    { label: "Sign out", icon: <FiLogOut />, danger: true, onClick: logout },
+                                ]}
+                            />
                         </div>
                     </div>
                 </header>

@@ -1,5 +1,4 @@
 import { Link as RouterLink } from 'react-router-dom';
-import { Button, IconButton, Link, Badge, Tooltip, Switch, useToast } from '@chakra-ui/react';
 import axios from 'axios';
 import React, { useEffect, useRef, useState } from 'react';
 import { FaBolt, FaEdit, FaPlug, FaPlusCircle, FaProjectDiagram } from "react-icons/fa";
@@ -8,6 +7,7 @@ import DeleteSystem from './DeleteSystem';
 import InlineTopology from './Topology';
 import { CacheRulesEditor } from './EntityEditor';
 import { getBaseSchema, updateSource } from './sourceupdate';
+import { Badge, Button, IconButton, Switch, Tooltip, useToast } from "./ui/kit";
 
 export default function Targets({ initialData, sources: initialSources, hostGroups: initialHostGroups }: { initialData?: any[]; sources?: any[]; hostGroups?: any[] }) {
     const [systems, setSystems] = useState<any>(initialData || []);
@@ -55,11 +55,11 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                     {systems.length} target {systems.length === 1 ? 'upstream' : 'upstreams'} configured
                 </p>
-                <Link as={RouterLink} to='/managehost/targetsystems/new'>
-                    <Button leftIcon={<FaPlusCircle />} colorScheme='teal' size={"xs"} rounded="full" variant="solid">
+                <RouterLink to='/managehost/targetsystems/new'>
+                    <Button leftIcon={<FaPlusCircle />} tone="teal" size="xs" className="rounded-full">
                         Add Target
                     </Button>
-                </Link>
+                </RouterLink>
             </div>
 
             {/* Table */}
@@ -100,10 +100,7 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
 
                                 {/* Protocol */}
                                 <td className="px-4 py-2">
-                                    <Badge
-                                        colorScheme={system.scheme === 'https' ? 'green' : system.scheme === 'http' ? 'blue' : 'purple'}
-                                        fontSize="11px" px={2} py={0.5} borderRadius="full" textTransform="uppercase" fontWeight="bold"
-                                    >
+                                    <Badge tone={system.scheme === 'https' ? 'green' : system.scheme === 'http' ? 'blue' : 'purple'} className="px-2 py-0.5 rounded-full uppercase">
                                         {system.scheme}
                                     </Badge>
                                 </td>
@@ -120,10 +117,7 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
 
                                 {/* Cache */}
                                 <td className="px-4 py-2 text-center">
-                                    <Badge
-                                        colorScheme={system.enableCache ? 'green' : 'gray'}
-                                        fontSize="11px" px={2} py={0.5} borderRadius="full"
-                                    >
+                                    <Badge tone={system.enableCache ? 'green' : 'gray'} className="px-2 py-0.5 rounded-full">
                                         {system.enableCache ? "ON" : "OFF"}
                                     </Badge>
                                 </td>
@@ -144,25 +138,17 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
                                 {/* Actions */}
                                 <td className="px-4 py-2">
                                     <div className='flex gap-1 justify-end'>
-                                        <Tooltip label="Cache rules" hasArrow>
-                                            <IconButton aria-label='Cache rules' icon={<FaBolt />} size="xs" colorScheme='green'
-                                                variant={cacheEdit?.id === system.id ? 'solid' : 'ghost'} onClick={() => openCache(system)} />
+                                        <Tooltip label="Cache rules">
+                                            <IconButton aria-label='Cache rules' icon={<FaBolt />} size="xs" tone="green" variant={cacheEdit?.id === system.id ? 'solid' : 'ghost'} onClick={() => openCache(system)} />
                                         </Tooltip>
-                                        <Tooltip label="Route Flow" hasArrow>
-                                            <IconButton
-                                                aria-label='Route flow'
-                                                icon={<FaProjectDiagram />}
-                                                variant={expandedFlow === system.id ? 'solid' : 'ghost'}
-                                                size="xs"
-                                                colorScheme='teal'
-                                                onClick={() => setExpandedFlow(expandedFlow === system.id ? null : system.id)}
-                                            />
+                                        <Tooltip label="Route Flow">
+                                            <IconButton aria-label='Route flow' icon={<FaProjectDiagram />} variant={expandedFlow === system.id ? 'solid' : 'ghost'} size="xs" tone="teal" onClick={() => setExpandedFlow(expandedFlow === system.id ? null : system.id)} />
                                         </Tooltip>
-                                        <Link as={RouterLink} to={`/managehost/targetsystems/${system.id}`}>
-                                            <Tooltip label="Edit" hasArrow>
-                                                <IconButton aria-label='Edit' icon={<FaEdit />} variant={"ghost"} size={"xs"} colorScheme='blue' />
+                                        <RouterLink to={`/managehost/targetsystems/${system.id}`}>
+                                            <Tooltip label="Edit">
+                                                <IconButton aria-label='Edit' icon={<FaEdit />} variant="ghost" size="xs" tone="blue" />
                                             </Tooltip>
-                                        </Link>
+                                        </RouterLink>
                                         <DeleteSystem source={"targetsystems"} id={system.id} onUpdate={onLoad} />
                                     </div>
                                 </td>
@@ -176,13 +162,12 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
                                                     <span className="block text-sm font-medium text-slate-800 dark:text-white">Enable caching</span>
                                                     <span className="block text-xs text-slate-500 dark:text-slate-400">Only URLs that match a rule below are cached.</span>
                                                 </span>
-                                                <Switch colorScheme="teal" isChecked={!!cacheEdit?.enableCache}
-                                                    onChange={e => setCacheEdit(c => c && { ...c, enableCache: e.target.checked })} />
+                                                <Switch checked={!!cacheEdit?.enableCache} onChange={e => setCacheEdit(c => c && { ...c, enableCache: e.target.checked })} />
                                             </label>
                                             <CacheRulesEditor id={`q-cache-${system.id}`} value={cacheEdit?.rules} onChange={v => setCacheEdit(c => c && { ...c, rules: v })} />
                                             <div className="flex justify-end gap-2">
                                                 <Button size="sm" variant="ghost" onClick={() => setCacheEdit(null)}>Cancel</Button>
-                                                <Button size="sm" colorScheme="teal" isLoading={cacheSaving} onClick={saveCache}>Save cache settings</Button>
+                                                <Button size="sm" tone="teal" isLoading={cacheSaving} onClick={saveCache}>Save cache settings</Button>
                                             </div>
                                         </div>
                                     </td>
@@ -210,11 +195,11 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
                     <div className="text-center py-12">
                         <FaPlug className="mx-auto text-xl text-slate-300 dark:text-slate-600 mb-4" />
                         <p className="text-sm text-slate-400">No target upstreams configured</p>
-                        <Link as={RouterLink} to='/managehost/targetsystems/new'>
-                            <Button mt={3} size="sm" colorScheme="teal" rounded="full" leftIcon={<FaPlusCircle />}>
+                        <RouterLink to='/managehost/targetsystems/new'>
+                            <Button size="sm" tone="teal" leftIcon={<FaPlusCircle />} className="mt-3 rounded-full">
                                 Add Target
                             </Button>
-                        </Link>
+                        </RouterLink>
                     </div>
                 )}
             </div>

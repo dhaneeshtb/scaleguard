@@ -1,11 +1,11 @@
 import { Link as RouterLink } from 'react-router-dom';
-import { IconButton, Link, Badge, Tooltip } from '@chakra-ui/react';
 import axios from 'axios';
 import React, { useEffect, useState, useMemo } from 'react';
 import { FaArrowCircleUp, FaArrowCircleDown, FaEdit, FaNetworkWired, FaPlusCircle, FaProjectDiagram, FaSearch, FaServer } from "react-icons/fa";
 import { useAuth } from '../contexts/AuthContext';
 import DeleteSystem from './DeleteSystem';
 import InlineTopology from './Topology';
+import { Badge, IconButton, Tooltip } from "./ui/kit";
 
 interface HostGroup {
     id: string;
@@ -78,9 +78,9 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
                             className="pl-6 pr-2 py-1 text-xs rounded-lg border border-slate-200/50 dark:border-slate-600/50 bg-white/60 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-teal-500/40 w-48 transition-all"
                         />
                     </div>
-                    <Link as={RouterLink} to='/managehost/hostgroups/new'>
-                        <IconButton aria-label='Add Host Group' icon={<FaPlusCircle />} colorScheme='teal' size="xs" variant="ghost" title="Add Host Group" />
-                    </Link>
+                    <RouterLink to='/managehost/hostgroups/new'>
+                        <IconButton aria-label='Add Host Group' icon={<FaPlusCircle />} tone="teal" size="xs" variant="ghost" title="Add Host Group" />
+                    </RouterLink>
                 </div>
             </div>
 
@@ -107,21 +107,11 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
                                     <span className="font-semibold text-sm text-slate-800 dark:text-white">{groupId}</span>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <Badge
-                                        colorScheme={allOk ? 'green' : noneOk ? 'red' : 'yellow'}
-                                        fontSize="11px" px={2} py={0} borderRadius="full" variant="subtle"
-                                    >
+                                    <Badge tone={allOk ? 'green' : noneOk ? 'red' : 'yellow'} className="px-2 py-0 rounded-full">
                                         {up}/{instances.length} up
                                     </Badge>
-                                    <Tooltip label="Route Flow" hasArrow>
-                                        <IconButton
-                                            aria-label='Route flow'
-                                            icon={<FaProjectDiagram />}
-                                            variant={expandedFlow === groupId ? 'solid' : 'ghost'}
-                                            size="xs"
-                                            colorScheme='teal'
-                                            onClick={() => setExpandedFlow(expandedFlow === groupId ? null : groupId)}
-                                        />
+                                    <Tooltip label="Route Flow">
+                                        <IconButton aria-label='Route flow' icon={<FaProjectDiagram />} variant={expandedFlow === groupId ? 'solid' : 'ghost'} size="xs" tone="teal" onClick={() => setExpandedFlow(expandedFlow === groupId ? null : groupId)} />
                                     </Tooltip>
                                 </div>
                             </div>
@@ -151,27 +141,23 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
                                         {/* Right: badges + actions */}
                                         <div className="flex items-center gap-2 flex-shrink-0 ml-2">
                                             {s.type && (
-                                                <Badge
-                                                    colorScheme={s.type?.toLowerCase() === 'active' ? 'blue' : 'orange'}
-                                                    fontSize="11px" px={1.5} borderRadius="full" textTransform="capitalize"
-                                                    variant="subtle"
-                                                >
+                                                <Badge tone={s.type?.toLowerCase() === 'active' ? 'blue' : 'orange'} className="px-1.5 rounded-full capitalize">
                                                     {s.type}
                                                 </Badge>
                                             )}
                                             {(s.weight ?? 1) > 1 && (
-                                                <Tooltip label={`Weight: ${s.weight}`} hasArrow>
-                                                    <Badge fontSize="11px" px={1.5} borderRadius="full" colorScheme="purple" variant="subtle">
+                                                <Tooltip label={`Weight: ${s.weight}`}>
+                                                    <Badge tone="purple" className="px-1.5 rounded-full">
                                                         w{s.weight}
                                                     </Badge>
                                                 </Tooltip>
                                             )}
                                             <div className='flex opacity-0 group-hover:opacity-100 transition-opacity'>
-                                                <Link as={RouterLink} to={`/managehost/hostgroups/${s.id}`}>
-                                                    <Tooltip label="Edit" hasArrow>
-                                                        <IconButton aria-label='Edit' icon={<FaEdit />} variant="ghost" size="xs" colorScheme='blue' minW="5" h="5" />
+                                                <RouterLink to={`/managehost/hostgroups/${s.id}`}>
+                                                    <Tooltip label="Edit">
+                                                        <IconButton aria-label='Edit' icon={<FaEdit />} variant="ghost" size="xs" tone="blue" className="!min-w-[1.25rem] !h-5" />
                                                     </Tooltip>
-                                                </Link>
+                                                </RouterLink>
                                                 <DeleteSystem source={"hostgroups"} id={s.id} onUpdate={onLoad} />
                                             </div>
                                         </div>
@@ -200,9 +186,9 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
                 <div className="rounded-xl border border-dashed border-slate-300/40 dark:border-slate-600/40 text-center py-10">
                     <FaNetworkWired className="mx-auto text-xl text-slate-300 dark:text-slate-600 mb-2" />
                     <p className="text-sm text-slate-400 mb-1">No host groups yet</p>
-                    <Link as={RouterLink} to='/managehost/hostgroups/new'>
-                        <span className="text-sm text-teal-500 hover:text-teal-400 cursor-pointer font-medium">+ Add your first host group</span>
-                    </Link>
+                    <RouterLink to='/managehost/hostgroups/new'>
+                        <span className="text-sm text-teal-500 hover:text-teal-400 hover:underline cursor-pointer font-medium">+ Add your first host group</span>
+                    </RouterLink>
                 </div>
             )}
         </div>

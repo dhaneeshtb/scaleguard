@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { useToast } from "@chakra-ui/react";
 import { Link as RouterLink } from "react-router-dom";
 import { FiActivity, FiAlertTriangle, FiGlobe, FiLayers, FiServer, FiSliders, FiSlash, FiTrash2, FiUserCheck, FiSearch } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { updateSource } from "../../components/sourceupdate";
 import { Card, Field, PageHeader, Pill, SaveBar, Segmented, Stat, ToggleRow, ago, fmt, inputCls } from "../../components/ui/controls";
+import { useToast } from "../../components/ui/kit";
 
 type ClusterMode = "local" | "shared" | "divided" | "strict";
 interface Settings { enabled: boolean; perMinute: number; burstSeconds: number; trustedProxies: string; clusterMode?: ClusterMode }

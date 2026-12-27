@@ -2,12 +2,12 @@ import styles from '@/styles/Home.module.css'
 import React, { useEffect, useState } from 'react';
 
 import Typewriter from 'typewriter-effect';
-import { Button, Link, Select } from '@chakra-ui/react'
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { FaCogs, FaDownload } from 'react-icons/fa';
 import './revolve.css'
+import { Button } from "../components/ui/kit";
 export default function Landing() {
 
   const [isLoading, setLoading] = useState(false);
@@ -15,11 +15,9 @@ export default function Landing() {
   const navigate = useNavigate();
 
 
-
   return (
 
     <main className="min-h-screen bg-slate-800 overflow-auto">
-
 
       <div className=" flex flex-col justify-between h-full  shadow-md bg-cover text-gray-800  overflow-hidden cursor-pointer w-full object-cover object-center  shadow-md h-full" >
         {/* <div className="absolute bg-gradient-to-t from-green-400 to-blue-400  opacity-50 inset-0 z-0"></div> */}
@@ -28,7 +26,6 @@ export default function Landing() {
         <div className=" h-full">
           <div className="grid grid-cols-1 lg:grid-cols-7  gap-4 p-5 h-full">
             <div className="hidden lg:block flex items-center text-green-500 text-lg font-bold text-center p-10 rounded-lg md:col-span-4 h-full justify-center">
-
 
 
               {/* style={{ backgroundPositionX: "", "backgroundImage": "url('/sg.png')" }} */}
@@ -50,7 +47,6 @@ export default function Landing() {
 
             </div>
             <div className=" text-green-500 text-lg font-bold text-center flex-col flex items-center justify--center rounded-lg col-span-3 h-full">
-
 
             <div className="circle">
  <div className="noise animated">
@@ -82,8 +78,8 @@ export default function Landing() {
                 </div>
               </div>
               <div className='flex gap-2 mt-4 justify-end w-full'>
-                <Button  colorScheme="blue" leftIcon={<FaDownload></FaDownload>}>Download</Button>
-                <Link href='/sign-in'><Button colorScheme='orange' leftIcon={<FaCogs></FaCogs>}>Connect your instance</Button></Link>
+                <Button tone="blue" leftIcon={<FaDownload></FaDownload>}>Download</Button>
+                <a href='/sign-in'><Button tone="orange" leftIcon={<FaCogs></FaCogs>}>Connect your instance</Button></a>
               </div>
 
             </div>
@@ -91,11 +87,6 @@ export default function Landing() {
         </div>
 
       </div>
-
-
-
-
-
 
 
 

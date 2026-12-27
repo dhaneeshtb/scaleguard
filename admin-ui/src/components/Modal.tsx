@@ -2,8 +2,8 @@ import { AnimatePresence } from "framer-motion";
 import React, { useState } from "react";
 import { motion } from "framer-motion";
 import Backdrop from "./Backdrop";
-import { IconButton } from "@chakra-ui/react";
 import { FaCross, FaWindowClose } from "react-icons/fa";
+import { IconButton } from "./ui/kit";
 
 const dropIn = {
     hidden: {
@@ -66,7 +66,6 @@ const Modal = () => {
 
       {showModal ? (
         <>
-
           
               <div className=" flex justify-center items-center overflow-x-hidden overflow-y-auto fixed inset-0 z-50 outline-none focus:outline-none">
             
@@ -88,18 +87,11 @@ const Modal = () => {
               <div className="border-0 rounded-lg shadow-lg relative flex flex-col w-full bg-white outline-none focus:outline-none max-h-[800px] overflow-auto">
                 <div className="flex items-start justify-between p-4 border-b border-solid border-gray-300 rounded-t  ">
                   <h3 className="text-xl font=semibold">General Info</h3>
-                  <IconButton
-                  rounded={"full"}
-                    onClick={() => setShowModal(false)}
-                    icon={<FaWindowClose ></FaWindowClose>}
-                    aria-label=""
-                  >
-
+                  <IconButton onClick={() => setShowModal(false)} icon={<FaWindowClose ></FaWindowClose>} aria-label="" className="rounded-full">
                     
                   </IconButton>
                 </div>
                 <div className="relative p-4 flex-auto">
-
 
                   <form className="bg-gray-200 shadow-md rounded px-5 pt-4 pb-5 w-full">
 
@@ -114,7 +106,6 @@ const Modal = () => {
 
                         })
                     }
-                    
                     
                   </form>
                 </div>
@@ -138,10 +129,8 @@ const Modal = () => {
             </div>
             </motion.div>
           </div>
-
         
         </>
-        
         
       ) : null}
 

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import CodeMirror from "@uiw/react-codemirror";
-import { useToast } from "@chakra-ui/react";
 import { useSearchParams } from "react-router-dom";
 import { FiAlertTriangle, FiCheckCircle, FiCode, FiLink, FiLock, FiPlay, FiPlus, FiShield, FiTrash2, FiZap } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, SaveBar, Stat, ToggleRow, ago, fmt, inputCls } from "../../components/ui/controls";
+import { useToast } from "../../components/ui/kit";
 
 interface Def {
     id?: string; name: string; description?: string; code: string; enabled: boolean; methods: string[];

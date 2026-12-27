@@ -1,6 +1,6 @@
 # admin-ui — agent guide
 
-React 18 + TypeScript (Vite; `npm run build` type-checks first), Tailwind 3 (`darkMode: 'class'`) + Chakra UI 2, framer-motion,
+React 18 + TypeScript (Vite; `npm run build` type-checks first), Tailwind 3 (`darkMode: 'class'`) + our own components, framer-motion,
 react-router 6, axios. Built output goes to `../adminui` (`./build.sh`), served by the JAR at `/adminui`.
 
 ## Structure
@@ -12,7 +12,7 @@ react-router 6, axios. Built output goes to `../adminui` (`./build.sh`), served 
 - `src/components/sourceupdate.ts` — schemas for the three entity types; `updateSource` POSTs only schema keys
   (add a key there or it won't be saved).
 - Design tokens: `tailwind.config.js` (slate is re-tinted ink, fonts Inter/JetBrains Mono), `src/index.css`
-  (`sg-card`, `sg-eyebrow`, `sg-kbd`, `sg-gradient-text`, backdrop), `src/theme.ts` (Chakra, synced to the Tailwind theme).
+  (`sg-card`, `sg-eyebrow`, `sg-kbd`, `sg-gradient-text`, backdrop), `src/components/ui/kit.tsx` (Button, IconButton, Badge, Switch, Modal, Tooltip, Menu, `useToast`; styled by the `sg-*` rules in index.css). No component library: extend the kit instead of adding one.
 
 ## API usage
 Every call: `` `${auth.data.host}/<path>?scaleguard=true` `` with header `Authorization: auth.data.token`

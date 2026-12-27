@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { useToast } from "@chakra-ui/react";
 import { FiCircle, FiDatabase, FiPlay, FiRepeat, FiSquare, FiTrash2, FiX } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, Segmented, Stat, ago, fmt, inputCls } from "../../components/ui/controls";
 import CaptureExplorer from "./CaptureExplorer";
+import { useToast } from "../../components/ui/kit";
 
 interface Recording {
     id: string; name: string; route_id: string | null; pattern: string | null; methods: string;

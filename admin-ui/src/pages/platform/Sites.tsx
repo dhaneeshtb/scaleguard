@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { useToast } from "@chakra-ui/react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FiAlertTriangle, FiArrowLeft, FiDatabase, FiExternalLink, FiGithub, FiLayout, FiLink, FiPlus, FiRefreshCw, FiRotateCcw, FiSettings, FiTrash2, FiUploadCloud } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, SaveBar, Segmented, ToggleRow, ago, fmt, inputCls } from "../../components/ui/controls";
 import { Ask, Confirm } from "../protection/blocking";
+import { useToast } from "../../components/ui/kit";
 
 interface Deploy { id: string; sha: string; message: string; status: string; error?: string; at: number; doneAt: number; runUrl?: string; files: number; bytes: number }
 interface Settings { name: string; repo: string; branch: string; rootDir: string; build: boolean; installCommand: string; buildCommand: string; outputDir: string; spa: boolean; storage: "local" | "s3" }

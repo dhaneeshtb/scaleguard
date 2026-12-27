@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useToast } from "@chakra-ui/react";
 import { useAuth } from "../../contexts/AuthContext";
 import axios from "axios";
 import {
@@ -7,6 +6,7 @@ import {
     FiInfo, FiPlus, FiServer, FiTrash2, FiX, FiZap,
 } from "react-icons/fi";
 import { Card, Field, PageHeader, Pill, inputCls } from "../../components/ui/controls";
+import { useToast } from "../../components/ui/kit";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 

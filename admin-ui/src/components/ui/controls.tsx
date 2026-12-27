@@ -1,7 +1,7 @@
 import React from "react";
-import { Switch } from "@chakra-ui/react";
 import { motion } from "framer-motion";
 import type { IconType } from "react-icons";
+import { Switch } from "./kit";
 
 /** Shared form/layout atoms for the protection pages. */
 
@@ -71,7 +71,7 @@ export function ToggleRow({ id, label, description, checked, onChange, disabled 
                 <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">{label}</span>
                 {description && <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{description}</span>}
             </span>
-            <Switch id={id} isChecked={checked} isDisabled={disabled} onChange={e => onChange(e.target.checked)} colorScheme="teal" mt={0.5} />
+            <Switch id={id} checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} className="mt-0.5" />
         </label>
     );
 }

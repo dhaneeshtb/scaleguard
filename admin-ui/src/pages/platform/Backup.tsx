@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState } from "react";
 import axios from "axios";
-import { useToast } from "@chakra-ui/react";
 import { FiAlertTriangle, FiArchive, FiCheckCircle, FiDownload, FiUploadCloud } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, Pill, fmt } from "../../components/ui/controls";
 import { Ask, Confirm } from "../protection/blocking";
+import { useToast } from "../../components/ui/kit";
 
 /** What each configuration table is, in the console's words. */
 const TABLES: Record<string, string> = {

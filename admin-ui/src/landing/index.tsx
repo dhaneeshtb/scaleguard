@@ -2,8 +2,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect } from "react";
 import React from "react";
-import { Link } from "@chakra-ui/react";
- 
 
 export default function Landing() {
   useEffect(() => {
@@ -90,16 +88,10 @@ export default function Landing() {
                 ease: [0.075, 0.82, 0.965, 1],
               }}
             >
-              <Link
-                href="https://github.com/dhaneeshtb/scaleguard"
-                target="_blank"
-                color={"white"}
-                className="group rounded-full pl-[8px] min-w-[180px] pr-4 py-2 text-[13px] font-semibold transition-all flex items-center justify-center bg-[#1E2B3A] text-white hover:[linear-gradient(0deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)), #0D2247] no-underline flex gap-x-2  active:scale-95 scale-100 duration-75"
-                style={{
+              <a href="https://github.com/dhaneeshtb/scaleguard" target="_blank" className="group rounded-full pl-[8px] min-w-[180px] pr-4 py-2 text-[13px] font-semibold transition-all flex items-center justify-center bg-[#1E2B3A] text-white hover:[linear-gradient(0deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)), #0D2247] no-underline flex gap-x-2  active:scale-95 scale-100 duration-75" style={{
                   boxShadow:
                     "0px 1px 4px rgba(13, 34, 71, 0.17), inset 0px 0px 0px 1px #061530, inset 0px 0px 0px 2px rgba(255, 255, 255, 0.1)",
-                }}
-              >
+                }}>
                 <span className="w-5 h-5 rounded-full bg-[#407BBF] flex items-center justify-center">
                   <svg
                     className="w-[16px] h-[16px] text-white"
@@ -123,7 +115,7 @@ export default function Landing() {
                   </svg>
                 </span>
                 Star on Github
-              </Link>
+              </a>
             </motion.div>
             <motion.div
               initial={{ opacity: 0, y: 40 }}
@@ -134,13 +126,9 @@ export default function Landing() {
                 ease: [0.075, 0.82, 0.965, 1],
               }}
             >
-              <Link
-                href={`${process.env.PUBLIC_URL}/sign-in`}
-                className="group rounded-full px-4 py-2 text-[13px] font-semibold transition-all flex items-center justify-center bg-white text-[#1E2B3A] no-underline active:scale-95 scale-100 duration-75"
-                style={{
+              <a href={`${process.env.PUBLIC_URL}/sign-in`} className="group rounded-full px-4 py-2 text-[13px] font-semibold transition-all flex items-center justify-center bg-white text-[#1E2B3A] no-underline active:scale-95 scale-100 duration-75" style={{
                   boxShadow: "0 1px 1px #0c192714, 0 1px 3px #0c192724",
-                }}
-              >
+                }}>
                 <span className="mr-2" style={{ color: "#1E2B3A" }}> Try it out </span>
                 <svg
                   className="w-5 h-5"
@@ -163,7 +151,7 @@ export default function Landing() {
                     strokeLinejoin="round"
                   />
                 </svg>
-              </Link>
+              </a>
             </motion.div>
           </div>
           <motion.div
@@ -176,7 +164,6 @@ export default function Landing() {
             }}
             className="grid grid-cols-2 justify-center z-20 mx-0 mb-0 mt-8 md:mt-0 max-w-2xl gap-3"
           >
-
 
                   <div className="p-5 md:p-[clamp(14px,2.2vh,24px)] rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white ">
                     <h3 className="text-lg font-semibold mb-2 text-left" >Automatic Certificate Provisioning</h3>
@@ -192,7 +179,6 @@ export default function Landing() {
                     <h3 className="text-lg font-semibold mb-2 text-left">Async API Support</h3>
                     <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Efficiently handle asynchronous communication patterns for real-time applications or services.</p>
                   </div>
-
 
 <div className="p-5 md:p-[clamp(14px,2.2vh,24px)] rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
                     <h2 className="text-lg font-semibold mb-2 text-md text-left ">High Scalability</h2>
@@ -218,7 +204,6 @@ export default function Landing() {
               </p>
             </div> */}
           </motion.div>
-
          
         </main>
 
@@ -608,7 +593,6 @@ export default function Landing() {
           </svg>
         </div> */}
       </div>
-
       
     </AnimatePresence>
   );

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { useToast } from "@chakra-ui/react";
 import { FiAlertTriangle, FiCheck, FiCopy, FiDownload, FiEdit2, FiKey, FiLink, FiPlus, FiRefreshCw, FiSlash, FiTrash2, FiX, FiCode, FiShield } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, ToggleRow, inputCls } from "../../components/ui/controls";
+import { useToast } from "../../components/ui/kit";
 
 /* ------------------------------------------------------------------ types */
 

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { useToast } from "@chakra-ui/react";
 import { FiActivity, FiAlertTriangle, FiHeart, FiRotateCcw, FiServer, FiSliders, FiZap } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, SaveBar, ToggleRow, ago, fmt, inputCls } from "../../components/ui/controls";
 import FailureCalendar from "./FailureCalendar";
+import { useToast } from "../../components/ui/kit";
 
 interface Settings {
     enabled: boolean;

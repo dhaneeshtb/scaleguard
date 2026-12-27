@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import axios from "axios";
-import { useToast } from "@chakra-ui/react";
 import { FiCheck, FiPlus, FiRefreshCw, FiSlash } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, Pill, Segmented, ago, fmt, inputCls } from "../../components/ui/controls";
 import { Kpi } from "../traffic/Analytics";
+import { useToast } from "../../components/ui/kit";
 
 /*
  * Blocking client IPs. Two lists, both compiled into in-memory IP sets on every node and saved to the database:

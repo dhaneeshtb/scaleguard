@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
-import { useToast } from "@chakra-ui/react";
 import { FiAlertTriangle, FiCheckCircle, FiDatabase, FiGitMerge, FiLink, FiRefreshCw, FiServer, FiShield, FiSliders, FiStar } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, Pill, Stat, ago, fmt } from "../../components/ui/controls";
 import { InlineBar } from "../../components/charts/TimeCharts";
+import { useToast } from "../../components/ui/kit";
 
 interface NodeInfo {
     rps?: number; requests?: number; rateLimited?: number; wafBlocked?: number; routes?: number;

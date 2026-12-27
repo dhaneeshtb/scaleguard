@@ -37,7 +37,6 @@ html, body {
 body {
   margin: 0;
   font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'ss01';
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   color: var(--sg-text);
@@ -111,6 +110,88 @@ html.sg-compact main .max-w-6xl { max-width: none; } /* every page uses the full
            dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-400;
   }
 }
+
+/* Buttons, badges, switches and messages (components/ui/kit.tsx). A tone is a palette; each part picks its shades from it. */
+.sg-tone-teal { --c50: 230 255 250; --c100: 178 245 234; --c200: 129 230 217; --c300: 79 209 197; --c400: 56 178 172; --c500: 49 151 149; --c600: 44 122 123; --c700: 40 94 97; --c800: 35 78 82; }
+.sg-tone-green { --c50: 240 255 244; --c100: 198 246 213; --c200: 154 230 180; --c300: 104 211 145; --c400: 72 187 120; --c500: 56 161 105; --c600: 47 133 90; --c700: 39 103 73; --c800: 34 84 61; }
+.sg-tone-red { --c50: 255 245 245; --c100: 254 215 215; --c200: 254 178 178; --c300: 252 129 129; --c400: 245 101 101; --c500: 229 62 62; --c600: 197 48 48; --c700: 155 44 44; --c800: 130 39 39; }
+.sg-tone-blue { --c50: 235 248 255; --c100: 190 227 248; --c200: 144 205 244; --c300: 99 179 237; --c400: 66 153 225; --c500: 49 130 206; --c600: 43 108 176; --c700: 44 82 130; --c800: 42 67 101; }
+.sg-tone-orange { --c50: 255 250 240; --c100: 254 235 200; --c200: 251 211 141; --c300: 246 173 85; --c400: 237 137 54; --c500: 221 107 32; --c600: 192 86 33; --c700: 156 66 33; --c800: 123 52 30; }
+.sg-tone-purple { --c50: 250 245 255; --c100: 233 216 253; --c200: 214 188 250; --c300: 183 148 244; --c400: 159 122 234; --c500: 128 90 213; --c600: 107 70 193; --c700: 85 60 154; --c800: 68 51 122; }
+.sg-tone-yellow { --c50: 255 255 240; --c100: 254 252 191; --c200: 250 240 137; --c300: 246 224 94; --c400: 236 201 75; --c500: 214 158 46; --c600: 183 121 31; --c700: 151 90 22; --c800: 116 66 16; }
+
+@layer base {
+  :where(*, ::before, ::after) { overflow-wrap: break-word; }
+  /* `:root` and `.dark`, so they win over the second copy of Tailwind's base in App.css and still lose to a border utility */
+  :root *, :root ::before, :root ::after { border-color: #e5e5e5; }
+  .dark *, .dark ::before, .dark ::after { border-color: rgba(255, 255, 255, 0.16); }
+  html { text-rendering: optimizeLegibility; touch-action: manipulation; -webkit-font-smoothing: antialiased; }
+  body { position: relative; min-height: 100%; }
+  textarea { resize: vertical; }
+  input[type="number"] { -moz-appearance: textfield; }
+  input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+}
+
+@layer components {
+  .sg-btn {
+    @apply relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-lg align-middle
+           transition-colors duration-200 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#4299e1]/60
+           disabled:cursor-not-allowed disabled:opacity-40;
+    font-weight: 600; letter-spacing: -0.005em; line-height: 1.2;
+  }
+  .sg-btn-md { @apply h-10 min-w-[2.5rem] px-4; font-size: max(1rem, 14px); }
+  .sg-btn-sm { @apply h-8 min-w-[2rem] px-3; font-size: max(0.875rem, 13px); }
+  .sg-btn-xs { @apply h-6 min-w-[1.5rem] px-2; height: 24px; min-width: 24px; font-size: max(0.75rem, 12px); }
+  .sg-btn-icon { padding: 0; }
+  .sg-badge { @apply inline-block whitespace-nowrap rounded-full px-2 align-middle text-[11px] font-bold uppercase; line-height: inherit; }
+}
+
+/* .sg-btn.sg-solid: App.css repeats Tailwind's base, whose [type=button] rule would clear a single class's background */
+.sg-btn.sg-solid { color: #fff; background: rgb(var(--c500)); }
+.sg-btn.sg-solid:hover:not(:disabled) { background: rgb(var(--c600)); }
+.sg-btn.sg-solid:active:not(:disabled) { background: rgb(var(--c700)); }
+.dark .sg-btn.sg-solid { color: #1a1a1a; background: rgb(var(--c200)); }
+.dark .sg-btn.sg-solid:hover:not(:disabled) { background: rgb(var(--c300)); }
+.dark .sg-btn.sg-solid:active:not(:disabled) { background: rgb(var(--c400)); }
+.sg-outline, .sg-ghost { color: rgb(var(--c600)); }
+.sg-outline { border: 1px solid currentColor; }
+.sg-outline:hover:not(:disabled), .sg-ghost:hover:not(:disabled) { background: rgb(var(--c50)); }
+.sg-outline:active:not(:disabled), .sg-ghost:active:not(:disabled) { background: rgb(var(--c100)); }
+.dark .sg-outline, .dark .sg-ghost { color: rgb(var(--c200)); }
+.dark .sg-outline:hover:not(:disabled), .dark .sg-ghost:hover:not(:disabled) { background: rgb(var(--c200) / 0.12); }
+.dark .sg-outline:active:not(:disabled), .dark .sg-ghost:active:not(:disabled) { background: rgb(var(--c200) / 0.24); }
+
+/* gray has its own shades */
+.sg-btn.sg-tone-gray, .sg-btn.sg-solid.sg-tone-gray { color: #1a1a1a; }
+.dark .sg-btn.sg-tone-gray, .dark .sg-btn.sg-solid.sg-tone-gray { color: rgba(255, 255, 255, 0.92); }
+.sg-outline.sg-tone-gray { border-color: #e5e5e5; }
+.dark .sg-outline.sg-tone-gray { border-color: rgba(255, 255, 255, 0.16); }
+.sg-btn.sg-solid.sg-tone-gray, .sg-btn.sg-tone-gray:hover:not(:disabled) { background: #f2f2f2; }
+.dark .sg-btn.sg-solid.sg-tone-gray, .dark .sg-btn.sg-tone-gray:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+.sg-btn.sg-solid.sg-tone-gray:hover:not(:disabled), .sg-btn.sg-tone-gray:active:not(:disabled) { background: #e5e5e5; }
+.dark .sg-btn.sg-solid.sg-tone-gray:hover:not(:disabled), .dark .sg-btn.sg-tone-gray:active:not(:disabled) { background: rgba(255, 255, 255, 0.16); }
+
+.sg-badge { color: rgb(var(--c800)); background: rgb(var(--c100)); }
+.dark .sg-badge { color: rgb(var(--c200)); background: rgb(var(--c200) / 0.16); }
+.sg-badge.sg-tone-gray { color: #1a1a1a; background: #f2f2f2; }
+.dark .sg-badge.sg-tone-gray { color: #e5e5e5; background: rgba(229, 229, 229, 0.16); }
+
+.sg-switch {
+  --w: 1.875rem; --h: 1rem;
+  appearance: none; position: relative; flex-shrink: 0; box-sizing: content-box; width: var(--w); height: var(--h); margin: 0; padding: 0.125rem;
+  border-radius: 9999px; background: #c8c8c8; cursor: pointer; transition: background-color 0.15s;
+}
+.sg-switch-sm { --w: 1.375rem; --h: 0.75rem; }
+.sg-switch::before { content: ''; display: block; width: var(--h); height: var(--h); border-radius: inherit; background: #fff; transition: transform 0.2s; }
+.sg-switch:checked { background: #319795; }
+.sg-switch:checked::before { transform: translateX(calc(var(--w) - var(--h))); }
+.dark .sg-switch { background: rgba(255, 255, 255, 0.24); }
+.dark .sg-switch:checked { background: #81E6D9; }
+.sg-switch:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.6); }
+.sg-switch:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.sg-toast { color: #fff; background: rgb(var(--c500)); }
+.dark .sg-toast { color: #111; background: rgb(var(--c200)); }
 
 /* Gradient hairline border used on hero surfaces */
 .sg-ring-gradient { position: relative; }

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import axios from "axios";
-import { Switch, useToast } from "@chakra-ui/react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
     FiAlertCircle, FiArrowLeft, FiArrowRight, FiCheck, FiChevronDown, FiCornerDownLeft, FiLayers,
@@ -11,6 +10,7 @@ import {
 import type { IconType } from "react-icons";
 import { formatData, getBaseSchema, updateSource } from "./sourceupdate";
 import { useAuth } from "../contexts/AuthContext";
+import { Switch, useToast } from "./ui/kit";
 
 export type EntityType = "sourcesystems" | "targetsystems" | "hostgroups";
 
@@ -108,7 +108,7 @@ function Toggle({ id, label, description, checked, onChange, disabled, badge }: 
                 <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800 dark:text-slate-100">{label}{badge}</span>
                 {description && <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{description}</span>}
             </span>
-            <Switch id={id} isChecked={checked} isDisabled={disabled} onChange={e => onChange(e.target.checked)} colorScheme="teal" size="md" mt={0.5} />
+            <Switch id={id} checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} className="mt-0.5" />
         </label>
     );
 }
@@ -295,7 +295,7 @@ export function CacheRulesEditor({ id, value, onChange }: { id: string; value: a
                                         <span className="pointer-events-none absolute bottom-3 right-2 text-2xs text-slate-400">s</span>
                                     </label>
                                     <label className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-xs text-slate-700 dark:text-slate-200">
-                                        <Switch id={`${id}-c${i}`} size="sm" colorScheme="teal" isChecked={cached} onChange={e => put(i, { cached: e.target.checked })} />
+                                        <Switch id={`${id}-c${i}`} size="sm" checked={cached} onChange={e => put(i, { cached: e.target.checked })} />
                                         Cache responses
                                     </label>
                                 </div>
@@ -1151,7 +1151,6 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             )}
         </>
     );
-
 
     const targetSections = (
         <>

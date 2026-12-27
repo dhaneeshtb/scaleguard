@@ -1,11 +1,11 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { useToast } from "@chakra-ui/react";
 import { FiActivity, FiAlertTriangle, FiBarChart2, FiClock, FiDatabase, FiDownload, FiList, FiPlay, FiRefreshCw, FiSearch, FiSettings, FiShield, FiTerminal } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Acl, BlockMenu, BlockedList, useAcl } from "../protection/blocking";
 import { Card, Field, PageHeader, Pill, Segmented, ToggleRow, fmt, inputCls } from "../../components/ui/controls";
 import { Bucket, InlineBar, LineChart, SeriesDef, StackedBars, fillBuckets } from "../../components/charts/TimeCharts";
+import { useToast } from "../../components/ui/kit";
 
 type Range = "15m" | "1h" | "6h" | "24h" | "7d" | "30d";
 type Tab = "overview" | "logs" | "sql" | "settings";

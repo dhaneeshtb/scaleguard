@@ -30,6 +30,17 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
+      <!-- acme4j and kafka-clients ask for older versions with known vulnerabilities -->
+      <dependency>
+        <groupId>org.bitbucket.b_c</groupId>
+        <artifactId>jose4j</artifactId>
+        <version>0.9.6</version>
+      </dependency>
+      <dependency>
+        <groupId>org.xerial.snappy</groupId>
+        <artifactId>snappy-java</artifactId>
+        <version>1.1.10.9</version>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 
@@ -223,7 +234,7 @@
     <dependency>
       <groupId>org.apache.kafka</groupId>
       <artifactId>kafka-clients</artifactId>
-      <version>3.9.2</version>
+      <version>4.3.2</version>
       <exclusions>
         <!-- org.lz4 is unmaintained and has known vulnerabilities; the maintained fork below has the same classes -->
         <exclusion><groupId>org.lz4</groupId><artifactId>lz4-java</artifactId></exclusion>

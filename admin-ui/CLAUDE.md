@@ -1,6 +1,6 @@
 # admin-ui — agent guide
 
-React 18 + TypeScript (CRA / react-scripts 5), Tailwind 3 (`darkMode: 'class'`) + Chakra UI 2, framer-motion,
+React 18 + TypeScript (Vite; `npm run build` type-checks first), Tailwind 3 (`darkMode: 'class'`) + Chakra UI 2, framer-motion,
 react-router 6, axios. Built output goes to `../adminui` (`./build.sh`), served by the JAR at `/adminui`.
 
 ## Structure
@@ -21,6 +21,6 @@ Every call: `` `${auth.data.host}/<path>?scaleguard=true` `` with header `Author
 ## Rules learned the hard way
 - Never define components inside another component's body — they remount on every parent render and wipe input state.
 - Use react-router `Link` / `navigate`, never `<a href="/...">` for in-app pages (the JAR serves the UI under `/adminui`).
-- `npx tsc --noEmit -p .` prints ~9 errors from `node_modules/@types/d3-*`; they're pre-existing noise — filter with `grep "^src/"`.
-- ESLint config has no `react-hooks` plugin: an `eslint-disable … react-hooks/exhaustive-deps` comment *fails the build*.
+- `process.env.PUBLIC_URL` and `process.env.REACT_APP_HASH_ROUTER` are filled in at build time by `vite.config.mts`; no other `process.env` value exists in the browser.
+- npm 10 can crash with "reading 'edgesOut'" when adding packages; `npx npm@11 install …` works. `npm ci` is fine on either.
 - To preview without a server: `../dev-tools/ui-preview/build-preview.sh` → open `design-preview.html` (mock API in `mock.js`).

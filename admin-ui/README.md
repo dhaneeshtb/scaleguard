@@ -1,6 +1,6 @@
 # ScaleGuard admin UI
 
-React 18 and TypeScript (Create React App), Tailwind 3 and Chakra UI 2. The server serves the built files at `/adminui`.
+React 18 and TypeScript, built with Vite, Tailwind 3 and Chakra UI 2. The server serves the built files at `/adminui`.
 
 ## Develop
 

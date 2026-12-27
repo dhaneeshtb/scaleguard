@@ -42,7 +42,7 @@ export default function HostStatus() {
                 <FiAlertTriangle className="shrink-0 text-amber-500" />
                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     <b>System hostname not ready.</b> {s.message}
-                    <span className="text-slate-500"> Checked {ago(s.checkedAt)}; rechecked every 30 minutes, and the certificate is requested once it points here.</span>
+                    <span className="text-slate-500"> Checked {ago(s.checkedAt)}; rechecked every 30 minutes{s.autoCertificates === false ? "" : ", and the certificate is requested once it points here"}.</span>
                     {err && <span className="block text-rose-600 dark:text-rose-300">{err}</span>}
                 </span>
                 <button onClick={recheck} disabled={busy}

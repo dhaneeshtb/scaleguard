@@ -1389,7 +1389,7 @@ paths:
       tags: [System]
       summary: Set the server's own host name (and its certificate)
       parameters: [{ $ref: '#/components/parameters/scaleguard' }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [hostName], properties: { hostName: { type: string }, id: { type: string } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [hostName], properties: { hostName: { type: string }, autoCertificates: { type: boolean, description: 'Request and renew the certificate for this name automatically. Left out, the saved choice stays (on by default).' } } } } } }
       responses: { '200': { description: Saved property } }
   /health:
     get: { tags: [Public], summary: Liveness, security: [], responses: { '200': { description: '{"status":"healthy"}' } } }

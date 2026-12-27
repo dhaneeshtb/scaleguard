@@ -8,6 +8,7 @@ import com.scaleguard.server.db.DBModelSystem;
 import com.scaleguard.server.db.SourceSystemDB;
 import com.scaleguard.server.http.router.ConfigManager;
 import com.scaleguard.server.http.router.SourceSystem;
+import com.scaleguard.server.system.SystemAdapter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -260,6 +261,8 @@ public class CertificateRenewalWatcher {
                         if (renewViaSourceSystem(certId)) {
                             renewed++;
                             LOG.info("✅ Certificate {} renewed successfully", certId);
+                        } else if (certId.equals(SystemAdapter.hostCertificateId()) && !SystemAdapter.autoCertificates()) {
+                            LOG.info("Certificate {} is the system hostname's and automatic certificates are off: not renewed", certId);
                         } else {
                             // FIX #5: renewCertificate() only re-places the ACME order; the
                             // certificate is NOT yet issued.  The background pending-verifier

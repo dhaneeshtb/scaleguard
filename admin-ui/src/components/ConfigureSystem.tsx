@@ -13,6 +13,7 @@ export function ConfigureSystem({ onUpdate, auth, load = true }) {
     const [autoCertificates, setAutocertificate] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => { if (isOpen) setDomainNames(properties?.hostName?.value); }, [isOpen, properties?.hostName?.value]);
+    useEffect(() => { if (isOpen) setAutocertificate(properties?.autoCertificates?.value !== "false"); }, [isOpen, properties?.autoCertificates?.value]);
 
     const onCreate = async () => {
         setError(null);
@@ -91,14 +92,14 @@ export function ConfigureSystem({ onUpdate, auth, load = true }) {
                                     className="w-full px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-sm focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500 transition-all outline-none"
                                     placeholder="e.g. router.example.com"
                                 />
-                                <p className="text-2xs text-slate-400 pl-1">The primary hostname for this Scaleguard instance. It's saved even if its DNS isn't set up yet: ScaleGuard rechecks it and requests the certificate once it points here.</p>
+                                <p className="text-2xs text-slate-400 pl-1">The primary hostname for this Scaleguard instance. It's saved even if its DNS isn't set up yet: ScaleGuard rechecks it{autoCertificates ? " and requests the certificate once it points here" : ""}.</p>
                                 {error && <p role="alert" className="pl-1 text-xs text-rose-600 dark:text-rose-300 [overflow-wrap:anywhere]">{error}</p>}
                             </div>
 
                             <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30">
                                 <div className="flex flex-col">
                                     <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Auto-procure certificates</span>
-                                    <span className="text-2xs text-slate-400">Automatically request and renew SSL certificates</span>
+                                    <span className="text-2xs text-slate-400">{autoCertificates ? "Automatically request and renew this hostname's certificate" : "Off: add and renew this hostname's certificate yourself"}</span>
                                 </div>
                                 <Switch id="autoCertificates" isChecked={autoCertificates} onChange={(e) => setAutocertificate(e.target.checked)} colorScheme="teal" size="md" />
                             </div>

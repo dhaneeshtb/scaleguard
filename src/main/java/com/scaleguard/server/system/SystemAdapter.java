@@ -23,7 +23,33 @@ public class SystemAdapter {
     public static SystemProperty configure(JsonNode node,boolean failOnError) throws Exception {
         String d = node.get("hostName").asText();
         String id = node.has("id")?node.get("id").asText():null;
+        if (d.isBlank()) throw new IllegalArgumentException("hostName is required");
+        if (node.has("autoCertificates")) saveProperty(AUTO_CERTIFICATES, String.valueOf(node.get("autoCertificates").asBoolean(true)));   // before configure(), which may order
         return configure(d,id,failOnError);
+    }
+
+    private static final String AUTO_CERTIFICATES = "autoCertificates";
+
+    /** Whether the system hostname's certificate is requested and renewed automatically: on unless switched off. */
+    public static boolean autoCertificates() {
+        return autoCertificates(SystemPropertyDB.getInstance().readAll());
+    }
+
+    static boolean autoCertificates(List<SystemProperty> all) {
+        return all.stream().noneMatch(p -> AUTO_CERTIFICATES.equals(p.getId()) && "false".equalsIgnoreCase(p.getValue()));
+    }
+
+    private static void saveProperty(String name, String value) throws Exception {
+        boolean exists = SystemPropertyDB.getInstance().readAll().stream().anyMatch(r -> name.equalsIgnoreCase(r.getId()));
+        SystemProperty sp = new SystemProperty();
+        sp.setName(name);
+        sp.setValue(value);
+        sp.setGroupname("system");
+        sp.setId(name);
+        sp.setMts(System.currentTimeMillis());
+        sp.setUts(System.currentTimeMillis());
+        if (exists) SystemPropertyDB.getInstance().edit(sp);
+        else SystemPropertyDB.getInstance().create(sp);
     }
 
 
@@ -97,7 +123,7 @@ public class SystemAdapter {
     }
 
     /** The id of the certificate ordered for the system hostname, or null. */
-    static String hostCertificateId() {
+    public static String hostCertificateId() {
         return SystemPropertyDB.getInstance().readAll().stream().filter(r -> "hostCertificate".equalsIgnoreCase(r.getId()))
                 .map(SystemProperty::getValue).findFirst().orElse(null);
     }
@@ -170,7 +196,8 @@ public class SystemAdapter {
     }
 
     /**
-     * Resolves the hostname and, when it points at this server and has no certificate yet, requests one (if {@code order}).
+     * Resolves the hostname and, when it points at this server and has no certificate yet, requests one (if {@code order}
+     * and automatic certificates are on; when they are off, a missing certificate is the admin's choice, not a problem).
      * Never throws: what is missing goes in "message".
      */
     public static synchronized Map<String, Object> check(String d, boolean order) {
@@ -191,7 +218,9 @@ public class SystemAdapter {
         s.put("pointsHere", here);
         String problem = null;
         boolean cert = hasCertificate(d);
-        if (here && !cert && order && !"localhost".equalsIgnoreCase(d)) {
+        boolean auto = autoCertificates();
+        s.put("autoCertificates", auto);
+        if (here && !cert && order && auto && !"localhost".equalsIgnoreCase(d)) {
             try {
                 orderHostCertificate(d);
             } catch (Exception e) {
@@ -203,9 +232,9 @@ public class SystemAdapter {
         s.put("certificate", cert);
         String dns = dnsProblem(d, ip, ips, here);
         if (dns != null) problem = dns;
-        else if (!cert && problem == null) problem = "No certificate for " + d + " yet.";
-        s.put("ok", here && cert);
-        s.put("message", problem == null ? d + " points to this server and has a certificate." : problem);
+        else if (!cert && auto && problem == null) problem = "No certificate for " + d + " yet.";
+        s.put("ok", here && (cert || !auto));
+        s.put("message", problem != null ? problem : d + " points to this server" + (cert ? " and has a certificate." : "; automatic certificates are off."));
         lastStatus = s;
         return s;
     }
@@ -223,18 +252,7 @@ public class SystemAdapter {
         String certificateId = UUID.randomUUID().toString();
         CertificatesRoute.getCm().orderCertificate(List.of(d), certificateId);
         CertificatesRoute.getCm().verifyOrder(certificateId, "http");
-        long hostCertificateCount = SystemPropertyDB.getInstance().readAll().stream().filter(r -> r.getId().equalsIgnoreCase("hostCertificate")).count();
-        SystemProperty sp = new SystemProperty();
-        sp.setName("hostCertificate");
-        sp.setValue(certificateId);
-        sp.setGroupname("system");
-        sp.setId("hostCertificate");
-        sp.setMts(System.currentTimeMillis());
-        sp.setUts(System.currentTimeMillis());
-        if (hostCertificateCount > 0) {
-            SystemPropertyDB.getInstance().edit(sp);
-        } else
-            SystemPropertyDB.getInstance().create(sp);
+        saveProperty("hostCertificate", certificateId);
     }
 
     /** Right after startup, then every 30 minutes: recheck the saved hostname and request its certificate once DNS is right. */

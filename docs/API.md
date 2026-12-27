@@ -706,7 +706,7 @@ Lets backends add or remove themselves (e.g. from a container start script).
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/systems` | Stored system properties |
-| `POST` | `/systems/configure` | `{"hostName": "lb.example.com", "id"?}`: set the server's own host name (and its certificate) |
+| `POST` | `/systems/configure` | `{"hostName": "lb.example.com", "autoCertificates"?}`: set the server's own host name. `autoCertificates: false` stops requesting and renewing its certificate; left out, the saved choice stays (on by default) |
 | `POST` | `/systems` | Save system properties |
 
 ## Public endpoints

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/dhaneeshtb/scaleguard/discussions
+    about: Ask how something works, or talk an idea through before writing it up.
+  - name: Security problem
+    url: https://github.com/dhaneeshtb/scaleguard/blob/main/SECURITY.md
+    about: Please report it privately. This page says how.

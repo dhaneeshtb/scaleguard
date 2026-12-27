@@ -7,6 +7,21 @@ on:
     branches: [ main, master ]
 
 jobs:
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: admin-ui/package-lock.json
+    - name: Build the admin UI (type-checks it too)
+      working-directory: admin-ui
+      env:
+        CI: 'false'   # warnings don't fail the build, same as a local build
+      run: npm ci --no-audit --no-fund && npm run build
+
   build:
     runs-on: ubuntu-latest
 

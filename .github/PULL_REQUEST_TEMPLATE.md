@@ -22,4 +22,4 @@
 - [ ] My code follows the project's coding style
 - [ ] I have added tests that prove my fix/feature works
 - [ ] I have updated documentation as needed
-- [ ] My commit messages follow conventional commit format
+- [ ] Commit messages say what changed and where

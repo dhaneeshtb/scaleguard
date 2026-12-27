@@ -1,189 +1,86 @@
 # Contributing to ScaleGuard
 
-Hi there! 👋  
-Thank you for considering contributing to **ScaleGuard** — the all-in-one service exposure platform.  
-We welcome all kinds of contributions — from bug reports and feature requests to documentation improvements and code enhancements.
+Thanks for looking. ScaleGuard is a gateway written in Java 25 on Netty, with a React admin UI. You don't need to know
+the whole codebase to help: most changes touch one package. Bug reports, docs, tests and design feedback count as much as code.
 
----
+- **Pick something:** [starter tasks](docs/STARTER_TASKS.md), each with the file to open and what "done" means, or
+  [good first issues](https://github.com/dhaneeshtb/scaleguard/labels/good%20first%20issue).
+- **Ask first if unsure:** [Discussions](https://github.com/dhaneeshtb/scaleguard/discussions). "How does X work?" is a fine question.
+- **Be kind:** we follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## 📜 Code of Conduct
+## Get it running
 
-We are committed to fostering a welcoming and respectful community.  
-Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+You need **Java 25**, **Maven** and **Node.js 20+** (Node only for the admin UI).
 
----
+```bash
+git clone https://github.com/YOUR-USERNAME/scaleguard.git && cd scaleguard
+./dev.sh
+```
 
-## 🎯 Where to start?
+It builds the UI and the server, starts them, and prints the address and a password. The first run downloads the
+dependencies, so it takes a few minutes; after that it's well under a minute. Everything it stores goes to `.dev-home/` in the
+checkout, never to a real installation in `~/.scaleguard`. No Docker, database or certificate is needed.
 
-### Good first issues
+Windows: use WSL. A native script is a [starter task](docs/STARTER_TASKS.md).
 
-Look for issues labeled [`good first issue`](https://github.com/dhaneeshtb/scaleguard/labels/good%20first%20issue) — these are carefully curated for newcomers:
+### Work on the admin UI
 
-- Adding tests for existing components
-- Documentation improvements
-- Minor bug fixes
-- Adding new load balancing strategies
+Keep `./dev.sh` running and start the UI with live reload in a second terminal:
 
-### Areas we'd love help with
+```bash
+cd admin-ui && npm start
+```
 
-| Area | Difficulty | Impact |
+Open http://localhost:3000, and sign in with `http://localhost:8080` as the host. More in [admin-ui/README.md](admin-ui/README.md).
+
+### Run the tests
+
+```bash
+mvn test                              # everything, about a minute
+mvn test -Dtest=CircuitBreakerTest    # one class
+```
+
+Tests use JUnit 4 and sit in the same package under `src/test/java`. Harnesses for load, WAF, HTTP/2, gRPC, HTTP/3 and DNS are in
+[dev-tools](dev-tools/README.md); you only need them when you change those parts.
+
+## Find your way around
+
+A request goes: listener → route match → rate limit → WAF → load balancer → backend. The server code is in
+`src/main/java/com/scaleguard/server/`:
+
+| If you know… | Look in | What it does |
 |---|---|---|
-| 🧪 **Test coverage** — Add tests for `RouteTable`, `ConfigManager`, DNS | Easy | High |
-| 📖 **Documentation** — Usage examples, tutorials, blog posts | Easy | High |
-| 🔌 **Helm chart** — Kubernetes deployment support | Medium | High |
-| 📊 **OpenAPI spec** — Swagger docs for the admin API | Medium | High |
-| 🌐 **gRPC proxy** — Support for gRPC traffic | Hard | Medium |
-| 🔐 **OAuth2/OIDC** — Enterprise auth integration | Hard | High |
+| Java basics | `http/router/` | Routes, balancing strategies, health checks, rate limits |
+| Networking, Netty | `http/reverse/`, `http/h2/`, `http/h3/` | The proxy itself: HTTP/1.1, HTTP/2, gRPC, HTTP/3 |
+| Security | `security/`, `security/waf/`, `security/oauth/` | Firewall rules, login protection, OAuth 2.0 server |
+| DNS | `dns/` | Authoritative DNS server and resolver |
+| SQL, data | `analytics/`, `db/` | Request analytics in DuckDB; settings in SQLite or PostgreSQL |
+| Distributed systems | `cluster/` | Leader election, replicated change log, failover |
+| TLS | `certificates/` | Let's Encrypt ordering and renewal |
+| React, TypeScript | `admin-ui/src/` | The admin UI |
+| Docker, Kubernetes, shell | `docker/`, `install.sh` | Packaging and installation |
+| Writing | `docs/`, `README.md` | Guides and the API reference |
 
----
+[CLAUDE.md](CLAUDE.md) has the detailed architecture notes and known pitfalls. They were written for AI coding agents, but they are
+the best reference for people too. (`licencing/` is leftover code: the server only uses a few of its helpers, such as the one that
+finds the data folder. ScaleGuard is MIT and needs no licence key.)
 
-## 🚀 Development Setup
+## Send a pull request
 
-### Prerequisites
+1. Say you're working on it: comment on the issue, or open one for anything bigger than a small fix, so you don't spend a
+   weekend on something that won't fit.
+2. Branch from `main` and keep the change to one topic. Small pull requests get reviewed sooner.
+3. Add a test if you changed server logic, and a screenshot if you changed the UI.
+4. If you added or changed an admin endpoint, update `docs/API.md` and `docs/openapi.yaml`.
+5. Run `mvn test`, push, and open the pull request. A draft is welcome if you want early feedback.
 
-- **Java JDK 11+** (we recommend Amazon Corretto)
-- **Maven 3.6+**
-- **Git**
-- **Node.js 16+** (only for Admin UI development)
+If nobody has answered after a week, comment on the thread to bring it back up. If a change isn't right for the project, you'll be told why.
 
-### Building from source
+**Style:** match the code around yours. Log with SLF4J, not `System.out`, and never log per request at INFO. Commit messages say what
+changed and where, for example `DNS: wait for the sockets to close when the server stops`.
 
-```bash
-# Clone the repository
-git clone https://github.com/dhaneeshtb/scaleguard.git
-cd scaleguard
+**AI tools** are fine. You are responsible for the change: understand it, test it, and be ready to discuss it.
 
-# Build (includes tests)
-mvn clean install
+**Security problems:** don't open an issue. Follow [SECURITY.md](SECURITY.md).
 
-# Build without tests (faster)
-mvn clean install -DskipTests
-
-# Run tests only
-mvn test
-```
-
-### Running locally
-
-```bash
-export SCALEGUARD_ADMIN_USER=admin
-export SCALEGUARD_ADMIN_PASSWORD=dev-password-123
-
-java -Dport=8080 \
-     -DadminUser=$SCALEGUARD_ADMIN_USER \
-     -DadminPassword=$SCALEGUARD_ADMIN_PASSWORD \
-     -jar target/scaleguard-1.0-SNAPSHOT.jar
-```
-
-### Verify it's working
-
-```bash
-curl http://localhost:8080/healthz    # Detailed health
-curl http://localhost:8080/metrics    # Prometheus metrics
-curl http://localhost:8080/stats      # Route statistics
-```
-
-### Project structure
-
-```
-scaleguard/
-├── src/main/java/com/scaleguard/server/
-│   ├── http/
-│   │   ├── reverse/       # Core proxy logic (frontend/backend handlers)
-│   │   ├── router/        # Route table, host selection, rate limiting
-│   │   ├── metrics/       # Prometheus metrics handler
-│   │   ├── cache/         # Request caching
-│   │   ├── auth/          # JWT authentication
-│   │   └── async/         # Async flow engine
-│   ├── dns/               # Built-in DNS server
-│   ├── ssh/               # SafeExpose SSH tunneling
-│   ├── certificates/      # ACME/Let's Encrypt integration
-│   ├── db/                # SQLite/PostgreSQL persistence
-│   └── licencing/         # Licensing system
-├── src/test/java/         # Test suite
-├── admin-ui/              # React admin dashboard
-├── docker/                # Dockerfile
-└── .github/workflows/     # CI/CD pipeline
-```
-
----
-
-## 📝 Submitting a Pull Request
-
-### 1. Fork & branch
-
-```bash
-# Fork via GitHub UI, then:
-git clone https://github.com/YOUR-USERNAME/scaleguard.git
-cd scaleguard
-git checkout -b feat/your-feature-name   # or fix/bug-name
-```
-
-### 2. Make your changes
-
-- Write clean, readable code
-- Add tests for new functionality
-- Update documentation if needed
-
-### 3. Test
-
-```bash
-mvn clean test
-```
-
-All tests must pass before submitting.
-
-### 4. Commit
-
-We follow [Conventional Commits](https://www.conventionalcommits.org/):
-
-```
-feat: add weighted round-robin load balancing
-fix: resolve null pointer in DNS handler
-docs: add configuration API examples
-test: add RouteTable unit tests
-refactor: extract host selection strategies
-```
-
-### 5. Push & PR
-
-```bash
-git push origin feat/your-feature-name
-```
-
-Then open a Pull Request via GitHub. Include:
-- **What** you changed and **why**
-- Related issue number (e.g., `Closes #42`)
-- Screenshots if it's a UI change
-
----
-
-## 🧑‍💻 Coding Guidelines
-
-### Style
-
-- **Java 11** — Use Java 11 features but nothing higher
-- **Naming** — Standard Java naming conventions (camelCase methods, PascalCase classes)
-- **Logging** — Use SLF4J (`logger.info/debug/error`), not `System.out.println` or `e.printStackTrace()`
-- **Null safety** — Check for null. Prefer returning empty collections over null
-- **Tests** — Use JUnit 4 (already in the project). Name tests descriptively: `testRoundRobinSkipsUnreachableHosts`
-
-### What makes a great PR?
-
-✅ Small, focused changes (one concern per PR)  
-✅ Tests included  
-✅ Documentation updated  
-✅ Commit messages follow conventional format  
-✅ No unrelated formatting changes  
-
----
-
-## ❓ Questions?
-
-- Open a [Discussion](https://github.com/dhaneeshtb/scaleguard/discussions) for questions and ideas
-- File an [Issue](https://github.com/dhaneeshtb/scaleguard/issues) for bugs and feature requests
-- Email: dhaneeshtnair@gmail.com
-
----
-
-Thank you for helping make ScaleGuard better! 🛡️
+By contributing you agree that your work is released under the project's [MIT license](LICENSE).

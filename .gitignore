@@ -35,3 +35,6 @@ dist/scaleguard.tar.gz.sha256
 # dev-tools/bench/docker-bench.sh work dir (Go binaries, compiled harness, configs)
 dev-tools/bench/run-docker/
 dist/
+
+# ./dev.sh keeps its settings and databases here
+.dev-home/

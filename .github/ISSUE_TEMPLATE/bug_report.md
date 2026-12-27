@@ -22,7 +22,7 @@ What you expected to happen.
 What actually happened. Include error messages, log output, etc.
 
 ## Environment
-- **ScaleGuard version**: (e.g., 1.0-SNAPSHOT, commit hash)
+- **ScaleGuard version**: (e.g., v2.0.0, or the commit hash)
 - **Java version**: (output of `java -version`)
 - **OS**: (e.g., Ubuntu 22.04, macOS 14)
 - **Deployment**: (JAR / Docker / custom)

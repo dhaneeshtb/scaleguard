@@ -79,6 +79,7 @@ Or by hand:
 
 ```bash
 git clone https://github.com/dhaneeshtb/scaleguard.git && cd scaleguard
+(cd admin-ui && npm ci && ./build.sh)     # the admin UI goes into the jar, so build it first (needs Node.js)
 mvn clean install -DskipTests
 
 export SCALEGUARD_ADMIN_USER=admin
@@ -88,6 +89,7 @@ java -DadminUser=$SCALEGUARD_ADMIN_USER -DadminPassword=$SCALEGUARD_ADMIN_PASSWO
 ```
 
 Open **http://localhost/adminui/** and sign in. Add a route, point it at your backends, and you're serving.
+Want to change the code instead? `./dev.sh` does all of this on port 8080 with throwaway data.
 
 <details>
 <summary><b>Docker (one command)</b></summary>
@@ -410,17 +412,33 @@ WebSockets (for example a dev server's hot reload) work through it.
 **Next**
 - [ ] Bot defences: proof-of-work challenge and CAPTCHA, per route
 - [ ] Backend connection pooling for HTTP/2 and HTTP/3 streams
-- [ ] Helm chart, canary and A/B routing, OAuth2/OIDC, WebAssembly plugins
+- [ ] Helm chart, canary and A/B routing, OpenID Connect sign-in, WebAssembly plugins
 
-Want to help? See [good first issues](https://github.com/dhaneeshtb/scaleguard/labels/good%20first%20issue) or
+Want to help? Pick a [starter task](docs/STARTER_TASKS.md) or
 [propose a feature](https://github.com/dhaneeshtb/scaleguard/issues/new?template=feature_request.md).
 
 ---
 
 ## 🤝 Contributing
 
-| Type | How |
+**Contributors wanted.** ScaleGuard has mostly been one person's work so far, so there is plenty of room to own a part of it.
+
+```bash
+git clone https://github.com/YOUR-USERNAME/scaleguard.git && cd scaleguard
+./dev.sh        # builds everything, runs it with throwaway data, prints the address and password
+```
+
+| You have | Try |
 |---|---|
+| An hour or two | A [starter task](docs/STARTER_TASKS.md): each names the file to open and what "done" means |
+| A weekend | A new balancing strategy, a Windows start script, tests for the DNS cache |
+| An itch to own something | The Helm chart, the bot challenge or OpenID Connect sign-in |
+| No time to code | [Report a bug](https://github.com/dhaneeshtb/scaleguard/issues/new?template=bug_report.md), [suggest a feature](https://github.com/dhaneeshtb/scaleguard/issues/new?template=feature_request.md), or tell us in [Discussions](https://github.com/dhaneeshtb/scaleguard/discussions) what confused you |
+
+[CONTRIBUTING.md](CONTRIBUTING.md) maps the code by what you know (Java, networking, security, React, DNS, Kubernetes) and covers
+tests and pull requests.
+
+---|---|
 | 🐛 Bug reports | [Open an issue](https://github.com/dhaneeshtb/scaleguard/issues/new?template=bug_report.md) with steps to reproduce |
 | 💡 Feature ideas | [Suggest one](https://github.com/dhaneeshtb/scaleguard/issues/new?template=feature_request.md) |
 | 📖 Docs | Fix, clarify, add examples |

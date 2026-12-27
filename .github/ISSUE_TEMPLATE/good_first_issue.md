@@ -24,5 +24,5 @@ Why this change improves ScaleGuard.
 - [ ] All existing tests still pass (`mvn test`)
 
 ## Resources
-- [Contributing Guide](../../CONTRIBUTING.md)
-- [Project Architecture](../../README.md#-architecture)
+- [Contributing Guide](https://github.com/dhaneeshtb/scaleguard/blob/main/CONTRIBUTING.md)
+- [Find your way around the code](https://github.com/dhaneeshtb/scaleguard/blob/main/CONTRIBUTING.md#find-your-way-around)

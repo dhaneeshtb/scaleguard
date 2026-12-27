@@ -138,6 +138,7 @@
         {"@type": "Question", "name": "How do I update ScaleGuard?", "acceptedAnswer": {"@type": "Answer", "text": "Run curl -fsSL https://scaleguard.dev/update.sh | sh. It installs the latest release over the current one, keeps your settings, login and data, restarts ScaleGuard the way it was running, and puts the previous version back if the new one does not start."}},
         {"@type": "Question", "name": "What does it need to run?", "acceptedAnswer": {"@type": "Answer", "text": "Java 25 or newer, or Docker. SQLite by default, PostgreSQL optional. Cache and analytics use embedded DuckDB, so there is no other server to run."}},
         {"@type": "Question", "name": "Is ScaleGuard free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. MIT license, no paid tier."}},
+        {"@type": "Question", "name": "Can I contribute?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, contributors are wanted: Java, React, networking, security, DNS, docs. ./dev.sh builds and runs it with throwaway data, and the starter tasks name the file to open and what done means."}},
         {"@type": "Question", "name": "How does it compare with NGINX and HAProxy?", "acceptedAnswer": {"@type": "Answer", "text": "About 93% of NGINX throughput in one-core small-response benchmarks. NGINX and HAProxy are ahead on tail latency, memory and hardening. ScaleGuard adds a UI, WAF, analytics, DNS, tunnels, clustering and functions without extra modules."}},
         {"@type": "Question", "name": "Can it show how search engines and AI assistants see my site?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The SEO & AEO page shows which search-engine and AI crawlers (Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot and more) fetch each page and what they get back, how many visitors Google, ChatGPT, Perplexity and others send, and which of them reach a goal such as a contact form. A site audit compares the sitemap with real crawls and checks each page for noindex, canonical, title, description and structured data. It reads the gateway's own access log, so there is no tracking script."}},
         {"@type": "Question", "name": "Can I use it for internal apps?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Each app gets a named HTTPS route with IP allow-lists, scoped OAuth tokens, a WAF, rate limits and a request log. It is not a single-sign-on provider for people."}},
@@ -895,6 +896,8 @@ curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
         <p>Java 25 or newer, or Docker. SQLite by default, PostgreSQL optional. Cache and analytics use embedded DuckDB, so there is no other server to run.</p></details>
       <details><summary><h3>Is ScaleGuard free?</h3></summary>
         <p>Yes. MIT license, no paid tier.</p></details>
+      <details><summary><h3>Can I contribute?</h3></summary>
+        <p>Yes, contributors are wanted: Java, React, networking, security, DNS, docs. <code>./dev.sh</code> builds and runs it with throwaway data, and the <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/STARTER_TASKS.md" rel="noopener">starter tasks</a> name the file to open and what done means.</p></details>
       <details><summary><h3>How does it compare with NGINX and HAProxy?</h3></summary>
         <p>About 93% of NGINX throughput in one-core small-response benchmarks. NGINX and HAProxy are ahead on tail latency, memory and hardening. ScaleGuard adds a UI, WAF, analytics, DNS, tunnels, clustering and functions without extra modules.</p></details>
       <details><summary><h3>Can I use it for internal apps?</h3></summary>
@@ -928,6 +931,7 @@ curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
     </div>
     <div class="cta-row center">
       <a class="btn btn-primary" href="https://github.com/dhaneeshtb/scaleguard" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>Star on GitHub</a>
+      <a class="btn btn-ghost" href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/STARTER_TASKS.md" rel="noopener">Help build it</a>
       <a class="btn btn-ghost" href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/API.md" rel="noopener">Read the API docs</a>
     </div>
   </div>
@@ -951,6 +955,7 @@ curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
       <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/CLOUD_FUNCTIONS.md" rel="noopener">Cloud functions</a></nav>
     <nav aria-label="Community"><h4>Project</h4>
       <a href="https://github.com/dhaneeshtb/scaleguard" rel="noopener">GitHub</a>
+      <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/CONTRIBUTING.md" rel="noopener">Contribute</a>
       <a href="https://github.com/dhaneeshtb/scaleguard/issues" rel="noopener">Issues</a>
       <a href="https://github.com/dhaneeshtb/scalegurad-safeexpose" rel="noopener">SafeExpose (open source)</a>
       <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/LICENSE" rel="noopener">MIT license</a>

@@ -121,7 +121,7 @@ build_from() {                      # $1 = checkout directory
     say "Building the admin UI"
     (cd "$src/admin-ui" && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && sh build.sh) || warn "the admin UI build failed; the server works, /adminui will be missing"
   else
-    warn "npm not found: the admin UI is not built (install Node.js and re-run, or use a release)"
+    warn "npm not found: the admin UI is not built (install Node.js 22 and re-run, or use a release)"
   fi
   jar="$(ls "$src"/target/scaleguard-*-SNAPSHOT.jar 2>/dev/null | head -n1 || true)"
   if [ -z "$jar" ] || [ -n "$(find "$src/src" "$src/pom.xml" "$src/adminui" -newer "$jar" -print -quit 2>/dev/null)" ]; then

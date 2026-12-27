@@ -17,7 +17,7 @@ MAJOR=$(java -version 2>&1 | awk -F'[".]' '/version/ { print $2; exit }')
 [ "${MAJOR:-0}" -ge 25 ] 2>/dev/null || { echo "dev.sh: Java 25 or newer is required, found ${MAJOR:-unknown}" >&2; exit 1; }
 
 if [ "${1:-}" = "--ui" ] || [ ! -f adminui/index.html ]; then
-  need npm "Node.js 20 or newer, https://nodejs.org"
+  need npm "Node.js 22, https://nodejs.org"
   echo "Building the admin UI..."
   ( cd admin-ui && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && GENERATE_SOURCEMAP=false sh build.sh )
 fi

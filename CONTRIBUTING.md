@@ -10,7 +10,7 @@ the whole codebase to help: most changes touch one package. Bug reports, docs, t
 
 ## Get it running
 
-You need **Java 25**, **Maven** and **Node.js 20+** (Node only for the admin UI).
+You need **Java 25**, **Maven** and **Node.js 22+** (Node only for the admin UI).
 
 ```bash
 git clone https://github.com/YOUR-USERNAME/scaleguard.git && cd scaleguard

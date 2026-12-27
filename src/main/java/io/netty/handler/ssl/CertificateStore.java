@@ -186,6 +186,8 @@ public class CertificateStore {
             } catch (Exception e) {
                 e.printStackTrace();
             }
+            if (keyCertChain != null && keyCertChain.length > 0 && org.shredzone.acme4j.LeakedKeys.contains(keyCertChain[0].getPublicKey()))
+                LOGGER.warn("Certificate {} uses a private key that was once public in ScaleGuard's git history: renew it on the Certificates page", path);
             return new CertificateInfo(keyCertChain, key);
         }else{
             return null;

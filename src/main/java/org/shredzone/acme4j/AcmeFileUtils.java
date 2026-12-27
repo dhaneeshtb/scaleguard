@@ -153,33 +153,25 @@ public class AcmeFileUtils {
     }
 
     private static KeyPair loadOrCreateDomainKeyPair() throws IOException {
-        if (DOMAIN_KEY_FILE.exists()) {
-            try (FileReader fr = new FileReader(DOMAIN_KEY_FILE)) {
-                return KeyPairUtils.readKeyPair(fr);
-            }
-        } else {
-            KeyPair domainKeyPair = KeyPairUtils.createKeyPair(KEY_SIZE);
-            try (FileWriter fw = new FileWriter(DOMAIN_KEY_FILE)) {
-                KeyPairUtils.writeKeyPair(domainKeyPair, fw);
-            }
-            return domainKeyPair;
-        }
+        return loadOrCreate(DOMAIN_KEY_FILE);
     }
     private static KeyPair loadOrCreateUserKeyPair() throws IOException {
-        if (USER_KEY_FILE.exists()) {
-            // If there is a key file, read it
-            try (FileReader fr = new FileReader(USER_KEY_FILE)) {
-                return KeyPairUtils.readKeyPair(fr);
-            }
+        return loadOrCreate(USER_KEY_FILE);
+    }
 
-        } else {
-            // If there is none, create a new key pair and save it
-            KeyPair userKeyPair = KeyPairUtils.createKeyPair(KEY_SIZE);
-            try (FileWriter fw = new FileWriter(USER_KEY_FILE)) {
-                KeyPairUtils.writeKeyPair(userKeyPair, fw);
+    static KeyPair loadOrCreate(File file) throws IOException {
+        if (file.exists()) {
+            try (FileReader fr = new FileReader(file)) {
+                KeyPair saved = KeyPairUtils.readKeyPair(fr);
+                if (!LeakedKeys.contains(saved.getPublic())) return saved;
             }
-            return userKeyPair;
+            LOG.warn("{} is a key that was once public in ScaleGuard's git history: replacing it with a new one", file);
         }
+        KeyPair created = KeyPairUtils.createKeyPair(KEY_SIZE);
+        try (FileWriter fw = new FileWriter(file)) {
+            KeyPairUtils.writeKeyPair(created, fw);
+        }
+        return created;
     }
 
     public static Set<String> listCertificateIds()  {

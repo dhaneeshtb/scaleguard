@@ -11,11 +11,8 @@ Paths starting with `…/` are under `src/main/java/com/scaleguard/server/`. Tes
 
 | Task | Skills | Start in | Done when |
 |---|---|---|---|
-| **[Test how the client's IP is found.](https://github.com/dhaneeshtb/scaleguard/issues/27)** A mistake here lets people dodge rate limits, and there are no tests | Java | `…/http/router/ClientIpResolver.java` | Covered: untrusted peer with a forged `X-Forwarded-For`, a trusted proxy chain, IPv6 with a port, `unknown`, an empty header. The trusted list is reset after each test |
 | **[Test trace IDs](https://github.com/dhaneeshtb/scaleguard/issues/28)** | Java | `…/analytics/TraceContext.java` | A valid `traceparent` keeps its ID; a malformed or all-zero one gets a new 32-character ID |
 | **[Test OAuth client secrets](https://github.com/dhaneeshtb/scaleguard/issues/29)** | Java, security | `…/security/oauth/Secrets.java` | Hash and match round trip, wrong secret refused, null and unhashed values refused, two hashes of one secret differ |
-| **[Answer a wrong admin password with 401.](https://github.com/dhaneeshtb/scaleguard/issues/30)** `POST /signin` returns 500 today, which looks like a server fault to scripts and monitors | Java | `…/http/reverse/DefaultResponseHandler.java` | A wrong user or password gets 401, a right one still gets 200 and a token, failures still appear in the sign-in audit, and `docs/API.md` says so |
-| **[Give the dialog's close button a name.](https://github.com/dhaneeshtb/scaleguard/issues/31)** Its `aria-label` is empty, so screen readers announce nothing | React | `admin-ui/src/components/Modal.tsx` | The button is announced as "Close" |
 | **[Make `npm test` work.](https://github.com/dhaneeshtb/scaleguard/issues/32)** The only UI test is the template's sample and fails | React, Vitest | `admin-ui/src/App.test.tsx` | `CI=true npm test` passes with one real test of the sign-in page, and the `ui` job in `.github/workflows/ci.yml` runs it |
 | **[Write a "ScaleGuard in front of my app" guide](https://github.com/dhaneeshtb/scaleguard/issues/33)** for an app you already run (Nextcloud, Grafana, Django, …) | Writing | `docs/` | Someone new can follow it from install to a working HTTPS address |
 

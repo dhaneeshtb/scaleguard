@@ -37,11 +37,12 @@ public class HostGroup {
         this.scheme = scheme;
     }
 
-    private int priority;
-    private boolean isActive=true;
+    // wrapper types: null in a partial update = keep the saved value
+    private Integer priority;
+    private Boolean isActive;
 
     public boolean isActive() {
-        return isActive;
+        return isActive == null || isActive;
     }
 
     public void setActive(boolean active) {
@@ -101,7 +102,7 @@ public class HostGroup {
     }
 
     public int getPriority() {
-        return priority;
+        return priority == null ? 0 : priority;
     }
 
     public void setPriority(int priority) {
@@ -109,7 +110,7 @@ public class HostGroup {
     }
 
     public float getLoadFactor() {
-        return loadFactor;
+        return loadFactor == null ? 0 : loadFactor;
     }
 
     public void setLoadFactor(float loadFactor) {
@@ -134,7 +135,27 @@ public class HostGroup {
     /** Sets the active health-check result. */
     @JsonIgnore
     public void setReachable(boolean reachable) {
+        if (reachable && !isReachable) backSince = System.nanoTime();
         isReachable = reachable;
+    }
+
+    /** When this server last started taking traffic: added, switched on, healthy again or let back in after failing. */
+    private transient volatile long backSince = System.nanoTime();
+
+    void markBack() {
+        backSince = System.nanoTime();
+    }
+
+    void backSince(long nanos) {
+        if (nanos - backSince > 0) backSince = nanos;
+    }
+
+    /** Share of its normal traffic this server gets now: grows from 10% to all of it over the window (nginx slow_start). */
+    double warmth(int windowSeconds, long now) {
+        if (windowSeconds <= 0) return 1;
+        long since = backSince, letIn = passive.ejectedUntilNanos;
+        if (letIn != 0 && letIn - since > 0) since = letIn;
+        return Math.min(1, Math.max(0.1, (now - since) / (windowSeconds * 1e9)));
     }
 
     /** Ejected by passive health checking (recent request failures) and still inside its ejection window. */
@@ -182,7 +203,7 @@ public class HostGroup {
     }
 
     public int getWeight() {
-        return weight;
+        return weight == null ? 1 : weight;
     }
 
     public void setWeight(int weight) {
@@ -246,10 +267,10 @@ public class HostGroup {
         return "Standby".equalsIgnoreCase(type);
     }
 
-    private float loadFactor;
+    private Float loadFactor;
     @JsonIgnore
-    private boolean isReachable=true;
-    private int weight = 1;
+    private transient volatile boolean isReachable=true;
+    private Integer weight;
     @JsonIgnore
     private final AtomicInteger activeConnections = new AtomicInteger(0);
 }

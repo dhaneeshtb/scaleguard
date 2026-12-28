@@ -39,7 +39,7 @@ final class AssistantTools {
 
     static final int MAX_RESULT = 40_000;
     private static final List<String> RANGES = List.of("15m", "1h", "6h", "24h", "7d", "30d");
-    private static final List<String> STRATEGIES = List.of("ROUND_ROBIN", "LEAST_CONNECTIONS", "WEIGHTED", "ACTIVE_STANDBY", "LEAST_LOADED");
+    private static final List<String> STRATEGIES = List.of("ROUND_ROBIN", "LEAST_CONNECTIONS", "WEIGHTED", "ACTIVE_STANDBY", "LEAST_LOADED", "SESSION_AFFINITY");
 
     private interface Tool {
         Object run(AssistantTools t, JsonNode args) throws Exception;

@@ -444,4 +444,68 @@ public class BestHostSelectorTest {
         HostGroup selected = BestHostSelector.getBestHost(hosts);
         assertNotNull(selected);
     }
+
+    // --- Session affinity and slow start ---
+
+    private HostGroup sticky(String key) {
+        return BestHostSelector.getBestHost(hosts, BestHostSelector.LoadBalanceStrategy.SESSION_AFFINITY, key, 0, null);
+    }
+
+    @Test
+    public void aVisitorKeepsTheirServerAndOnlyTheLostServersVisitorsMove() {
+        hosts.get(2).setWeight(2);
+        int[] counts = new int[3];
+        HostGroup[] before = new HostGroup[10_000];
+        for (int i = 0; i < before.length; i++) {
+            before[i] = sticky("10.0." + i / 256 + "." + i % 256);
+            counts[hosts.indexOf(before[i])]++;
+        }
+        assertEquals(2500, counts[0], 250);
+        assertEquals(2500, counts[1], 250);
+        assertEquals("twice the weight, twice the visitors", 5000, counts[2], 250);
+        hosts.get(0).setReachable(false);
+        for (int i = 0; i < before.length; i++) {
+            HostGroup now = sticky("10.0." + i / 256 + "." + i % 256);
+            if (before[i] == hosts.get(0)) assertNotSame(before[i], now);
+            else assertSame(before[i], now);
+        }
+    }
+
+    @Test
+    public void stickyRetriesElsewhereAndPassesOverAFullServer() {
+        HostGroup own = sticky("ann");
+        assertNotSame(own, BestHostSelector.getBestHost(hosts, BestHostSelector.LoadBalanceStrategy.SESSION_AFFINITY, "ann", 0, java.util.Set.of(own)));
+        for (int i = 0; i < 40; i++) own.incrementConnections();
+        assertSame("a few busy visitors don't move anyone", own, sticky("ann"));
+        for (int i = 0; i < 40; i++) own.incrementConnections();
+        assertNotSame(own, sticky("ann"));
+        assertNotNull("no key: any server", sticky(null));
+    }
+
+    @Test
+    public void aReturningServerWarmsUp() {
+        long now = System.nanoTime();
+        HostGroup h = hosts.get(0);
+        h.setReachable(false);
+        h.setReachable(true);
+        assertEquals(1, h.warmth(0, now), 0);
+        assertEquals(0.1, h.warmth(3600, now), 0.01);
+        assertEquals(0.5, h.warmth(30, System.nanoTime() + 15_000_000_000L), 0.02);
+        assertEquals(1, h.warmth(30, System.nanoTime() + 60_000_000_000L), 0);
+    }
+
+    @Test
+    public void slowStartHoldsTrafficBackButNeverUsesABackupForIt() throws Exception {
+        java.lang.reflect.Field since = HostGroup.class.getDeclaredField("backSince");
+        since.setAccessible(true);
+        for (int i = 1; i < 3; i++) since.set(hosts.get(i), System.nanoTime() - 3_600_000_000_000L);
+        int[] counts = new int[3];
+        for (int i = 0; i < 6000; i++)
+            counts[hosts.indexOf(BestHostSelector.getBestHost(hosts, BestHostSelector.LoadBalanceStrategy.ROUND_ROBIN, null, 600, null))]++;
+        assertTrue("the cold server got " + counts[0], counts[0] > 100 && counts[0] < 400);
+        hosts.get(1).setType("Standby");
+        hosts.get(2).setType("Standby");
+        for (int i = 0; i < 200; i++)
+            assertSame(hosts.get(0), BestHostSelector.getBestHost(hosts, BestHostSelector.LoadBalanceStrategy.ACTIVE_STANDBY, null, 600, null));
+    }
 }

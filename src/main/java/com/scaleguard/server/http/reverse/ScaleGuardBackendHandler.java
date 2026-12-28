@@ -203,6 +203,8 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
             // meant for us, not the client; without LEAST_LOADED it passes, as something in front may be reading it
             if (rt.getTargetSystem().isLeastLoaded()) response.headers().remove(LoadReport.HEADER);
         }
+        String affinity = rt == null ? null : rt.takeSetCookie(com.scaleguard.server.http.h2.ProtocolPipelines.isTls(inboundChannel));
+        if (affinity != null) response.headers().add(HttpHeaderNames.SET_COOKIE, affinity);
         if (rec != null && rec.traceId != null && com.scaleguard.server.analytics.TraceContext.HEADERS) response.headers().set("X-Trace-Id", rec.traceId);
         String hsts = rt == null ? null : rt.getSourceSystem().hsts();
         if (hsts != null && !response.headers().contains("Strict-Transport-Security")

@@ -186,7 +186,9 @@ final class GrpcProxyHandler extends ChannelInboundHandlerAdapter {
         if (auth.clientId() == null) h2.remove("x-scaleguard-client-id");
 
         TargetSystem ts = rt.getTargetSystem();
-        HostGroup hg = ts.getHostGroup();
+        rt.setClientIp(clientIp);
+        rt.setHeaders(req.headers());
+        HostGroup hg = rt.pickHost(null);
         backendHost = hg;
         leastLoaded = ts.isLeastLoaded();
         rt.setSelectedHost(hg);

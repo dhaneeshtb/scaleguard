@@ -21,6 +21,7 @@ import java.util.stream.Collectors;
  *   <li><b>LEAST_CONNECTIONS</b> — always pick the host with the fewest in-flight connections.</li>
  *   <li><b>WEIGHTED</b> — distribute proportionally to each host's {@code weight} field.</li>
  *   <li><b>LEAST_LOADED</b> — of two hosts picked at random, the one with more room left by its own report.</li>
+ *   <li><b>SESSION_AFFINITY</b> — the same host for the same visitor, by rendezvous hashing.</li>
  * </ul>
  *
  * <p>All strategies silently skip unreachable hosts (active checks by {@link HostGroupWatcher}, passive
@@ -38,7 +39,8 @@ public class BestHostSelector {
         LEAST_CONNECTIONS,
         WEIGHTED,
         ACTIVE_STANDBY,
-        LEAST_LOADED
+        LEAST_LOADED,
+        SESSION_AFFINITY
     }
 
     // Counters are per-strategy so they do not interfere with each other
@@ -63,6 +65,15 @@ public class BestHostSelector {
      * @return the selected HostGroup, or {@code null} if no reachable hosts exist
      */
     public static HostGroup getBestHost(List<HostGroup> hostGroups, LoadBalanceStrategy strategy) {
+        return getBestHost(hostGroups, strategy, null, 0, null);
+    }
+
+    /**
+     * @param key       what SESSION_AFFINITY keeps on one host (null = no such key: round robin)
+     * @param slowStart seconds over which a returning host gets back to its full share (0 = off)
+     * @param failed    hosts SESSION_AFFINITY just failed to reach, or null; the other strategies move on by themselves
+     */
+    static HostGroup getBestHost(List<HostGroup> hostGroups, LoadBalanceStrategy strategy, String key, int slowStart, java.util.Set<HostGroup> failed) {
         if (hostGroups == null || hostGroups.isEmpty()) {
             return null;
         }
@@ -94,12 +105,19 @@ public class BestHostSelector {
                             .collect(Collectors.joining(", ")));
             return null;
         }
+        boolean sticky = strategy == LoadBalanceStrategy.SESSION_AFFINITY && key != null;
+        if (sticky && failed != null) {
+            List<HostGroup> others = reachable.stream().filter(h -> !failed.contains(h)).collect(Collectors.toList());
+            if (!others.isEmpty()) reachable = others;
+        }
+        if (slowStart > 0 && reachable.size() > 1) reachable = warm(reachable, slowStart, sticky ? key : null);
 
         switch (strategy) {
             case LEAST_CONNECTIONS: return selectLeastConnections(reachable);
             case WEIGHTED:          return selectWeighted(reachable);
             case ACTIVE_STANDBY:    return selectActiveStandby(reachable);
             case LEAST_LOADED:      return selectLeastLoaded(reachable);
+            case SESSION_AFFINITY:  return sticky ? selectSticky(reachable, key, true) : selectRoundRobin(reachable);
             default:                return selectRoundRobin(reachable);
         }
     }
@@ -187,6 +205,78 @@ public class BestHostSelector {
         }
         double gap = mine.load() - least;
         return gap > 0.2 && java.util.concurrent.ThreadLocalRandom.current().nextDouble() < gap * 0.2;
+    }
+
+    // ---- slow start ----
+
+    /**
+     * Leaves a host that just came back out of some choices, so that it gets its {@link HostGroup#warmth} of the requests it
+     * would normally get, whatever the strategy. By key when there is one: a visitor who moved to the host then stays there.
+     */
+    private static List<HostGroup> warm(List<HostGroup> hosts, int window, String key) {
+        long now = System.nanoTime();
+        List<HostGroup> out = new java.util.ArrayList<>(hosts.size());
+        boolean primary = false, hadPrimary = false;
+        for (HostGroup h : hosts) {
+            hadPrimary |= !h.isBackup();
+            double share = h.warmth(window, now);
+            if (share < 1 && (key == null ? java.util.concurrent.ThreadLocalRandom.current().nextDouble() : unit(key, h, 7)) >= share) continue;
+            out.add(h);
+            primary |= !h.isBackup();
+        }
+        return out.isEmpty() || hadPrimary && !primary ? hosts : out;    // a cold primary still goes before a backup
+    }
+
+    // ---- session affinity ----
+
+    /** Below this many open connections a host is never passed over: a few busy visitors must not lose their server. */
+    private static final int STICKY_MIN = 50;
+
+    /**
+     * Rendezvous hashing: every host gets a score from the key and its own id, the highest wins. When a host goes away only
+     * its visitors move, and every cluster node chooses the same host. A host with over 1.25 times the average number of
+     * connections for its weight is passed over ({@code bounded}).
+     */
+    static HostGroup selectSticky(List<HostGroup> hosts, String key, boolean bounded) {
+        double perWeight = 0;
+        if (bounded) {
+            long open = 0, weight = 0;
+            for (HostGroup h : hosts) { open += h.getActiveConnections().get(); weight += Math.max(h.getWeight(), 1); }
+            perWeight = 1.25 * open / weight;
+        }
+        HostGroup best = null;
+        double top = -1;
+        for (HostGroup h : hosts) {
+            int w = Math.max(h.getWeight(), 1);
+            if (bounded && h.getActiveConnections().get() > Math.max(STICKY_MIN, perWeight * w)) continue;
+            double score = -w / Math.log(unit(key, h, 0));
+            if (score > top) { top = score; best = h; }
+        }
+        return best != null ? best : selectSticky(hosts, key, false);
+    }
+
+    /** True when a kept-alive connection to {@code current} may carry a request with this key. */
+    static boolean staysOn(TargetSystem target, HostGroup current, String key) {
+        List<HostGroup> hosts = target.getHostGroups();
+        if (hosts == null) return true;
+        HostGroup now = target.getHostGroup(key, null);
+        if (now == null || now == current) return true;
+        // it was moved here because its own host is full: don't send it back and forth
+        return current.isReachable() && current.isActive() && now.getActiveConnections().get() >= STICKY_MIN
+                && selectSticky(hosts.stream().filter(h -> h.isActive() && h.isReachable()).collect(Collectors.toList()), key, false) == current;
+    }
+
+    /** A number in (0, 1) that is always the same for this key and host. */
+    private static double unit(String key, HostGroup h, long salt) {
+        long x = 0xcbf29ce484222325L ^ salt;
+        String host = h.getId() != null ? h.getId() : h.getHost() + ":" + h.getPort();
+        for (int i = 0; i < key.length(); i++) x = (x ^ key.charAt(i)) * 0x100000001b3L;
+        x = (x ^ 0x1f) * 0x100000001b3L;
+        for (int i = 0; i < host.length(); i++) x = (x ^ host.charAt(i)) * 0x100000001b3L;
+        x = (x ^ (x >>> 33)) * 0xff51afd7ed558ccdL;         // spread the bits: FNV alone favours some hosts
+        x = (x ^ (x >>> 33)) * 0xc4ceb9fe1a85ec53L;
+        x ^= x >>> 33;
+        return ((x >>> 11) + 0.5) / (1L << 53);
     }
 
     /**

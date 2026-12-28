@@ -246,6 +246,79 @@ public final class Ledger {
         return state.get(tbl + '\0' + rkey);
     }
 
+    // ------------------------------------------------------------------ history
+
+    /** One recorded change of a row; {@code before} and {@code after} are the row as JSON, null when it didn't exist. */
+    record Entry(String origin, String node, long hlc, String table, String key, String before, String after) {}
+
+    static String id(String table, String key) {
+        return table + '\0' + key;
+    }
+
+    /** Whether this row has any history; one that has none must not be mistaken for one that was added later. */
+    boolean knows(String table, String key) {
+        return state.containsKey(id(table, key));
+    }
+
+    long now() {
+        return clock;
+    }
+
+    /** Marks the end of the first recording of the existing rows: before it the history isn't complete. */
+    synchronized void baselineDone() {
+        setMetaValue("baselineHlc", Long.toString(clock));
+    }
+
+    /** The earliest time this ledger knows the whole configuration of (hybrid clock), or 0 when it is empty. */
+    synchronized long completeFrom() throws Exception {
+        if (!open) return 0;
+        String saved = meta("baselineHlc");
+        if (saved != null) return Long.parseLong(saved);
+        // a ledger from before that mark, or one copied from another node: its first uninterrupted run of entries
+        long end = 0;
+        try (Statement st = db.createStatement(); ResultSet rs = st.executeQuery("SELECT hlc FROM ledger ORDER BY hlc LIMIT 20000")) {
+            while (rs.next()) {
+                long h = rs.getLong(1);
+                if (end != 0 && h - end > 2_000_000) break;
+                end = h;
+            }
+        }
+        return end;
+    }
+
+    /** Every row as it was at {@code hlc}: {@link #id} to the row's JSON, or null when it had been deleted. */
+    synchronized Map<String, String> rowsAt(long hlc) throws Exception {
+        Map<String, String> out = new java.util.HashMap<>();
+        try (PreparedStatement ps = db.prepareStatement("SELECT tbl, rkey, arg_max(op, (hlc, origin)), arg_max(coalesce(row_json, ''), (hlc, origin))"
+                + " FROM ledger WHERE hlc <= ? GROUP BY tbl, rkey")) {
+            ps.setLong(1, hlc);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) out.put(id(rs.getString(1), rs.getString(2)), "delete".equals(rs.getString(3)) ? null : rs.getString(4));
+            }
+        }
+        return out;
+    }
+
+    /** Changes to {@code tables} after {@code from} and before {@code to} (hybrid clock), newest first. */
+    synchronized List<Entry> entries(java.util.Collection<String> tables, long from, long to, int limit) throws Exception {
+        List<Entry> out = new ArrayList<>();
+        if (!open) return out;
+        try (PreparedStatement ps = db.prepareStatement("SELECT * FROM (SELECT origin, node, hlc, tbl, rkey,"
+                + " lag(CASE WHEN op = 'delete' THEN NULL ELSE row_json END) OVER (PARTITION BY tbl, rkey ORDER BY hlc, origin),"
+                + " CASE WHEN op = 'delete' THEN NULL ELSE row_json END FROM ledger WHERE hlc < ? AND tbl IN ("
+                + String.join(",", java.util.Collections.nCopies(tables.size(), "?")) + ")) WHERE hlc > ? ORDER BY hlc DESC LIMIT ?")) {
+            int i = 1;
+            ps.setLong(i++, to);
+            for (String t : tables) ps.setString(i++, t);
+            ps.setLong(i++, from);
+            ps.setInt(i, limit);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) out.add(new Entry(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)));
+            }
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------------ replication
 
     /** Entries of one origin after {@code afterSeq}, oldest first, as JSON for a peer. */

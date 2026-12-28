@@ -322,6 +322,7 @@ curl -X POST "http://localhost/config/sourcesystems?scaleguard=true" -H "Authori
 | Least connections | `LEAST_CONNECTIONS` | Backend with the fewest in-flight connections |
 | Weighted | `WEIGHTED` | Proportional to each backend's `weight` |
 | Least loaded | `LEAST_LOADED` | Server with the most room, from the CPU and memory it reports ([set up your servers](docs/LOAD_REPORTING.md)) |
+| Session affinity | `SESSION_AFFINITY` | Same server for the same visitor, by IP address, cookie or header ([details](docs/API.md#session-affinity-and-slow-start)) |
 | Active / standby | `ACTIVE_STANDBY` | Primary cluster first; standby takes over only when every active backend is down |
 
 📘 **Full API reference: [docs/API.md](docs/API.md)** · OpenAPI spec: [docs/openapi.yaml](docs/openapi.yaml)
@@ -421,9 +422,11 @@ WebSockets (for example a dev server's hot reload) work through it.
 - [ ] **Performance-aware routing, next phases**: a proxy agent for every other language, pressure alerts and profiling ([plan, looking for contributors](docs/PERFORMANCE_ROUTING.md))
 - [ ] Bot defences: proof-of-work challenge and CAPTCHA, per route
 - [ ] Backend connection pooling for HTTP/2 and HTTP/3 streams
-- [ ] **Traffic engineering**: session affinity, canary with automatic rollback, slow start, statistical outlier ejection, Peak-EWMA, adaptive concurrency ([designs, looking for contributors](docs/TRAFFIC_ENGINEERING.md))
+- [x] **Session affinity and slow start**: keep a visitor on one server; ease a returning server back in
+- [x] **Trust every change**: configuration history, going back, preview before applying, and automatic undo when errors rise
+- [ ] **Traffic engineering**: canary with automatic rollback, statistical outlier ejection, Peak-EWMA, adaptive concurrency ([designs, looking for contributors](docs/TRAFFIC_ENGINEERING.md))
 - [x] **Quick wins of the platform plan**: latency waterfall, availability objectives with burn-rate alerts, HTTPS redirect and HSTS, ACME renewal information, tokens from any issuer, request collapsing
-- [ ] **Platform**: configuration history with automatic undo, OpenTelemetry, API keys and quotas, OpenAPI import, Docker and Kubernetes Gateway API discovery, console roles ([architecture proposal](docs/PLATFORM_ARCHITECTURE.md))
+- [ ] **Platform**: OpenTelemetry, API keys and quotas, OpenAPI import, Docker and Kubernetes Gateway API discovery, console roles ([architecture proposal](docs/PLATFORM_ARCHITECTURE.md))
 - [ ] Helm chart, OpenID Connect sign-in, WebAssembly plugins
 
 Want to help? Pick a [starter task](docs/STARTER_TASKS.md) or

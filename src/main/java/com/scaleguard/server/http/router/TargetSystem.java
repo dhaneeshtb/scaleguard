@@ -39,10 +39,39 @@ public class TargetSystem {
 
   @JsonIgnore
   public HostGroup  getHostGroup() {
+    return getHostGroup(null, null);
+  }
+
+  /** @param key what a SESSION_AFFINITY target keeps on one server; {@code failed}: servers it must not use any more */
+  HostGroup getHostGroup(String key, java.util.Set<HostGroup> failed) {
     if (hostGroups == null || hostGroups.isEmpty()) {
       return null;
     }
-    return BestHostSelector.getBestHost(hostGroups, BestHostSelector.parseStrategy(lbStrategy));
+    return BestHostSelector.getBestHost(hostGroups, BestHostSelector.parseStrategy(lbStrategy), key, slowStartSeconds(), failed);
+  }
+
+  @JsonIgnore
+  public boolean isSessionAffinity() {
+    return "SESSION_AFFINITY".equalsIgnoreCase(lbStrategy);
+  }
+
+  /** What identifies a visitor for SESSION_AFFINITY: "ip" (default), "cookie" (one ScaleGuard sets) or "header:NAME". */
+  private String affinityKey;
+  public String getAffinityKey() { return affinityKey; }
+  public void setAffinityKey(String v) { this.affinityKey = v; }
+
+  /** Seconds over which a new or returning server gets back to its full share of traffic; null or <= 0 = at once. */
+  private Integer slowStartSeconds;
+  public Integer getSlowStartSeconds() { return slowStartSeconds; }
+  public void setSlowStartSeconds(Integer v) { this.slowStartSeconds = v; }
+  public int slowStartSeconds() { return slowStartSeconds == null ? 0 : Math.min(3600, slowStartSeconds); }
+
+  /** What is wrong with these settings, in words for the admin, or null. */
+  public String problem() {
+    if (affinityKey != null && !affinityKey.isBlank() && !affinityKey.matches("ip|cookie|header:[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}"))
+      return "Session affinity key must be ip, cookie or header:NAME.";
+    if (slowStartSeconds != null && slowStartSeconds > 3600) return "Slow start can be at most 3600 seconds.";
+    return null;
   }
 
 

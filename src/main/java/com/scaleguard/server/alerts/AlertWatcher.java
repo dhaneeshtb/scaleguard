@@ -153,8 +153,20 @@ public final class AlertWatcher {
                 yield n < limit ? List.of() : List.of(new Problem("signin:admin", "Failed sign-ins to the admin console",
                         n + " failed attempts in 10 minutes. See Admin sign-ins for the addresses.", 0));
             }
+            case "undo" -> undone(now);
             default -> nodes();
         };
+    }
+
+    /** Changes the server took back in the last hour because requests started failing ({@code ConfigGuard}). */
+    private static List<Problem> undone(long now) throws Exception {
+        List<Problem> out = new ArrayList<>();
+        for (JsonNode u : com.scaleguard.server.cluster.ConfigGuard.recent()) {
+            if (now - u.path("ts").asLong() > 3_600_000) continue;
+            out.add(new Problem("undo:" + u.path("ts").asLong(), "A change to " + u.path("route").asText() + " was undone automatically",
+                    u.path("reason").asText() + " See Configuration history.", 0));
+        }
+        return out;
     }
 
     private static List<Problem> servers() {

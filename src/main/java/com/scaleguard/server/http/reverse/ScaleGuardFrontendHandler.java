@@ -426,7 +426,8 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
             || (targetSystem.getSelectedHost() != null && !targetSystem.getSelectedHost().isReachable())) {
       // (a kept-alive connection to a host that has since failed its health checks is not reused)
       handleNewOutboundChannel(ts, ctx, msg, messageKey);
-    } else if (com.scaleguard.server.http.router.BestHostSelector.shouldMove(ts.getTargetSystem(), targetSystem.getSelectedHost())
+    } else if ((com.scaleguard.server.http.router.BestHostSelector.shouldMove(ts.getTargetSystem(), targetSystem.getSelectedHost())
+            || ts.belongsElsewhere(targetSystem.getSelectedHost()))
             && ScaleGuardBackendHandler.isIdle(outboundChannel)) {
       ScaleGuardBackendHandler.retire(outboundChannel);
       handleNewOutboundChannel(ts, ctx, msg, messageKey);
@@ -455,10 +456,11 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         .option(ChannelOption.TCP_NODELAY, true)
         .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, ts.getTargetSystem().connectTimeoutMillis());   // proxy_connect_timeout
 
-    HostGroup hg = ts.getTargetSystem().getHostGroup();
+    if (messageKey != null) ts.setShared(true);
+    HostGroup hg = ts.pickHost(failed);
     if (failed != null) {
       // retry: prefer a host we haven't just failed to reach
-      for (int i = 0; i < 4 && hg != null && failed.contains(hg); i++) hg = ts.getTargetSystem().getHostGroup();
+      for (int i = 0; i < 4 && hg != null && failed.contains(hg); i++) hg = ts.pickHost(failed);
       if (hg == null || failed.contains(hg)) {   // no other backend to try
         com.scaleguard.server.http.router.CircuitBreaker cb = com.scaleguard.server.http.router.CircuitBreaker.of(ts.getTargetSystem());
         if (cb != null) cb.record(false);

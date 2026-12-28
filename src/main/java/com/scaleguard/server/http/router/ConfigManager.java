@@ -84,6 +84,7 @@ public class ConfigManager {
 
                 } else{
                     TargetSystem ts = mapper.readValue(json, TargetSystem.class);
+                    if (ts.problem() != null) throw new IllegalArgumentException(ts.problem());
                     update(ts);
                     out = mapper.valueToTree(ts);
                 }
@@ -134,7 +135,9 @@ public class ConfigManager {
 
         }else{
             HostGroup hostGroup = RouteTable.getInstance().getHostGroups().stream().filter(hg -> hg.getId().equalsIgnoreCase(s.getId())).findFirst().get();
+            boolean wasOff = !hostGroup.isActive();
             copy(s,hostGroup);
+            if (wasOff && hostGroup.isActive()) hostGroup.markBack();
             fHg=hostGroup;
             try {
                 // Persist the merged record — saving only the incoming fields would wipe everything not sent.

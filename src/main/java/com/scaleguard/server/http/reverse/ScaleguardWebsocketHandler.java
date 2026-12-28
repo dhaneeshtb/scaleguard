@@ -66,7 +66,7 @@ public class ScaleguardWebsocketHandler {
 
     public void handleWebSocketProxy(RouteTarget ts, ChannelHandler handler, ChannelHandlerContext ctx, FullHttpRequest request) {
         final Channel client = ctx.channel();
-        HostGroup hg = ts.getTargetSystem().getHostGroup();
+        HostGroup hg = ts.pickHost(null);
         if (hg == null) {
             fail(client, request, HttpResponseStatus.SERVICE_UNAVAILABLE);
             return;

@@ -39,6 +39,7 @@ import Mirrors from './pages/traffic/Mirrors';
 import Seo from './pages/traffic/Seo';
 import Cluster from './pages/platform/Cluster';
 import Backup from './pages/platform/Backup';
+import History from './pages/platform/History';
 import Functions from './pages/platform/Functions';
 import Sites from './pages/platform/Sites';
 
@@ -81,6 +82,7 @@ function App() {
                     <Route path="/mirrors" element={<Mirrors />} />
                     <Route path="/seo" element={<Seo />} />
                     <Route path="/cluster" element={<Cluster />} />
+                    <Route path="/history" element={<History />} />
                     <Route path="/backup" element={<Backup />} />
                     <Route path="/functions" element={<Functions />} />
                     <Route path="/sites" element={<Sites />} />

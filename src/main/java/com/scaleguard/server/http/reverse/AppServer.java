@@ -323,6 +323,7 @@ public class AppServer implements Server{
                 logger.error("Failed to start certificate renewal watcher", e);
             }
             com.scaleguard.server.alerts.AlertWatcher.start();
+            com.scaleguard.server.cluster.ConfigGuard.start();
             com.scaleguard.server.security.oauth.ExternalTokens.start();
             String httpPort=String.valueOf(HTTP_PORT);
             String httpsPort=String.valueOf(HTTPS_PORT);

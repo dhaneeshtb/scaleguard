@@ -172,37 +172,11 @@ public final class LedgerTables {
         }
         conflict(table, rkey, op, row, previous, fromNode);
         if (s.ensure() != null) s.ensure().run();
-        List<String> key = List.of(rkey.split(String.valueOf(SEP), -1));
         try (Connection c = ConnectionUtil.getConnection()) {
-            Set<String> cols = columns(c, table);
             boolean auto = c.getAutoCommit();
             c.setAutoCommit(false);
             try {
-                String where = String.join(" AND ", s.keys().stream().map(k -> k + " = ?").toList());
-                try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + table + " WHERE " + where)) {
-                    for (int i = 0; i < key.size(); i++) ps.setString(i + 1, key.get(i));
-                    ps.executeUpdate();
-                }
-                if ("upsert".equals(op) && row != null) {
-                    JsonNode r = JSON.parse(row);
-                    List<String> names = new ArrayList<>();
-                    List<Object> values = new ArrayList<>();
-                    for (Iterator<Map.Entry<String, JsonNode>> it = r.fields(); it.hasNext(); ) {
-                        Map.Entry<String, JsonNode> f = it.next();
-                        String col = f.getKey().toLowerCase(Locale.ROOT);
-                        if (!cols.contains(col) || s.skip().contains(col)) continue;
-                        names.add(col);
-                        JsonNode v = f.getValue();
-                        values.add(v.isNull() ? null : v.isIntegralNumber() ? (Object) v.asLong()
-                                : v.isNumber() ? (Object) v.asDouble() : v.isBoolean() ? (Object) v.asBoolean() : v.asText());
-                    }
-                    String sql = "INSERT INTO " + table + " (" + String.join(", ", names) + ") VALUES ("
-                            + String.join(", ", names.stream().map(x -> "?").toList()) + ")";
-                    try (PreparedStatement ps = c.prepareStatement(sql)) {
-                        for (int i = 0; i < values.size(); i++) ps.setObject(i + 1, values.get(i));
-                        ps.executeUpdate();
-                    }
-                }
+                writeRow(c, s, rkey, "upsert".equals(op) ? row : null);
                 c.commit();
             } catch (Exception e) {
                 c.rollback();
@@ -210,6 +184,41 @@ public final class LedgerTables {
             } finally {
                 c.setAutoCommit(auto);
             }
+        }
+    }
+
+    static Spec spec(String table) {
+        return SPECS.get(table);
+    }
+
+    /** Replaces one row by its key; a null {@code row} deletes it. The caller commits. */
+    static void writeRow(Connection c, Spec s, String rkey, String row) throws Exception {
+        String table = s.table();
+        List<String> key = List.of(rkey.split(String.valueOf(SEP), -1));
+        Set<String> cols = columns(c, table);
+        String where = String.join(" AND ", s.keys().stream().map(k -> k + " = ?").toList());
+        try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + table + " WHERE " + where)) {
+            for (int i = 0; i < key.size(); i++) ps.setString(i + 1, key.get(i));
+            ps.executeUpdate();
+        }
+        if (row == null) return;
+        JsonNode r = JSON.parse(row);
+        List<String> names = new ArrayList<>();
+        List<Object> values = new ArrayList<>();
+        for (Iterator<Map.Entry<String, JsonNode>> it = r.fields(); it.hasNext(); ) {
+            Map.Entry<String, JsonNode> f = it.next();
+            String col = f.getKey().toLowerCase(Locale.ROOT);
+            if (!cols.contains(col) || s.skip().contains(col)) continue;
+            names.add(col);
+            JsonNode v = f.getValue();
+            values.add(v.isNull() ? null : v.isIntegralNumber() ? (Object) v.asLong()
+                    : v.isNumber() ? (Object) v.asDouble() : v.isBoolean() ? (Object) v.asBoolean() : v.asText());
+        }
+        String sql = "INSERT INTO " + table + " (" + String.join(", ", names) + ") VALUES ("
+                + String.join(", ", names.stream().map(x -> "?").toList()) + ")";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            for (int i = 0; i < values.size(); i++) ps.setObject(i + 1, values.get(i));
+            ps.executeUpdate();
         }
     }
 

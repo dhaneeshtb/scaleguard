@@ -54,6 +54,19 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     TooMany:
       description: Admin rate limit exceeded (see Retry-After)
+  requestBodies:
+    WantedConfiguration:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            description: "Either to (with optional rows), or file"
+            properties:
+              to: { type: integer, format: int64, description: "The before or to of a change in /history" }
+              rows: { type: array, description: Only these, items: { type: object, required: [table, key], properties: { table: { type: string }, key: { type: string } } } }
+              file: { type: object, description: "As /history/file gives it. In a section it has, items not listed are removed", properties: { routes: { type: array, items: { $ref: '#/components/schemas/SourceSystem' } }, targets: { type: array, items: { $ref: '#/components/schemas/TargetSystem' } }, servers: { type: array, items: { $ref: '#/components/schemas/HostGroup' } } } }
+              plan: { type: string, description: "apply only: refuse with 409 if the result would differ from this plan" }
   schemas:
     AlertRules:
       type: object
@@ -65,6 +78,7 @@ components:
         attack: { type: object, properties: { on: { type: boolean, default: true }, blocked: { type: integer, default: 500 } } }
         signin: { type: object, properties: { on: { type: boolean, default: true }, failures: { type: integer, default: 5 } } }
         node: { type: object, properties: { on: { type: boolean, default: true } } }
+        undo: { type: object, properties: { on: { type: boolean, default: true } } }
     Alerts:
       type: object
       properties:
@@ -173,7 +187,9 @@ components:
         hostGroupId: { type: string }
         scheme: { type: string, enum: [http, https, tcp] }
         basePath: { type: string }
-        lbStrategy: { type: string, enum: [ROUND_ROBIN, LEAST_CONNECTIONS, WEIGHTED, ACTIVE_STANDBY, LEAST_LOADED] }
+        lbStrategy: { type: string, enum: [ROUND_ROBIN, LEAST_CONNECTIONS, WEIGHTED, ACTIVE_STANDBY, LEAST_LOADED, SESSION_AFFINITY] }
+        affinityKey: { type: string, default: ip, description: "SESSION_AFFINITY: ip, cookie or header:NAME" }
+        slowStartSeconds: { type: integer, maximum: 3600, description: "-1 = off (default)" }
         enableCache: { type: boolean }
         cachedResources: { type: array, items: { type: object, properties: { pattern: { type: string }, method: { type: string }, ttl: { type: integer }, cached: { type: boolean }, keyLookupHeaders: { type: array, items: { type: string } }, collapse: { type: boolean, default: false, description: "Send identical requests that miss together to the backend once" } } } }
         includeHeaders: { type: object, additionalProperties: { type: string } }
@@ -1385,6 +1401,33 @@ paths:
       tags: [Certificates]
       summary: Certificate and key material
       parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /history:
+    get:
+      tags: [Configuration]
+      summary: Configuration changes, newest first
+      parameters: [{ name: before, in: query, schema: { type: integer, format: int64 }, description: "\"next\" of the previous page" }]
+      responses: { '200': { description: OK } }
+  /history/file:
+    get: { tags: [Configuration], summary: 'Routes, targets and servers as one file', responses: { '200': { description: OK } } }
+  /history/plan:
+    post:
+      tags: [Configuration]
+      summary: What a change would do; nothing is changed
+      requestBody: { $ref: '#/components/requestBodies/WantedConfiguration' }
+      responses: { '200': { description: 'Plan id and changes' }, '400': { description: 'Not possible, with the reason' } }
+  /history/apply:
+    post:
+      tags: [Configuration]
+      summary: Go back in time, or match a file
+      requestBody: { $ref: '#/components/requestBodies/WantedConfiguration' }
+      responses: { '200': { description: Applied }, '400': { description: 'Not possible, with the reason' }, '409': { description: 'The configuration changed since the plan' } }
+  /history/guard:
+    get: { tags: [Configuration], summary: Automatic undo and what it took back, responses: { '200': { description: OK } } }
+    post:
+      tags: [Configuration]
+      summary: Turn automatic undo on or off
+      requestBody: { content: { application/json: { schema: { type: object, required: [enabled], properties: { enabled: { type: boolean } } } } } }
       responses: { '200': { description: OK } }
   /apps:
     parameters: [{ $ref: '#/components/parameters/scaleguard' }]

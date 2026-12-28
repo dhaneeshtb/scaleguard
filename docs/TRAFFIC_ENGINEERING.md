@@ -15,6 +15,8 @@ works, and where the code is. [Built](#built) is in the current code. [Planned](
 | **Three-state circuit breaker** | Closed, open, half-open, per target. Opens at 50% failures of at least 20 requests in a rolling 10 s window of one-second buckets; one trial request closes it | [`CircuitBreaker`](../src/main/java/com/scaleguard/server/http/router/CircuitBreaker.java) |
 | **Stale-on-error fallback** (`serveLastGood`) | While the circuit is open or the upstream fails, answers with the last good `2xx` for the same request, marked with its age | [API](API.md#target-system) |
 | **Connection-level bulkhead** (`maxConns`) | A server at its limit is skipped; when all are full the client gets `503` instead of waiting | [`HostGroup`](../src/main/java/com/scaleguard/server/http/router/HostGroup.java) |
+| **Session affinity by rendezvous hashing** (`SESSION_AFFINITY`) | Every server is scored with a hash of (visitor, server) and the highest wins, so when a server goes away only its visitors move, and every cluster node agrees. The visitor is known by IP address, a header or a cookie ScaleGuard sets. *Bounded load*: a server above 1.25 × the average connections for its weight (and above 50) is passed over | [`BestHostSelector`](../src/main/java/com/scaleguard/server/http/router/BestHostSelector.java), [API](API.md#session-affinity-and-slow-start) |
+| **Slow-start ramp** (`slowStartSeconds`) | A new or returning server is left out of some choices, so that its share grows as `max(10%, elapsed / window)`, with any strategy. Off unless set | `warm` in [`BestHostSelector`](../src/main/java/com/scaleguard/server/http/router/BestHostSelector.java), `warmth` in [`HostGroup`](../src/main/java/com/scaleguard/server/http/router/HostGroup.java) |
 | **Traffic shadowing** (mirroring) | Sends a share of live requests to a second system, fire-and-forget or through a durable, ordered queue. Clients only see the primary | [`TrafficMirror`](../src/main/java/com/scaleguard/server/analytics/TrafficMirror.java) |
 | **Demand-weighted distributed rate limiting** | Token buckets whose budget is split between the nodes of a cluster by an EWMA of each node's demand (`strict` mode) | [`RateLimitManager`](../src/main/java/com/scaleguard/server/http/router/RateLimitManager.java) |
 
@@ -26,16 +28,7 @@ Weighted, least-connections, round-robin and active/standby balancing, and routi
 None of this is built yet. Defaults are starting points taken from the linked projects, to be tested here. Everything would be off
 until chosen, and nothing would add a blocking call to the request path.
 
-### 1. Session affinity by rendezvous hashing
-
-- **Gap:** no strategy keeps a user on one server, so applications that hold sessions in memory can't be balanced safely.
-- **How:** score every server with a hash of (key, server) and take the highest. Removing a server only moves that server's users.
-  The key is a signed cookie, a header, a JWT claim (tenant) or the client IP.
-- **Guard:** *bounded load*. A server above 1.25 × the average connections is passed over, so one large tenant can't sink it.
-- **Why not Maglev:** its lookup table pays off with very many servers. Rendezvous hashing is a few lines and exact for up to about a hundred.
-- **Size:** small. **Code:** a sixth strategy in `BestHostSelector`, with the key passed in from the request.
-
-### 2. Progressive delivery: sticky canary with automatic rollback
+### 1. Progressive delivery: sticky canary with automatic rollback
 
 - **Gap:** shadowing tests a new version without users; there is no way to give it 1% of them.
 - **How:** a target gets a second version and a percentage. `hash(client) mod 10000` decides, so a client stays on its version while the
@@ -47,16 +40,7 @@ until chosen, and nothing would add a blocking call to the request path.
   or [Flagger](https://docs.flagger.app/tutorials/gatewayapi-progressive-delivery). ScaleGuard already records every request.
 - **Size:** medium.
 
-### 3. Slow-start ramp
-
-- **Gap:** a server that returns gets its full share at once, with cold caches and, on the JVM, uncompiled code.
-- **How:** its weight grows as `max(10%, elapsed / window)`, 30 s by default, as in
-  [Envoy](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start) and
-  [Contour](https://projectcontour.io/docs/1.28/config/slow-start/). In nginx it is part of the
-  [commercial subscription](https://nginx.org/en/docs/http/ngx_http_upstream_module.html).
-- **Size:** small. **Code:** the time a server came back is kept in `HostGroup`; the strategies scale by it.
-
-### 4. Statistical outlier ejection
+### 2. Statistical outlier ejection
 
 - **Gap:** ejection needs failures *in a row*. A server failing 15% of requests, or answering in 900 ms while the others take 35 ms, stays in.
 - **How:** every 10 s compare each server with its peers. **Success rate:** eject below `mean − 1.9 × standard deviation`, with at
@@ -65,7 +49,7 @@ until chosen, and nothing would add a blocking call to the request path.
 - **Guard:** *maximum ejection percent*, so a slow database that hurts every server doesn't empty the pool.
 - **Size:** medium. **Code:** a periodic task beside `PassiveHealthManager`, never in the request path.
 
-### 5. Peak-EWMA latency balancing
+### 3. Peak-EWMA latency balancing
 
 - **Gap:** `LEAST_LOADED` needs servers that report. This finds the fast ones by watching.
 - **How:** two random servers, lowest `peak EWMA latency × (active requests + 1)` wins. The average jumps up at once on a slow answer
@@ -75,7 +59,7 @@ until chosen, and nothing would add a blocking call to the request path.
 - **Guard:** a server that fails fast looks fast ([Envoy warns of this](https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/contrib/load_balancing_policies/peak_ewma/peak_ewma)), so failures count as slow answers.
 - **Size:** small to medium.
 
-### 6. Adaptive concurrency limits with priority load shedding
+### 4. Adaptive concurrency limits with priority load shedding
 
 - **Gap:** `maxConns` is a number someone has to guess, and it is wrong again after the next release.
 - **How:** a gradient controller, [as in Envoy](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter):
@@ -85,7 +69,7 @@ until chosen, and nothing would add a blocking call to the request path.
 - **This is the honest form of "predictive" balancing:** it reacts to the earliest sign of saturation, and can be explained and tested.
 - **Size:** large.
 
-### 7. Idempotent retries under a retry budget
+### 5. Idempotent retries under a retry budget
 
 - **Today:** only a refused connection is retried, when nothing has been sent yet. That can't repeat an order.
 - **How:** also retry `502`, `503` and `504` for GET and HEAD, on another server, with jitter.

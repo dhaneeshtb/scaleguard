@@ -180,11 +180,7 @@ final class Changes {
                 if (after.path("autoProcure").asBoolean()) call("POST", "certificates/" + full.path("host").asText() + "/issue", JSON.object());
             }
             case "target" -> call("POST", "config/targetsystems", full);
-            case "host" -> {
-                // the save copies this one too, and a server that is down must not count as up until the next check
-                RouteTable.getInstance().getHostGroups().stream().filter(h -> id.equals(h.getId())).findFirst().ifPresent(h -> full.put("reachable", h.isActivelyHealthy()));
-                call("POST", "config/hostgroups", full);
-            }
+            case "host" -> call("POST", "config/hostgroups", full);
             case "waf" -> call("POST", "waf/policy/" + id, full);
             case "ratelimit" -> call("POST", "ratelimit", full);
             default -> throw new IllegalStateException(kind);

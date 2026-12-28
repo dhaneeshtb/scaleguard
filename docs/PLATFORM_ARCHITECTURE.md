@@ -38,8 +38,8 @@ These come first because each joins parts that already exist here, and each woul
 
 | Name | What the user gets | How | Reuses | Size |
 |---|---|---|---|---|
-| **Point-in-time configuration** (event-sourced control plane) | See any past configuration, compare two moments, go back to "yesterday 14:00" | Every ledger entry holds the full row, so replaying entries up to a time rebuilds that state. Going back writes *new* entries; history is never edited | Ledger | Medium |
-| **Guarded changes** (automatic rollback on SLO burn) | A change that breaks something undoes itself | After a change, compare the affected routes' error rate and p95 with the 10 minutes before. Clearly worse, with enough requests: undo and alert | Ledger, request log, the assistant's undo, alerts | Medium |
+| **Point-in-time configuration** (event-sourced control plane) (built) | See every change and what it did, go back to "yesterday 14:00" | Every ledger entry holds the full row, so replaying entries up to a time rebuilds that state. Going back writes *new* entries; history is never edited | Ledger | Medium |
+| **Guarded changes** (automatic rollback on SLO burn) (built, off until turned on) | A change that breaks something undoes itself | After a change, compare the affected routes' error rate and p95 with the 10 minutes before. Clearly worse, with enough requests: undo and alert | Ledger, request log, the assistant's undo, alerts | Medium |
 | **Replay-verified releases** | A new version is proven on real traffic before any user sees it | One pipeline: replay recorded requests → shadow live ones → sticky canary → full. Each step has a pass mark | Record & replay, mirroring, planned canary | Medium |
 | **Latency waterfall with cause** (built) | "961 ms: gateway 3, connect 8, server 950, of which 400 was garbage collection" | Time stamps at each stage on every request, joined with the Java agent's report | Request log, Java agent | Small |
 | **API inventory and drift** | Endpoints that are used but not documented, and documented but unused | Fold real paths into templates (`/orders/{id}`) and compare them with an imported OpenAPI file | Request log | Medium |
@@ -143,18 +143,18 @@ OpenID Connect covers Google, Microsoft and most company sign-ins. SAML can wait
 sign-in are left alone.
 
 ### 8. Releases
-See [progressive delivery](TRAFFIC_ENGINEERING.md#2-progressive-delivery-sticky-canary-with-automatic-rollback) and "replay-verified releases" above.
+See [progressive delivery](TRAFFIC_ENGINEERING.md#1-progressive-delivery-sticky-canary-with-automatic-rollback) and "replay-verified releases" above.
 
 ### 9. Configuration as code
-**Built:** complete API, backup and restore with preview, the ledger.
+**Built:** complete API, backup and restore with preview, the ledger, and a declarative file of routes, targets and servers with plan and apply
+([API](API.md#configuration-history-preview-and-automatic-undo)). It is safe to apply twice.
 
 | Mechanism | How it works | Size |
 |---|---|---|
-| **Declarative file with plan and apply** | `scaleguard plan` shows the difference, `apply` makes it so; safe to run twice. The same split as Kong's [decK](https://developer.konghq.com/deck/) | Medium |
 | **Git reconciler with drift detection** | Watch a branch, show what differs, then either report or correct it. Secrets stay references, never values | Medium |
 | **Policy checks before apply** | Rules such as "no public route without a rate limit" | Small |
 
-A Terraform provider becomes simple once plan and apply exist, and is a good contributor project.
+With plan and apply in the API, a Terraform provider or a `scaleguard` command is a good contributor project.
 
 ### 10. Edge logic and plugins
 **Built:** cloud functions in a sandbox, static sites, webhooks.
@@ -215,14 +215,14 @@ Roles come first (area 7). Full tenant isolation touches every table and screen,
 | Step | Build | Because |
 |---|---|---|
 | **1. Quick wins** (built) | Latency waterfall · SLO burn-rate alerts · HTTPS redirect and HSTS · ACME renewal information · JWT for any issuer · request collapsing | Each is small and visible, and none needs a foundation |
-| **2. Trust every change** | Point-in-time configuration · plan and apply · guarded changes | Our clearest difference, and it makes the later steps safer |
+| **2. Trust every change** (built) | Point-in-time configuration · plan and apply · guarded changes | Our clearest difference, and it makes the later steps safer |
 | **3. Foundations** | Snapshot swap · policy chain · streaming bodies | Everything below plugs into them |
 | **4. Meet people where they run** | Docker discovery · Gateway API controller | Teams leaving Ingress NGINX are choosing now |
 | **5. API management** | API keys · quotas · OpenAPI import · API inventory | Needs the policy chain |
 | **6. People and releases** | OpenID Connect sign-in · console roles · replay-verified releases | |
 | **Later** | AI gateway · Proxy-Wasm · projects and tenants | When people ask for them |
 
-Session affinity and slow start from [Traffic engineering](TRAFFIC_ENGINEERING.md#planned) would have fitted into step 1 and are still open.
+Session affinity and slow start from [Traffic engineering](TRAFFIC_ENGINEERING.md#built) are built too.
 
 ## Rules for every module
 

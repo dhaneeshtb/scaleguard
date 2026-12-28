@@ -258,6 +258,8 @@ const targetSchema = {
     "connectTimeoutMs": -1,
     "readTimeoutSeconds": -1,
     "retries": -1,
+    "affinityKey": "ip",
+    "slowStartSeconds": -1,
     "tlsVerify": false,
     "tlsServerName": "",
     "circuitBreaker": false,

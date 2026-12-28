@@ -542,6 +542,7 @@ public final class PeerMesh {
         }
         if (force || seeds.isEmpty() || heardAny) {
             int n = LedgerTables.baseline();
+            l.baselineDone();
             l.setGenesis("baseline");
             LOG.info("Ledger: recorded this node's {} existing configuration rows as the cluster's starting point", n);
         }

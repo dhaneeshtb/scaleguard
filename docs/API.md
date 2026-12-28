@@ -7,6 +7,7 @@ Insomnia or Swagger UI.
 - [Conventions](#conventions)
 - [Authentication](#authentication)
 - [Routing configuration](#routing-configuration): source systems, target systems, host groups, quick mapping
+- [Configuration history, preview and automatic undo](#configuration-history-preview-and-automatic-undo)
 - [Backend health](#backend-health)
 - [Rate limiting](#rate-limiting)
 - [Web application firewall](#web-application-firewall), including [OWASP CRS import and anomaly scoring](#owasp-crs-import-and-anomaly-scoring)
@@ -108,6 +109,7 @@ with the same view: `{"channels", "rules", "open", "recent", "analytics"}`.
 | `attack` | This many requests were blocked in 5 minutes by the firewall, rate limits or IP blocks. Needs request analytics | `blocked` (500) |
 | `signin` | This many sign-ins to the admin console failed in 10 minutes | `failures` (5) |
 | `node` | A cluster node has been unreachable for a minute | – |
+| `undo` | A change was [undone automatically](#configuration-history-preview-and-automatic-undo) in the last hour | – |
 
 - **Messages.** Checked every 30 seconds; everything that changed in a round is one message. A problem counts as over once it
   has been gone for 2 minutes, and is repeated once a day while it lasts. A failed delivery is retried after 15 seconds and a minute.
@@ -177,7 +179,9 @@ another host) gets `421 Misdirected Request`, which makes clients retry on a fre
 | `hostGroupId` | string | `groupId` of the host groups (backends) to use |
 | `scheme` | `http` \| `https` \| `tcp` | Protocol to the backends. For gRPC, `https` = TLS (ALPN h2), `http` = h2c |
 | `basePath` | string | |
-| `lbStrategy` | `ROUND_ROBIN` \| `LEAST_CONNECTIONS` \| `WEIGHTED` \| `ACTIVE_STANDBY` \| `LEAST_LOADED` | Default `ROUND_ROBIN`. `LEAST_LOADED` needs [load reports](#load-reports) |
+| `lbStrategy` | `ROUND_ROBIN` \| `LEAST_CONNECTIONS` \| `WEIGHTED` \| `ACTIVE_STANDBY` \| `LEAST_LOADED` \| `SESSION_AFFINITY` | Default `ROUND_ROBIN`. `LEAST_LOADED` needs [load reports](#load-reports) |
+| `affinityKey` | `ip` \| `cookie` \| `header:NAME` | How `SESSION_AFFINITY` recognises a visitor. Default `ip`. See [below](#session-affinity-and-slow-start) |
+| `slowStartSeconds` | integer | A new or returning server gets back to its full share over this time (at most 3600). `-1` = off (default). nginx `slow_start` |
 | `enableCache`, `cachedResources` | boolean, list | Response caching (`cachedResources[].ttl` in seconds). `cachedResources[].collapse: true` sends one request to the backend when many clients miss the same item at once; the others wait for its answer, 5 seconds at most, per node |
 | `includeHeaders` / `excludeHeaders` | object | Headers to add to / remove from proxied requests |
 | `connectTimeoutMs` | integer | Connect timeout per backend. `-1` = default (`scaleguard.connectTimeoutMs`, 5000). nginx `proxy_connect_timeout` |
@@ -208,7 +212,25 @@ Backends receive HTTP/1.1 with keep-alive whatever the client used (HTTP/1.1, HT
 backends over HTTP/2 (h2c for `http`, h2 over TLS for `https`) — the nginx `proxy_pass` + `grpc_pass` model. TLS
 handshake failures and backends that close before answering return `502` with the reason.
 
+### Session affinity and slow start
+
+With `"lbStrategy": "SESSION_AFFINITY"` the same visitor always gets the same server. `affinityKey` says who is the same visitor:
+
+- `ip`: the client's address. Everyone behind one office or mobile network address shares a server.
+- `cookie`: ScaleGuard sets a cookie named `sg_affinity` (random id, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS). Use this for
+  apps that keep sign-ins in memory. Answers that are cached for everyone never carry it.
+- `header:NAME`: requests with the same header value share a server, for example `header:X-Tenant`. Without the header, requests are spread evenly.
+
+When a server goes down only its visitors move, and they come back when it does. A server's `weight` counts. A server with over 1.25
+times the average connections (and over 50) is passed over for new connections. gRPC, WebSocket and TCP routes work too, but a
+visitor without the cookie can't be given one there.
+
+**Slow start** (`slowStartSeconds`) works with every strategy. A server that was added, switched on, passes its health check again or
+is let back in after failing starts at 10% of its usual share and grows to all of it.
+
 ### Host group (backend)
+
+An update may leave fields out: they keep their value.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -238,6 +260,47 @@ curl -s -X POST "$SG/config/sourcesystems?scaleguard=true" -H "Authorization: $T
 
 `POST /config/quickmapping` with `{"sourceURL": "https://app.example.com", "targets": ["http://10.0.0.5:3000", "http://10.0.0.6:3000"], "name": "app", "tunnel": false}`
 creates host groups `h-<name>`, target `t-<name>` and source `s-<name>`. Fails if the name is taken.
+
+## Configuration history, preview and automatic undo
+
+Console: **Configuration history**. Covers routes, targets, servers, DNS records, cloud functions, apps, clients, async engines and
+settings. Certificates, hosted sites, sign-in keys and tokens don't go back in time. History comes from the
+[configuration ledger](#cluster), so it isn't kept with a shared PostgreSQL database; the file works everywhere.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /history?before=` | Changes, newest first: `{"available", "since", "changes": [{"to", "before", "ts", "node", "items": [change]}], "next"?}`. Pass `next` as `before` for older ones |
+| `GET /history/file` | `{"routes": […], "targets": […], "servers": […]}`, the same objects as in [Routing configuration](#routing-configuration) |
+| `POST /history/plan` | What would change → `{"plan": "<id>", "changes": [change]}`. Nothing is changed |
+| `POST /history/apply` | The same body; makes the change. With `"plan": "<id>"` it answers `409` if the result would no longer be what was previewed |
+| `GET`, `POST /history/guard` | Automatic undo: `{"enabled": true}` → `{"enabled", "unavailable", "undone": [{"ts", "route", "reason", "changes"}]}` |
+
+A **change** is `{"table", "key", "name", "action": "create"|"update"|"delete", "fields": [{"field", "before", "after"}]}`. Field values
+are given for routes, targets and servers only, with secrets hidden.
+
+The body of `plan` and `apply` is one of:
+
+- `{"to": <before or to of a change>}`: the whole configuration as it was then.
+- `{"to": …, "rows": [{"table", "key"}]}`: only these, to undo one change.
+- `{"file": {…}}`: match this file. A section it leaves out is not touched; **in a section it has, whatever isn't listed is removed**.
+  Items without an `id` are matched by host, port and path (routes), `groupId` (targets) or group, host and port (servers).
+  Applying the same file twice changes nothing the second time. Unknown fields and routes without their target are refused.
+
+All rows are written in one transaction, on every node, and recorded as a new change, so going back can itself be undone.
+
+```bash
+curl -s "$SG/history/file?scaleguard=true" -H "Authorization: $TOKEN" > sg.json          # edit it, then
+jq '{file: .}' sg.json | curl -s -X POST "$SG/history/plan?scaleguard=true" -H "Authorization: $TOKEN" -d @-
+jq '{file: .}' sg.json | curl -s -X POST "$SG/history/apply?scaleguard=true" -H "Authorization: $TOKEN" -d @-
+```
+
+The file can hold header values such as API keys: treat it as a secret.
+
+**Automatic undo** is off until you turn it on and needs request analytics. After a route, its target or its servers change, the master
+compares that route's requests with the 10 minutes before. With at least 50 requests on both sides it takes the change back when at
+least 5 requests failed and the failure rate rose by 5 points and doubled, or when the 95th percentile tripled and rose by 500 ms.
+Changes less than a minute apart count as one and are taken back together. It stops watching after 10 minutes, and never judges
+its own undo. Rate limits and firewall rules aren't watched. The `undo` [alert](#alerts) tells you.
 
 ## Backend health
 

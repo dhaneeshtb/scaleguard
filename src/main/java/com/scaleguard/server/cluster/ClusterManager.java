@@ -209,6 +209,11 @@ public final class ClusterManager {
         fire(scopes(), from);
     }
 
+    /** Runs the reload hooks of these scopes on this node now. */
+    void reloadLocal(Set<String> scopes, String from) {
+        fire(scopes, from);
+    }
+
     /** Supplies the metrics published with each heartbeat. */
     public void metrics(Supplier<Map<String, Object>> supplier) {
         this.metrics = supplier == null ? Map::of : supplier;

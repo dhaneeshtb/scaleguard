@@ -323,7 +323,7 @@ public final class ConfigBackup {
     }
 
     /** The configuration as it was before the restore, kept in ~/.scaleguard/backups (the newest few). */
-    private static File saveSafetyCopy() throws Exception {
+    static File saveSafetyCopy() throws Exception {
         File dir = LicenceUtil.homeFile("backups");
         Files.createDirectories(dir.toPath());
         File f = new File(dir, "pre-restore-" + new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date()) + ".zip");

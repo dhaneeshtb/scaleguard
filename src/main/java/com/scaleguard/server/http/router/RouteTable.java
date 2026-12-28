@@ -66,6 +66,7 @@ public class RouteTable {
       if (f.getId() == null) f.setId(UUID.randomUUID().toString());
       HostGroup cur = current.get(f.getId());
       if (cur != null) {
+        if (!cur.isActive() && f.isActive()) cur.markBack();
         copyConfig(f, cur);
         merged.add(cur);
       } else {
@@ -95,7 +96,7 @@ public class RouteTable {
     for (java.lang.reflect.Field f : HostGroup.class.getDeclaredFields()) {
       int mod = f.getModifiers();
       if (java.lang.reflect.Modifier.isStatic(mod) || java.lang.reflect.Modifier.isFinal(mod)
-              || java.lang.reflect.Modifier.isTransient(mod) || f.getName().equals("isReachable")) continue;
+              || java.lang.reflect.Modifier.isTransient(mod)) continue;
       f.setAccessible(true);
       try {
         f.set(to, f.get(from));

@@ -2,7 +2,6 @@ package com.scaleguard.server.http.reverse;
 
 import com.scaleguard.server.http.router.HostGroup;
 import com.scaleguard.server.http.router.RouteTable;
-import com.scaleguard.server.http.router.TargetSystem;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.*;
@@ -30,9 +29,10 @@ public class TCPChannelFrontendHandler extends ChannelInboundHandlerAdapter {
 
         logger.debug("Inbound channel remote address: {}:{}", inboundChannel.remoteAddress(), remotePort);
 
-        TargetSystem ts = RouteTable.getInstance().findTarget(sourceId).getTargetSystem();
+        com.scaleguard.server.http.router.RouteTarget rt = RouteTable.getInstance().findTarget(sourceId);
+        if (inboundChannel.remoteAddress() instanceof java.net.InetSocketAddress a && a.getAddress() != null) rt.setClientIp(a.getAddress().getHostAddress());
 
-        HostGroup hc = ts.getHostGroup();
+        HostGroup hc = rt.pickHost(null);
         // Start the connection attempt.
         Bootstrap b = new Bootstrap();
         b.group(inboundChannel.eventLoop())

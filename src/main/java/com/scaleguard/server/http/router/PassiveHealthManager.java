@@ -152,6 +152,7 @@ public final class PassiveHealthManager {
         // A success after the ejection window has passed: the host has recovered, reset the back-off.
         if (p.ejections != 0 && !hg.isEjected()) {
             p.ejections = 0;
+            hg.backSince(p.ejectedUntilNanos);
             p.ejectedUntilNanos = 0;
             LOG.info("Backend {}:{} recovered after passive ejection", hg.getHost(), hg.getPort());
         }
@@ -195,6 +196,7 @@ public final class PassiveHealthManager {
     /** Brings a host back immediately (admin action, or when passive checking is switched off). */
     public void reset(HostGroup hg) {
         HostGroup.PassiveState p = hg.getPassive();
+        if (hg.isEjected()) hg.markBack();
         p.ejectedUntilNanos = 0;
         p.ejections = 0;
         p.consecutiveFailures.set(0);

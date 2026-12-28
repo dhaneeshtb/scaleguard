@@ -32,7 +32,7 @@ const loginOf = (d: any) => ({ ...LOGIN_DEFAULTS, ...(d?.loginGuard || {}) });
 const NUM_LOGIN = ["maxFailures", "windowMinutes", "banAfter", "banMinutes", "wafBanAfter"] as const;
 
 const NUMERIC_DEFAULTS = ["connectTimeoutMs", "readTimeoutSeconds", "retries", "maxConns", "maxFails", "failTimeoutSeconds",
-    "cbErrorPercent", "cbMinRequests", "cbWindowSeconds", "cbOpenSeconds", "lastGoodTtlSeconds", "healthIntervalSeconds"];
+    "cbErrorPercent", "cbMinRequests", "cbWindowSeconds", "cbOpenSeconds", "lastGoodTtlSeconds", "healthIntervalSeconds", "slowStartSeconds"];
 /** Loose IPv4/IPv6 address or CIDR check (the server validates precisely). */
 const isCidr = (x: string) => {
     const [ip, bits, extra] = x.split("/");
@@ -890,6 +890,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 });
                 out.tlsVerify = isTrue(out.tlsVerify);
                 out.tlsServerName = asText(out.tlsServerName).trim();
+                out.affinityKey = asText(out.affinityKey).trim() || "ip";
             }
             if (type === "hostgroups") {
                 out.priority = parseInt(asText(out.priority) || "0", 10) || 0;
@@ -954,6 +955,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
     const rlNum = draft.rateLimit === null || draft.rateLimit === undefined || draft.rateLimit === "" ? -1 : Number(draft.rateLimit);
     const rlMode: "default" | "custom" | "unlimited" = rlNum < 0 ? "default" : rlNum === 0 ? "unlimited" : "custom";
     const isHttp = scheme === "http" || scheme === "https";
+    const affinityMode = asText(draft.affinityKey).startsWith("header:") ? "header" : asText(draft.affinityKey) || "ip";
     const isSite = scheme === "site";   // a hosted site: like a function target, but without caching rules (the site sets its own)
     const isFn = scheme === "function" || isSite;   // no host group, upstream path, headers or connection settings
     const h2On = isOn(draft.http2);
@@ -1265,7 +1267,26 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                             <option value="LEAST_LOADED">Least loaded, by reported CPU and memory</option>
                             <option value="WEIGHTED">By server weight</option>
                             <option value="ACTIVE_STANDBY">Active / standby</option>
+                            <option value="SESSION_AFFINITY">Same server for the same visitor</option>
                         </SelectInput>
+                    </Field>
+                    {asText(draft.lbStrategy).toUpperCase() === "SESSION_AFFINITY" && (
+                        <Field label="Recognise a visitor by" htmlFor="f-affinity" span={2}
+                            hint={affinityMode === "cookie" ? <>ScaleGuard sets a cookie named <span className="font-mono">sg_affinity</span>. Best for apps that keep sign-ins in a server's memory.</>
+                                : affinityMode === "header" ? "Requests with the same value go to the same server. Requests without the header are shared evenly."
+                                : "Everyone behind one office or mobile network address goes to the same server."}>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                <SelectInput id="f-affinity" value={affinityMode} onChange={v => set("affinityKey", v === "header" ? "header:" : v)}>
+                                    <option value="ip">IP address (default)</option>
+                                    <option value="cookie">A cookie ScaleGuard sets</option>
+                                    <option value="header">A request header</option>
+                                </SelectInput>
+                                {affinityMode === "header" && <TextInput id="f-affinity-header" value={asText(draft.affinityKey).slice(7)} onChange={v => set("affinityKey", `header:${v.trim()}`)} placeholder="X-User-Id" mono />}
+                            </div>
+                        </Field>
+                    )}
+                    <Field label="Slow start" htmlFor="f-slow" hint="A new or recovered server gets its share of requests gradually over this time. Blank is off.">
+                        <OptionalNumber id="f-slow" value={draft.slowStartSeconds} onChange={v => set("slowStartSeconds", v)} placeholder="Off" unit="seconds" />
                     </Field>
                     <Field label="Connect timeout" htmlFor="f-cto" hint={<>Give up on a server that doesn't accept the connection.</>}>
                         <OptionalNumber id="f-cto" value={draft.connectTimeoutMs} onChange={v => set("connectTimeoutMs", v)} placeholder="5000 (default)" unit="ms" />

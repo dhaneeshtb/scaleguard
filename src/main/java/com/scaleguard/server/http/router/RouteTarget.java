@@ -43,6 +43,56 @@ public class RouteTarget {
         this.cacheTtl = cacheTtl;
     }
 
+    static final String COOKIE = "sg_affinity";
+    private String newCookie;
+
+    /** The server for this request, kept the same for one visitor on SESSION_AFFINITY targets. Not one of {@code failed}. */
+    public HostGroup pickHost(java.util.Set<HostGroup> failed) {
+        return targetSystem.getHostGroup(targetSystem.isSessionAffinity() ? affinityValue() : null, failed);
+    }
+
+    /** For a kept-alive client connection: true when this request belongs on another server than {@code current}. */
+    public boolean belongsElsewhere(HostGroup current) {
+        if (!targetSystem.isSessionAffinity() || current == null) return false;
+        String v = affinityValue();
+        // a request that gets a new cookie needs a connection of its own, whose first answer carries it
+        return newCookie != null || v != null && !BestHostSelector.staysOn(targetSystem, current, v);
+    }
+
+    private String affinityValue() {
+        String by = targetSystem.getAffinityKey();
+        if (by == null || by.isBlank() || "ip".equals(by)) return clientIp;
+        if (by.startsWith("header:")) return headers == null ? null : headers.get(by.substring(7));
+        String value = cookie(COOKIE);
+        if (value != null || lastGoodKey != null || shared) return value;   // a shared answer must not carry one visitor's cookie
+        if (newCookie == null) newCookie = java.util.UUID.randomUUID().toString();
+        return newCookie;
+    }
+
+    /** This request's answer is cached and given to other visitors too. */
+    private boolean shared;
+
+    public void setShared(boolean shared) {
+        this.shared = shared;
+    }
+
+    private String cookie(String name) {
+        if (headers == null) return null;
+        for (String h : headers.getAll("Cookie"))
+            for (String c : h.split(";")) {
+                int eq = c.indexOf('=');
+                if (eq > 0 && c.substring(0, eq).trim().equals(name) && eq < c.length() - 1) return c.substring(eq + 1).trim();
+            }
+        return null;
+    }
+
+    /** The Set-Cookie value for the first answer after ScaleGuard gave this visitor an id; null afterwards. It holds no secret. */
+    public String takeSetCookie(boolean tls) {
+        String v = newCookie;
+        newCookie = null;
+        return v == null ? null : COOKIE + "=" + v + "; Path=/; HttpOnly; SameSite=Lax" + (tls ? "; Secure" : "");
+    }
+
     private String uri;
 
     public String getUri() {

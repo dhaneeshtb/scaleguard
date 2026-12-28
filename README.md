@@ -156,6 +156,7 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 | | |
 |---|---|
 | **Layer-7 load balancing** | Round-robin, least-connections, weighted, session affinity (by IP address, cookie or header), active/standby (multi-cluster disaster recovery) and **least-loaded**: power-of-two-choices on the CPU, memory and JVM pause time that servers report ([setup](docs/LOAD_REPORTING.md)), with agents for Java and for every other language that need no code change. Slow start eases a returning server back in. Per target |
+| **Routes from Docker labels** | `docker run --label scaleguard.host=shop.example.com …` and the container has a route; more containers with the same label share the traffic, and the route goes when they stop. Opt-in per container, off by default, and routes made by hand are never touched. [Guide](docs/DOCKER.md) |
 | **Routing** | By host name, port, path prefix, header value or JWT claim |
 | **HTTP/2, HTTP/3 and gRPC** | ALPN `h2` on TLS, h2c on plain HTTP, and HTTP/3 over QUIC on every HTTPS port (advertised with `Alt-Svc`, same certificates, multi-core UDP listeners). Each can be switched per route, like nginx's per-server `http2` / `http3` / `grpc_pass`. gRPC unary, client-, server- and bidirectional streaming proxied message by message, trailers intact, over pooled HTTP/2 backend connections |
 | **WebSockets and TCP** | WebSocket proxying that completes the backend handshake before answering the client (so fast first frames and slow links such as tunnels work), relays frames with back-pressure and passes on the backend's refusals and sub-protocol; raw TCP routes |
@@ -430,6 +431,8 @@ WebSockets (for example a dev server's hot reload) work through it.
 - [x] **Java agent**: servers report CPU, memory and garbage collection pauses with no code change ([setup](docs/LOAD_REPORTING.md))
 - [x] **Load agent for every other language**, alerts for servers under pressure, and Java profiles recorded from the console ([setup](docs/LOAD_REPORTING.md))
 - [x] **Bot check on any route**: an invisible puzzle or a CAPTCHA ([guide](docs/BOT_CHECK.md))
+- [x] **Routes from Docker labels**: label a container with its host name and it is online ([guide](docs/DOCKER.md))
+- [x] Backlinks, and visitors by device, platform and browser
 - [x] **AI crawler control**: verified search engines never blocked, AI and SEO-tool crawlers allowed or refused per route, and what each platform takes against the visitors it sends ([guide](docs/BOT_CHECK.md#ai-crawlers))
 - [x] Server connections reused across HTTP/2 and HTTP/3 requests
 - [x] **Session affinity and slow start**: keep a visitor on one server; ease a returning server back in

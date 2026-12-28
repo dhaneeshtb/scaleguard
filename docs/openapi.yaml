@@ -417,6 +417,13 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantSettings' } } } }
         '400': { description: 'Refused; message says why' }
+  /docker:
+    get:
+      tags: [Routing]
+      summary: What Docker discovery found - routes made from container labels, and containers it skipped
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
   /assistant/code:
     post:
       tags: [Assistant]

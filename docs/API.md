@@ -59,6 +59,11 @@ Admin sign-in history, newest first. Query: `range` = `24h` | `7d` | `30d` (defa
 `reason` on a failure is `Wrong password`, `Unknown user name` or `Malformed sign-in request`. The place fields appear when GeoIP and analytics are on.
 Stored in the configuration database (shared by every node on Postgres; per node on SQLite) and kept `scaleguard.adminAuditDays` days (default 365).
 
+## Docker discovery
+
+`GET /docker` (token needed) says what [Docker discovery](DOCKER.md) found: `{"enabled", "checkedAt", "routes": [{"host", "path", "containers", "servers"}], "skipped", "error"?}`.
+Off unless ScaleGuard is started with `-Dscaleguard.docker=true`.
+
 ## AI assistant
 
 Answers questions about this gateway and proposes changes, including writing and changing [cloud functions](CLOUD_FUNCTIONS.md), using your own Claude, ChatGPT or Gemini key. The model can

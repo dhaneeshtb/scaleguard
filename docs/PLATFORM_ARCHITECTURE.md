@@ -107,11 +107,10 @@ Renewing by hand stops being practical, which is a reason to switch to a gateway
 | **Tail-based sampling** | Keep every slow or failed trace and a share of the rest | Medium |
 
 ### 5. Kubernetes and containers
-**Built:** Docker image, self-registration by API.
+**Built:** Docker image, self-registration by API, [routes from Docker labels](DOCKER.md).
 
 | Mechanism | How it works | Size |
 |---|---|---|
-| **Docker discovery** | Watch container events; labels such as `scaleguard.host=shop.example.com` become routes. Containers must opt in | Small |
 | **Gateway API controller** | Turn `Gateway`, `HTTPRoute` and `EndpointSlice` into snapshots; publish a [conformance report](https://gateway-api.sigs.k8s.io/guides/implementers-guide/) | Large |
 
 **Why now:** the community Ingress NGINX controller was [retired in March 2026](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/) and gets no more security fixes; the

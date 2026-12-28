@@ -51,6 +51,7 @@ public class RequestRoutingContexts {
         routesMap.put("alerts",new com.scaleguard.server.alerts.AlertsRoute());
         routesMap.put("assistant",new com.scaleguard.server.assistant.AssistantRoute());
         routesMap.put("botcheck",new com.scaleguard.server.security.BotCheck());
+        routesMap.put("docker", new com.scaleguard.server.discovery.DockerDiscovery());
         routesMap.put("insights",new com.scaleguard.server.assistant.InsightsRoute());
 
 

@@ -15,16 +15,16 @@
  */
 package com.scaleguard.server.http.client;
 
+import com.scaleguard.server.http.utils.NettyTransport;
 import com.scaleguard.server.http.router.HostGroup;
 import com.scaleguard.server.http.router.SourceSystem;
 import com.scaleguard.server.http.router.TargetSystem;
+import com.scaleguard.server.http.reverse.OutboundConnectionPool;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.EventLoopGroup;
-import io.netty.channel.nio.NioEventLoopGroup;
-import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.codec.http.*;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
@@ -36,17 +36,20 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-public final class Httplient {
+public final class HttpClient {
+    private static final Logger logger = LoggerFactory.getLogger(HttpClient.class);
 
     private final SourceSystem sourceSystem;
     private Bootstrap b;
-    private static Map<String,Httplient> sourceClientMap = new ConcurrentHashMap<>();
+    private static Map<String, HttpClient> sourceClientMap = new ConcurrentHashMap<>();
 
-    public static Httplient getClient(SourceSystem sourceSystem){
-        return sourceClientMap.computeIfAbsent(sourceSystem.getId(),(k)->new Httplient(sourceSystem));
+    public static HttpClient getClient(SourceSystem sourceSystem){
+        return sourceClientMap.computeIfAbsent(sourceSystem.getId(),(k)->new HttpClient(sourceSystem));
     }
-    private Httplient(SourceSystem sourceSystem){
+    private HttpClient(SourceSystem sourceSystem){
         this.sourceSystem=sourceSystem;
         bootstrap();
     }
@@ -62,13 +65,14 @@ public final class Httplient {
             } else {
                 sslCtx = null;
             }
-            EventLoopGroup group = new NioEventLoopGroup();
+            // Use the shared event-loop group — NOT a new group per client (was a thread leak)
+            EventLoopGroup group = OutboundConnectionPool.SHARED_WORKER;
             b = new Bootstrap();
             b.group(group)
-                    .channel(NioSocketChannel.class)
+                    .channel(NettyTransport.socketChannel())
                     .handler(new HttpClientInitializer(sslCtx));
         }catch (Exception e) {
-            e.printStackTrace();
+            logger.error("Failed to initialise HTTP client bootstrap", e);
         }
     }
 
@@ -79,7 +83,7 @@ public final class Httplient {
         Channel ch = b.connect(ts.getHost(),Integer.parseInt(ts.getPort())).sync().channel();
 
 
-        System.out.println(ch.id());
+        logger.debug("HTTP client channel id: {}", ch.id());
         // Prepare the HTTP request.
         ByteBuf bbuf = Unpooled.copiedBuffer(message, StandardCharsets.UTF_8);
 
@@ -89,7 +93,7 @@ public final class Httplient {
         request.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
         request.headers().set(HttpHeaderNames.ACCEPT_ENCODING, HttpHeaderValues.GZIP);
         request.headers().set(HttpHeaderNames.CONTENT_TYPE, HttpHeaderValues.APPLICATION_JSON);
-        request.headers().set(HttpHeaders.Names.CONTENT_LENGTH, bbuf.readableBytes());
+        request.headers().set(io.netty.handler.codec.http.HttpHeaderNames.CONTENT_LENGTH, bbuf.readableBytes());
 // Send the HTTP request.
         // Set some example cookies.
 //        request.headers().set(
@@ -106,7 +110,7 @@ public final class Httplient {
         ch.closeFuture().addListener(new GenericFutureListener<Future<? super Void>>() {
             @Override
             public void operationComplete(Future<? super Void> future) throws Exception {
-                System.out.println("Channel closed ....");
+                logger.debug("HTTP client channel closed");
             }
         });
     }

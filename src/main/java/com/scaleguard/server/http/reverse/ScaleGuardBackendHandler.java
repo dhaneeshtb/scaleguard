@@ -16,8 +16,10 @@
 package com.scaleguard.server.http.reverse;
 
 import com.scaleguard.server.http.cache.CacheManager;
-import com.scaleguard.server.http.cache.InMemoryCacheLooker;
+import com.scaleguard.server.http.cache.CacheManagers;
+import com.scaleguard.server.http.cache.CachedResource;
 import com.scaleguard.server.http.router.HostGroup;
+import com.scaleguard.server.http.router.PassiveHealthManager;
 import com.scaleguard.server.http.router.RouteLogger;
 import com.scaleguard.server.http.router.RouteTarget;
 import com.scaleguard.server.http.router.TargetSystem;
@@ -25,18 +27,51 @@ import io.netty.buffer.ByteBuf;
 import io.netty.channel.*;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpHeaderNames;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
+    private static final Logger logger = LoggerFactory.getLogger(ScaleGuardBackendHandler.class);
 
     private final Channel inboundChannel;
     private  TargetSystem cacheInfo;
     private String cacheKey;
-    private CacheManager cacheManager = InMemoryCacheLooker.getInstance();
+    private CacheManager cacheManager = CacheManagers.get();
 
     private RouteTarget rt;
+    private boolean timedOut;
+    private String tlsFailure;
+    /** The backend this connection goes to (fixed for the connection's lifetime). */
+    private final HostGroup host;
+
+    /** Streaming: a response whose head has been forwarded but whose last content hasn't arrived yet. */
+    private boolean midResponse;
+    /** Streaming: its analytics record, finished when the last content arrives. */
+    private com.scaleguard.server.analytics.AccessRecord streamRec;
+    private int streamStatus;
+    /** Streaming: a head was written in this read batch and needs a flush; a read was already requested. */
+    private boolean pendingFlush, readRequested;
+    /** Response-time stats for this connection's route and backend (fixed for its lifetime), looked up once. */
+    private RouteLogger.RouteStats stats;
+
+    private void logResponseTime() {
+        if (rt == null) return;
+        if (stats == null) stats = RouteLogger.stats(rt);
+        stats.addRT(System.currentTimeMillis() - rt.getStartTime());
+    }
+
+    /** Answers held for sync / strict mirrors; a backend close meanwhile closes the client only once they are written. */
+    private final java.util.concurrent.atomic.AtomicInteger held = new java.util.concurrent.atomic.AtomicInteger();
+    private volatile boolean closeWhenReleased;
+
+    private void released() {
+        if (held.decrementAndGet() == 0 && closeWhenReleased) ScaleGuardFrontendHandler.closeOnFlush(inboundChannel);
+    }
+
     public ScaleGuardBackendHandler(RouteTarget rt, Channel inboundChannel, String cacheKey) {
         this.inboundChannel = inboundChannel;
         this.rt=rt;
+        this.host = rt != null ? rt.getSelectedHost() : null;
         this.cacheKey=cacheKey;
 
     }
@@ -44,6 +79,7 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
         this.inboundChannel = inboundChannel;
         this.cacheInfo=cacheInfo;
         this.cacheKey=cacheKey;
+        this.host = null;
     }
 
     @Override
@@ -53,34 +89,56 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
 
     @Override
     public void channelRead(final ChannelHandlerContext ctx, Object msg) {
-        Object cachedObject;
-        int statusCode;
-
+        if (!(msg instanceof FullHttpResponse) && msg instanceof io.netty.handler.codec.http.HttpObject) {
+            stream(ctx, msg);   // no aggregator in the pipeline: forward head and body as they arrive
+            return;
+        }
         if(msg instanceof FullHttpResponse) {
             FullHttpResponse response= (FullHttpResponse) msg;
-            if (response.status().code() >= 300 && response.status().code() < 400) {
-                // Handle Redirect
-                String location = response.headers().get(HttpHeaderNames.LOCATION);
-                if (location != null) {
-                    if(rt!=null){
-                       String sfqdn =  rt.getSourceSystem().getScheme()+"://"+rt.getSourceSystem().getHost();
-                       int port = Integer.valueOf(rt.getSourceSystem().getPort());
-                       if(port!=80 && port!=443){
-                           sfqdn=sfqdn+":"+port;
-                       }
-                        HostGroup hg = rt.getTargetSystem().getHostGroup();
-                        if(hg!=null) {
-                            String tfqdn = hg.getScheme() + "://" + hg.getHost();
-                            int dport = Integer.valueOf(hg.getPort());
-                            if (dport != 80 &&  dport != 443) {
-                                tfqdn = tfqdn + ":" + dport;
-                            }
-                            String cLocation = location.replace(tfqdn, sfqdn);
-                            response.headers().set(HttpHeaderNames.LOCATION, cLocation);
-                            System.out.println("Redirecting to: " + location);
-                        }
-                    }
+            com.scaleguard.server.analytics.AccessRecord rec = onHead(ctx, response);
+            if (rt != null && rt.getLastGoodKey() != null) {
+                // serveLastGood: an upstream error is answered with the last good response for the same key
+                if (response.status().code() >= 500 && com.scaleguard.server.http.cache.LastGood.serve(inboundChannel, rt, "upstream-error", rec)) {
+                    response.release();
+                    ctx.channel().read();
+                    return;
                 }
+                com.scaleguard.server.http.cache.LastGood.save(rt, response);
+            }
+            if (com.scaleguard.server.analytics.TrafficMirror.waitsFor(rec)) {
+                // sync / strict mirrors: the client's answer waits until the backup has answered
+                int code = response.status().code();
+                held.incrementAndGet();
+                com.scaleguard.server.analytics.TrafficMirror.sendNow(rec, code).whenComplete((why, err) -> inboundChannel.eventLoop().execute(() -> {
+                    String failed = err != null ? err.toString() : why;
+                    if (failed != null) {
+                        response.release();
+                        rec.finish(502, com.scaleguard.server.analytics.AccessRecord.MIRROR_FAILED);
+                        sendError(io.netty.handler.codec.http.HttpResponseStatus.BAD_GATEWAY, "Backup system failed (strict mirror " + failed
+                                + "). The primary system handled the request.", java.util.Map.of("X-ScaleGuard-Mirror-Failed", failed));
+                        ctx.channel().read();
+                    } else {
+                        respond(ctx, msg, rec);
+                    }
+                    released();
+                }));
+                return;
+            }
+            respond(ctx, msg, rec);
+            return;
+        }
+        respond(ctx, msg, null);
+    }
+
+    /** Completes the record and sends the backend's message to the client (caching it when the route caches). */
+    private void respond(final ChannelHandlerContext ctx, Object msg, com.scaleguard.server.analytics.AccessRecord rec) {
+        Object cachedObject;
+        int statusCode;
+        if (msg instanceof FullHttpResponse response) {
+            if (rec != null) {
+                if (rec.capture != null) rec.capture.body(response.content());
+                rec.bytesOut = response.content().readableBytes();
+                rec.finish(response.status().code());
             }
         }
         if(cacheKey!=null){
@@ -104,11 +162,17 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
                 if (future.isSuccess()) {
                     ctx.channel().read();
                     if(cacheKey!=null && cachedObject!=null && statusCode>=200 && statusCode<300) {
-
-                        cacheManager.saveFresh(cacheInfo, cacheKey, cachedObject);
+                        // Use per-route TTL from the first matching CachedResource if available
+                        int ttl = 300;
+                        if (cacheInfo != null && cacheInfo.getCachedResources() != null
+                                && !cacheInfo.getCachedResources().isEmpty()) {
+                            ttl = cacheInfo.getCachedResources().get(0).getTtl();
+                        }
+                        cacheManager.saveFresh(cacheInfo, cacheKey, cachedObject, ttl);
                     }
-                    RouteLogger.log(rt);
+                    logResponseTime();
                 } else {
+                    logger.debug("Could not deliver the response to the client: {}", future.cause() == null ? "closed" : future.cause().toString());
                     future.channel().close();
                 }
             }
@@ -117,14 +181,205 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
 
     }
 
+
+    /** Per response head: passive health, analytics trace header, redirect rewriting. Returns the analytics record. */
+    private com.scaleguard.server.analytics.AccessRecord onHead(ChannelHandlerContext ctx, io.netty.handler.codec.http.HttpResponse response) {
+        PassiveHealthManager.getInstance().recordStatus(host, response.status().code());
+        com.scaleguard.server.http.router.CircuitBreaker cb = rt == null ? null : com.scaleguard.server.http.router.CircuitBreaker.of(rt.getTargetSystem());
+        if (cb != null) cb.record(response.status().code() < 500);
+        com.scaleguard.server.analytics.AccessRecord rec = com.scaleguard.server.analytics.AccessLog.nextResponse(ctx.channel());
+        com.scaleguard.server.security.LoginGuard.response(ctx.channel(), response.status().code());
+        if (rec != null && rec.capture != null) rec.capture.head(response);   // the backend's own headers, before ours
+        if (rec != null && rec.traceId != null && com.scaleguard.server.analytics.TraceContext.HEADERS) response.headers().set("X-Trace-Id", rec.traceId);
+        if (response.status().code() >= 300 && response.status().code() < 400) {
+            // Handle Redirect
+            String location = response.headers().get(HttpHeaderNames.LOCATION);
+            if (location != null) {
+                if(rt!=null){
+                   String sfqdn =  rt.getSourceSystem().getScheme()+"://"+rt.getSourceSystem().getHost();
+                   int port = Integer.valueOf(rt.getSourceSystem().getPort());
+                   if(port!=80 && port!=443){
+                       sfqdn=sfqdn+":"+port;
+                   }
+                    HostGroup hg = host != null ? host : rt.getTargetSystem().getHostGroup();
+                    if(hg!=null) {
+                        String tfqdn = hg.getScheme() + "://" + hg.getHost();
+                        int dport = Integer.valueOf(hg.getPort());
+                        if (dport != 80 &&  dport != 443) {
+                            tfqdn = tfqdn + ":" + dport;
+                        }
+                        String cLocation = location.replace(tfqdn, sfqdn);
+                        response.headers().set(HttpHeaderNames.LOCATION, cLocation);
+                        logger.debug("Redirecting to: {}", location);
+                    }
+                }
+            }
+        }
+        return rec;
+    }
+
+    /**
+     * Streaming relay (routes without response caching): the head and each body chunk go to the client as they arrive
+     * instead of being collected into one message first — less copying, and large bodies never sit in memory whole.
+     * Back-pressure is unchanged: the backend is read again only after the client accepted what was written.
+     */
+    private void stream(ChannelHandlerContext ctx, Object msg) {
+        if (msg instanceof io.netty.handler.codec.http.HttpResponse head) {
+            if (head.status().code() == 100) {           // 100 Continue: pass on, the real response follows
+                inboundChannel.write(msg);
+                pendingFlush = true;
+                return;
+            }
+            streamRec = onHead(ctx, head);
+            streamStatus = head.status().code();
+            midResponse = true;
+            inboundChannel.write(head);
+            pendingFlush = true;
+        }
+        if (msg instanceof io.netty.handler.codec.http.HttpContent content) {
+            if (streamRec != null) {
+                streamRec.bytesOut += content.content().readableBytes();
+                if (streamRec.capture != null) streamRec.capture.body(content.content());
+            }
+            if (content instanceof io.netty.handler.codec.http.LastHttpContent) {
+                midResponse = false;
+                com.scaleguard.server.analytics.AccessRecord rec = streamRec;
+                int status = streamStatus;
+                streamRec = null;
+                pendingFlush = false;
+                readRequested = true;
+                inboundChannel.writeAndFlush(content).addListener((ChannelFutureListener) f -> {
+                    if (f.isSuccess()) {
+                        if (rec != null) rec.finish(status);
+                        ctx.channel().read();
+                        logResponseTime();
+                    } else {
+                        logger.debug("Could not deliver the response to the client: {}", f.cause() == null ? "closed" : f.cause().toString());
+                        f.channel().close();
+                        ctx.close();
+                    }
+                });
+            } else {
+                // a body chunk: queue it; everything from this socket read is flushed together in channelReadComplete
+                inboundChannel.write(content);
+                pendingFlush = true;
+            }
+        }
+    }
+
+    @Override
+    public void channelReadComplete(ChannelHandlerContext ctx) {
+        boolean flushed = pendingFlush;
+        if (pendingFlush) {          // head and/or body chunks queued during this read: one flush for all of them
+            pendingFlush = false;
+            inboundChannel.flush();
+        }
+        if (midResponse && !readRequested) {   // still owe the rest of the response
+            if (!flushed || inboundChannel.isWritable()) {
+                ctx.read();
+            } else {
+                // the client is behind: read on once what we just queued has gone out (back-pressure)
+                // (an empty content object: HTTP/1.1 writes nothing for it, HTTP/2 and /3 an empty DATA frame)
+                inboundChannel.writeAndFlush(new io.netty.handler.codec.http.DefaultHttpContent(io.netty.buffer.Unpooled.EMPTY_BUFFER))
+                        .addListener((ChannelFutureListener) f -> { if (f.isSuccess()) ctx.read(); else ctx.close(); });
+            }
+        }
+        readRequested = false;
+        ctx.fireChannelReadComplete();
+    }
+
     @Override
     public void channelInactive(ChannelHandlerContext ctx) {
-        ScaleGuardFrontendHandler.closeOnFlush(inboundChannel);
+        ResponseTimeoutHandler rth = ctx.pipeline().get(ResponseTimeoutHandler.class);
+        boolean owed = !timedOut && rth != null && rth.outstanding() > 0 && inboundChannel.isActive();
+        if (owed && !midResponse) {
+            com.scaleguard.server.http.router.CircuitBreaker cb = rt == null ? null : com.scaleguard.server.http.router.CircuitBreaker.of(rt.getTargetSystem());
+            if (cb != null) cb.record(false);
+            if (rt != null && rt.getLastGoodKey() != null) {
+                com.scaleguard.server.analytics.AccessRecord rec = com.scaleguard.server.analytics.AccessLog.nextResponse(ctx.channel());
+                if (com.scaleguard.server.http.cache.LastGood.serve(inboundChannel, rt, "upstream-error", rec)) {
+                    com.scaleguard.server.analytics.AccessLog.failPending(ctx.channel(), 502, com.scaleguard.server.analytics.AccessRecord.ERROR);
+                    return;
+                }
+                if (rec != null) rec.finish(502, com.scaleguard.server.analytics.AccessRecord.ERROR);
+            }
+        }
+        // backend closed before answering: those requests failed
+        com.scaleguard.server.analytics.AccessLog.failPending(ctx.channel(), 502, com.scaleguard.server.analytics.AccessRecord.ERROR);
+        if (owed) {
+            // The backend went away (or its TLS handshake failed) before answering: tell the client with a 502
+            // instead of dropping its connection.
+            PassiveHealthManager.getInstance().recordFailure(host, tlsFailure != null ? "TLS handshake failed: " + tlsFailure : "connection closed before a response");
+            sendError(io.netty.handler.codec.http.HttpResponseStatus.BAD_GATEWAY, tlsFailure != null
+                    ? "TLS handshake with the upstream server failed: " + tlsFailure
+                    : "The upstream server closed the connection before responding");
+            return;
+        }
+        if (timedOut) return;   // after a 504 the client connection stays usable
+        // An HTTP/2 or HTTP/3 stream carries only this request and its codec ends it after the last body bytes (HTTP/3:
+        // a FIN once QUIC has really sent them). Closing it here reset the stream and dropped what QUIC hadn't sent yet,
+        // so big pages arrived cut off. Only a response broken off midway closes the client stream.
+        if (!midResponse && inboundChannel.parent() != null
+                && !(inboundChannel instanceof io.netty.channel.socket.SocketChannel)) return;
+        closeWhenReleased = true;
+        if (held.get() == 0) ScaleGuardFrontendHandler.closeOnFlush(inboundChannel);
+    }
+
+    /** proxy_read_timeout reached: answer 504 for the overdue request and drop this backend connection. */
+    @Override
+    public void userEventTriggered(ChannelHandlerContext ctx, Object evt) throws Exception {
+        if (evt instanceof io.netty.handler.ssl.SslHandshakeCompletionEvent hs && !hs.isSuccess()) {
+            Throwable c = hs.cause();
+            while (c != null && c.getCause() != null && c.getCause() != c) c = c.getCause();
+            tlsFailure = c == null ? "unknown error" : c.getMessage();
+        }
+        if (evt != ResponseTimeoutHandler.TIMEOUT) {
+            super.userEventTriggered(ctx, evt);
+            return;
+        }
+        timedOut = true;
+        PassiveHealthManager.getInstance().recordFailure(host, "response timeout");
+        com.scaleguard.server.http.router.CircuitBreaker cb = rt == null ? null : com.scaleguard.server.http.router.CircuitBreaker.of(rt.getTargetSystem());
+        if (cb != null) cb.record(false);
+        com.scaleguard.server.analytics.AccessRecord rec = com.scaleguard.server.analytics.AccessLog.nextResponse(ctx.channel());
+        if (!midResponse && com.scaleguard.server.http.cache.LastGood.serve(inboundChannel, rt, "upstream-error", rec)) {
+            ctx.close();
+            return;
+        }
+        if (rec != null) rec.finish(504, com.scaleguard.server.analytics.AccessRecord.TIMEOUT);
+        logger.debug("Backend {} didn't answer in time", host == null ? ctx.channel().remoteAddress() : host.getHost() + ":" + host.getPort());
+        sendError(io.netty.handler.codec.http.HttpResponseStatus.GATEWAY_TIMEOUT, "The upstream server didn't respond in time");
+        ctx.close();
+    }
+
+    private void sendError(io.netty.handler.codec.http.HttpResponseStatus status, String message) {
+        sendError(status, message, java.util.Map.of());
+    }
+
+    private void sendError(io.netty.handler.codec.http.HttpResponseStatus status, String message, java.util.Map<String, String> headers) {
+        if (!inboundChannel.isActive()) return;
+        if (midResponse) {
+            // part of the backend's response is already on its way to the client: an error response can't follow it,
+            // so end the client connection (the client sees a truncated response, as with nginx)
+            midResponse = false;
+            if (streamRec != null) { streamRec.finish(502, com.scaleguard.server.analytics.AccessRecord.ERROR); streamRec = null; }
+            ScaleGuardFrontendHandler.closeOnFlush(inboundChannel);
+            return;
+        }
+        io.netty.buffer.ByteBuf body = io.netty.buffer.Unpooled.copiedBuffer(
+                com.scaleguard.utils.JSON.toString(java.util.Map.of("message", message)), io.netty.util.CharsetUtil.UTF_8);
+        io.netty.handler.codec.http.FullHttpResponse r = new io.netty.handler.codec.http.DefaultFullHttpResponse(
+                io.netty.handler.codec.http.HttpVersion.HTTP_1_1, status, body);
+        r.headers().set(io.netty.handler.codec.http.HttpHeaderNames.CONTENT_TYPE, "application/json");
+        r.headers().set(io.netty.handler.codec.http.HttpHeaderNames.CONTENT_LENGTH, body.readableBytes());
+        headers.forEach((k, v) -> r.headers().set(k, v.replaceAll("[\\r\\n]", " ")));
+        inboundChannel.writeAndFlush(r);
     }
 
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-        cause.printStackTrace();
+        PassiveHealthManager.getInstance().recordFailure(host, "connection error: " + cause.getMessage());
+        logger.debug("Backend connection error: {}", cause.toString());
         ScaleGuardFrontendHandler.closeOnFlush(ctx.channel());
     }
 

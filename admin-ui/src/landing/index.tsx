@@ -1,22 +1,24 @@
 
 import { AnimatePresence, motion } from "framer-motion";
-import { gradient } from "./Gradient";
 import { useEffect } from "react";
 import React from "react";
-import { Link } from "@chakra-ui/react";
- 
 
 export default function Landing() {
   useEffect(() => {
-    gradient.initGradient("#gradient-canvas");
+    // the neuron scene is loaded on demand so three.js stays out of the admin bundle
+    let stop: (() => void) | undefined, gone = false;
+    const canvas = document.getElementById("gradient-canvas") as HTMLCanvasElement | null;
+    // the panel is hidden on phones (md breakpoint), so don't spend the GPU there
+    if (canvas && window.matchMedia("(min-width: 768px)").matches) import("./NeuralScene").then(m => { if (!gone) stop = m.startNeuralScene(canvas, { shiftX: 0.24 }); }).catch(() => {});
+    return () => { gone = true; stop?.(); };
   }, []);
 
   return (
     <AnimatePresence>
-      <div className="min-h-screen w-screen flex flex-col relative bg-[#F2F3F5] font-inter overflow-auto">
+      <div className="min-h-screen w-screen flex flex-col relative bg-slate-950 text-white font-inter overflow-auto">
         <svg
           style={{ filter: "contrast(125%) brightness(110%)" }}
-          className="fixed z-[1] w-full h-full opacity-[35%]"
+          className="fixed z-[1] w-full h-full opacity-[4%] pointer-events-none"
         >
           <filter id="noise">
             <feTurbulence
@@ -29,7 +31,7 @@ export default function Landing() {
           </filter>
           <rect width="100%" height="100%" filter="url(#noise)"></rect>
         </svg>
-        <main className="flex flex-col justify-center h-[90%] static w-screen overflow-hidden grid-rows-[1fr_repeat(3,auto)_1fr] z-[100] pt-[30px] pb-[320px] px-4 md:px-20 md:py-0">
+        <main className="relative z-[100] flex min-h-screen w-full flex-col justify-center overflow-hidden px-6 py-12 md:px-20 md:py-[clamp(24px,6vh,64px)]">
           {/* <motion.svg
             initial={{ opacity: 0, y: 40 }}
             animate={{ opacity: 1, y: 0 }}
@@ -57,10 +59,10 @@ export default function Landing() {
               duration: 0.95,
               ease: [0.165, 0.84, 0.44, 1],
             }}
-            className="block  row-start-2 mb-8 md:mb-6 text-[16vw] md:text-[50px] leading-[0.9] tracking-[-2px]"
+            className="block mb-6 md:mb-[clamp(14px,3vh,32px)] text-[32px] md:text-[40px] leading-none tracking-[-1px]"
             
           >
-            <div className="flex items-center"><img className="h-[100px]" src="/lb.svg"></img><p>Scaleguard</p></div>
+            <div className="flex items-center gap-3"><img className="h-[52px] md:h-[60px]" alt="" src={`${process.env.PUBLIC_URL}/lb.svg`}></img><p className="font-semibold text-white">Scaleguard</p></div>
           </motion.div>
 
           <motion.h1
@@ -71,12 +73,12 @@ export default function Landing() {
               duration: 0.95,
               ease: [0.165, 0.84, 0.44, 1],
             }}
-            className="relative md:ml-[-10px] md:mb-[37px] font-extrabold text-[16vw] md:text-[130px] font-inter text-[#1E2B3A] leading-[0.9] tracking-[-2px] z-[100]"
+            className="relative md:ml-[-6px] mb-6 md:mb-[clamp(16px,3.5vh,37px)] font-extrabold text-[13vw] md:text-[clamp(40px,min(6vw,8vh),112px)] md:max-w-[46vw] font-inter text-white leading-[0.9] tracking-[-2px] z-[100]"
           >
-            Scale your infrstructure  <br /> <span className="text-[#407BBF]">10X</span>
-            <span className="font-inter text-[#407BBF]">.</span>
+            Scale your infrastructure  <br /> <span className="text-[#22e9ff]">10X</span>
+            <span className="font-inter text-[#22e9ff]">.</span>
           </motion.h1>
-          <div className="flex gap-[15px] mt-8 md:mt-0 mb-10">
+          <div className="flex gap-[15px] mb-8 md:mb-[clamp(20px,4vh,40px)]">
             <motion.div
               initial={{ opacity: 0, y: 40 }}
               animate={{ opacity: 1, y: 0 }}
@@ -86,16 +88,10 @@ export default function Landing() {
                 ease: [0.075, 0.82, 0.965, 1],
               }}
             >
-              <Link
-                href="https://github.com/dhaneeshtb/scaleguard"
-                target="_blank"
-                color={"white"}
-                className="group rounded-full pl-[8px] min-w-[180px] pr-4 py-2 text-[13px] font-semibold transition-all flex items-center justify-center bg-[#1E2B3A] text-white hover:[linear-gradient(0deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)), #0D2247] no-underline flex gap-x-2  active:scale-95 scale-100 duration-75"
-                style={{
+              <a href="https://github.com/dhaneeshtb/scaleguard" target="_blank" className="group rounded-full pl-[8px] min-w-[180px] pr-4 py-2 text-[13px] font-semibold transition-all flex items-center justify-center bg-[#1E2B3A] text-white hover:[linear-gradient(0deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)), #0D2247] no-underline flex gap-x-2  active:scale-95 scale-100 duration-75" style={{
                   boxShadow:
                     "0px 1px 4px rgba(13, 34, 71, 0.17), inset 0px 0px 0px 1px #061530, inset 0px 0px 0px 2px rgba(255, 255, 255, 0.1)",
-                }}
-              >
+                }}>
                 <span className="w-5 h-5 rounded-full bg-[#407BBF] flex items-center justify-center">
                   <svg
                     className="w-[16px] h-[16px] text-white"
@@ -119,7 +115,7 @@ export default function Landing() {
                   </svg>
                 </span>
                 Star on Github
-              </Link>
+              </a>
             </motion.div>
             <motion.div
               initial={{ opacity: 0, y: 40 }}
@@ -130,14 +126,10 @@ export default function Landing() {
                 ease: [0.075, 0.82, 0.965, 1],
               }}
             >
-              <Link
-                href="/sign-in"
-                className="group rounded-full px-4 py-2 text-[13px] font-semibold transition-all flex items-center justify-center bg-[#f5f7f9] text-[#1E2B3A] no-underline active:scale-95 scale-100 duration-75"
-                style={{
+              <a href={`${process.env.PUBLIC_URL}/sign-in`} className="group rounded-full px-4 py-2 text-[13px] font-semibold transition-all flex items-center justify-center bg-white text-[#1E2B3A] no-underline active:scale-95 scale-100 duration-75" style={{
                   boxShadow: "0 1px 1px #0c192714, 0 1px 3px #0c192724",
-                }}
-              >
-                <span className="mr-2"> Try it out </span>
+                }}>
+                <span className="mr-2" style={{ color: "#1E2B3A" }}> Try it out </span>
                 <svg
                   className="w-5 h-5"
                   viewBox="0 0 24 24"
@@ -159,7 +151,7 @@ export default function Landing() {
                     strokeLinejoin="round"
                   />
                 </svg>
-              </Link>
+              </a>
             </motion.div>
           </div>
           <motion.div
@@ -170,36 +162,34 @@ export default function Landing() {
               duration: 0.95,
               ease: [0.165, 0.84, 0.44, 1],
             }}
-            className="grid grid-cols-2 justify-center z-20 mx-0 mb-0 mt-8 md:mt-0 md:mb-[35px] max-w-2xl gap-3"
+            className="grid grid-cols-2 justify-center z-20 mx-0 mb-0 mt-8 md:mt-0 max-w-2xl gap-3"
           >
 
-
-                  <div className="p-6  rounded-md shadow-md font-semibold text-[1em] text-[#1a2b3b] ">
-                    <h3 className="text-xl font-semibold mb-4 text-left" >Automatic Certificate Provisioning</h3>
-                    <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">Automated provisioning and management of SSL/TLS certificates for secure communication.</p>
+                  <div className="p-5 md:p-[clamp(14px,2.2vh,24px)] rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white ">
+                    <h3 className="text-lg font-semibold mb-2 text-left" >Automatic Certificate Provisioning</h3>
+                    <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Automated provisioning and management of SSL/TLS certificates for secure communication.</p>
                   </div>
 
-                  <div className="p-6 rounded-md shadow-md font-semibold text-[1em] text-[#1a2b3b]">
-                    <h3 className="text-xl font-semibold mb-4 text-left">Request Caching</h3>
-                    <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">Store frequently requested content at the load balancer level to improve response times and reduce load on backend servers.</p>
+                  <div className="p-5 md:p-[clamp(14px,2.2vh,24px)] rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
+                    <h3 className="text-lg font-semibold mb-2 text-left">Request Caching</h3>
+                    <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Store frequently requested content at the load balancer level to improve response times and reduce load on backend servers.</p>
                   </div>
 
-                  <div className="p-6 rounded-md shadow-md font-semibold text-[1em] text-[#1a2b3b]">
-                    <h3 className="text-xl font-semibold mb-4 text-left">Async API Support</h3>
-                    <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">Efficiently handle asynchronous communication patterns for real-time applications or services.</p>
+                  <div className="p-5 md:p-[clamp(14px,2.2vh,24px)] rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
+                    <h3 className="text-lg font-semibold mb-2 text-left">Async API Support</h3>
+                    <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Efficiently handle asynchronous communication patterns for real-time applications or services.</p>
                   </div>
 
-
-<div className="p-6 p-6 rounded-md shadow-md font-semibold text-[1em] text-[#1a2b3b]">
-                    <h2 className="text-xl font-semibold mb-4 text-md text-left ">High Scalability</h2>
-                    <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">Efficiently handle a large number of concurrent connections and scale horizontally as demand increases.</p>
+<div className="p-5 md:p-[clamp(14px,2.2vh,24px)] rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-md font-semibold text-[1em] text-white">
+                    <h2 className="text-lg font-semibold mb-2 text-md text-left ">High Scalability</h2>
+                    <p className="text-[14px] leading-[20px] text-slate-300 font-normal">Efficiently handle a large number of concurrent connections and scale horizontally as demand increases.</p>
                   </div>
 
             {/* <div className="w-1/2">
               <h2 className="flex items-center font-semibold text-[1em] text-[#1a2b3b]">
                 Platform
               </h2>
-              <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">
+              <p className="text-[14px] leading-[20px] text-slate-300 font-normal">
                 Full access to our platform, including all questions and
                 solutions.
               </p>
@@ -208,22 +198,19 @@ export default function Landing() {
               <h2 className="flex items-center font-semibold text-[1em] text-[#1a2b3b]">
                 Community
               </h2>
-              <p className="text-[14px] leading-[20px] text-[#1a2b3b] font-normal">
+              <p className="text-[14px] leading-[20px] text-slate-300 font-normal">
                 Join a community of like-minded individuals, and learn from each
                 other.
               </p>
             </div> */}
           </motion.div>
-
          
         </main>
 
         <div
-          className="fixed top-0 right-0 w-[80%] md:w-1/2 h-screen bg-[#1F2B3A]/20"
-          style={{
-            clipPath:
-              "polygon(100px 0,100% 0,calc(100% + 225px) 100%, 480px 100%)",
-          }}
+          aria-hidden
+          className="hidden md:block fixed inset-0 z-[60] pointer-events-none"
+          style={{ background: "linear-gradient(90deg, #020617 0%, rgba(2,6,23,0.85) 30%, rgba(2,6,23,0) 62%)" }}
         ></div>
 
         <motion.canvas
@@ -237,13 +224,9 @@ export default function Landing() {
             duration: 1,
             ease: [0.075, 0.82, 0.965, 1],
           }}
-          style={{
-            clipPath:
-              "polygon(100px 0,100% 0,calc(100% + 225px) 100%, 480px 100%)",
-          }}
           id="gradient-canvas"
           data-transition-in
-          className="z-50 fixed top-0 right-[-2px] w-[80%] md:w-1/2 h-screen bg-[#c3e4ff]"
+          className="hidden md:block z-50 fixed inset-0 w-screen h-screen bg-slate-950"
         ></motion.canvas>
         {/* <div className="h-[60px] bg-[#1D2B3A] fixed bottom-0 z-20 w-full flex flex-row items-center justify-evenly">
           <p className="text-white/80 text-base md:text-lg font-semibold md:leading-[60px] whitespace-nowrap flex flex-row">
@@ -610,7 +593,6 @@ export default function Landing() {
           </svg>
         </div> */}
       </div>
-
       
     </AnimatePresence>
   );

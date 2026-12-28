@@ -18,8 +18,11 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class QuickSystemMapper {
+    private static final Logger logger = LoggerFactory.getLogger(QuickSystemMapper.class);
 
     private static String getDigest(String original) throws NoSuchAlgorithmException {
         MessageDigest md = MessageDigest.getInstance("MD5");
@@ -72,9 +75,18 @@ public class QuickSystemMapper {
         public static JsonNode mapSystem(JsonNode node) throws MalformedURLException, NoSuchAlgorithmException {
         String sourceURL = node.get("sourceURL").asText();
         String systemName = node.has("name") ? node.get("name").asText() : getDigest(sourceURL);
-        boolean isTunnel = node.has("tunnel")? node.get("tunnel").asBoolean():false;
-        ArrayNode targets = (ArrayNode) node.get("targets");
+        boolean isTunnel = node.has("tunnel") && node.get("tunnel").asBoolean();
         String gid =systemName!=null?systemName: generateShortUUID();
+        if (node.hasNonNull("functionId")) {
+            com.scaleguard.server.functions.FunctionDef fn = com.scaleguard.server.functions.FunctionRuntime.get().find(node.get("functionId").asText());
+            if (fn == null) throw new IllegalArgumentException("function " + node.get("functionId").asText() + " not found");
+            return mapHosted("function", fn.id, fn.name, sourceURL, systemName, gid);
+        }
+        if (node.hasNonNull("siteId")) {
+            String siteId = node.get("siteId").asText();
+            return mapHosted("site", siteId, com.scaleguard.server.sites.SiteRoute.nameOf(siteId), sourceURL, systemName, gid);
+        }
+        ArrayNode targets = (ArrayNode) node.get("targets");
         String hostGroupId = "h-" + gid;
         String targetGroupId = "t-" + gid;
         String sourceGroupId = "s-" + gid;
@@ -85,6 +97,7 @@ public class QuickSystemMapper {
         }
 
         TargetSystem targetSystem = createTarget(hostGroups.get(0), targets.get(0).asText(), targetGroupId);
+        targetSystem.setName(systemName);   // named like its source, so editing it later doesn't look like a new target
         SourceSystem sourceSystem = createSource(sourceURL, targetSystem, sourceGroupId);
         sourceSystem.setTunnel(isTunnel);
         sourceSystem.setName(systemName);
@@ -110,6 +123,30 @@ public class QuickSystemMapper {
             throw new RuntimeException(e);
         }
         return outNode;
+    }
+
+    /** Quick mapping to a cloud function or a hosted site: just a source and a target with that scheme (no host group). */
+    private static JsonNode mapHosted(String scheme, String id, String name, String sourceURL, String systemName, String gid) throws MalformedURLException {
+        try {
+            if (!SourceSystemDB.getInstance().readItems("name", systemName).isEmpty()) throw new RuntimeException(systemName + " already exists");
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        TargetSystem target = new TargetSystem();
+        target.setName(scheme + ": " + name);
+        target.setGroupId("t-" + gid);
+        target.setScheme(scheme);
+        target.setHost(id);
+        SourceSystem source = createSource(sourceURL, target, "s-" + gid);
+        source.setName(systemName);
+        ConfigManager.update(target);
+        ConfigManager.update(source);
+        ObjectNode out = SystemManager.getMapper().createObjectNode();
+        out.set("targetSystem", SystemManager.getMapper().valueToTree(target));
+        out.set("sourceSystem", SystemManager.getMapper().valueToTree(source));
+        return out;
     }
 
     private static String generateShortUUID() {
@@ -166,12 +203,13 @@ public class QuickSystemMapper {
 
     public static void main(String[] args) {
         ObjectNode request = SystemManager.getMapper().createObjectNode();
-        request.put("sourceURL", "https://mycrm.app.unkloud.io");
+        request.put("sourceURL", "https://test.com");
         ArrayNode targets = SystemManager.getMapper().createArrayNode();
         targets.add("http://localhost:8099");
         request.put("targets", targets);
         try {
-            mapSystem(request);
+            logger.info("{}", request);
+            //mapSystem(request);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

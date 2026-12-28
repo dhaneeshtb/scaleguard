@@ -67,7 +67,7 @@ public class IKafkaConstants {
         try {
             Set<String> existingTopics = adminClient.listTopics().names().get();
             if (existingTopics.contains(topicName)) {
-                Map<String, TopicDescription> res = adminClient.describeTopics(Collections.singletonList(topicName)).all().get();
+                Map<String, TopicDescription> res = adminClient.describeTopics(Collections.singletonList(topicName)).allTopicNames().get();
                 if (res.get(topicName).partitions().size() < PARTITION_COUNT) {
                     updatePartitions(topicName);
                 } else {

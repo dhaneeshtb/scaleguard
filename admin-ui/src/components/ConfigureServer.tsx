@@ -1,62 +1,65 @@
-import { Button,Switch,Flex, IconButton, Modal, ModalBody, ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalOverlay, useDisclosure, FormLabel } from "@chakra-ui/react";
-import axios from "axios";
 import { useEffect, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
-import { FaCogs, FaPlusCircle, FaTrash, FaTrashAlt } from "react-icons/fa";
-import { deleteSource } from "./sourceupdate";
-import { hostname } from "os";
-import useSystemContext from "../contexts/SystemContext";
+import { FaExclamationCircle, FaSignOutAlt } from "react-icons/fa";
 import Loader from "../loaders/loader";
+import { Button, Modal, useDisclosure } from "./ui/kit";
 
 export function ConfigureServer({ onUpdate }) {
-  const { isOpen, onOpen, onClose } = useDisclosure()
-  const [saving, setSaving] = useState<boolean>(false);
-  const {auth,setAuthData} = useAuth() as  any;
+    const { isOpen, onOpen, onClose } = useDisclosure()
+    const [saving, setSaving] = useState<boolean>(false);
+    const { auth, setAuthData } = useAuth() as any;
 
-  useEffect(()=>{
-    onOpen();
+    useEffect(() => {
+        onOpen();
+        const interval = setInterval(() => { onUpdate(); }, 3000)
+        return () => { clearInterval(interval) }
+    }, [])
 
-   const interval= setInterval(()=>{
-
-      onUpdate();
-
-    },3000)
-
-    return ()=>{
-      clearInterval(interval)
+    const logout = () => {
+        localStorage.removeItem("authData")
+        setAuthData({ data: null })
+        window.location.reload();
     }
 
-  },[])
-  
+    return (
+        <>
+            <Modal isOpen={isOpen} onClose={onClose} dismissable={false}>
+                <div className="py-10 px-5">
+                    <div className="flex flex-col items-center text-center">
+                        {/* Warning Icon */}
+                        <div className="w-16 h-16 rounded-full bg-amber-500/10 flex items-center justify-center mb-4">
+                            <FaExclamationCircle className="text-amber-500 text-xl" />
+                        </div>
 
-  const logout=()=>{
+                        {/* Title */}
+                        <h3 className="text-base font-bold text-slate-800 dark:text-white mb-2">
+                            Host Unreachable
+                        </h3>
 
-    localStorage.removeItem("authData")
-    setAuthData({data:null})
-    window.location.reload();
+                        {/* Host info */}
+                        <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">
+                            Unable to reach the configured host
+                        </p>
+                        <p className="text-xs font-mono text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-3 py-2 rounded-lg mb-4 break-all max-w-xs">
+                            {auth.data?.host}
+                        </p>
 
-}
+                        {/* Loader */}
+                        <div className="mb-4">
+                            <Loader />
+                        </div>
 
-  return (
-    <>
+                        <p className="text-xs text-slate-400 dark:text-slate-500 mb-4">
+                            Attempting to reconnect automatically...
+                        </p>
 
-
-      <Modal isOpen={isOpen} onClose={onClose} closeOnOverlayClick={false} closeOnEsc={false}>
-        <ModalOverlay />
-        <ModalContent  className='dark:bg-black dark:text-white shadow-3xl'>
-          {/* {!load && <ModalCloseButton></ModalCloseButton>} */}
-          <ModalHeader>Host {auth.data?.host} Unreachable</ModalHeader>
-          <ModalBody className='dark:text-white flex flex-col gap-2'>
-            <label>Unable to reach the configured host. Logout and connect to diffrenet host or try refresh</label>
-            <Loader></Loader>
-
-            <Button onClick={logout} variant={"outline"} colorScheme="teal">Logout</Button>
-
-          </ModalBody>
-
-          
-        </ModalContent>
-      </Modal>
-    </>
-  )
+                        {/* Logout */}
+                        <Button onClick={logout} variant="outline" tone="red" size="sm" leftIcon={<FaSignOutAlt />} className="rounded-2xl px-4">
+                            Logout & Reconnect
+                        </Button>
+                    </div>
+                </div>
+            </Modal>
+        </>
+    )
 }

@@ -8,21 +8,73 @@
     <artifactId>scaleguard</artifactId>
     <version>1.0-SNAPSHOT</version>
   <properties>
-    <maven.compiler.source>11</maven.compiler.source>
-    <maven.compiler.target>11</maven.compiler.target>
+    <maven.compiler.source>25</maven.compiler.source>
+    <maven.compiler.target>25</maven.compiler.target>
+    <netty.version>4.2.22.Final</netty.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- the built admin UI (admin-ui/build.sh puts it here) goes into the jar; -Dui.dir=none builds without it -->
+    <ui.dir>${project.basedir}/adminui</ui.dir>
     <io.jsonwebtoken.jjwt.version>0.2</io.jsonwebtoken.jjwt.version>
-
+    <graalvm.version>0.10.2</graalvm.version>
   </properties>
 
 
 
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>dev.langchain4j</groupId>
+        <artifactId>langchain4j-bom</artifactId>
+        <version>1.25.0</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <!-- jjwt 0.2 pulls jackson-databind 2.4.2, which has dozens of known vulnerabilities: use a current Jackson everywhere -->
+      <dependency>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>2.22.4</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <!-- acme4j and kafka-clients ask for older versions with known vulnerabilities -->
+      <dependency>
+        <groupId>org.bitbucket.b_c</groupId>
+        <artifactId>jose4j</artifactId>
+        <version>0.9.6</version>
+      </dependency>
+      <dependency>
+        <groupId>org.xerial.snappy</groupId>
+        <artifactId>snappy-java</artifactId>
+        <version>1.1.10.9</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
+    <!-- AI assistant: one API for Claude, ChatGPT and Gemini, over the JDK HTTP client -->
+    <dependency>
+      <groupId>dev.langchain4j</groupId>
+      <artifactId>langchain4j-anthropic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>dev.langchain4j</groupId>
+      <artifactId>langchain4j-open-ai</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>dev.langchain4j</groupId>
+      <artifactId>langchain4j-google-ai-gemini</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>dev.langchain4j</groupId>
+      <artifactId>langchain4j-http-client-jdk</artifactId>
+    </dependency>
+
     <!-- https://mvnrepository.com/artifact/io.netty/netty-all -->
     <dependency>
       <groupId>io.netty</groupId>
       <artifactId>netty-all</artifactId>
-      <version>4.1.105.Final</version>
+      <version>${netty.version}</version>
     </dependency>
 
 
@@ -56,13 +108,19 @@
     <dependency>
       <groupId>ch.qos.logback</groupId>
       <artifactId>logback-core</artifactId>
-      <version>1.5.18</version>
+      <version>1.5.38</version>
     </dependency>
 
     <dependency>
       <groupId>ch.qos.logback</groupId>
       <artifactId>logback-classic</artifactId>
-      <version>1.4.12</version>
+      <version>1.5.38</version>
+    </dependency>
+
+    <dependency>
+      <groupId>org.codehaus.janino</groupId>
+      <artifactId>janino</artifactId>
+      <version>3.1.12</version>  <!-- Ensure Janino is included -->
     </dependency>
 
 
@@ -88,30 +146,129 @@
     <dependency>
       <groupId>org.bouncycastle</groupId>
       <artifactId>bcprov-jdk18on</artifactId>
-      <version>1.78</version>
+      <version>1.87</version>
     </dependency>
     <dependency>
       <groupId>org.bouncycastle</groupId>
       <artifactId>bcpkix-jdk18on</artifactId>
-      <version>1.78</version>
+      <version>1.87</version>
     </dependency>
 
     <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
-      <version>42.7.2</version>
+      <version>42.7.15</version>
     </dependency>
 
     <dependency>
       <groupId>io.github.willena</groupId>
       <artifactId>sqlite-jdbc</artifactId>
-      <version>3.40.1.0</version>
+      <version>3.53.4.0</version>
+    </dependency>
+
+    <dependency>
+      <groupId>org.duckdb</groupId>
+      <artifactId>duckdb_jdbc</artifactId>
+      <version>1.1.3</version>
+    </dependency>
+
+    <!--
+      Native transports — unlocks OS-level I/O optimisations:
+        * Linux:  Epoll + SO_REUSEPORT (one acceptor per CPU core, no accept-lock contention)
+        * macOS:  KQueue (replaces NIO selector with BSD kernel event queue)
+      Each JAR ships with the matching .so / .dylib as a classpath resource;
+      Netty extracts it to a tmp dir and loads it at startup.
+      classifier "linux-x86_64" / "osx-x86_64" are fat JARs that include the native lib.
+    -->
+    <!-- Native transports (Netty 4.2): io_uring + epoll on Linux (x86_64 and ARM64), kqueue on macOS (Intel and Apple Silicon).
+         ScaleGuard picks the fastest available at startup; see NettyTransport. Keep every Netty artifact on ${netty.version}. -->
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-transport-native-io_uring</artifactId>
+      <version>${netty.version}</version>
+      <classifier>linux-x86_64</classifier>
+    </dependency>
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-transport-native-io_uring</artifactId>
+      <version>${netty.version}</version>
+      <classifier>linux-aarch_64</classifier>
+    </dependency>
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-transport-native-epoll</artifactId>
+      <version>${netty.version}</version>
+      <classifier>linux-x86_64</classifier>
+    </dependency>
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-transport-native-epoll</artifactId>
+      <version>${netty.version}</version>
+      <classifier>linux-aarch_64</classifier>
+    </dependency>
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-transport-native-kqueue</artifactId>
+      <version>${netty.version}</version>
+      <classifier>osx-x86_64</classifier>
+    </dependency>
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-transport-native-kqueue</artifactId>
+      <version>${netty.version}</version>
+      <classifier>osx-aarch_64</classifier>
+    </dependency>
+
+    <!-- HTTP/3 over QUIC (Netty 4.2 codec + quiche/BoringSSL native library per OS/CPU). See Http3Listener. -->
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-codec-http3</artifactId>
+      <version>${netty.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-codec-native-quic</artifactId>
+      <version>${netty.version}</version>
+      <classifier>linux-x86_64</classifier>
+    </dependency>
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-codec-native-quic</artifactId>
+      <version>${netty.version}</version>
+      <classifier>linux-aarch_64</classifier>
+    </dependency>
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-codec-native-quic</artifactId>
+      <version>${netty.version}</version>
+      <classifier>osx-x86_64</classifier>
+    </dependency>
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-codec-native-quic</artifactId>
+      <version>${netty.version}</version>
+      <classifier>osx-aarch_64</classifier>
+    </dependency>
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-codec-native-quic</artifactId>
+      <version>${netty.version}</version>
+      <classifier>windows-x86_64</classifier>
     </dependency>
 
     <dependency>
       <groupId>org.apache.kafka</groupId>
       <artifactId>kafka-clients</artifactId>
-      <version>4.0.0</version>
+      <version>4.3.2</version>
+      <exclusions>
+        <!-- org.lz4 is unmaintained and has known vulnerabilities; the maintained fork below has the same classes -->
+        <exclusion><groupId>org.lz4</groupId><artifactId>lz4-java</artifactId></exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>at.yawk.lz4</groupId>
+      <artifactId>lz4-java</artifactId>
+      <version>1.16.0</version>
     </dependency>
 
     <dependency>
@@ -124,23 +281,50 @@
     <dependency>
       <groupId>org.apache.sshd</groupId>
       <artifactId>sshd-core</artifactId>
-      <version>2.11.0</version> <!-- Check for the latest version -->
+      <version>2.20.1</version>
+    </dependency>
+    <!-- https://mvnrepository.com/artifact/com.squareup.okhttp3/okhttp -->
+    <dependency>
+      <groupId>com.squareup.okhttp3</groupId>
+      <artifactId>okhttp</artifactId>
+      <version>4.12.0</version>
+    </dependency>
+    <!-- Cloud functions: sandboxed Groovy scripts (docs/CLOUD_FUNCTIONS.md) -->
+    <dependency>
+      <groupId>org.apache.groovy</groupId>
+      <artifactId>groovy</artifactId>
+      <version>4.0.27</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.groovy</groupId>
+      <artifactId>groovy-json</artifactId>
+      <version>4.0.27</version>
     </dependency>
 
 
   </dependencies>
 
   <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <resource><directory>${ui.dir}</directory><targetPath>adminui</targetPath></resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.5.1</version>
+        <version>3.13.0</version>
         <configuration>
-          <source>11</source>
-          <target>11</target>
+          <source>25</source>
+          <target>25</target>
+          <!-- Enforce no raw-thread new Thread() via custom warnings -->
+          <compilerArgs>
+            <arg>-Xlint:all</arg>
+          </compilerArgs>
         </configuration>
       </plugin>
+
+
 <!--      <plugin>-->
 <!--        <groupId>org.apache.maven.plugins</groupId>-->
 <!--        <artifactId>maven-pmd-plugin</artifactId>-->
@@ -156,7 +340,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>
-        <version>3.2.4</version>
+        <version>3.6.0</version>
         <configuration>
           <filters>
             <filter>
@@ -172,6 +356,10 @@
             <!-- add Main-Class to manifest file -->
             <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
               <mainClass>com.scaleguard.server.http.reverse.AppServer</mainClass>
+              <manifestEntries>
+                <!-- native libraries (Netty epoll/io_uring/QUIC, DuckDB, SQLite) and FFM thread pinning, without JDK warnings -->
+                <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+              </manifestEntries>
             </transformer>
             <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
               <resource>reference.conf</resource>
@@ -189,5 +377,75 @@
       </plugin>
     </plugins>
   </build>
+
+  <!-- Run native image build with: mvn -Pnative package -DskipTests -->
+  <!-- Or simply use: ./build-native.sh (no Maven plugin needed) -->
+  <profiles>
+    <profile>
+      <id>native</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.graalvm.buildtools</groupId>
+            <artifactId>native-maven-plugin</artifactId>
+            <version>${graalvm.version}</version>
+            <extensions>true</extensions>
+            <configuration>
+              <mainClass>com.scaleguard.server.http.reverse.AppServer</mainClass>
+              <imageName>scaleguard</imageName>
+              <buildArgs>
+                <!-- Defer entire ScaleGuard app: stops static blocks (Class.forName, RouteTable, DB) at build time -->
+                <buildArg>--initialize-at-run-time=com.scaleguard</buildArg>
+                <!-- Custom source files in non-com.scaleguard packages -->
+                <buildArg>--initialize-at-run-time=io.netty.handler.ssl.CertificateStore</buildArg>
+                <!-- Netty BouncyCastle ALPN: bcjsse not in classpath, defer to avoid Class.forName crash -->
+                <buildArg>--initialize-at-run-time=io.netty.handler.ssl.BouncyCastleAlpnSslUtils</buildArg>
+                <buildArg>--initialize-at-run-time=org.shredzone.acme4j</buildArg>
+                <!-- jose4j JWT library registers crypto providers at static init -->
+                <buildArg>--initialize-at-run-time=org.bitbucket.b_c.jose4j</buildArg>
+                <!-- Libraries with static initializers that do I/O or JCA registration -->
+                <!-- NOTE: ch.qos.logback and org.slf4j are intentionally NOT listed here -->
+                <!-- GraalVM reachability metadata controls logback init correctly -->
+                <!-- initialize-at-run-time=com.scaleguard already defers all Logger fields -->
+                <buildArg>--initialize-at-run-time=org.bouncycastle</buildArg>
+                <!-- Specific logback/slf4j classes GraalVM requires at build time -->
+                <!-- Do NOT use package-wide ch.qos.logback at build-time: cannot mix with class-level run-time overrides -->
+                <buildArg>--initialize-at-build-time=ch.qos.logback.core.CoreConstants</buildArg>
+                <buildArg>--initialize-at-build-time=ch.qos.logback.classic.Level</buildArg>
+                <buildArg>--initialize-at-build-time=ch.qos.logback.classic.Logger</buildArg>
+                <buildArg>--initialize-at-build-time=ch.qos.logback.core.status.InfoStatus</buildArg>
+                <buildArg>--initialize-at-build-time=ch.qos.logback.core.status.StatusBase</buildArg>
+                <buildArg>--initialize-at-build-time=ch.qos.logback.core.util.Loader</buildArg>
+                <buildArg>--initialize-at-build-time=ch.qos.logback.core.util.StatusPrinter</buildArg>
+                <buildArg>--initialize-at-build-time=ch.qos.logback.core.util.StatusPrinter2</buildArg>
+                <buildArg>--initialize-at-build-time=org.slf4j.LoggerFactory</buildArg>
+                <buildArg>--initialize-at-build-time=io.netty.util.internal.logging.LocationAwareSlf4JLogger</buildArg>
+                <buildArg>--initialize-at-build-time=io.netty.util.internal.logging.Slf4JLoggerFactory$NopInstanceHolder</buildArg>
+                <buildArg>--initialize-at-run-time=com.fasterxml.jackson</buildArg>
+                <buildArg>--initialize-at-run-time=org.sqlite</buildArg>
+                <buildArg>--initialize-at-run-time=org.duckdb</buildArg>
+                <buildArg>--initialize-at-run-time=org.postgresql</buildArg>
+                <buildArg>--initialize-at-run-time=java.sql.DriverManager</buildArg>
+                <buildArg>-H:ReflectionConfigurationFiles=${project.basedir}/native-config/reflect-config.json</buildArg>
+                <buildArg>-H:ResourceConfigurationFiles=${project.basedir}/native-config/resource-config.json</buildArg>
+                <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
+                <buildArg>--no-fallback</buildArg>
+                <buildArg>-J-Xmx6g</buildArg>
+              </buildArgs>
+            </configuration>
+            <executions>
+              <execution>
+                <id>build-native</id>
+                <goals>
+                  <goal>compile-no-fork</goal>
+                </goals>
+                <phase>package</phase>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 
 </project>

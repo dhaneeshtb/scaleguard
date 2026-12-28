@@ -1,15 +1,40 @@
-*.iml
-target
-target/*
-.idea
-.idea/*
-build
-*.yml
+# Build outputs
+target/
+build/
 dependency-reduced-pom.xml
-adminui/*
-admin-ui/node_modules/*
-admin-ui/build/*
-domains/*
-certs/*
-domain.key
-user.key
+
+# IDE
+*.iml
+.idea/
+
+# Admin UI
+adminui/
+admin-ui/node_modules/
+admin-ui/build/
+
+# Certificates and keys (sensitive)
+certs/
+domains/
+*.key
+
+# OS files
+.DS_Store
+*.swp
+*.swo
+
+# Runtime data
+*.log
+*.pid
+scaleguard.db
+.env
+
+dist/scaleguard.tar.gz
+
+dist/scaleguard.tar.gz.sha256
+
+# dev-tools/bench/docker-bench.sh work dir (Go binaries, compiled harness, configs)
+dev-tools/bench/run-docker/
+dist/
+
+# ./dev.sh keeps its settings and databases here
+.dev-home/

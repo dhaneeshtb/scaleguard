@@ -1,11 +1,15 @@
 package com.scaleguard.server.db;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 
 public class DNSEntriesDB extends DBManager<DNSEntry> {
 
+    private static final Logger LOG = LoggerFactory.getLogger(DNSEntriesDB.class);
     private boolean isInited = false;
 
     private DNSEntriesDB() {
@@ -29,36 +33,36 @@ public class DNSEntriesDB extends DBManager<DNSEntry> {
             return;
         }
         String sql = ConnectionUtil.isPostgres() ? "CREATE TABLE IF NOT EXISTS dns_entries (\n"
-                + "	id text PRIMARY KEY,\n"
-                + "	name text NOT NULL,\n"
-                + "	type text NOT NULL,\n"
-                + "	ttl bigint,\n"
-                + "	groupId text,\n"
-                + "	target text,\n"
-                + "	payload text,\n"
-                + "	uts bigint,\n"
-                + "	mts bigint\n"
+                + "\tid text PRIMARY KEY,\n"
+                + "\tname text NOT NULL,\n"
+                + "\ttype text NOT NULL,\n"
+                + "\tttl bigint,\n"
+                + "\tgroupId text,\n"
+                + "\ttarget text,\n"
+                + "\tpayload text,\n"
+                + "\tvalue text,\n"
+                + "\tuts bigint,\n"
+                + "\tmts bigint\n"
                 + ");" :
 
                 "CREATE TABLE IF NOT EXISTS dns_entries (\n"
-                        + "	id text PRIMARY KEY,\n"
-                        + "	name text NOT NULL,\n"
-                        + "	type text NOT NULL,\n"
-                        + "	ttl integer,\n"
-                        + "	groupId text,\n"
-                        + "	target text,\n"
-                        + "	payload text,\n"
-                        + "	value text,\n"
-                        + "	uts integer,\n"
-                        + "	mts integer\n"
+                        + "\tid text PRIMARY KEY,\n"
+                        + "\tname text NOT NULL,\n"
+                        + "\ttype text NOT NULL,\n"
+                        + "\tttl integer,\n"
+                        + "\tgroupId text,\n"
+                        + "\ttarget text,\n"
+                        + "\tpayload text,\n"
+                        + "\tvalue text,\n"
+                        + "\tuts integer,\n"
+                        + "\tmts integer\n"
                         + ");";
-        String indexs = "CREATE INDEX IF NOT EXISTS system_group_id_idx ON dns_entries (groupId);\n" +
-                "CREATE INDEX IF NOT EXISTS system_idx ON dns_entries (id);\n" +
-                "CREATE INDEX IF NOT EXISTS system_target_idx ON dns_entries (target);\n" +
-                "CREATE INDEX IF NOT EXISTS system_name_idx ON dns_entries (name);";
+        // Index names are global per database, so they must be unique to this table
+        // (the generic "system_*_idx" names are already used by other tables and were silently skipped).
+        String indexs = "CREATE INDEX IF NOT EXISTS dns_entries_name_idx ON dns_entries (name);";
 
 
-        try (Connection connection = ConnectionUtil.getConnection();Statement statement = connection.createStatement()) {
+        try (Connection connection = ConnectionUtil.getConnection(); Statement statement = connection.createStatement()) {
                 statement.setQueryTimeout(30);  // set timeout to 30 sec.
                 statement.executeUpdate(sql);
                 statement.executeUpdate(indexs);
@@ -66,8 +70,7 @@ public class DNSEntriesDB extends DBManager<DNSEntry> {
             isInited = true;
 
         } catch (SQLException e) {
-            e.printStackTrace();
-            System.out.println(e.getMessage());
+            LOG.error("Failed to initialise dns_entries table: {}", e.getMessage(), e);
         }
     }
 

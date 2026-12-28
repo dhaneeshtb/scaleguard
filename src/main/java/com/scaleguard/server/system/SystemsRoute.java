@@ -30,13 +30,21 @@ public class SystemsRoute implements RequestRoute {
         String action = tuples[tuples.length - 1];
         if ("systems".equalsIgnoreCase(action) && method.equalsIgnoreCase("get")) {
             return RequestRoutingResponse.succes(cm.systemProperties().toString());
+        } else if ("hoststatus".equalsIgnoreCase(action) && method.equalsIgnoreCase("get")) {
+            // the system hostname: does it resolve, point here, have a certificate (null when none is saved)
+            return RequestRoutingResponse.succes(mapper.writeValueAsString(SystemAdapter.status(false)));
         } else if (method.equalsIgnoreCase("post")) {
-            if ("configure".equalsIgnoreCase(action)) {
+            if ("recheck".equalsIgnoreCase(action)) {
+                return RequestRoutingResponse.succes(mapper.writeValueAsString(SystemAdapter.status(true)));
+            } else if ("configure".equalsIgnoreCase(action)) {
                 JsonNode node = mapper.readTree(body);
                 return RequestRoutingResponse.succes(mapper.writeValueAsString(SystemAdapter.configure(node,false)));
             } else {
-                List<SystemProperty> nodes = mapper.readValue(body, new TypeReference<SystemProperty>() {
-                });
+                // Accept a list of properties or a single one (previously read one and cast it to a List → ClassCastException).
+                JsonNode tree = mapper.readTree(body);
+                List<SystemProperty> nodes = tree != null && tree.isArray()
+                        ? mapper.convertValue(tree, new TypeReference<List<SystemProperty>>() {})
+                        : List.of(mapper.convertValue(tree, SystemProperty.class));
                 return RequestRoutingResponse.succes(mapper.valueToTree(cm.createProperty(nodes)).toString());
             }
         } else {

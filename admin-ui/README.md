@@ -1,46 +1,30 @@
-# Getting Started with Create React App
+# ScaleGuard admin UI
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+React 18 and TypeScript, built with Vite, Tailwind 3 and Chakra UI 2. The server serves the built files at `/adminui`.
 
-## Available Scripts
+## Develop
 
-In the project directory, you can run:
+Start a server from the repository root, then the UI with live reload:
 
-### `npm start`
+```bash
+./dev.sh                      # terminal 1: server on http://localhost:8080, prints the password
+cd admin-ui && npm ci && npm start   # terminal 2: UI on http://localhost:3000
+```
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+Sign in with `http://localhost:8080` as the host. To see your change inside the real server, stop it and run `./dev.sh --ui`.
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+`npm run build` type-checks as well, so run it before you open a pull request. `npm test` doesn't work yet:
+fixing it is a [starter task](../docs/STARTER_TASKS.md).
 
-### `npm test`
+## Where things are
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+| Path | What |
+|---|---|
+| `src/App.tsx` | Page routes |
+| `src/Layout.tsx` | Sidebar, top bar and command palette; add new pages to `navSections` |
+| `src/pages/`, `src/components/` | The pages |
+| `src/components/ui/controls.tsx` | Shared building blocks: use these before writing new ones |
+| `src/components/EntityEditor.tsx` | The editor for routes, targets and host groups |
+| `tailwind.config.js`, `src/index.css`, `src/theme.ts` | Colours, type sizes and spacing |
 
-### `npm run build`
-
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
-
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
-
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
+[CLAUDE.md](CLAUDE.md) lists the pitfalls that have cost time before.

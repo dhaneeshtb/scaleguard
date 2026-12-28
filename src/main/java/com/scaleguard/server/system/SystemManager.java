@@ -36,11 +36,56 @@ public class SystemManager {
             InetAddress addr = InetAddress.getByName(hostName);
             String host = addr.getHostAddress();
             LOGGER.info("hostname {} resolved address {}", hostName, host);
-            return readNetworks().contains(host);
+            return pointsHere(hostName, host);
         }catch (Exception e){
-            e.printStackTrace();
-            LOGGER.info("hostname failed to resolve {}", hostName);
+            LOGGER.error("Failed to resolve hostname '{}'", hostName, e);
             return false;
+        }
+    }
+
+    /** Public IPs proven to reach this server by {@link #reaches}: on cloud servers behind NAT no interface has them. */
+    private static final java.util.Set<String> REACHED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Tokens of probes in flight, answered at {@value #PROBE_PATH}token. */
+    private static final java.util.Set<String> PROBES = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public static final String PROBE_PATH = "/.well-known/scaleguard-probe/";
+
+    /**
+     * Whether {@code hostName}, resolving to {@code ip}, reaches this server: the IP is on one of its interfaces, or a
+     * request to http://hostName/ comes back here. The second covers servers behind NAT (Oracle Cloud, AWS, GCP, home
+     * routers), whose public IP is not on any interface; it is the same path Let's Encrypt's HTTP-01 check takes.
+     */
+    public static boolean pointsHere(String hostName, String ip) {
+        if (ip == null) return false;
+        if (readNetworks().contains(ip) || REACHED.contains(ip)) return true;
+        if (reaches(hostName)) {
+            REACHED.add(ip);
+            LOGGER.info("{} ({}) reaches this server over HTTP: treating {} as this server's public IP", hostName, ip, ip);
+            return true;
+        }
+        return false;
+    }
+
+    /** Answer for a probe request, or null when the token isn't one of ours. */
+    public static String probeAnswer(String token) {
+        return token != null && PROBES.contains(token) ? token : null;
+    }
+
+    static boolean reaches(String hostName) {
+        String token = java.util.UUID.randomUUID().toString();
+        PROBES.add(token);
+        try {
+            int port = Integer.parseInt(System.getProperty("port", "80"));
+            java.net.URI uri = java.net.URI.create("http://" + hostName + (port == 80 ? "" : ":" + port) + PROBE_PATH + token);
+            java.net.http.HttpClient c = java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(4))
+                    .followRedirects(java.net.http.HttpClient.Redirect.NEVER).build();
+            java.net.http.HttpResponse<String> r = c.send(java.net.http.HttpRequest.newBuilder(uri).timeout(java.time.Duration.ofSeconds(6)).GET().build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            return r.statusCode() == 200 && token.equals(r.body().trim());
+        } catch (Exception e) {
+            LOGGER.info("http://{}/ doesn't reach this server: {}", hostName, e.toString());
+            return false;
+        } finally {
+            PROBES.remove(token);
         }
     }
 
@@ -82,7 +127,7 @@ public class SystemManager {
             }
             return publicIps;
         } catch (Exception e) {
-            e.printStackTrace();
+            LOGGER.error("Failed to read network interfaces", e);
         }
         return List.of();
     }
@@ -97,7 +142,9 @@ public class SystemManager {
 
                 properties =   SystemPropertyDB.getInstance().readAll();
 
-      return   mapper.valueToTree(properties);
+      // the assistant's AI keys are encrypted, but still not for reading back
+      return   mapper.valueToTree(properties.stream()
+              .filter(p -> !com.scaleguard.server.assistant.AssistantSettings.PROPERTY.equals(p.getName())).collect(Collectors.toList()));
     }
 
     public static Map<String,SystemProperty> readPropertyMap() throws Exception {
@@ -107,9 +154,13 @@ public class SystemManager {
 
 
     public List<SystemProperty> createProperty(List<SystemProperty> property) throws Exception {
-        List<SystemProperty> properties =  property.stream().map(this::sanitize).collect(Collectors.toList());
-        List<SystemProperty> uproperties= properties.stream().filter(s->s.getId()!=null).collect(Collectors.toList());
-        List<SystemProperty> cproperties= properties.stream().filter(s->s.getId()==null).collect(Collectors.toList());
+        // Split new (no id) from existing BEFORE sanitize(), which assigns ids — otherwise new properties were
+        // sent to edit() and never created.
+        List<SystemProperty> uproperties= property.stream().filter(s->s.getId()!=null).collect(Collectors.toList());
+        List<SystemProperty> cproperties= property.stream().filter(s->s.getId()==null).collect(Collectors.toList());
+        if (cproperties.stream().anyMatch(s -> s.getName() == null || s.getName().isBlank())) {
+            throw new IllegalArgumentException("A system property needs a name.");
+        }
         SystemPropertyDB.getInstance().edit(uproperties.stream().map(this::sanitize).collect(Collectors.toList()));
         SystemPropertyDB.getInstance().create(cproperties.stream().map(this::sanitize).collect(Collectors.toList()));
         return property;

@@ -24,7 +24,10 @@ import static io.netty.handler.codec.http.HttpMethod.GET;
 import static io.netty.handler.codec.http.HttpResponseStatus.*;
 import static io.netty.handler.codec.http.HttpVersion.HTTP_1_0;
 import static io.netty.handler.codec.http.HttpVersion.HTTP_1_1;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 public class HttpStaticFileServerHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
+    private static final Logger logger = LoggerFactory.getLogger(HttpStaticFileServerHandler.class);
 
     public static final String HTTP_DATE_FORMAT = "EEE, dd MMM yyyy HH:mm:ss zzz";
     public static final String HTTP_DATE_GMT_TIMEZONE = "GMT";
@@ -60,7 +63,17 @@ public class HttpStaticFileServerHandler extends SimpleChannelInboundHandler<Ful
 
         File file = new File(path);
         if (file.isHidden() || !file.exists()) {
-            sendError(ctx, NOT_FOUND);
+            // no adminui/ folder next to the server: serve the copy built into the jar
+            byte[] embedded = embedded(defaulttHtml != null ? defaulttHtml : uri);
+            if (embedded == null) { sendError(ctx, NOT_FOUND); return; }
+            FullHttpResponse res = new DefaultFullHttpResponse(HTTP_1_1, OK, Unpooled.wrappedBuffer(embedded));
+            HttpUtil.setContentLength(res, embedded.length);
+            setContentTypeHeader(res, new File(path));
+            // hashed static/ files never change; index.html and the rest must be re-read after an update
+            res.headers().set(HttpHeaderNames.CACHE_CONTROL, uri.contains("/static/") ? "public, max-age=31536000, immutable" : "no-cache");
+            if (!keepAlive) res.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
+            ChannelFuture f = ctx.writeAndFlush(res);
+            if (!keepAlive) f.addListener(ChannelFutureListener.CLOSE);
             return;
         }
 
@@ -120,12 +133,20 @@ public class HttpStaticFileServerHandler extends SimpleChannelInboundHandler<Ful
         // Write the content.
         ChannelFuture sendFileFuture;
         ChannelFuture lastContentFuture;
-        if (ctx.pipeline().get(SslHandler.class) == null) {
+        // Zero-copy sendfile only on plain HTTP/1.1 sockets. TLS connections and HTTP/2 streams need the file as
+        // HTTP chunks, which requires a ChunkedWriteHandler (added on first use; previously missing, so static
+        // files over HTTPS never completed).
+        boolean zeroCopy = ctx.pipeline().get(SslHandler.class) == null
+                && !(ctx.channel() instanceof io.netty.handler.codec.http2.Http2StreamChannel);
+        if (!zeroCopy && ctx.pipeline().get(io.netty.handler.stream.ChunkedWriteHandler.class) == null) {
+            ctx.pipeline().addBefore(ctx.name(), "chunked-writer", new io.netty.handler.stream.ChunkedWriteHandler());
+        }
+        if (zeroCopy) {
             sendFileFuture =
                     ctx.write(new DefaultFileRegion(raf.getChannel(), 0, fileLength), ctx.newProgressivePromise());
             // Write the end marker.
             lastContentFuture = ctx.writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT);
-            System.out.println(path);
+            logger.debug("Serving static file: {}", path);
 
         } else {
             sendFileFuture =
@@ -139,15 +160,15 @@ public class HttpStaticFileServerHandler extends SimpleChannelInboundHandler<Ful
             @Override
             public void operationProgressed(ChannelProgressiveFuture future, long progress, long total) {
                 if (total < 0) { // total unknown
-                    System.err.println(future.channel() + " Transfer progress: " + progress );
+                    logger.debug("Transfer progress on channel {}: {}", future.channel(), progress);
                 } else {
-                    System.err.println(future.channel() + " Transfer progress: " + progress + " / " + total);
+                    logger.debug("Transfer progress on channel {}: {} / {}", future.channel(), progress, total);
                 }
             }
 
             @Override
             public void operationComplete(ChannelProgressiveFuture future) {
-                System.err.println(future.channel() + " Transfer complete.");
+                logger.debug("Transfer complete on channel {}", future.channel());
 
             }
         });
@@ -161,10 +182,27 @@ public class HttpStaticFileServerHandler extends SimpleChannelInboundHandler<Ful
 
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-        cause.printStackTrace();
+        logger.error("Exception in static file server handler", cause);
         if (ctx.channel().isActive()) {
             sendError(ctx, INTERNAL_SERVER_ERROR);
         }
+    }
+
+    private static final java.util.concurrent.ConcurrentHashMap<String, byte[]> EMBEDDED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final byte[] MISSING = new byte[0];
+
+    /** The admin UI file built into the jar (under adminui/), or null. Only adminui/ paths, never "..". */
+    static byte[] embedded(String uriOrPath) {
+        String p = uriOrPath.split("[?#]", 2)[0];
+        try { p = URLDecoder.decode(p, "UTF-8"); } catch (Exception e) { return null; }
+        p = p.replaceFirst("^/+", "");
+        if (!p.startsWith("adminui/") || p.contains("..") || p.contains("\\")) return null;
+        byte[] b = EMBEDDED.computeIfAbsent(p, k -> {
+            try (java.io.InputStream in = HttpStaticFileServerHandler.class.getClassLoader().getResourceAsStream(k)) {
+                return in == null ? MISSING : in.readAllBytes();
+            } catch (java.io.IOException e) { return MISSING; }
+        });
+        return b.length == 0 ? null : b;
     }
 
     private static final Pattern INSECURE_URI = Pattern.compile(".*[<>&\"].*");
@@ -343,11 +381,30 @@ public class HttpStaticFileServerHandler extends SimpleChannelInboundHandler<Ful
      * @param file
      *            file to extract content type
      */
-    private static void setContentTypeHeader(HttpResponse response, File file) {
-        MimetypesFileTypeMap mimeTypesMap = new MimetypesFileTypeMap();
-        mimeTypesMap.addMimeTypes("application/javascript js");
-        mimeTypesMap.addMimeTypes("text/css css");
+    /** Types the admin UI ships; anything else falls back to the JDK's map. (SVGs used to go out as
+     *  application/octet-stream, which browsers refuse to render in an img tag.) */
+    private static final java.util.Map<String, String> MIME = java.util.Map.ofEntries(
+            java.util.Map.entry("html", "text/html; charset=UTF-8"),
+            java.util.Map.entry("js", "application/javascript; charset=UTF-8"),
+            java.util.Map.entry("css", "text/css; charset=UTF-8"),
+            java.util.Map.entry("json", "application/json"),
+            java.util.Map.entry("map", "application/json"),
+            java.util.Map.entry("svg", "image/svg+xml"),
+            java.util.Map.entry("png", "image/png"),
+            java.util.Map.entry("jpg", "image/jpeg"),
+            java.util.Map.entry("jpeg", "image/jpeg"),
+            java.util.Map.entry("gif", "image/gif"),
+            java.util.Map.entry("webp", "image/webp"),
+            java.util.Map.entry("ico", "image/x-icon"),
+            java.util.Map.entry("woff", "font/woff"),
+            java.util.Map.entry("woff2", "font/woff2"),
+            java.util.Map.entry("txt", "text/plain; charset=UTF-8"));
+    private static final MimetypesFileTypeMap FALLBACK = new MimetypesFileTypeMap();
 
-        response.headers().set(HttpHeaderNames.CONTENT_TYPE, mimeTypesMap.getContentType(file.getPath()));
+    private static void setContentTypeHeader(HttpResponse response, File file) {
+        String name = file.getName();
+        int dot = name.lastIndexOf('.');
+        String type = dot < 0 ? null : MIME.get(name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT));
+        response.headers().set(HttpHeaderNames.CONTENT_TYPE, type != null ? type : FALLBACK.getContentType(file.getPath()));
     }
 }

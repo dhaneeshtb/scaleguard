@@ -1,86 +1,196 @@
-import { Button, IconButton, Link } from '@chakra-ui/react';
+import { Link as RouterLink } from 'react-router-dom';
 import axios from 'axios';
-import React, { useEffect, useState } from 'react';
-import { FaArrowCircleDown, FaArrowCircleUp, FaEdit, FaPlusCircle } from "react-icons/fa";
+import React, { useEffect, useState, useMemo } from 'react';
+import { FaArrowCircleUp, FaArrowCircleDown, FaEdit, FaNetworkWired, FaPlusCircle, FaProjectDiagram, FaSearch, FaServer } from "react-icons/fa";
 import { useAuth } from '../contexts/AuthContext';
 import DeleteSystem from './DeleteSystem';
+import InlineTopology from './Topology';
+import { Badge, IconButton, Tooltip } from "./ui/kit";
 
-export default function HostGroups() {
+interface HostGroup {
+    id: string;
+    host: string;
+    port: string;
+    groupId: string;
+    type: string;
+    active: boolean;
+    reachable: boolean;
+    loadFactor: number;
+    scheme?: string;
+    health?: string;
+    weight?: number;
+}
 
-    const [systems,setSystems] = useState<any>([]);
+export default function HostGroups({ initialData, targets: initialTargets, sources: initialSources }: { initialData?: any[]; targets?: any[]; sources?: any[] }) {
+    const [systems, setSystems] = useState<HostGroup[]>(initialData || []);
+    const [search, setSearch] = useState('');
+    const [expandedFlow, setExpandedFlow] = useState<string | null>(null);
+    const { auth } = useAuth() as any;
 
+    const onLoad = () => {
+        axios.get(auth.data.host + "/config/hostgroups?scaleguard=true", {
+            headers: { Authorization: auth.data.token }
+        }).then(r => setSystems(r.data.hostgroups))
+            .catch(err => console.error("Failed to load host groups:", err));
+    };
 
-    const {auth} =useAuth() as any;
+    useEffect(() => { if (!initialData) onLoad(); }, []);
 
-    const onLoad=()=>{
-      axios.get(auth.data.host +"/config/hostgroups?scaleguard=true",{headers:{
-        Authorization:auth.data.token
-    }}).then(r=>setSystems(r.data.hostgroups))
-    }
+    const grouped = useMemo(() => {
+        const q = search.toLowerCase().trim();
+        const map = new Map<string, HostGroup[]>();
+        (systems || []).forEach((hg: HostGroup) => {
+            const key = hg.groupId || 'ungrouped';
+            // If searching, include if group name or host:port matches
+            if (q && !key.toLowerCase().includes(q) && !`${hg.host}:${hg.port}`.toLowerCase().includes(q)) return;
+            if (!map.has(key)) map.set(key, []);
+            map.get(key)!.push(hg);
+        });
+        return new Map(Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0])));
+    }, [systems, search]);
 
-    useEffect(()=>{
-      onLoad();
+    const totalHosts = systems.length;
+    const reachableCount = systems.filter((s: HostGroup) => s.reachable).length;
 
-    },[])
-  return (
-    <div className="flex flex-col dark:bg-slate-900 ">
-        <div className='flex gap-2 justify-end px-[20px]'>
-  <Link href='/managehost/hostgroups/new' >
+    return (
+        <div>
+            {/* Header */}
+            <div className='flex items-center justify-between mb-4'>
+                <div className="flex items-center gap-4">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {grouped.size} {grouped.size === 1 ? 'group' : 'groups'} · {totalHosts} {totalHosts === 1 ? 'instance' : 'instances'}
+                    </span>
+                    {totalHosts > 0 && (
+                        <div className="flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span className="text-2xs text-emerald-500 font-medium">{reachableCount}/{totalHosts} reachable</span>
+                        </div>
+                    )}
+                </div>
+                <div className="flex items-center gap-1">
+                    <div className="relative">
+                        <FaSearch className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-2xs" />
+                        <input
+                            type="text"
+                            placeholder="Search groups or hosts..."
+                            value={search}
+                            onChange={e => setSearch(e.target.value)}
+                            className="pl-6 pr-2 py-1 text-xs rounded-lg border border-slate-200/50 dark:border-slate-600/50 bg-white/60 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-teal-500/40 w-48 transition-all"
+                        />
+                    </div>
+                    <RouterLink to='/managehost/hostgroups/new'>
+                        <IconButton aria-label='Add Host Group' icon={<FaPlusCircle />} tone="teal" size="xs" variant="ghost" title="Add Host Group" />
+                    </RouterLink>
+                </div>
+            </div>
 
-    <Button leftIcon={<FaPlusCircle></FaPlusCircle>} variant={"outline"} colorScheme='teal' size={"xs"}>HostGroups</Button>
-  </Link>
+            {/* Group Cards Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {Array.from(grouped.entries()).map(([groupId, instances]) => {
+                    const up = instances.filter(h => h.reachable).length;
+                    const allOk = up === instances.length;
+                    const noneOk = up === 0;
+                    const statusColor = allOk ? 'emerald' : noneOk ? 'red' : 'amber';
 
+                    return (
+                        <div key={groupId}
+                            className="rounded-xl border border-slate-200/30 dark:border-slate-700/30 bg-white/50 dark:bg-slate-800/40 overflow-hidden">
 
-</div>
-      <div className="overflow-x-auto sm:-mx-6 lg:-mx-8">
-        <div className="inline-block min-w-full py-2 sm:px-6 lg:px-8">
-          <div className="overflow-hidden">
-            <table className="min-w-full text-left text-sm font-light dark:text-white">
-              <thead className="border-b font-medium dark:border-neutral-500">
-                <tr>
-                  <th scope="col" className="px-6 py-4 ">ID</th>
-                  <th scope="col" className="px-6 py-4">Group ID</th>
-                  <th scope="col" className="px-6 py-4 ">Host</th>
-                  <th scope="col" className="px-6 py-4">Type</th>
-                  <th scope="col" className="px-6 py-4">Status</th>
-                  <th scope="col" className="px-6 py-4">Network Status</th>
-
-                  <th scope="col" className="px-6 py-4">Load Factor</th>
-                  <th scope="col" className="px-6 py-4">Action</th>
-
-                </tr>
-              </thead>
-              <tbody>
-                
-                {
-                  systems &&  systems.map((system:any)=>{
-                        return <tr
-                        className="border-b transition duration-300 ease-in-out hover:bg-neutral-100 dark:border-neutral-500 dark:hover:bg-neutral-600">
-                        <td className="whitespace-nowrap px-6 py-4 font-medium">{system.id}</td>
-                        <td className="whitespace-nowrap px-6 py-4">{system.groupId}</td>
-                        <td className="whitespace-nowrap px-6 py-4">{system.host+":"+system.port}</td>
-                        <td className="whitespace-nowrap px-6 py-4">{system.type}</td>
-                        <td className="whitespace-nowrap px-6 py-4">{system.active+""}</td>
-                        <td className="whitespace-nowrap px-6 py-4 flex items-center gap-2"><span>{system.reachable+""}</span> {system.reachable?<FaArrowCircleUp color='green'></FaArrowCircleUp>:<FaArrowCircleDown color='red'></FaArrowCircleDown>} </td>
-
-                        <td className="whitespace-nowrap px-6 py-4">{system.loadFactor}</td>
-                        <td className="whitespace-nowrap px-6 py-4">
-                          
-                          <div className='flex gap-2'>
-                                <DeleteSystem source={"hostgroups"} id={system.id} onUpdate={onLoad}></DeleteSystem>
-                                <Link href={`/managehost/hostgroups/${system.id}`}><IconButton colorScheme='white' aria-label='' icon={<FaEdit></FaEdit>}  variant={"outline"} size={"xs"}></IconButton></Link> 
+                            {/* Card Header */}
+                            <div className={`flex items-center justify-between px-4 py-2 border-b border-slate-100/40 dark:border-slate-700/30 bg-gradient-to-r ${
+                                allOk ? 'from-emerald-500/5 to-teal-500/5' 
+                                : noneOk ? 'from-red-500/5 to-orange-500/5' 
+                                : 'from-amber-500/5 to-yellow-500/5'
+                            }`}>
+                                <div className="flex items-center gap-2">
+                                    <FaServer className={`text-${statusColor}-500 text-xs`} />
+                                    <span className="font-semibold text-sm text-slate-800 dark:text-white">{groupId}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <Badge tone={allOk ? 'green' : noneOk ? 'red' : 'yellow'} className="px-2 py-0 rounded-full">
+                                        {up}/{instances.length} up
+                                    </Badge>
+                                    <Tooltip label="Route Flow">
+                                        <IconButton aria-label='Route flow' icon={<FaProjectDiagram />} variant={expandedFlow === groupId ? 'solid' : 'ghost'} size="xs" tone="teal" onClick={() => setExpandedFlow(expandedFlow === groupId ? null : groupId)} />
+                                    </Tooltip>
+                                </div>
                             </div>
-                          </td>
-                      </tr>
-                    })
-                }
 
-                
-              </tbody>
-            </table>
-          </div>
+                            {/* Instance List */}
+                            <div className="px-2 py-2 space-y-1">
+                                {instances.map((s: HostGroup) => (
+                                    <div key={s.id}
+                                        className={`flex items-center justify-between px-3 py-2 rounded-lg transition-colors group ${
+                                            s.reachable
+                                                ? 'bg-slate-50/60 dark:bg-slate-700/20 hover:bg-slate-100/80 dark:hover:bg-slate-700/40'
+                                                : 'bg-red-50/40 dark:bg-red-900/10 hover:bg-red-50/70 dark:hover:bg-red-900/20'
+                                        }`}>
+                                        {/* Left: status + host */}
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            {s.reachable
+                                                ? <FaArrowCircleUp className="text-emerald-500 text-xs flex-shrink-0" />
+                                                : <FaArrowCircleDown className="text-red-400 text-xs flex-shrink-0" />
+                                            }
+                                            <div className="min-w-0">
+                                                <span className="font-mono text-xs font-medium text-slate-700 dark:text-slate-200 truncate block">
+                                                    {s.host}:{s.port}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        {/* Right: badges + actions */}
+                                        <div className="flex items-center gap-2 flex-shrink-0 ml-2">
+                                            {s.type && (
+                                                <Badge tone={s.type?.toLowerCase() === 'active' ? 'blue' : 'orange'} className="px-1.5 rounded-full capitalize">
+                                                    {s.type}
+                                                </Badge>
+                                            )}
+                                            {(s.weight ?? 1) > 1 && (
+                                                <Tooltip label={`Weight: ${s.weight}`}>
+                                                    <Badge tone="purple" className="px-1.5 rounded-full">
+                                                        w{s.weight}
+                                                    </Badge>
+                                                </Tooltip>
+                                            )}
+                                            <div className='flex opacity-0 group-hover:opacity-100 transition-opacity'>
+                                                <RouterLink to={`/managehost/hostgroups/${s.id}`}>
+                                                    <Tooltip label="Edit">
+                                                        <IconButton aria-label='Edit' icon={<FaEdit />} variant="ghost" size="xs" tone="blue" className="!min-w-[1.25rem] !h-5" />
+                                                    </Tooltip>
+                                                </RouterLink>
+                                                <DeleteSystem source={"hostgroups"} id={s.id} onUpdate={onLoad} />
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {/* Inline Topology */}
+                            {expandedFlow === groupId && (
+                                <div className="px-2 pb-2">
+                                    <InlineTopology
+                                        context={{ type: 'hostgroup', groupId }}
+                                        sources={initialSources || []}
+                                        targets={initialTargets || []}
+                                        hostGroups={systems}
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+
+            {/* Empty State */}
+            {(!systems || systems.length === 0) && (
+                <div className="rounded-xl border border-dashed border-slate-300/40 dark:border-slate-600/40 text-center py-10">
+                    <FaNetworkWired className="mx-auto text-xl text-slate-300 dark:text-slate-600 mb-2" />
+                    <p className="text-sm text-slate-400 mb-1">No host groups yet</p>
+                    <RouterLink to='/managehost/hostgroups/new'>
+                        <span className="text-sm text-teal-500 hover:text-teal-400 hover:underline cursor-pointer font-medium">+ Add your first host group</span>
+                    </RouterLink>
+                </div>
+            )}
         </div>
-      </div>
-    </div>
-  );
+    );
 }

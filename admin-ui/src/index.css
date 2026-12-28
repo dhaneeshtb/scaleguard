@@ -1,14 +1,217 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --sg-bg: #f5f5f5;
+  --sg-surface: rgba(255, 255, 255, 0.80);
+  --sg-border: rgba(0, 0, 0, 0.08);
+  --sg-text: #111111;
+  --sg-muted: #6b6b6b;
+  --sg-accent: #0ea5a4;
+  --sg-aurora-1: rgba(45, 212, 191, 0.10);
+  --sg-aurora-2: rgba(45, 212, 191, 0.06);
+  --sg-aurora-3: rgba(34, 211, 238, 0.07);
+  --sg-grid: rgba(0, 0, 0, 0.04);
+  color-scheme: light;
+}
+
+.dark {
+  --sg-bg: #0a0a0a;
+  --sg-surface: rgba(20, 20, 20, 0.80);
+  --sg-border: rgba(255, 255, 255, 0.08);
+  --sg-text: #f2f2f2;
+  --sg-muted: #9a9a9a;
+  --sg-accent: #2dd4bf;
+  --sg-aurora-1: rgba(45, 212, 191, 0.07);
+  --sg-aurora-2: rgba(45, 212, 191, 0.04);
+  --sg-aurora-3: rgba(34, 211, 238, 0.05);
+  --sg-grid: rgba(255, 255, 255, 0.03);
+  color-scheme: dark;
+}
+
+html, body {
+  background: var(--sg-bg) !important;
+}
+
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  color: var(--sg-text);
 }
 
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+code, kbd, pre, .font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-feature-settings: 'zero', 'ss02';
 }
 
+::selection { background: rgba(45, 212, 191, 0.35); }
+
+/* Scrollbars */
+* { scrollbar-width: thin; scrollbar-color: rgba(140, 151, 178, 0.35) transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: rgba(140, 151, 178, 0.28); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+*::-webkit-scrollbar-thumb:hover { background-color: rgba(140, 151, 178, 0.5); }
+
+/* Ambient backdrop: subtle teal glow only — no violet/indigo aurora */
+.sg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(48rem 32rem at 90% -5%, var(--sg-aurora-1), transparent 65%),
+    radial-gradient(36rem 28rem at 5%  -10%, var(--sg-aurora-2), transparent 65%),
+    radial-gradient(30rem 22rem at 50% 110%, var(--sg-aurora-3), transparent 60%);
+}
+.sg-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--sg-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--sg-grid) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
+}
+
+/* Signed-in console: every rem-based size (spacing, controls, icons) shrinks; font sizes have a px floor in the themes. */
+html.sg-compact { font-size: 14px; }
+/* 12px rem = a 3px spacing step, so padding always lands on whole pixels */
+@media (min-width: 768px) { html.sg-compact { font-size: 12px; } }
+html.sg-compact .leading-relaxed { line-height: 1.45; }
+html.sg-compact .sg-card { border-radius: 10px; }
+/* one table style for every page */
+html.sg-compact main th { padding-top: 6px; padding-bottom: 6px; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+html.sg-compact main td { padding-top: 6px; padding-bottom: 6px; }
+html.sg-compact main .max-w-6xl { max-width: none; } /* every page uses the full width */
+
+@layer components {
+  .sg-card {
+    @apply relative rounded-2xl border border-slate-200/70 bg-white/80 backdrop-blur-xl
+           dark:border-white/[0.06] dark:bg-[#161616]/90;
+    box-shadow: 0 1px 0 0 rgba(255,255,255,.6) inset, 0 12px 32px -20px rgba(0,0,0,.18);
+  }
+  .dark .sg-card {
+    box-shadow: 0 1px 0 0 rgba(255,255,255,.03) inset, 0 24px 48px -28px rgba(0,0,0,.9);
+  }
+  .sg-eyebrow {
+    @apply text-2xs font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400;
+  }
+  .sg-gradient-text {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-teal-300 via-cyan-300 to-teal-200;
+  }
+  .sg-kbd {
+    @apply inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-md text-[10px] font-medium
+           border border-slate-300/70 bg-slate-100 text-slate-500
+           dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-400;
+  }
+}
+
+/* Buttons, badges, switches and messages (components/ui/kit.tsx). A tone is a palette; each part picks its shades from it. */
+.sg-tone-teal { --c50: 230 255 250; --c100: 178 245 234; --c200: 129 230 217; --c300: 79 209 197; --c400: 56 178 172; --c500: 49 151 149; --c600: 44 122 123; --c700: 40 94 97; --c800: 35 78 82; }
+.sg-tone-green { --c50: 240 255 244; --c100: 198 246 213; --c200: 154 230 180; --c300: 104 211 145; --c400: 72 187 120; --c500: 56 161 105; --c600: 47 133 90; --c700: 39 103 73; --c800: 34 84 61; }
+.sg-tone-red { --c50: 255 245 245; --c100: 254 215 215; --c200: 254 178 178; --c300: 252 129 129; --c400: 245 101 101; --c500: 229 62 62; --c600: 197 48 48; --c700: 155 44 44; --c800: 130 39 39; }
+.sg-tone-blue { --c50: 235 248 255; --c100: 190 227 248; --c200: 144 205 244; --c300: 99 179 237; --c400: 66 153 225; --c500: 49 130 206; --c600: 43 108 176; --c700: 44 82 130; --c800: 42 67 101; }
+.sg-tone-orange { --c50: 255 250 240; --c100: 254 235 200; --c200: 251 211 141; --c300: 246 173 85; --c400: 237 137 54; --c500: 221 107 32; --c600: 192 86 33; --c700: 156 66 33; --c800: 123 52 30; }
+.sg-tone-purple { --c50: 250 245 255; --c100: 233 216 253; --c200: 214 188 250; --c300: 183 148 244; --c400: 159 122 234; --c500: 128 90 213; --c600: 107 70 193; --c700: 85 60 154; --c800: 68 51 122; }
+.sg-tone-yellow { --c50: 255 255 240; --c100: 254 252 191; --c200: 250 240 137; --c300: 246 224 94; --c400: 236 201 75; --c500: 214 158 46; --c600: 183 121 31; --c700: 151 90 22; --c800: 116 66 16; }
+
+@layer base {
+  :where(*, ::before, ::after) { overflow-wrap: break-word; }
+  /* `:root` and `.dark`, so they win over the second copy of Tailwind's base in App.css and still lose to a border utility */
+  :root *, :root ::before, :root ::after { border-color: #e5e5e5; }
+  .dark *, .dark ::before, .dark ::after { border-color: rgba(255, 255, 255, 0.16); }
+  html { text-rendering: optimizeLegibility; touch-action: manipulation; -webkit-font-smoothing: antialiased; }
+  body { position: relative; min-height: 100%; }
+  textarea { resize: vertical; }
+  input[type="number"] { -moz-appearance: textfield; }
+  input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+}
+
+@layer components {
+  .sg-btn {
+    @apply relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-lg align-middle
+           transition-colors duration-200 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#4299e1]/60
+           disabled:cursor-not-allowed disabled:opacity-40;
+    font-weight: 600; letter-spacing: -0.005em; line-height: 1.2;
+  }
+  .sg-btn-md { @apply h-10 min-w-[2.5rem] px-4; font-size: max(1rem, 14px); }
+  .sg-btn-sm { @apply h-8 min-w-[2rem] px-3; font-size: max(0.875rem, 13px); }
+  .sg-btn-xs { @apply h-6 min-w-[1.5rem] px-2; height: 24px; min-width: 24px; font-size: max(0.75rem, 12px); }
+  .sg-btn-icon { padding: 0; }
+  .sg-badge { @apply inline-block whitespace-nowrap rounded-full px-2 align-middle text-[11px] font-bold uppercase; line-height: inherit; }
+}
+
+/* .sg-btn.sg-solid: App.css repeats Tailwind's base, whose [type=button] rule would clear a single class's background */
+.sg-btn.sg-solid { color: #fff; background: rgb(var(--c500)); }
+.sg-btn.sg-solid:hover:not(:disabled) { background: rgb(var(--c600)); }
+.sg-btn.sg-solid:active:not(:disabled) { background: rgb(var(--c700)); }
+.dark .sg-btn.sg-solid { color: #1a1a1a; background: rgb(var(--c200)); }
+.dark .sg-btn.sg-solid:hover:not(:disabled) { background: rgb(var(--c300)); }
+.dark .sg-btn.sg-solid:active:not(:disabled) { background: rgb(var(--c400)); }
+.sg-outline, .sg-ghost { color: rgb(var(--c600)); }
+.sg-outline { border: 1px solid currentColor; }
+.sg-outline:hover:not(:disabled), .sg-ghost:hover:not(:disabled) { background: rgb(var(--c50)); }
+.sg-outline:active:not(:disabled), .sg-ghost:active:not(:disabled) { background: rgb(var(--c100)); }
+.dark .sg-outline, .dark .sg-ghost { color: rgb(var(--c200)); }
+.dark .sg-outline:hover:not(:disabled), .dark .sg-ghost:hover:not(:disabled) { background: rgb(var(--c200) / 0.12); }
+.dark .sg-outline:active:not(:disabled), .dark .sg-ghost:active:not(:disabled) { background: rgb(var(--c200) / 0.24); }
+
+/* gray has its own shades */
+.sg-btn.sg-tone-gray, .sg-btn.sg-solid.sg-tone-gray { color: #1a1a1a; }
+.dark .sg-btn.sg-tone-gray, .dark .sg-btn.sg-solid.sg-tone-gray { color: rgba(255, 255, 255, 0.92); }
+.sg-outline.sg-tone-gray { border-color: #e5e5e5; }
+.dark .sg-outline.sg-tone-gray { border-color: rgba(255, 255, 255, 0.16); }
+.sg-btn.sg-solid.sg-tone-gray, .sg-btn.sg-tone-gray:hover:not(:disabled) { background: #f2f2f2; }
+.dark .sg-btn.sg-solid.sg-tone-gray, .dark .sg-btn.sg-tone-gray:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+.sg-btn.sg-solid.sg-tone-gray:hover:not(:disabled), .sg-btn.sg-tone-gray:active:not(:disabled) { background: #e5e5e5; }
+.dark .sg-btn.sg-solid.sg-tone-gray:hover:not(:disabled), .dark .sg-btn.sg-tone-gray:active:not(:disabled) { background: rgba(255, 255, 255, 0.16); }
+
+.sg-badge { color: rgb(var(--c800)); background: rgb(var(--c100)); }
+.dark .sg-badge { color: rgb(var(--c200)); background: rgb(var(--c200) / 0.16); }
+.sg-badge.sg-tone-gray { color: #1a1a1a; background: #f2f2f2; }
+.dark .sg-badge.sg-tone-gray { color: #e5e5e5; background: rgba(229, 229, 229, 0.16); }
+
+.sg-switch {
+  --w: 1.875rem; --h: 1rem;
+  appearance: none; position: relative; flex-shrink: 0; box-sizing: content-box; width: var(--w); height: var(--h); margin: 0; padding: 0.125rem;
+  border-radius: 9999px; background: #c8c8c8; cursor: pointer; transition: background-color 0.15s;
+}
+.sg-switch-sm { --w: 1.375rem; --h: 0.75rem; }
+.sg-switch::before { content: ''; display: block; width: var(--h); height: var(--h); border-radius: inherit; background: #fff; transition: transform 0.2s; }
+.sg-switch:checked { background: #319795; }
+.sg-switch:checked::before { transform: translateX(calc(var(--w) - var(--h))); }
+.dark .sg-switch { background: rgba(255, 255, 255, 0.24); }
+.dark .sg-switch:checked { background: #81E6D9; }
+.sg-switch:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.6); }
+.sg-switch:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.sg-toast { color: #fff; background: rgb(var(--c500)); }
+.dark .sg-toast { color: #111; background: rgb(var(--c200)); }
+
+/* Gradient hairline border used on hero surfaces */
+.sg-ring-gradient { position: relative; }
+.sg-ring-gradient::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, rgba(45,212,191,.55), rgba(129,140,248,.15) 40%, rgba(167,139,250,.45));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Animated flow lines in the traffic map */
+@keyframes sg-dash { to { stroke-dashoffset: -24; } }
+.sg-flow { stroke-dasharray: 4 8; animation: sg-dash 1.2s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-flow, .animate-spin-slow, .animate-pulse-ring, .animate-float { animation: none !important; }
+}

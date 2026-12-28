@@ -60,7 +60,7 @@ public class AcmeFileUtils {
     public static synchronized AcmeContext getContext() throws IOException, AcmeException {
         if(context==null) {
             AcmeContext context = new AcmeContext();
-            context.setAccount(findOrRegisterAccount(new Session("acme://letsencrypt.org"), loadKeyPair()));
+            context.setAccount(findOrRegisterAccount(AcmeUtils.session(), loadKeyPair()));
             context.setDomainKeyPair(loadOrCreateDomainKeyPair());
             AcmeFileUtils.context=context;
             //migrate();
@@ -216,6 +216,7 @@ public class AcmeFileUtils {
     }
     public static void saveCertificate(String hashKey,Order order,AcmeContext context){
         validateHashKey(hashKey);
+        String issued = AcmeUtils.download(order);
         String certificatePath = CERTS_PATH+File.separator+hashKey;
         File f = new File(certificatePath);
         if(!f.exists())
@@ -227,7 +228,7 @@ public class AcmeFileUtils {
             throw new GenericServerProcessingException(e);
         }
         try (FileWriter fw = new FileWriter(certificatePath+"/server.crt")) {
-            order.getCertificate().writeCertificate(fw);
+            fw.write(issued);
         } catch (IOException e) {
             throw new GenericServerProcessingException(e);
         }

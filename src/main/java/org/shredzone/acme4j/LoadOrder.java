@@ -55,6 +55,11 @@ public class LoadOrder {
         }
     }
 
+    /** Always a new order, saved over the one under {@code id}, which stays as it was when the authority refuses. */
+    public JsonNode replaceOrder(Collection<String> domains, String id) throws AcmeException {
+        return AcmeUtils.saveOrder(context.getAccount().newOrder().domains(domains).create(), id);
+    }
+
     public JsonNode loadOrderStatus(String domainHashKey) throws AcmeException, IOException {
         Order order = loadOrder(domainHashKey);
         if (order != null) {

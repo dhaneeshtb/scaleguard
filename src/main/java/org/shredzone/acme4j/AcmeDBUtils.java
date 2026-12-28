@@ -45,7 +45,7 @@ public class AcmeDBUtils {
     public static synchronized AcmeContext getContext() throws IOException, AcmeException {
         if(context==null) {
             AcmeContext context = new AcmeContext();
-            context.setAccount(findOrRegisterAccount(new Session("acme://letsencrypt.org"), CertificateStoreUtils.loadOrCreateUserKeyPair()));
+            context.setAccount(findOrRegisterAccount(AcmeUtils.session(), CertificateStoreUtils.loadOrCreateUserKeyPair()));
             context.setDomainKeyPair(CertificateStoreUtils.loadOrCreateDomainKeyPair());
             AcmeDBUtils.context=context;
         }

@@ -48,11 +48,11 @@ public class CertificateManagerTest {
             }
 
             if(order.getStatus().equals(Status.READY)) {
-                order.execute(cm.context.getDomainKeyPair());
+                order.execute(AcmeUtils.getContext().getDomainKeyPair());
             }
 
             if(order.getStatus().equals(Status.VALID)){
-                AcmeUtils.saveCertificate(id,order,cm.context);
+                AcmeUtils.saveCertificate(id,order,AcmeUtils.getContext());
             }
 
 

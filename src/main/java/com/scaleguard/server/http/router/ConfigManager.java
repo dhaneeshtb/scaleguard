@@ -240,10 +240,7 @@ public class ConfigManager {
             }
             if (isCertificateOrdered) {
                 SourceSystemDB.getInstance().edit(toDBModel(ss));
-                // FIX #1: Do NOT call verifyOrder() here immediately after renewCertificate().
-                // The ACME challenge cannot be satisfied before the new order has been saved
-                // and the challenge token is registered. The background CertificateRenewalWatcher
-                // will detect the pending/ready status and call verifyOrder() on the next cycle.
+                // verified in the background: CertificateJobs.verify after a renewal, else the renewal watcher's minute check
                 logger.info("Certificate renewal ordered for {} — background verifier will complete verification",
                         ss.getHost());
             } else {

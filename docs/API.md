@@ -737,12 +737,18 @@ The SSH server uses the JDK's own crypto, so tunnels work on Oracle JDK and Graa
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/certificates` | All certificates and orders |
+| `GET` | `/certificates` | All certificates and orders. `problem` says why the last verification failed |
 | `POST` | `/certificates` | Order: `{"domainNames": ["example.com", "*.example.com"], "challengeType": "http" \| "dns"}` |
 | `GET`/`POST` | `/certificates/{id}/verify` | Complete the challenge. Returns `{"status": "..."}` |
-| `POST` | `/certificates/{id}/renew` | Renew now |
+| `POST` | `/certificates/{id}/renew` | Orders a new certificate and verifies it in the background. The current one stays in use until the new one is issued |
 | `GET` | `/certificates/{id}/download` | Certificate and key material |
 | `DELETE` | `/certificates/{id}` | Delete |
+
+Certificates are renewed about 30 days before they expire and verified without anyone's help. If a renewal fails, ScaleGuard
+tries again every 12 hours and the old certificate stays in use. A wildcard name (`*.example.com`) can only be verified through DNS, with a new TXT
+record each time: add the record that the console shows under Challenge Info, and ScaleGuard finishes by itself within a minute of seeing it.
+
+`-Dscaleguard.acme.directory=https://acme-staging-v02.api.letsencrypt.org/directory` uses another ACME authority than Let's Encrypt, for tests or an internal one.
 
 ## App security: OAuth 2.0
 

@@ -15,7 +15,6 @@ import org.slf4j.LoggerFactory;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Background daemon that periodically checks SSL/TLS certificate expiry dates
@@ -163,10 +162,6 @@ public class CertificateRenewalWatcher {
         LOG.debug("Checking pending certificates for auto-verification...");
         int pending = 0;
 
-        // FIX #2: Use AtomicIntegers so per-thread closures can update them safely.
-        AtomicInteger verifiedCount = new AtomicInteger(0);
-        AtomicInteger failedCount = new AtomicInteger(0);
-
         try {
             List<DBModelSystem> certRecords = CertificateOrdersDB.getInstance().readAll();
 
@@ -177,23 +172,7 @@ public class CertificateRenewalWatcher {
                         final String certId = certRecord.getId();
                         LOG.info("Found pending certificate {}, dispatching async verification...", certId);
 
-                        // FIX #2: Each verification runs in its own virtual thread.
-                        // verifyOrder() can block for up to 34 s; parallelising prevents
-                        // one certificate from stalling all others.
-                        VirtualThreads.submit("cert-verify-" + certId, () -> {
-                            try {
-                                String status = CertificatesRoute.getCm().verifyOrder(certId, "http");
-                                if ("valid".equalsIgnoreCase(status)) {
-                                    verifiedCount.incrementAndGet();
-                                    LOG.info("✅ Pending certificate {} auto-verified successfully", certId);
-                                } else {
-                                    LOG.warn("Certificate {} verification returned status: {}", certId, status);
-                                }
-                            } catch (Exception e) {
-                                failedCount.incrementAndGet();
-                                LOG.warn("Failed to auto-verify pending certificate {}: {}", certId, e.getMessage());
-                            }
-                        });
+                        CertificateJobs.verify(certId, 1);
                     }
                 } catch (Exception e) {
                     LOG.error("Error checking pending certificate {}: {}", certRecord.getId(), e.getMessage());
@@ -260,13 +239,11 @@ public class CertificateRenewalWatcher {
 
                         if (renewViaSourceSystem(certId)) {
                             renewed++;
-                            LOG.info("✅ Certificate {} renewed successfully", certId);
+                            LOG.info("Certificate {} re-ordered, verifying in the background", certId);
                         } else if (certId.equals(SystemAdapter.hostCertificateId()) && !SystemAdapter.autoCertificates()) {
                             LOG.info("Certificate {} is the system hostname's and automatic certificates are off: not renewed", certId);
                         } else {
-                            // FIX #5: renewCertificate() only re-places the ACME order; the
-                            // certificate is NOT yet issued.  The background pending-verifier
-                            // will complete verification on the next cycle — don't claim success.
+                            // only ordered here: verification goes on in the background
                             try {
                                 CertificatesRoute.getCm().renewCertificate(certId);
                                 renewed++;
@@ -339,6 +316,15 @@ public class CertificateRenewalWatcher {
         try {
             JsonNode payload = mapper.readTree(certRecord.getPayload());
 
+            // A renewal that failed, or whose order ran out, is ordered again while the old certificate is close to expiry
+            if (gaveUp(payload)) {
+                long expiry = storedExpiry(certRecord.getId());
+                if (expiry > 0 && expiry - System.currentTimeMillis() <= renewBefore(certRecord.getId(), expiry, System.currentTimeMillis())) {
+                    LOG.info("Certificate {}: the last renewal failed, ordering again", certRecord.getId());
+                    return true;
+                }
+            }
+
             // Check expiry time FIRST — already-expired certificates should always
             // be renewed regardless of their ACME order status (which may have
             // transitioned away from "valid" once the cert expired).
@@ -387,6 +373,26 @@ public class CertificateRenewalWatcher {
         } catch (Exception e) {
             LOG.warn("Failed to parse certificate payload for {}: {}", certRecord.getId(), e.getMessage());
             return false;
+        }
+    }
+
+    /** The order was rejected, or nobody could verify it before it ran out. */
+    static boolean gaveUp(JsonNode payload) throws java.io.IOException {
+        JsonNode order = payload.path("json").isTextual() ? mapper.readTree(payload.path("json").asText()) : payload.path("json");
+        String status = order.path("status").asText();
+        if ("invalid".equalsIgnoreCase(status)) return true;
+        return !"valid".equalsIgnoreCase(status) && order.hasNonNull("expires")
+                && java.time.OffsetDateTime.parse(order.get("expires").asText()).toInstant().isBefore(java.time.Instant.now());
+    }
+
+    /** When the certificate in use under {@code id} expires; 0 when there is none. */
+    private static long storedExpiry(String id) {
+        try {
+            String pem = org.shredzone.acme4j.AcmeUtils.readCertificate(id).path("certificate").asText("");
+            return ((java.security.cert.X509Certificate) java.security.cert.CertificateFactory.getInstance("X.509")
+                    .generateCertificate(new java.io.ByteArrayInputStream(pem.getBytes(java.nio.charset.StandardCharsets.UTF_8)))).getNotAfter().getTime();
+        } catch (Exception e) {
+            return 0;
         }
     }
 

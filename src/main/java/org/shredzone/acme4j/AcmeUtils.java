@@ -23,6 +23,11 @@ public class AcmeUtils {
     private AcmeUtils() {
     }
 
+    /** Where certificates come from: Let's Encrypt, or another ACME directory (Let's Encrypt staging, an internal CA). */
+    static Session session() {
+        return new Session(System.getProperty("scaleguard.acme.directory", "acme://letsencrypt.org"));
+    }
+
     public static boolean isIsFileSupport() {
         return isFileSupport;
     }
@@ -50,6 +55,18 @@ public class AcmeUtils {
 
     public static String getDomainHashKey(Collection<String> domains) {
         return CertificateStoreUtils.getDomainHashKey(domains);
+    }
+
+    /** The issued chain as PEM, downloaded before anything is written: a failed download must not cost the certificate in use. */
+    static String download(Order order) {
+        java.io.StringWriter pem = new java.io.StringWriter();
+        try {
+            order.getCertificate().writeCertificate(pem);
+        } catch (IOException e) {
+            throw new GenericServerProcessingException(e);
+        }
+        if (!pem.toString().contains("BEGIN CERTIFICATE")) throw new GenericServerProcessingException(new IOException("The certificate authority sent an empty certificate"));
+        return pem.toString();
     }
 
     public static JsonNode saveOrder(Order order, String hashKey) {
@@ -131,10 +148,16 @@ public class AcmeUtils {
             on.put("expiryTime",order.getCertificate().getCertificate().getNotAfter().getTime());
         }
         if(!order.getStatus().equals(Status.VALID)) {
+            // one of each per domain name; the single ones are kept for older consoles
+            var http = on.putArray("httpChallenges");
+            var dns = on.putArray("dnsChallenges");
             order.getAuthorizations().forEach(auth -> {
                 try {
-                    on.set("httpChallenge", httpChallenge(auth));
-                    on.set("dnsChallenge", dnsChallenge(auth));
+                    JsonNode h = httpChallenge(auth), d = dnsChallenge(auth);
+                    on.set("httpChallenge", h);
+                    on.set("dnsChallenge", d);
+                    if (!h.isEmpty()) http.add(h);
+                    if (!d.isEmpty()) dns.add(d);
                 } catch (AcmeException e) {
                     throw new GenericServerProcessingException(e);
                 }

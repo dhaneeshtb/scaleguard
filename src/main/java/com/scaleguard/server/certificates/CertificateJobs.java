@@ -48,6 +48,31 @@ public final class CertificateJobs {
         });
     }
 
+    private static final Set<String> VERIFYING = ConcurrentHashMap.newKeySet();
+
+    /** Completes a placed order in the background, up to {@code tries} times 10 seconds apart; after that the minute check goes on. */
+    static void verify(String id, int tries) {
+        if (!VERIFYING.add(id)) return;
+        VirtualThreads.submit("cert-verify-" + id, () -> {
+            try {
+                for (int n = 1; n <= tries; n++) {
+                    try {
+                        String status = CertificatesRoute.getCm().verifyOrder(id, "auto");
+                        LOG.info("Certificate {}: verification says {}", id, status);
+                        if ("valid".equalsIgnoreCase(status) || "invalid".equalsIgnoreCase(status)) return;
+                    } catch (Exception e) {
+                        LOG.warn("Certificate {} isn't verified yet: {}", id, reason(e));
+                    }
+                    if (n < tries) Thread.sleep(10_000);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                VERIFYING.remove(id);
+            }
+        });
+    }
+
     /** Starts it again for the routed source system serving {@code host}; false when there is none that procures one. */
     public static boolean retry(String host) {
         SourceSystem ss = RouteTable.getInstance().getSourceSystsems().stream()

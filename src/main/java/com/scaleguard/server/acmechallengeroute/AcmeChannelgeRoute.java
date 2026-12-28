@@ -35,24 +35,29 @@ public class AcmeChannelgeRoute implements RequestRoute {
      */
     private static String lookupToken(String token) {
         long now = System.currentTimeMillis();
-        if (tokenCache == null || (now - tokenCacheTimestamp) > TOKEN_CACHE_TTL_MS) {
+        Map<String, String> tokens = tokenCache;
+        if (tokens == null || (now - tokenCacheTimestamp) > TOKEN_CACHE_TTL_MS) {
             Map<String, String> cache = new HashMap<>();
             AcmeUtils.listCertificateIds().forEach(s -> {
                 try {
                     JsonNode jn = AcmeUtils.readCachedCertificate(s);
-                    if (jn.has("httpChallenge")) {
-                        JsonNode jnn = jn.get("httpChallenge");
-                        // FIX #11: equals — ACME tokens are case-sensitive (RFC 8555 §8.3)
-                        cache.put(jnn.get("token").asText(), jnn.get("content").asText());
-                    }
-                } catch (IOException e) {
+                    addTokens(jn, cache);
+                } catch (Exception e) {
                     LOGGER.warn("Failed to read certificate {} for token cache: {}", s, e.getMessage());
                 }
             });
+            tokens = cache;
             tokenCache = cache;
             tokenCacheTimestamp = now;
         }
-        return tokenCache.get(token); // exact (case-sensitive) match
+        return tokens.get(token); // exact (case-sensitive) match
+    }
+
+    /** Every domain name of an order has its own token; a wildcard name has none. */
+    static void addTokens(JsonNode order, Map<String, String> to) {
+        if (order.path("httpChallenge").hasNonNull("token"))
+            to.put(order.get("httpChallenge").get("token").asText(), order.get("httpChallenge").path("content").asText());
+        for (JsonNode c : order.path("httpChallenges")) to.put(c.path("token").asText(), c.path("content").asText());
     }
 
     /**

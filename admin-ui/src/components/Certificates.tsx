@@ -16,6 +16,15 @@ export default function Certificates() {
     const [loading, setLoading] = useState<boolean>(false);
     const { auth } = useAuth() as any;
 
+    const toast = useToast();
+    // while a certificate is being verified in the background, follow it
+    const pending = systems.some(s => ["pending", "ready", "processing"].includes(s.json?.status));
+    useEffect(() => {
+        if (!pending) return;
+        const t = setInterval(() => load().catch(() => { }), 5000);
+        return () => clearInterval(t);
+    }, [pending]);
+
     const load = async () => {
         const r = await axios.get(auth.data.host + "/certificates?scaleguard=true", {
             headers: { Authorization: auth.data.token }
@@ -55,10 +64,11 @@ export default function Certificates() {
             await axios.post(auth.data.host + "/certificates/" + id + "/renew?scaleguard=true", {}, {
                 headers: { Authorization: auth.data.token }
             });
-            await load();
-        } catch (e) {
-            console.error("Failed to renew certificate:", e);
+            toast({ title: "Renewal started", description: "The new certificate is verified automatically. The current one stays in use until then.", status: "success", duration: 5000, position: "top-right" });
+        } catch (e: any) {
+            toast({ title: "Couldn't renew", description: e?.response?.data?.message || "The control plane didn't answer.", status: "error", duration: 8000, isClosable: true, position: "top-right" });
         }
+        await load().catch(() => { });
         setLoading(false);
     }
 
@@ -90,13 +100,13 @@ export default function Certificates() {
                                 Renew Certificate
                             </h3>
                             <p className="text-sm text-slate-500 dark:text-slate-400">
-                                This will delete the existing certificate and create a new order for:
+                                Get a new certificate for:
                             </p>
                             <p className="text-xs font-mono text-slate-700 dark:text-slate-300 mt-2 bg-slate-50 dark:bg-slate-800 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 break-all max-w-xs">
                                 {domains}
                             </p>
                             <p className="text-2xs text-slate-400 mt-2">
-                                You will need to verify the new certificate after renewal.
+                                It is verified automatically, usually within a minute. The current certificate stays in use until then. A wildcard name also needs its new DNS record (Challenge Info).
                             </p>
                         </div>
                     </div>
@@ -219,7 +229,7 @@ export default function Certificates() {
                                     Challenge Info
                                 </h4>
                                 <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200 dark:border-slate-700/40">
-                                    <code className='text-slate-500 dark:text-slate-400 text-xs break-words'>{info.httpChallenge.message}</code>
+                                    {(info.httpChallenges || [info.httpChallenge]).map((c, i) => <code key={i} className='block whitespace-pre-wrap text-slate-500 dark:text-slate-400 text-xs break-words'>{c?.message}</code>)}
                                 </div>
                             </div>
 
@@ -231,7 +241,7 @@ export default function Certificates() {
                                         Challenge Info
                                     </h4>
                                     <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200 dark:border-slate-700/40">
-                                        <code className='text-slate-500 dark:text-slate-400 text-xs break-words'>{info.dnsChallenge.message}</code>
+                                        {(info.dnsChallenges || [info.dnsChallenge]).map((c, i) => <code key={i} className='block whitespace-pre-wrap text-slate-500 dark:text-slate-400 text-xs break-words'>{c?.message}</code>)}
                                     </div>
                                     <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700/40 mt-2">
                                         <table className="min-w-full text-left text-sm">
@@ -243,11 +253,11 @@ export default function Certificates() {
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                <tr className="border-t border-slate-100 dark:border-slate-700/40">
-                                                    <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400">{info.dnsChallenge.dnsRecordType}</td>
-                                                    <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400 break-all">{info.dnsChallenge.domainRecordName}</td>
-                                                    <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400 break-all">{info.dnsChallenge.dnsRecordValue}</td>
-                                                </tr>
+                                                {(info.dnsChallenges || [info.dnsChallenge]).map((c, i) => <tr key={i} className="border-t border-slate-100 dark:border-slate-700/40">
+                                                    <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400">{c.dnsRecordType}</td>
+                                                    <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400 break-all">{c.domainRecordName}</td>
+                                                    <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400 break-all">{c.dnsRecordValue}</td>
+                                                </tr>)}
                                             </tbody>
                                         </table>
                                     </div>
@@ -432,7 +442,8 @@ export default function Certificates() {
                                                 <span className="text-slate-400">{system.json.expires ? new Date(system.json.expires).toLocaleDateString() : "N/A"}</span>
                                             )}
                                         </td>
-                                        <td className="min-w-[220px] px-3 py-1 text-xs font-mono [overflow-wrap:anywhere]">{system.json.identifiers.map(s => s.value).join(", ")}</td>
+                                        <td className="min-w-[220px] px-3 py-1 text-xs font-mono [overflow-wrap:anywhere]">{system.json.identifiers.map(s => s.value).join(", ")}
+                                            {system.problem && !isValid && <p className="mt-0.5 font-sans text-red-600 dark:text-red-400">{system.problem}</p>}</td>
                                         <td className="whitespace-nowrap px-3 py-1">
                                             {isValid ?
                                                 <Button isDisabled tone="green" leftIcon={<FaCheckCircle />} size="xs" variant="outline" className="rounded-full">Valid</Button>

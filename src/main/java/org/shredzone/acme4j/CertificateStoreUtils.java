@@ -76,7 +76,7 @@ public class CertificateStoreUtils {
     }
 
     private static JsonNode saveOrderToDB(Order order, String hashKey) throws Exception {
-        JsonNode on = toOrderInfoJson(order, hashKey);
+        JsonNode on = AcmeUtils.toOrderInfoJson(order, hashKey);
         DBModelSystem dms = new DBModelSystem();
         dms.setId(hashKey);
         HashSet<String> domains = new HashSet<>();
@@ -113,18 +113,11 @@ public class CertificateStoreUtils {
      */
     public static void saveCertificate(String hashKey, Order order, AcmeContext context) {
         validateHashKey(hashKey);
-        String serverCrt = null;
+        String serverCrt = AcmeUtils.download(order);
         String privateKey = null;
         try (StringWriter fw = new StringWriter()) {
             KeyPairUtils.writeKeyPair(context.domainKeyPair, fw);
             privateKey = fw.toString();
-        } catch (IOException e) {
-            throw new GenericServerProcessingException(e);
-        }
-
-        try (StringWriter fw = new StringWriter()) {
-            order.getCertificate().writeCertificate(fw);
-            serverCrt = fw.toString();
         } catch (IOException e) {
             throw new GenericServerProcessingException(e);
         }
@@ -148,28 +141,6 @@ public class CertificateStoreUtils {
         return on;
     }
 
-
-    public static JsonNode toOrderInfoJson(Order order,String hashKey){
-        ObjectNode on =  mapper.createObjectNode();
-        on.put("id",hashKey);
-        on.put("creationTime",System.currentTimeMillis());
-        on.put("location",order.getLocation().toString());
-        on.put("json",order.getJSON().toString());
-        if(order.getStatus().equals(Status.VALID) && order.getCertificate()!=null && order.getCertificate().getCertificate()!=null ){
-            on.put("expiryTime",order.getCertificate().getCertificate().getNotAfter().getTime());
-        }
-        if(!order.getStatus().equals(Status.VALID)) {
-            order.getAuthorizations().forEach(auth -> {
-                try {
-                    on.set("httpChallenge", AcmeUtils.httpChallenge(auth));
-                    on.set("dnsChallenge", AcmeUtils.dnsChallenge(auth));
-                } catch (AcmeException e) {
-                    throw new GenericServerProcessingException(e);
-                }
-            });
-        }
-        return on;
-    }
 
     private static void validateHashKey(String hashKey) {
         if (hashKey.contains("..") || hashKey.contains("/") || hashKey.contains("\\")) {

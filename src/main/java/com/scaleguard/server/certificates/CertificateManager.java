@@ -24,14 +24,10 @@ import java.util.UUID;
 public class CertificateManager {
     private static final Logger LOG = LoggerFactory.getLogger(CertificateManager.class);
     private static final ObjectMapper mapper = new ObjectMapper();
-    AcmeContext context;
 
-    public CertificateManager() {
-        try {
-            context = AcmeUtils.getContext();
-        } catch (Exception e) {
-            LOG.error("Failed to initialise ACME context — certificate operations will fail until context is available: {}", e.getMessage(), e);
-        }
+    /** The account with the certificate authority. Asked for each time, so an authority that was down at startup doesn't matter later. */
+    private static AcmeContext context() throws AcmeException, IOException {
+        return AcmeUtils.getContext();
     }
 
     // In-memory cache for loadAll — certificates rarely change but the UI polls frequently
@@ -56,7 +52,9 @@ public class CertificateManager {
         CertificateOrdersDB.getInstance().readAll().forEach(dms -> {
             try {
                 if (dms.getPayload() != null && !dms.getPayload().isEmpty()) {
-                    parsed.add(mapper.readTree(dms.getPayload()));
+                    JsonNode cert = mapper.readTree(dms.getPayload());
+                    if (FAILURES.containsKey(dms.getId())) ((com.fasterxml.jackson.databind.node.ObjectNode) cert).put("problem", FAILURES.get(dms.getId()));
+                    parsed.add(cert);
                 }
             } catch (IOException e) {
                 LOG.warn("Failed to parse certificate payload for id={}", dms.getId(), e);
@@ -76,12 +74,14 @@ public class CertificateManager {
 
     public JsonNode orderCertificate(List<String> domains, String id) throws AcmeException, IOException {
         invalidateCache();
-        LoadOrder loader = new LoadOrder(context);
-        return loader.createOrder(domains, id == null ? UUID.randomUUID().toString() : id);
+        LoadOrder loader = new LoadOrder(context());
+        JsonNode order = loader.createOrder(domains, id == null ? UUID.randomUUID().toString() : id);
+        com.scaleguard.server.acmechallengeroute.AcmeChannelgeRoute.invalidateTokenCache();
+        return order;
     }
 
     public JsonNode checkStatus(String orderId) throws AcmeException, IOException {
-        LoadOrder loader = new LoadOrder(context);
+        LoadOrder loader = new LoadOrder(context());
         return loader.loadOrderStatus(orderId);
     }
 
@@ -142,21 +142,38 @@ public class CertificateManager {
 
         LOG.info("Renewing certificate {} for domains: {}", orderId, domains);
 
-        // Delete old order and create fresh one with same ID
-        AcmeUtils.deleteCertificate(orderId);
+        // The old certificate stays saved and served until the new one is issued
+        FAILURES.remove(orderId);
+        JsonNode order;
+        try {
+            order = new LoadOrder(context()).replaceOrder(domains, orderId);
+        } catch (Exception e) {
+            failed(orderId, "Couldn't order a new certificate: " + CertificateJobs.reason(e));
+            throw e;
+        }
+        com.scaleguard.server.acmechallengeroute.AcmeChannelgeRoute.invalidateTokenCache();
         invalidateCache();
-        return orderCertificate(domains, orderId);
+        CertificateJobs.verify(orderId, 6);
+        return order;
+    }
+
+    void failed(String id, String why) {
+        FAILURES.put(id, why);
+        invalidateCache();
     }
 
     public Order getOrder(String orderId) throws AcmeException, IOException {
-        LoadOrder loader = new LoadOrder(context);
+        LoadOrder loader = new LoadOrder(context());
         return loader.loadOrder(orderId);
     }
 
     //c71175ea-bc39-44c1-a90e-210083ad549f
     private static final java.util.Map<String, String> FAILURES = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** Why Let's Encrypt rejected order {@code id} the last time it was verified, or null. */
+    /** One verification of an order at a time: the console, the minute check and a renewal can all ask for it. */
+    private static final java.util.Map<String, java.util.concurrent.locks.ReentrantLock> VERIFYING = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Why order {@code id} failed the last time it was verified, or null. */
     public static String lastFailure(String id) {
         return FAILURES.get(id);
     }
@@ -175,7 +192,21 @@ public class CertificateManager {
         return why.isEmpty() ? "Let's Encrypt rejected the order without a reason" : why.toString();
     }
 
+    /** {@code challengeType}: http, dns, or auto = http for every name that allows it and dns for the rest (wildcards). */
     public String verifyOrder(String id, String challengeType) throws AcmeException, IOException {
+        var lock = VERIFYING.computeIfAbsent(id, k -> new java.util.concurrent.locks.ReentrantLock());
+        lock.lock();
+        try {
+            return verify(id, challengeType);
+        } catch (Exception e) {
+            failed(id, CertificateJobs.reason(e));
+            throw e;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private String verify(String id, String type) throws AcmeException, IOException {
         FAILURES.remove(id);
         Order order = getOrder(id);
         order.update();
@@ -186,6 +217,8 @@ public class CertificateManager {
 
         if (order.getStatus().equals(Status.PENDING)) {
             order.getAuthorizations().forEach(auth -> {
+                if (auth.getStatus() == Status.VALID) return;      // proven recently, the authority remembers
+                String challengeType = "auto".equalsIgnoreCase(type) ? auth.findChallenge(Http01Challenge.class).isPresent() ? "http" : "dns" : type;
                 TokenChallenge challenge = null;
                 Http01Challenge challengeHTTP = auth.findChallenge(Http01Challenge.class).orElse(null);
                 Dns01Challenge challengeDNS = auth.findChallenge(Dns01Challenge.class).orElse(null);
@@ -198,14 +231,13 @@ public class CertificateManager {
 //                TokenChallenge challenge= "http".equalsIgnoreCase(challengeType)?challengeHTTP:challengeDNS;
                 if (challenge != null) {
                     try {
-                        JsonNode x = AcmeUtils.readCachedCertificate(id);
                         if ("dns".equalsIgnoreCase(challengeType)) {
-                            ChallengeVerifiers.verifyDNS(x.get("dnsChallenge"));
+                            ChallengeVerifiers.verifyDNS(AcmeUtils.dnsChallenge(auth));
                         } else {
-                            ChallengeVerifiers.verifyHTTP(x.get("httpChallenge"));
+                            ChallengeVerifiers.verifyHTTP(AcmeUtils.httpChallenge(auth));
                         }
 
-                    } catch (IOException e) {
+                    } catch (AcmeException e) {
                         throw new RuntimeException(e);
                     }
                     try {
@@ -221,7 +253,7 @@ public class CertificateManager {
         if (order.getStatus().equals(Status.READY)) {
 
             LOG.info("Executing Domain Order ###");
-            order.execute(context.getDomainKeyPair());
+            order.execute(context().getDomainKeyPair());
             try {
                 Thread.sleep(4000);
             } catch (InterruptedException e) {
@@ -242,7 +274,7 @@ public class CertificateManager {
                 break;
             } else if (order.getStatus().equals(Status.READY)) {
                 LOG.info("Executing inner ready" + order.getStatus());
-                order.execute(context.getDomainKeyPair());
+                order.execute(context().getDomainKeyPair());
             }
             try {
                 Thread.sleep(3000L);
@@ -257,7 +289,7 @@ public class CertificateManager {
         if (order.getStatus().equals(Status.VALID)) {
             LOG.info("Final status {}", order.getStatus());
 
-            AcmeUtils.saveCertificate(id, order, context);
+            AcmeUtils.saveCertificate(id, order, context());
         } else {
             AcmeUtils.saveOrder(order, id);
         }

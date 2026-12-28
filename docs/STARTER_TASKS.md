@@ -20,7 +20,6 @@ Paths starting with `…/` are under `src/main/java/com/scaleguard/server/`. Tes
 
 | Task | Skills | Start in | Done when |
 |---|---|---|---|
-| **[Test the DNS answer cache](https://github.com/dhaneeshtb/scaleguard/issues/26)** | Java, DNS | `…/dns/DnsCache.java` | Expiry, the oldest entry dropping out, negative answers, and SERVFAIL never being cached are covered |
 | **Test passive health checks**, which take failing backends out of rotation | Java | `…/http/router/PassiveHealthManager.java` | Ejection after repeated failures and the return afterwards are covered without long sleeps |
 | **Add a client-IP hash strategy**, so a visitor keeps reaching the same backend | Java, a little React | `…/http/router/BestHostSelector.java`, then the strategy picker in the admin UI | One IP keeps its backend while it is healthy and moves when it isn't; tests and `docs/API.md` updated |
 | **A native Windows start script** | PowerShell | `dev.sh`, `install.sh` | `.\dev.ps1` does what `./dev.sh` does on a clean Windows machine |

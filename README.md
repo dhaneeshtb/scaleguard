@@ -422,6 +422,7 @@ WebSockets (for example a dev server's hot reload) work through it.
 - [ ] Bot defences: proof-of-work challenge and CAPTCHA, per route
 - [ ] Backend connection pooling for HTTP/2 and HTTP/3 streams
 - [ ] **Traffic engineering**: session affinity, canary with automatic rollback, slow start, statistical outlier ejection, Peak-EWMA, adaptive concurrency ([designs, looking for contributors](docs/TRAFFIC_ENGINEERING.md))
+- [ ] **Platform**: configuration history with automatic undo, SLO alerts, OpenTelemetry, API keys and quotas, OpenAPI import, Docker and Kubernetes Gateway API discovery, console roles ([architecture proposal](docs/PLATFORM_ARCHITECTURE.md))
 - [ ] Helm chart, OpenID Connect sign-in, WebAssembly plugins
 
 Want to help? Pick a [starter task](docs/STARTER_TASKS.md) or

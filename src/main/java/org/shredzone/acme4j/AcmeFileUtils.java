@@ -48,10 +48,11 @@ public class AcmeFileUtils {
     }
     private static final ObjectMapper mapper = new ObjectMapper();
 
-    private static final File USER_KEY_FILE = new File("user.key");
-    private static final File DOMAIN_KEY_FILE = new File("domain.key");
-    private static final String CERTS_PATH = System.getProperty("certs.path","certs");
-    private static final String DOMAIN_HASH_PATH = "domains";
+    // everything under ~/.scaleguard, whichever folder ScaleGuard was started from
+    private static final File USER_KEY_FILE = com.scaleguard.server.licencing.licensing.LicenceUtil.homeFile("user.key");
+    private static final File DOMAIN_KEY_FILE = com.scaleguard.server.licencing.licensing.LicenceUtil.homeFile("domain.key");
+    private static final String CERTS_PATH = System.getProperty("certs.path", com.scaleguard.server.licencing.licensing.LicenceUtil.homeFile("certs").getPath());
+    private static final String DOMAIN_HASH_PATH = com.scaleguard.server.licencing.licensing.LicenceUtil.homeFile("domains").getPath();
 
     private static final int KEY_SIZE = 2048;
     private static final Logger LOG = LoggerFactory.getLogger(AcmeFileUtils.class);
@@ -152,33 +153,25 @@ public class AcmeFileUtils {
     }
 
     private static KeyPair loadOrCreateDomainKeyPair() throws IOException {
-        if (DOMAIN_KEY_FILE.exists()) {
-            try (FileReader fr = new FileReader(DOMAIN_KEY_FILE)) {
-                return KeyPairUtils.readKeyPair(fr);
-            }
-        } else {
-            KeyPair domainKeyPair = KeyPairUtils.createKeyPair(KEY_SIZE);
-            try (FileWriter fw = new FileWriter(DOMAIN_KEY_FILE)) {
-                KeyPairUtils.writeKeyPair(domainKeyPair, fw);
-            }
-            return domainKeyPair;
-        }
+        return loadOrCreate(DOMAIN_KEY_FILE);
     }
     private static KeyPair loadOrCreateUserKeyPair() throws IOException {
-        if (USER_KEY_FILE.exists()) {
-            // If there is a key file, read it
-            try (FileReader fr = new FileReader(USER_KEY_FILE)) {
-                return KeyPairUtils.readKeyPair(fr);
-            }
+        return loadOrCreate(USER_KEY_FILE);
+    }
 
-        } else {
-            // If there is none, create a new key pair and save it
-            KeyPair userKeyPair = KeyPairUtils.createKeyPair(KEY_SIZE);
-            try (FileWriter fw = new FileWriter(USER_KEY_FILE)) {
-                KeyPairUtils.writeKeyPair(userKeyPair, fw);
+    static KeyPair loadOrCreate(File file) throws IOException {
+        if (file.exists()) {
+            try (FileReader fr = new FileReader(file)) {
+                KeyPair saved = KeyPairUtils.readKeyPair(fr);
+                if (!LeakedKeys.contains(saved.getPublic())) return saved;
             }
-            return userKeyPair;
+            LOG.warn("{} is a key that was once public in ScaleGuard's git history: replacing it with a new one", file);
         }
+        KeyPair created = KeyPairUtils.createKeyPair(KEY_SIZE);
+        try (FileWriter fw = new FileWriter(file)) {
+            KeyPairUtils.writeKeyPair(created, fw);
+        }
+        return created;
     }
 
     public static Set<String> listCertificateIds()  {
@@ -235,6 +228,13 @@ public class AcmeFileUtils {
         }
         try (FileWriter fw = new FileWriter(certificatePath+"/server.crt")) {
             order.getCertificate().writeCertificate(fw);
+        } catch (IOException e) {
+            throw new GenericServerProcessingException(e);
+        }
+        // the certificate store (and cluster replication) read certificates from cert_files, not this folder
+        try {
+            com.scaleguard.server.db.FileStorage.storeFileAsString(hashKey, "private.key", Files.readString(Path.of(certificatePath + "/private.key")));
+            com.scaleguard.server.db.FileStorage.storeFileAsString(hashKey, "server.crt", Files.readString(Path.of(certificatePath + "/server.crt")));
         } catch (IOException e) {
             throw new GenericServerProcessingException(e);
         }

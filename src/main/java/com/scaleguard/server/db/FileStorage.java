@@ -1,12 +1,20 @@
 package com.scaleguard.server.db;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.sql.*;
 
 public class FileStorage {
 
+    private static final Logger LOG = LoggerFactory.getLogger(FileStorage.class);
+
     static {
+        com.scaleguard.server.cluster.LedgerTables.register(new com.scaleguard.server.cluster.LedgerTables.Spec("cert_files",
+                java.util.List.of("certificate_id", "filename"), java.util.Set.of("id"), "id DESC",
+                ids -> java.util.List.of("cert_files"), () -> {}));
         try {
             createTable();
         } catch (Exception e) {
@@ -33,26 +41,36 @@ public class FileStorage {
             }
             stmt.execute(sql);
         } catch (SQLException e) {
-            e.printStackTrace();
+            LOG.error("Failed to create cert_files table", e);
         }
     }
 
     public static void storeFileAsString(String certificateId, String filename, String content) {
-        String sql = "INSERT INTO cert_files (certificate_id, filename, data) VALUES (?, ?, ?)";
-        try (Connection conn = ConnectionUtil.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setString(1, certificateId);
-            pstmt.setString(2, filename);
-            pstmt.setString(3, content);
-            pstmt.executeUpdate();
-            System.out.println("File stored successfully as String in db");
+        // Delete existing entry first to prevent duplicate rows for same cert+file
+        String deleteSql = "DELETE FROM cert_files WHERE certificate_id = ? AND filename = ?";
+        String insertSql = "INSERT INTO cert_files (certificate_id, filename, data) VALUES (?, ?, ?)";
+        try (Connection conn = ConnectionUtil.getConnection()) {
+            try (PreparedStatement delStmt = conn.prepareStatement(deleteSql)) {
+                delStmt.setString(1, certificateId);
+                delStmt.setString(2, filename);
+                delStmt.executeUpdate();
+            }
+            try (PreparedStatement insStmt = conn.prepareStatement(insertSql)) {
+                insStmt.setString(1, certificateId);
+                insStmt.setString(2, filename);
+                insStmt.setString(3, content);
+                insStmt.executeUpdate();
+            }
+            LOG.info("Cert file '{}' stored successfully for certificate '{}'", filename, certificateId);
+            com.scaleguard.server.cluster.LedgerTables.captureKeys("cert_files", java.util.List.of(java.util.List.of(certificateId, filename)));
+            com.scaleguard.server.cluster.ClusterManager.changed("cert_files");
         } catch (Exception e) {
-            e.printStackTrace();
+            LOG.error("Failed to store cert file '{}' for certificate '{}'", filename, certificateId, e);
         }
     }
 
-    public static String retrieveFileAsString(String certificateId,String filename) {
-        String sql = "SELECT data FROM cert_files WHERE certificate_id = ? and filename=?";
+    public static String retrieveFileAsString(String certificateId, String filename) {
+        String sql = "SELECT data FROM cert_files WHERE certificate_id = ? and filename=? ORDER BY id DESC LIMIT 1";
         try (Connection conn = ConnectionUtil.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, certificateId);
@@ -62,9 +80,33 @@ public class FileStorage {
                 return rs.getString("data");
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            LOG.error("Failed to retrieve cert file '{}' for certificate '{}'", filename, certificateId, e);
         }
         return null;
+    }
+
+    public static void deleteFiles(String certificateId) {
+        String sql = "DELETE FROM cert_files WHERE certificate_id = ?";
+        java.util.List<java.util.List<String>> gone = new java.util.ArrayList<>();
+        try (Connection conn = ConnectionUtil.getConnection();
+             PreparedStatement names = conn.prepareStatement("SELECT DISTINCT filename FROM cert_files WHERE certificate_id = ?")) {
+            names.setString(1, certificateId);
+            try (ResultSet rs = names.executeQuery()) {
+                while (rs.next()) gone.add(java.util.List.of(certificateId, rs.getString(1)));
+            }
+        } catch (Exception e) {
+            LOG.debug("Could not list cert files of {}: {}", certificateId, e.toString());
+        }
+        try (Connection conn = ConnectionUtil.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, certificateId);
+            int deleted = pstmt.executeUpdate();
+            com.scaleguard.server.cluster.LedgerTables.captureKeys("cert_files", gone);
+            LOG.info("Deleted {} cert file(s) for certificate '{}'", deleted, certificateId);
+            com.scaleguard.server.cluster.ClusterManager.changed("cert_files");
+        } catch (Exception e) {
+            LOG.error("Failed to delete cert files for certificate '{}'", certificateId, e);
+        }
     }
 
     public static void main(String[] args) {
@@ -127,11 +169,11 @@ public class FileStorage {
                 "6FlWkWYtbt4pgdamlwVeZEW+LM7qZEJEsMNPrfC03APKmZsJgpWCDWOKZvkZcvjV\n" +
                 "uYkQ4omYCTX5ohy+knMjdOmdH9c7SpqEWBDC86fiNex+O0XOMEZSa8DA\n" +
                 "-----END CERTIFICATE-----\n");
-        String fileContent = retrieveFileAsString( "4c5a0c7e-0313-4113-9d3c-ade234f96106","server.crt");
+        String fileContent = retrieveFileAsString("4c5a0c7e-0313-4113-9d3c-ade234f96106", "server.crt");
         if (fileContent != null) {
-            System.out.println("Retrieved File Content:\n" + fileContent);
+            LOG.info("Retrieved cert file content (length={})", fileContent.length());
         } else {
-            System.out.println("File not found.");
+            LOG.warn("Cert file not found.");
         }
     }
 }

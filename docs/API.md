@@ -1,0 +1,777 @@
+# ScaleGuard Admin API
+
+Everything the admin UI does goes through this API, so anything you can click you can also script.
+A machine-readable version is in [`openapi.yaml`](openapi.yaml) (OpenAPI 3.0). Import it into Postman,
+Insomnia or Swagger UI.
+
+- [Conventions](#conventions)
+- [Authentication](#authentication)
+- [Routing configuration](#routing-configuration): source systems, target systems, host groups, quick mapping
+- [Backend health](#backend-health)
+- [Rate limiting](#rate-limiting)
+- [Web application firewall](#web-application-firewall), including [OWASP CRS import and anomaly scoring](#owasp-crs-import-and-anomaly-scoring)
+- [Request analytics](#request-analytics): access logs, dashboards and SQL over the built-in DuckDB
+- [Cluster](#cluster): multi-node high availability
+- [DNS](#dns) and [tunnels](#tunnels)
+- [Certificates](#certificates)
+- [App security: OAuth 2.0](#app-security-oauth-20): apps, clients, token settings (guide: [OAUTH.md](OAUTH.md))
+- [Cloud functions](#cloud-functions): sandboxed Groovy scripts as a route target (guide: [CLOUD_FUNCTIONS.md](CLOUD_FUNCTIONS.md))
+- [Async engines and queue events](#async-engines-and-queue-events)
+- [Dynamic registration](#dynamic-registration)
+- [System settings](#system-settings)
+- [Public endpoints](#public-endpoints): health, metrics, stats
+- [Protocols: HTTP/2, HTTP/3 and gRPC](#protocols-http2-http3-and-grpc)
+
+## Conventions
+
+| | |
+|---|---|
+| Base URL | Any ScaleGuard listener, e.g. `http://localhost:8081` or `https://lb.example.com` |
+| `?scaleguard=true` | Append to every admin call. It forces the request to the admin API even when the `Host` header matches one of your proxied routes (otherwise the request would be proxied to that route's backend). On a host name with no route it's optional. |
+| Body | JSON. Only `POST` bodies are read; `DELETE` takes the id in the path. |
+| Auth header | `Authorization: <token>` or `Authorization: Bearer <token>` |
+| Errors | Non-2xx with `{"message": "..."}` (DNS uses `{"error": "..."}`). `403` = missing or invalid token. |
+| Rate limit | Admin calls are limited to `scaleguard.adminRateLimit` per client IP (default 3000/min, 10 s burst). Over it: `429` with `Retry-After`. |
+| CORS | Allowed from any origin on the plain-HTTP listener (the hosted admin UI calls the API cross-origin). |
+
+```bash
+SG=http://localhost:8081
+TOKEN=$(curl -s -X POST "$SG/signin?scaleguard=true" \
+  -d "{\"username\":\"$SCALEGUARD_ADMIN_USER\",\"password\":\"$SCALEGUARD_ADMIN_PASSWORD\"}" | jq -r .token)
+curl -s "$SG/backends?scaleguard=true" -H "Authorization: $TOKEN"
+```
+
+## Authentication
+
+### `POST /signin`
+No auth. Body `{"username": "...", "password": "..."}` → `{"token": "<JWT>"}`.
+A wrong user name or password gets `401` with `{"message": "invalid user name or password"}`.
+Credentials come from `SCALEGUARD_ADMIN_USER` / `SCALEGUARD_ADMIN_PASSWORD` (or `-DadminUser` / `-DadminPassword`).
+Tokens are valid for `scaleguard.tokenTtlHours` (default 168 h = 7 days).
+
+Every sign-in attempt, successful or not, is recorded in the admin audit history (never the password).
+
+### `GET /audit`
+Admin sign-in history, newest first. Query: `range` = `24h` | `7d` | `30d` (default) | `90d` | `all`, `outcome` = `success` | `failure` (default both),
+`q` = text matched against user, IP, browser and node, `limit` (default 200, max 1000).
+→ `{"rows": [{"ts", "user", "ok", "reason", "ip", "userAgent", "node", "city", "region", "country", "country_code", "org"}], "success": n, "failure": n, "keepDays": 365}`.
+`reason` on a failure is `Wrong password`, `Unknown user name` or `Malformed sign-in request`. The place fields appear when GeoIP and analytics are on.
+Stored in the configuration database (shared by every node on Postgres; per node on SQLite) and kept `scaleguard.adminAuditDays` days (default 365).
+
+## AI assistant
+
+Answers questions about this gateway and proposes changes, using your own Claude, ChatGPT or Gemini key. The model can
+look things up by itself; a change runs only through `…/apply`, which an admin calls. All calls need a token.
+
+| Call | What it does |
+|---|---|
+| `GET /assistant/settings` | `{"configured", "provider", "model", "dailyTokenLimit", "usedToday", "providers": {"anthropic": {"label", "defaultModel", "keyHint"}, …}}`. Only the end of a saved key is ever returned |
+| `POST /assistant/settings` | `{"provider": "anthropic"\|"openai"\|"gemini", "model"?, "apiKey"?, "dailyTokenLimit"?}`. A new key or model is tried with one small request before it is saved. `{"removeKey": "openai"}` deletes a key |
+| `POST /assistant/chat` | `{"message", "conversationId"?}` → the conversation, with `"running": true` while it is being answered |
+| `GET /assistant/conversations/{id}` | `{"id", "running", "provider", "model", "items": [{"type": "user"\|"assistant"\|"step"\|"error", "text"} or {"type": "change", "change": {"n", "status", "steps", "warnings", "error", "logId"}}]}`. Poll it about once a second while `running` |
+| `POST /assistant/conversations/{id}/stop` | Stops after the step in progress |
+| `POST /assistant/conversations/{id}/changes/{n}/apply` | Runs a proposed change: all of it or nothing. 409 when the configuration changed since it was proposed, or a step failed (the ones before are taken back) |
+| `POST /assistant/conversations/{id}/changes/{n}/cancel` | Declines it |
+| `GET /assistant/changes` | Up to 200 changes, newest first: `{"id", "ts", "user", "ip", "node", "request", "steps", "status", "error", "undoneAt", "undoneBy"}` |
+| `POST /assistant/changes/{id}/undo` | Puts the old values back; 400 when the same settings were changed again since |
+
+- **Keys** are encrypted (AES-256-GCM) with a key derived from the admin credentials, and every node of a cluster can use
+  them. After changing the admin password, enter the AI key again.
+- **Limits.** `dailyTokenLimit` (default 2,000,000) counts per node and UTC day; input that Claude re-reads from its cache
+  isn't counted. An answer in progress may go slightly over it. Conversations live in the memory of the node that runs
+  them and end when it restarts or after a day unused.
+- **Change log** is kept in the configuration database for `scaleguard.adminAuditDays` days (default 365); per node on SQLite.
+- **Models.** Any model of the provider that supports tools can be entered. Claude Opus 5.6, the default for Claude, needs an
+  Anthropic account with the standard 30-day data retention; with zero data retention, enter `claude-opus-5-5`.
+- **Outgoing connections** go to `api.anthropic.com`, `api.openai.com` or `generativelanguage.googleapis.com`.
+  `-Dscaleguard.assistant.baseUrl=…` sends them to a gateway of your own instead.
+
+## Routing configuration
+
+A request is matched to a **source system** (host + port + base path), which points at a **target system**
+(load-balancing settings), which spreads traffic over the **host groups** sharing its `groupId` (the backends).
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/config` | All source systems: `{"sourcesystems": [...]}` |
+| `GET` | `/config/{type}` | All records of a type: `{"<type>": [...]}`. `type` = `sourcesystems`, `targetsystems` or `hostgroups` |
+| `GET` | `/config/{type}/{id}` | One record, same envelope |
+| `POST` | `/config/{type}` | Create (no `id`) or update (with `id`). Updates are partial: fields you leave out keep their values. Returns the saved record, including a generated `id`. |
+| `DELETE` | `/config/{type}/{id}` | Delete |
+| `POST` | `/config/renewcert/{sourceId}` | Re-issue the route's certificate now |
+| `POST` | `/config/quickmapping` | Create a source, target and host group in one call (below) |
+
+Changes take effect immediately; no restart.
+
+### Source system (route)
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | Generated on create |
+| `name` | string | Display name |
+| `host` | string | Host name to match, e.g. `api.example.com` |
+| `port` | string | Listener port, e.g. `"443"` |
+| `scheme` | `http` \| `https` | |
+| `basePath` | string | Path prefix to match, default `/` |
+| `target` | string | `groupId` of the target system |
+| `autoProcure` | boolean | Order a Let's Encrypt certificate automatically |
+| `certificateId` | string | Use an existing certificate |
+| `async` / `asyncEngine` | boolean / string | Deliver requests through an async engine (Kafka / embedded queue) |
+| `secappid` | string | Require an OAuth 2.0 access token issued for this app (see [App security](#app-security-oauth-20)). Requests without one get `401` |
+| `oauthScopes` | string | Space-separated scopes the token must carry on this route; otherwise `403 insufficient_scope`. Blank = any token for the app |
+| `jwtKeylookup`, `headerLookup`, `keyLookupMap` | | Route by JWT claim or header value |
+| `tunnel` | boolean | Route served through an SSH tunnel |
+| `rateLimit` | integer | Requests/min per client for this route. Omit or `-1` = use the default, `0` = unlimited |
+| `http2` | boolean | Default `true`. HTTP/2 for this host: ALPN `h2` on HTTPS (decided per SNI name), h2c on HTTP. nginx `http2 on` |
+| `http3` | boolean | Default `true`, HTTPS only. HTTP/3 over QUIC on the same UDP port, advertised with `Alt-Svc`. When off, the QUIC handshake for this name is refused and no `Alt-Svc` is sent. nginx `listen … quic` + `http3 on` |
+| `ipAllow` | string | Comma-separated IPs/CIDRs. When set, only these clients may use the route; others get `403` (nginx `allow …; deny all`) |
+| `ipDeny` | string | Comma-separated IPs/CIDRs refused on this route (client or connecting peer), in addition to the gateway blocklist (nginx `deny`) |
+| `loginGuard` | object | Login protection for apps with their own sign-in: brute-force slow-down, automatic blocks, bot check, country rule and webhook alerts on the login paths. Off unless `loginGuard.enabled` is `true`. Fields and behaviour: [LOGIN_PROTECTION.md](LOGIN_PROTECTION.md) |
+| `grpc` | boolean | Default `true` (needs HTTP/2). Proxy `application/grpc` calls end to end over HTTP/2. When off, gRPC calls get status `12 UNIMPLEMENTED`. nginx `grpc_pass` |
+
+A request that arrives over a protocol its route has turned off (e.g. HTTP/2 to a name that shares a connection with
+another host) gets `421 Misdirected Request`, which makes clients retry on a fresh connection.
+
+### Target system
+
+| Field | Type | Notes |
+|---|---|---|
+| `id`, `name` | string | |
+| `groupId` | string | Referenced by source systems' `target` |
+| `hostGroupId` | string | `groupId` of the host groups (backends) to use |
+| `scheme` | `http` \| `https` \| `tcp` | Protocol to the backends. For gRPC, `https` = TLS (ALPN h2), `http` = h2c |
+| `basePath` | string | |
+| `lbStrategy` | `ROUND_ROBIN` \| `LEAST_CONNECTIONS` \| `WEIGHTED` \| `ACTIVE_STANDBY` | Default `ROUND_ROBIN` |
+| `enableCache`, `cachedResources` | boolean, list | Response caching (`cachedResources[].ttl` in seconds) |
+| `includeHeaders` / `excludeHeaders` | object | Headers to add to / remove from proxied requests |
+| `connectTimeoutMs` | integer | Connect timeout per backend. `-1` = default (`scaleguard.connectTimeoutMs`, 5000). nginx `proxy_connect_timeout` |
+| `readTimeoutSeconds` | integer | How long a backend that owes a response may stay silent before the client gets `504`. `-1` = default (`scaleguard.readTimeoutSeconds`, 60). nginx `proxy_read_timeout` |
+| `retries` | integer | Connect failures retried on another backend. `-1` = default (`scaleguard.connectRetries`, 1), `0` = off. nginx `proxy_next_upstream` |
+| `tlsVerify` | boolean | `https` targets: verify the backend certificate against the JVM trust store and the server name. Default `false` (nginx `proxy_ssl_verify off`) |
+| `tlsServerName` | string | `https` targets: SNI name sent and verified, instead of each backend's host (nginx `proxy_ssl_name`). Empty = backend host |
+| `circuitBreaker` | boolean | Circuit breaker (Hystrix style), see below. Default off |
+| `cbErrorPercent`, `cbMinRequests`, `cbWindowSeconds`, `cbOpenSeconds` | integer | Open when ≥ `cbErrorPercent`% (50) of ≥ `cbMinRequests` (20) requests in the last `cbWindowSeconds` (10, ≤ 120) failed; stay open `cbOpenSeconds` (30). `-1` = default |
+| `serveLastGood` | boolean | Answer with the last good response for the same request while the circuit is open or the upstream fails. Default off |
+| `lastGoodTtlSeconds` | integer | How long a last good response may be served. `-1` = default (86400) |
+
+**Circuit breaker and last good responses.** With `circuitBreaker` on, every upstream answer counts: `5xx`, timeouts,
+refused connections and connections closed before answering are failures. When the failure share in the window reaches
+`cbErrorPercent` (and at least `cbMinRequests` requests were seen) the circuit **opens**: requests are not sent upstream
+for `cbOpenSeconds`. Then one trial request goes through; success closes the circuit, failure opens it again.
+With `serveLastGood` on, ScaleGuard keeps the last `2xx` answer per request key and serves it instead of an error — while
+the circuit is open, and whenever the upstream fails (circuit on or not). The key is the cache key: method, URI with
+query, Host, the matching cache rule's `keyLookupHeaders`, and a checksum of the request body, so different bodies
+never share an answer. Every GET/HEAD is covered; for other methods add a cache rule (with `enableCache` off, rules
+only select calls for the fallback; with it on they also cache). Fallback answers carry
+`X-ScaleGuard-Fallback: circuit-open | upstream-error` and `X-ScaleGuard-Fallback-Age` (seconds). With no stored
+answer, an open circuit returns `503` with `Retry-After` and `X-ScaleGuard-Circuit: open`. Answers are kept in the
+response cache (in memory, or DuckDB with `cache.backend=duckdb`) and circuit state is per node. Analytics outcomes:
+`fallback`, `circuit_open`. State: `GET /backends` → `circuits`; close one now: `POST /backends/circuits/{targetId}/reset`.
+
+Backends receive HTTP/1.1 with keep-alive whatever the client used (HTTP/1.1, HTTP/2 or HTTP/3); gRPC goes to the
+backends over HTTP/2 (h2c for `http`, h2 over TLS for `https`) — the nginx `proxy_pass` + `grpc_pass` model. TLS
+handshake failures and backends that close before answering return `502` with the reason.
+
+### Host group (backend)
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | |
+| `groupId` | string | Target systems pick backends by this |
+| `scheme`, `host`, `port` | string | Backend address |
+| `health` | string | Health-check URL polled every `host.health.interval.seconds` (default 10). Any 2xx = healthy |
+| `weight` | integer | For `WEIGHTED` (default 1) |
+| `type` | `Active` \| `Standby` | For `ACTIVE_STANDBY` |
+| `priority` | integer | Lower = preferred within a tier |
+| `active` | boolean | Default `true`. `false` = takes no traffic (nginx `down`) |
+| `type` | `Active` \| `Standby` | `Standby` servers are backups: used only when no active server can take the request, with any strategy (nginx `backup`) |
+| `maxConns` | integer | Max open connections from ScaleGuard to this server; when reached, requests go elsewhere (or `503` if all are full). `0`/`-1` = unlimited. nginx `max_conns` |
+| `maxFails` | integer | Failed requests in a row before passive health checking ejects this server. `-1` = the [Backend health](#backend-health) setting. nginx `max_fails` |
+| `failTimeoutSeconds` | integer | First ejection length for this server (doubles on repeats). `-1` = the Backend health setting. nginx `fail_timeout` |
+
+```bash
+curl -s -X POST "$SG/config/hostgroups?scaleguard=true" -H "Authorization: $TOKEN" \
+  -d '{"groupId":"orders-hosts","scheme":"http","host":"10.0.0.11","port":"8080","health":"http://10.0.0.11:8080/health"}'
+curl -s -X POST "$SG/config/targetsystems?scaleguard=true" -H "Authorization: $TOKEN" \
+  -d '{"groupId":"orders","name":"Orders API","scheme":"http","hostGroupId":"orders-hosts","lbStrategy":"LEAST_CONNECTIONS"}'
+curl -s -X POST "$SG/config/sourcesystems?scaleguard=true" -H "Authorization: $TOKEN" \
+  -d '{"name":"orders","host":"orders.example.com","port":"443","scheme":"https","basePath":"/","target":"orders","autoProcure":true}'
+```
+
+### Quick mapping
+
+`POST /config/quickmapping` with `{"sourceURL": "https://app.example.com", "targets": ["http://10.0.0.5:3000", "http://10.0.0.6:3000"], "name": "app", "tunnel": false}`
+creates host groups `h-<name>`, target `t-<name>` and source `s-<name>`. Fails if the name is taken.
+
+## Backend health
+
+ScaleGuard polls each backend's `health` URL (active checks) and watches real requests (passive checks).
+After `consecutiveFailures` failed requests in a row a backend is **ejected**. A failed request is a
+connection error or reset, a status in `failureStatuses`, or gRPC `UNAVAILABLE`. An ejected backend gets no
+traffic for `baseEjectionSeconds`, doubling on each repeat up to `maxEjectionSeconds`. If every backend of a
+target is ejected, they are used anyway (panic mode). A failed connect is retried once on another backend.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/backends` | Settings, summary and per-host state |
+| `POST` | `/backends/settings` | Update settings (partial) |
+| `POST` | `/backends/{hostId}/reset` | Put an ejected host back into rotation now |
+
+```json
+POST /backends/settings
+{"enabled": true, "consecutiveFailures": 5, "baseEjectionSeconds": 10, "maxEjectionSeconds": 300, "failureStatuses": "502,503,504"}
+```
+
+`GET /backends` → `{"settings": {...}, "summary": {"hosts": 2, "ejected": 1, "down": 0}, "hosts": [ ... ]}`. Each host has:
+`id`, `groupId`, `address`, `healthUrl`, `targets`, `state` (`healthy` | `probing` | `ejected` | `down`),
+`activeCheck` (`none` | `passing` | `failing`), `ejectedForSeconds`, `ejections`, `totalEjections`,
+`consecutiveFailures`, `requests`, `failures`, `lastFailure`, `lastFailureAt` (epoch ms) and `activeConnections`.
+`probing` means the ejection has ended and the host is back in rotation, but one more failure ejects it again.
+`circuits` lists targets with a circuit breaker: `targetId`, `name`, `state` (`closed` | `open` | `half_open`),
+`requests`, `failures`, `errorPercent` (current window), `retryInSeconds`, `opens`, `shortCircuited`, `serveLastGood`
+and `settings`. `POST /backends/circuits/{targetId}/reset` closes a circuit now.
+
+## Rate limiting
+
+Token bucket per client IP per route. A client over the limit gets `429` with `Retry-After`; gRPC calls get status `8 RESOURCE_EXHAUSTED`.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/ratelimit` | `{"settings", "stats", "routes"}` |
+| `POST` | `/ratelimit` | Update settings (partial) |
+
+```json
+POST /ratelimit
+{"enabled": true, "perMinute": 6000, "burstSeconds": 10, "trustedProxies": "127.0.0.0/8,::1/128,10.0.0.0/8"}
+```
+
+- `perMinute`: 1 to 10,000,000. `burstSeconds`: 1 to 3600. A client can send `perMinute / 60 × burstSeconds` requests at once (at least 10).
+- `trustedProxies`: comma-separated IPs or CIDRs. `X-Forwarded-For` is only believed from these peers.
+- Per-route overrides: set `rateLimit` on the source system.
+- `clusterMode` (only matters in a [cluster](#cluster)): `shared` (default) — one budget for the whole cluster, nodes exchange per-client spend every 500 ms;
+  `strict` — one budget that is never exceeded: every 100 ms (`scaleguard.cluster.strictRateSyncMs`) each node takes a slice of the
+  client's remaining tokens in proportion to where its requests arrive; a client that moves node may be refused for up to ~100 ms;
+  `divided` — each node allows `limit ÷ live nodes`; `local` — each node counts on its own.
+- `stats`: `allowed`, `rejected`, `trackedClients`, `limitedClients[]` (`client`, `route`, `rejected`, `limitPerMinute`, `lastRejectedSecondsAgo`).
+
+### Blocked and exempt addresses
+
+Gateway-wide IP access lists (IPv4/IPv6 addresses and CIDR ranges), shared by all routes and cluster nodes.
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/ratelimit/access` | Add entries: `{"list": "blocked" \| "exempt", "values": "203.0.113.7, 198.51.100.0/24", "note": "…", "ttlSeconds": 3600}` |
+| `POST` | `/ratelimit/access/remove` | Remove one: `{"list": "blocked" \| "exempt", "value": "198.51.100.0/24"}` |
+
+- **blocked**: refused with `403` (gRPC `7 PERMISSION_DENIED`, analytics outcome `ip_blocked`). Matched against the real client
+  address *and* the connecting peer, so a proxy or CDN edge can be blocked as a whole. Like nginx `deny`.
+- **exempt**: never rate limited. Matched against the real client address only (X-Forwarded-For counts only from trusted proxies).
+- `values` takes several entries separated by commas, spaces or new lines; anything that isn't an IP/CIDR → `400` listing it.
+  `ttlSeconds` > 0 makes a temporary entry that expires by itself; `0` = permanent. Re-adding an entry replaces it.
+- Applies to proxied traffic (HTTP/1.1, HTTP/2, HTTP/3, gRPC), not the admin API, so you can't lock yourself out.
+- `GET /ratelimit` returns them under `access`: `{"blocked": [{"value", "note", "addedAt", "expiresAt"}], "exempt": [...],
+  "blockedRequests", "recentlyBlocked": [{"client", "requests", "lastSecondsAgo"}]}`.
+- Per route: `ipAllow` / `ipDeny` on the source system (below).
+
+## Web application firewall
+
+21 built-in rules (SQL injection, XSS, path traversal, command injection, SSRF, Log4Shell, scanners, …) plus your
+own regex rules. The WAF is off per route until you enable it. Blocked HTTP requests get `403` with an
+`X-ScaleGuard-Incident` header; blocked gRPC calls get status `7 PERMISSION_DENIED`.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/waf` | `{"rules", "routes", "stats", "events"}`: all rules with hit counts, each route's policy, totals, recent events |
+| `POST` | `/waf/policy/{sourceId}` | Save a route's policy |
+| `POST` | `/waf/rules` | Create or update a custom rule |
+| `DELETE` | `/waf/rules/{id}` | Delete a custom rule |
+| `POST` | `/waf/test` | Dry-run a request against a policy |
+
+Policy:
+```json
+{"enabled": true, "mode": "block", "inspectBody": true, "maxBodyBytes": 65536,
+ "rules": {"sqli-union": {"enabled": true, "action": "block"}, "scanner-ua": {"enabled": false}}}
+```
+`mode`: `block` (enforce) or `detect` (log only). `rules` holds per-rule overrides; rules not listed use their defaults.
+`action` per rule: `block` or `log`.
+
+Custom rule:
+```json
+{"id": "no-internal", "name": "Block /internal", "description": "Internal endpoints",
+ "pattern": "^/internal/", "targets": ["PATH"], "action": "BLOCK"}
+```
+`targets`: any of `PATH`, `QUERY`, `HEADERS`, `USER_AGENT`, `BODY`. Patterns are Java regexes matched against
+normalised input (URL-decoded up to 3 times, HTML entities decoded, SQL comments removed). Invalid regexes → `400`.
+
+Test:
+```json
+POST /waf/test
+{"sourceId": "s1", "uri": "/search?q=' OR '1'='1", "headers": {"User-Agent": "curl/8"}, "body": null}
+→ {"blocked": true, "matches": [{"ruleId": "sqli-tautology", ...}]}
+```
+Pass `"policy": {...}` instead of `sourceId` to test an unsaved policy. The response also has `score` (the anomaly score in `anomaly` mode).
+
+### OWASP CRS import and anomaly scoring
+
+Import the [OWASP Core Rule Set](https://coreruleset.org/) (or any ModSecurity `SecRule` files) and score requests
+the way CRS does: every matching rule adds its severity (critical 5, error 4, warning 3, notice 2) and the request is
+blocked once the total reaches the route's threshold.
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/waf/rulesets` | Import (or replace) a rule set |
+| `DELETE` | `/waf/rulesets/{name}` | Delete a rule set; routes using it stop using it |
+
+```json
+POST /waf/rulesets
+{"name": "crs-4", "files": {"REQUEST-942-APPLICATION-ATTACK-SQLI.conf": "<file contents>", "sql-errors.data": "<file contents>"}}
+→ {"imported": 189, "byParanoia": {"1": 120, ...}, "byCategory": {...}, "skipped": {"libinjection operator": 6, ...}, "examples": [...], "waf": {...}}
+```
+Upload the `REQUEST-9xx-*.conf` files plus the `.data` files they reference with `@pmFromFile`. Supported operators:
+`@rx`, `@pm`, `@pmFromFile`, `@contains`, `@beginsWith`, `@endsWith`, `@streq`. Rules using other operators
+(libinjection, negations, IP matching), file uploads or multipart bodies are skipped and counted in `skipped`.
+Imported patterns run with a per-match time budget (`scaleguard.waf.matchBudgetMicros`, default 20000) so a slow
+regex can't stall the proxy.
+
+Policy fields for scoring:
+```json
+{"enabled": true, "mode": "anomaly", "anomalyThreshold": 5, "paranoiaLevel": 1, "ruleSets": ["crs-4"], ...}
+```
+- `mode`: `block` (any blocking rule blocks), `anomaly` (sum severities, block at `anomalyThreshold`) or `detect` (log only).
+- `paranoiaLevel` 1–4: imported rules above this level don't run. Level 1 is safe for most sites; 2+ needs tuning.
+- `ruleSets`: imported sets enabled on this route, on top of the built-in and custom rules.
+
+## Request analytics
+
+Every proxied request (HTTP/1.1, HTTP/2, HTTP/3 and gRPC) is written to an embedded DuckDB database on the node
+(`scaleguard.analytics.path`, default `~/.scaleguard/analytics.duckdb`), off the request path. Admin and health
+calls aren't recorded. Responses carry an `X-Trace-Id` header (the W3C `traceparent` trace id, kept from the client
+if it sent one) so a request can be found in the log. Disable with `-Dscaleguard.analytics=false`.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/analytics/summary` | Totals, time series and top lists for the dashboard |
+| `GET` | `/analytics/logs` | Access log rows, newest first, with filters and paging |
+| `GET` | `/analytics/export` | The same rows as CSV or NDJSON (up to 100,000) |
+| `POST` | `/analytics/query` | Read-only SQL over the `access_log` view |
+| `GET`/`POST` | `/analytics/settings` | `{"enabled", "retentionDays"}` plus storage `status`, this `node` and cluster `replication` status |
+| `GET`/`POST` | `/analytics/geoip` | IP location: `{"enabled", "provider", "apiKey", "dailyLimit"}`. Services: `ipgeolocation`, `ipinfo`, `ipapico`, `ipapicom` (no key needed), `ipstack`, `ip2location`, `maxmind-geolite`, `maxmind-geoip2` (key = `accountId:licenseKey`). Each public IP is looked up once and kept in the analytics table `ip_geo`; private addresses are never sent. The key is never returned, only `apiKeyHint` |
+| `GET` | `/analytics/geo?range=24h` | Requests per located place (`lat`, `lon`, city, country, counts, top `hosts`, `apis`, `topIps`, `orgs`) for the visitor map |
+| `GET` | `/analytics/replicate` | Used by other cluster nodes: rows of `origin` (default this node) after `after` (seq), up to `limit` (≤ 50,000), plus this node's `cursors` per origin |
+
+Common query parameters: `range` (`15m`, `1h`, `6h`, `24h`, `7d`, `30d`), `route` (source system id) and `node`.
+
+**In a cluster every node has every node's requests, and they flow through the master.** Each node writes the
+requests it served to its own DuckDB file and numbers them. Every 2 s (`scaleguard.analytics.replicateMs`):
+- the **master** copies each other node's new rows (`GET /analytics/replicate?origin=<node>&after=<seq>` on that node);
+- every **other node** copies all nodes' rows from the master alone (`origin=<each node>` on the master), so a request
+  served anywhere reaches every node in about two copy intervals;
+- while no master is elected, nodes copy straight from each other so no node goes dark.
+
+No extra database is involved.
+- A node that was offline, or joins later, catches up by itself, back-filling up to the retention window.
+- Requests are never counted twice.
+- `node=<name>` filters to the requests that node served, including nodes that have since left.
+- `GET /analytics/settings` → `replication` shows the `master`, the `route` this node copies by, each origin's rows
+  copied, `via` (the master or the node itself), how far behind it is, the last copy and any error.
+- `-Dscaleguard.analytics.replicate=false` turns it off. Each node then keeps only its own log, and `node=<name>` is
+  forwarded to that node instead.
+- Every node stores the whole cluster's rows, so a node's analytics write load grows with the cluster's total traffic.
+
+- `summary` → `totals` (`requests`, `rps`, `errors4xx`, `errors5xx`, `wafBlocked`, `rateLimited`, `clients`, `bytesIn`, `bytesOut`, `avgMs`, `p50`, `p95`, `p99`),
+  `series` (per-bucket counts and latency), `routes`, `paths`, `clients`, `backends`, `statuses`, `outcomes`, `protocols`, `wafRules`, `status`.
+- `logs` filters: `status` (`2xx`…`5xx` or an exact code), `outcome` (`proxied`, `rate_limited`, `waf_blocked`, `auth_denied`, `no_backend`, `error`, `cancelled`, `fallback`, `circuit_open`),
+  `ip`, `method`, `trace`, `q` (text in path or query), `limit` (≤ 500), `before` (cursor from `next`). → `{"rows": [...], "next": <cursor|null>}`.
+- `export`: add `format=csv` or `format=ndjson`.
+
+```json
+POST /analytics/query
+{"sql": "SELECT path, count(*) AS n, quantile_cont(duration_ms, 0.95) AS p95 FROM access_log WHERE ts > now() - INTERVAL 1 HOUR GROUP BY 1 ORDER BY n DESC LIMIT 10"}
+→ {"columns": ["path", "n", "p95"], "rows": [["/api/orders", 5123, 41.7], ...], "truncated": false, "ms": 12}
+```
+Only one read statement (`SELECT`, `WITH`, `FROM`, `SUMMARIZE`, `DESCRIBE`, `PIVOT`) is allowed; it runs in a
+transaction that is always rolled back, with file access disabled, a 15 s timeout and at most 1,000 rows.
+Columns: `ts` (UTC), `trace_id`, `client_ip`, `method`, `host`, `path`, `query`, `protocol`, `route_id`, `route_name`,
+`backend`, `status`, `grpc_status`, `bytes_in`, `bytes_out`, `duration_ms`, `outcome`, `waf_rule`, `user_agent`, `referer`, `tls`, `node`.
+
+## Traffic record & replay (migrations)
+
+Record the real API traffic a route gets — full request and the backend's response — and replay it against another
+server (the system you are migrating to), comparing every answer. Recordings live in the analytics DuckDB (tables
+`traffic_recordings`, `traffic_captures`, `traffic_replays`, `traffic_replay_results`, also readable from
+`POST /analytics/query`), so `-Dscaleguard.analytics=false` turns this off too. Access-log retention does not apply:
+a recording stays until deleted. Recording is per node: a node records the traffic it proxies.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/traffic` | Recordings (with `captures` counts), the last 50 replays, recorder stats (`active`, `queuedBytes`, `dropped`) |
+| `POST` | `/traffic/recordings` | Start: `{"name", "routeId"?, "pattern"? (regex on the path), "methods"? ("GET,POST"), "maxBodyBytes"? (default 1 MiB, ≤ 16 MiB), "maxRequests"? (default 100,000; 0 = no limit)}` → `{"id"}` |
+| `POST` | `/traffic/recordings/{id}/stop` | Stop recording (it also stops by itself at `maxRequests`) |
+| `DELETE` | `/traffic/recordings/{id}` | Delete it with its captures and replays |
+| `GET` | `/traffic/recordings/{id}/captures` | Captured exchanges, oldest first after `after` (seq), or newest first with `order=desc` before `before` (seq); `limit` (≤ 500). Bodies as text, or `{"base64"}` when not UTF-8. Filters: `q` (text in the path), `client` (an IP prefix, or part of a city, region or country name, or a country code), `method`, `status` (`404` or `5xx`). `summary=true` leaves out headers and bodies (adds `req_bytes`, `resp_bytes`); `count=true` returns `{"total"}` instead |
+| `GET` | `/traffic/recordings/{id}/captures/{seq}` | One captured exchange in full. Like every capture row it carries the client: `client_ip`, and `city`, `region`, `country`, `country_code`, `org`, `lat`, `lon` once IP location has placed it |
+| `POST` | `/traffic/recordings/{id}/captures/{seq}/send` | Send one captured request to `target` (`http(s)://host:port`), as recorded or edited (`method`, `uri`, `headers` as `[[name, value]]`, `body` as text; `timeoutSeconds`). Returns the response (`status`, `headers`, `body`, `durationMs`), `matches` and `comparison` against the recorded response, or `error` |
+| `POST` | `/traffic/replays` | Replay: `{"recordingId", "target": "http://new:8080", "concurrency"? (4, ≤ 64), "ignoreFields"? ["id","updatedAt"], "setHeaders"? {"Authorization": "Bearer …"}, "methods"? ("GET"), "timeoutSeconds"? (30)}` → `{"id", "requests"}` |
+| `GET` | `/traffic/replays/{id}` | Totals (`state`, `total`, `matched`, `mismatched`, `errors`) and `results`: `result` (`match`/`mismatch`/`error`), `after`, `limit` (≤ 500) |
+| `POST` | `/traffic/replays/{id}/cancel` | Stop a running replay |
+
+- What is recorded: proxied HTTP/1.1, HTTP/2 and HTTP/3 requests that the backend answered (not gRPC, WebSockets,
+  cached answers, or requests ScaleGuard itself refused). Headers are the client's own, before ScaleGuard adds
+  `X-Forwarded-*`; the response is the backend's, before redirect rewriting.
+- Bodies above `maxBodyBytes` are cut: a request cut that way isn't replayed (`error`), a response cut that way is
+  compared on status only. If the database can't keep up, captures are dropped and counted (`dropped`), never slowing traffic.
+- Comparison: status first, then the body — equal bytes, or equal as JSON after removing `ignoreFields` at any depth
+  (gzip is decompressed). A mismatch says where: `status 200 → 404`, `JSON differs at $.items[0].price`, or
+  `body differs`. The new server's headers and body (first 64 KB) are kept for mismatches.
+- Replays send each request in recorded order to `target` + the original path and query, with the recorded headers
+  (minus `Host`, `Content-Length` and hop-by-hop headers) and `setHeaders` on top. Redirects aren't followed.
+  **Replays send writes (POST/PUT/DELETE) too**: point them at a test copy, or limit with `"methods": "GET"`.
+
+```bash
+curl -XPOST "$SG/traffic/recordings?scaleguard=true" -H "Authorization: $TOKEN" -d '{"name":"orders api","routeId":"s1","pattern":"^/api/"}'
+curl -XPOST "$SG/traffic/replays?scaleguard=true" -H "Authorization: $TOKEN" \
+     -d '{"recordingId":"9a84d1c0","target":"http://new-orders:8080","ignoreFields":["id","createdAt"]}'
+curl "$SG/traffic/replays/0e9fb4dc?scaleguard=true&result=mismatch" -H "Authorization: $TOKEN"
+```
+
+## Request mirroring (keep two systems in sync)
+
+Built in, like Envoy's `request_mirror_policies`, with store-and-forward on top. A target's `mirrors` list sends a copy
+of each request it proxies to other systems; clients only ever get the primary's answer. Set mirrors in the target
+editor (**Mirroring** section) or in the target JSON, and watch delivery on the **Mirroring** page.
+
+```json
+"mirrors": [
+  { "name": "new-system", "target": "t-backup", "durable": true, "methods": "POST,PUT,PATCH,DELETE" },
+  { "name": "shadow", "url": "http://canary:8080", "pattern": "^/api/", "percent": 10 }
+]
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `name` | required | Unique per target. |
+| `target` | — | An existing target's id instead of `url`: each copy goes to that target's best healthy host (its scheme, port and base path), so its health checks and load balancing apply. If it has no available host, durable copies wait and direct ones count as failed. A target never mirrors to itself. |
+| `url` | required | Base URL; the request's path and query are appended. |
+| `methods` | all | Comma-separated methods to mirror. |
+| `pattern` | all | Regex on the path. |
+| `percent` | 100 | Share of matching requests mirrored. |
+| `onPrimary` | `accepted` | Which of the primary's answers get a copy: `success` (2xx only: a pure backup that never gets a write the primary didn't commit), `accepted` (below 400) or `any`. Requests the primary never served (blocked, cached, circuit open) are never mirrored. Applies to every mode: a sync/strict mirror is skipped too, and the client gets the primary's answer. Legacy `onlyIfPrimaryOk: false` means `any`. |
+| `durable` | false | `false`: fire and forget (at most `scaleguard.mirror.maxInFlight`, 512, per mirror in flight; the rest are dropped and counted). `true`: copies are stored in the analytics DuckDB (`mirror_queue`) and delivered one at a time in arrival order. 2xx/3xx = delivered and removed. 4xx = rejected, kept for inspection, delivery goes on. 5xx, 408, 429 and connection errors are retried with backoff (up to 30 s) and hold the queue, so order is kept and a system that is down catches up when it's back. Survives restarts (at-least-once). |
+| `mode` | `async` | When the client gets its answer (active/backup): `async` = right after the primary answers; the backup is sent in the background and its failures never reach the client. `sync` = the answer waits for the backup, but a backup failure is ignored (counted; a durable mirror queues the failed copy for retry). `strict` = the answer waits for the backup, and a backup failure (error, timeout, 5xx, or 4xx where the primary succeeded) turns the answer into `502` with `X-ScaleGuard-Mirror-Failed: <name>: <reason>`. The primary has already handled the request then, so clients should only retry idempotent requests. A paused mirror never holds or fails clients. |
+| `transport` | `embedded` | Durable copies go through `embedded` (this node's DuckDB queue) or `kafka`: produced to a topic keyed by the mirror, so all of a mirror's copies share one partition and keep the broker's order across every ScaleGuard node. One consumer per mirror (group `scaleguard-mirror.<key>`, one node at a time) delivers them in order. A copy to retry is not committed (the consumer seeks back to it), so nothing overtakes it. Idempotent producer, `acks=all`. |
+| `kafkaEngine` | — | Kafka: id or name of an Async Engine of type kafka (its `brokers` are used). |
+| `topic` | `scaleguard-mirror.<targetId>.<name>` | Kafka topic. Needs auto-create, or create it first. |
+| `ledger` | false | Durable only: hash-chained ledger of every mirrored write (below). |
+| `maxAttempts` | 0 (never give up) | Durable: attempts before a copy is set aside as dead. |
+| `timeoutSeconds` | 10 | Per delivery. |
+| `disabled` | false | Keep the mirror configured but send nothing. |
+
+`sync` and `strict` add the backup's response time to every matching request (up to its `timeoutSeconds`), and the
+backend responses of such targets are read whole (not streamed) so they can be held. Analytics records strict failures
+with the outcome `mirror_failed`.
+
+Copies carry `X-ScaleGuard-Mirror: <name>` (a request carrying it is never mirrored again, so chains can't loop) and
+`X-Forwarded-Host` with the original host. Hop-by-hop headers are dropped.
+
+Per node: each node mirrors and queues the traffic it proxies. Requests copied but not yet written are held in memory up
+to `scaleguard.mirror.queueBytes` (256 MB); beyond that copies are dropped and counted.
+
+```
+GET  /traffic/mirrors                                   every mirror: waiting, lag (age of the oldest waiting copy), delivered,
+                                                        rejected, failed tries, differs-from-primary, dead, dropped, last error, recent problems
+POST /traffic/mirrors/{targetId:name}/pause             durable: keep storing, stop delivering (persists across restarts); fire and forget: drop
+POST /traffic/mirrors/{targetId:name}/resume
+POST /traffic/mirrors/{targetId:name}/retry             rejected and dead copies go back in the queue, in their original order
+POST /traffic/mirrors/{targetId:name}/skip              set the oldest waiting copy aside as dead (one that keeps failing)
+POST /traffic/mirrors/{targetId:name}/purge?state=      delete stored copies: all, or pending | rejected | dead
+GET  /traffic/mirrors/{targetId:name}/ledger?last=&after=&limit=&verify=   ledger entries and the chain check
+POST /traffic/mirrors/{targetId:name}/ledger-reset      start a new chain
+GET  /traffic/mirrors/{targetId:name}/queue?state=&after=&limit=   stored copies with headers and body
+```
+
+URL-encode the key (`t1%3Anew-system`).
+
+### Recovery
+
+Every durable copy has a stable `Idempotency-Key` (`<targetId>:<name>#<seq>` embedded, `<targetId>:<name>@<partition>:<offset>`
+Kafka; a client's own key is kept), so a backup that honours it applies a retried copy once. Rejected (4xx) and dead
+copies from either transport are kept in `mirror_queue`. **Retry** puts them back for delivery, in their original order,
+and **Skip head** sets aside one that blocks the queue.
+
+### Ledger (blockchain-style consistency check)
+
+With `ledger: true`, each copy gets an entry in `mirror_ledger`, in delivery order:
+`hash = sha256(prevHash, seq, method, uri, sha256(body), primaryStatus)`, starting from 64 zeros. The copy carries it as
+`X-ScaleGuard-Ledger-Seq`, `X-ScaleGuard-Ledger-Hash` and `X-ScaleGuard-Ledger-Prev`. A backup that stores the last hash
+it applied can refuse a gap or a reordering (`Prev` ≠ its last hash) and ends up with the same chain as ScaleGuard.
+
+`GET /traffic/mirrors/{key}/ledger?last=50` recomputes the whole chain and reports:
+- `intact`: every entry matches its fields and its predecessor, with no gaps. An edited, removed or reordered entry is
+  reported, for example `#2 was altered`.
+- `inSync`: intact, and every entry was delivered with the primary's status class (nothing pending, rejected or dead).
+- the outcome counts, the number diverged, and the head (`headSeq`, `headHash`).
+
+`POST /traffic/mirrors/{key}/ledger-reset` deletes the chain and starts a new one.
+
+What it does not do: it can't make two independent systems commit atomically. The primary has already applied a request
+before the mirror sees it (strict mode turns a mirror failure into a 502, it can't undo the primary). The guarantee is
+that both systems are fed the same writes, in the same order, at least once, keyed for exactly-once application, with a
+tamper-evident record that proves which ones each side took. The ledger is kept by the node that delivers. With Kafka,
+that's whichever node holds the partition, so if the partition moves, each node holds part of the chain.
+
+To move to a new system: mirror writes durably to it, wait until **Waiting** is 0 and nothing is rejected, check reads
+with [record & replay](#traffic-record--replay-migrations), then switch the target's host group.
+
+## Cluster
+
+ScaleGuard nodes form a cluster without any shared database. Full guide: [CLUSTER.md](CLUSTER.md).
+
+```
+# on each node: the other voting nodes (use 3 or more), and how they reach this one
+-Dscaleguard.cluster.peers=10.0.0.11:80,10.0.0.12:80  -Dscaleguard.cluster.advertise=http://10.0.0.10:80
+```
+
+- **Master election**: the voting nodes (this node + `scaleguard.cluster.peers`) elect a master by majority vote,
+  Raft-style (terms, one vote per term, a candidate needs a ledger at least as complete as the voter's). A master that
+  can't reach a majority steps down. With 3 nodes, losing any one re-elects in about 3–6 s.
+- **Configuration ledger**: every change is appended to a DuckDB ledger (`~/.scaleguard/ledger.duckdb`) as the full row,
+  chained by SHA-256 to the previous entry. Admin changes (`POST`/`PUT`/`DELETE`) sent to any node are made on the
+  master; the node answers after it has applied the master's entry, so it reads its own write. Nodes pull missing
+  entries from each other within milliseconds, verify every link and apply rows last-writer-wins by hybrid logical
+  clock. A copy whose hash doesn't match is refused and fetched from another node.
+- **No master** (no majority reachable): changes are refused with `503`; traffic keeps flowing on the current
+  configuration.
+- **Refresh tokens** are issued, redeemed and revoked on the master, so a token can't be used twice on two nodes.
+- **Rate limits**: per-client spend is pushed node to node; see `clusterMode` under [Rate limiting](#rate-limiting).
+- **Analytics**: flow through the master to every node; see [Request analytics](#request-analytics).
+- **Disaster recovery**: nodes started with `scaleguard.cluster.dr=true` (and the primary nodes as peers) are standbys:
+  they copy configuration and analytics, serve traffic, follow the master, but never vote and keep their own
+  rate-limit budgets. `POST /cluster/dr/promote` turns the DR site into the primary.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/cluster` | Mode, master, election, members, ledger chains, DR status and sync status |
+| `POST` | `/cluster/resync` | Reload everything on this node from its store now (ledger mode: also pull missing entries) |
+| `GET` | `/cluster/ledger/verify` | Re-hash every chain on this node → `{"ok", "chains": [{"origin", "node", "entries", "ok", "problem"?}], "tookMs"}` |
+| `POST` | `/cluster/dr/promote` | On a DR standby: promote the DR site. `{"force": true}` promotes even while the primary master answers (409 otherwise) |
+| `GET` | `/cluster/ledger?origin=&after=&limit=` | Node to node: entries of one chain |
+| `POST` | `/cluster/gossip`, `/cluster/vote`, `/cluster/rates`, `/cluster/dr/join`, `/cluster/oauth/{issue,redeem,revoke}` | Node to node: membership, election, rate limits, DR promotion, refresh tokens |
+
+`GET /cluster` (ledger mode) → `{"mode": "ledger", "enabled", "master", "liveNodes", "self", "nodes": [{"node", "address",
+"alive", "leader", "dr", "ledgerEntries", "lastSeenMs", "info": {...}}], "election": {"role", "term", "master", "quorum",
+"voters", "elections", "lastElection"}, "ledger": {"origin", "genesis", "entries", "rows", "chains": [{"origin", "node",
+"seq", "hash"}], "inSync", "diverged": [], "lastPullError"?, "dr": {"standby", "primaryNodes", "standbyNodes",
+"lagEntries", "lastReplicatedAt", "promotedAt"?}}, "sync": {...}}`
+
+Settings: `scaleguard.nodeName` (default `<hostname>:<http port>`), `scaleguard.cluster.advertise` (URL other nodes use
+to reach this node's admin API), `scaleguard.cluster.peers`, `scaleguard.cluster.dr`, `scaleguard.cluster.quorum`
+(override the majority, e.g. `1` for a 2-node cluster that accepts split-brain risk), `scaleguard.cluster.heartbeatMs`
+(1000), `scaleguard.cluster.nodeTimeoutMs` (5000), `scaleguard.ledger.path`, `scaleguard.ledger.baseline=true` (merge
+this node's existing configuration into a cluster it joins), `scaleguard.cluster=false` to opt out. All nodes must use
+the same admin credentials (nodes call each other with tokens signed by them).
+
+**PostgreSQL mode** (earlier releases) still works: with `~/.scaleguard/postgres.properties` and no
+`scaleguard.cluster.peers`, nodes share the database, a PostgreSQL advisory lock picks the leader and
+`LISTEN/NOTIFY` spreads changes. Force either mode with `scaleguard.cluster.mode=ledger|postgres`.
+
+## DNS
+
+Authoritative DNS for your zones plus forwarding for allowed clients. Start and stop it from the DNS page or `POST /dns/start` (`dnsServer=true` is only the default until that is set). Record types: A, AAAA, CNAME, MX, TXT, NS, SRV, CAA, PTR. `POST /dns {"name":"app.example.com","type":"zone"}` declares a domain served by this server: SOA/NS come from the configured name servers, and the domain and every name below it answer with the public IPs of all connected nodes (round-robin) unless an address record of its own exists; delete it with `DELETE /dns/{id}`. A value is checked against its type (`400 {"error"}` if it doesn't fit): MX `10 mail.example.com`, SRV `10 5 5060 sip.example.com`, CAA `0 issue letsencrypt.org`.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/dns` | All records grouped by name |
+| `GET` | `/dns/status` | `{"enabled", "running", "port"}`: desired state (cluster-wide) and whether this node's server is up |
+| `GET` | `/dns/test[?domain=app.example.com]` | With a domain: server running, answers for the domain, public NS delegation points at our name servers, their glue/A records match our IPs and answer on port 53. Returns `{domain, ok, checks:[{name, ok, detail}], instructions:[...]}`. Without `domain`: tests the whole configuration and returns `{ok, checks, domains:[<the per-domain result above>]}`: server running, name servers, detected IPs, forwarders, every cluster node's DNS state, and every declared domain. Cannot prove port 53 is open from the internet |
+| `POST` | `/dns/start`, `/dns/stop` | Set the desired state; saved as `dns.enabled` and replicated, so every connected node starts/stops its server. `500` if the start fails here (e.g. port in use) |
+| `GET` | `/dns/settings` | `{settings, defaults}`: effective server settings (port, forwarders, recursion, allowed clients, cache, rate limit, advertised IPs, name servers, blocked domains) |
+| `POST` | `/dns/settings` | `{"dnsRateLimit": "50", …}` (any subset; blank = default). Validated, saved as `dns.settings`, replicated; every node restarts its DNS server to apply. `400` on a bad value, `500` if the restart fails here |
+| `GET` | `/dns/stats` | Server counters (queries, cache hits, upstream timeouts, rate-limited, …) |
+| `POST` | `/dns` | Add a record |
+| `DELETE` | `/dns/{id}` | Delete a record |
+| `DELETE` | `/dns/cache` | Clear the forwarding cache |
+
+```json
+POST /dns
+{"name": "api.example.com", "type": "a", "ip": "203.0.113.10", "ttl": 300}
+```
+`type`: `base` (zone apex: makes ScaleGuard authoritative for the zone), `a`, `aaaa`, `txt`, `cname`, `mx`, `ns`
+or `record`. `ttl` 1 to 604800 (default from the server config).
+
+## Tunnels
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/tunnel` | DNS records of tunnelled services |
+| `POST` | `/tunnel` | `{"name", "port", "host", "baseDNS"}`: expose a service through an SSH tunnel as `https://name.<domain>`. Domain: `baseDNS` if sent, else the `scaleguard.tunnel.domain` setting, else the first served domain (DNS page, "Domains served"), else a base record, else the server's host name. The response also carries `fqdn`, `systemPort`, the tunnel's SSH `username`/`password`, and `sshHost` / `sshPort` (where to open the SSH tunnel). `503` when the server runs with `-Dscaleguard.ssh=false` |
+| `DELETE` | `/tunnel/{id}` | Remove a tunnelled service |
+
+The SSH server uses the JDK's own crypto, so tunnels work on Oracle JDK and GraalVM as well as OpenJDK. `-Dorg.apache.sshd.security.provider.BC.enabled=true` switches back to BouncyCastle.
+
+## Certificates
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/certificates` | All certificates and orders |
+| `POST` | `/certificates` | Order: `{"domainNames": ["example.com", "*.example.com"], "challengeType": "http" \| "dns"}` |
+| `GET`/`POST` | `/certificates/{id}/verify` | Complete the challenge. Returns `{"status": "..."}` |
+| `POST` | `/certificates/{id}/renew` | Renew now |
+| `GET` | `/certificates/{id}/download` | Certificate and key material |
+| `DELETE` | `/certificates/{id}` | Delete |
+
+## App security: OAuth 2.0
+
+Routes with `secappid` require `Authorization: Bearer <access token>`. Apps stand for the APIs you protect; clients are
+the services that call them. The full guide, with the token flow and samples, is in [OAUTH.md](OAUTH.md).
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/apps` | Apps, each with its `clients` |
+| `POST` | `/apps` | `{"name", "description"}` |
+| `DELETE` | `/apps/{id}` | Deletes the app **and its clients** |
+| `GET` | `/clients` | Clients (never includes secrets; `secretHint` shows the last characters, `activeRefreshTokens` the live refresh tokens) |
+| `POST` | `/clients` | Create: `{"appid", "name", "description"?, "clientid"?, "scopes"?: [..], "expiry"?: epoch ms (0 = never), "accessTokenTtlSeconds"?, "refreshTokenTtlSeconds"?, "refreshTokens"?: true, "enabled"?: true, "clientsecret"?}`. Returns `201 {"client", "client_secret", "credentials": {...}}`. **The secret is only in this response.** `clientid` is generated when omitted; `clientsecret` imports an existing secret (≥ 24 characters), otherwise one is generated. `404` if the app doesn't exist |
+| `POST` | `/clients/{id}` | Update `name`, `description`, `expiry`, `scopes`, token lifetimes (`-1` = default), `refreshTokens`, `enabled`. Disabling revokes its refresh tokens |
+| `POST` | `/clients/{id}/secret` | Rotate the secret. Returns `201` with the new `client_secret` (shown once). The old secret and every token issued so far stop working |
+| `POST` | `/clients/{id}/revoke` | Revoke every access and refresh token issued to the client so far |
+| `DELETE` | `/clients/{id}` | Delete the client (its tokens stop working) |
+| `GET` | `/oauth` | `{"settings", "keys": [{kid, created, retired?, active}], "endpoints"}` |
+| `POST` | `/oauth/settings` | `{"accessTokenTtlSeconds", "refreshTokenTtlSeconds", "issuer", "pathPrefix", "legacyHeaders"}` (any subset). `400` with a message when out of range |
+| `POST` | `/oauth/keys/rotate` | New RS256 signing key; older keys keep verifying for 7 days |
+
+`{id}` is the client's record `id` or its `clientid`.
+
+### Token endpoints
+
+Public: the client authenticates with HTTP Basic (`client_id:client_secret`) or form fields `client_id` + `client_secret`.
+They're served on the admin port and on every route with `secappid`, under `/oauth2` (configurable). Bodies are
+`application/x-www-form-urlencoded` (JSON is also accepted). Responses carry `Cache-Control: no-store`. Errors are
+`{"error", "error_description"}` with the RFC 6749 codes: `invalid_request`, `invalid_client` (`401`), `invalid_grant`,
+`unauthorized_client`, `unsupported_grant_type`, `invalid_scope`.
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/oauth2/token` | `grant_type=client_credentials` (`scope` optional, defaults to all allowed) or `grant_type=refresh_token&refresh_token=…`. Returns `{"access_token", "token_type": "Bearer", "expires_in", "scope", "refresh_token"?, "refresh_token_expires_in"?}` |
+| `POST` | `/oauth2/revoke` | RFC 7009: `token=…` (access or refresh). Always `200` |
+| `POST` | `/oauth2/introspect` | RFC 7662: `token=…`. Allowed for clients of the same app, or with an admin token. `{"active": false}` or `{"active": true, "client_id", "scope", "aud", "exp", …}` |
+| `GET` | `/oauth2/jwks` | RFC 7517 public keys |
+| `GET` | `/.well-known/oauth-authorization-server` | RFC 8414 metadata |
+
+## Cloud functions
+
+Groovy functions that answer a route directly (target scheme `function`). Guide, sandbox model and review checklist:
+[CLOUD_FUNCTIONS.md](CLOUD_FUNCTIONS.md). Functions and secrets replicate to every node like other configuration.
+
+| Method & path | Purpose |
+|---|---|
+| `GET /functions` | `{enabled, functions[], secrets[], limits, defaults}`; secret values are never returned |
+| `POST /functions` | create; body = function (below). 400 with `{"message"}` on invalid settings, compile errors or sandbox violations |
+| `GET /functions/{id}` | the function plus `routes[]` (routes using it) and `stats` |
+| `POST /functions/{id}` | update (hot reload; runs in flight finish on the old version) |
+| `DELETE /functions/{id}` | delete; 409 while a route still uses it |
+| `POST /functions/check` | `{"code"}` → `{ok, error}`, nothing saved |
+| `POST /functions/{id}/test` | `{method, path, query, headers, body}` → `{status, headers, body, error, detail, logs, ms, runId}` |
+| `GET /functions/{id}/runs` | last 50 runs on this node with logs |
+| `POST /functions/{id}/attach` | `{"sourceId"}` makes the function that route's target |
+| `POST /functions/{id}/cache` | `{enabled, ttl, pattern, methods, keyHeaders}` response caching on the function's target (same rules as `cachedResources`, see Target system) |
+| `PUT /functions/secrets/{name}` | `{"value"}` write-only gateway secret; `DELETE` removes it |
+
+Function fields: `name`, `description`, `code`, `enabled`, `methods` (empty = any), `timeoutMs`, `maxRequestBytes`,
+`maxResponseBytes`, `maxConcurrent`, `maxMemoryMb`, `networkEnabled` (default false), `allowedHosts`
+(`[http://|https://]host[:port]`, `*.` wildcard), `allowPrivateNetworks`, `maxHttpCalls`, `maxHttpBytes`, `secrets[]`, `config{}`.
+
+A route is attached with `attach`, with `POST /config/quickmapping` (`{"name", "sourceURL", "functionId"}` instead of `targets`), or by setting a route's `target` to a target system whose `scheme` is `function` and
+`host` is the function id). Settings: `scaleguard.functions` (false = off), `.threads`, `.maxTimeoutMs`, `.maxBodyBytes`.
+Failures seen by clients: 405 (method), 413 (request too large), 502 (response too large), 503 (disabled / busy), 504 (time limit), 500.
+
+## Sites
+
+Static websites, uploaded as a zip or deployed from GitHub (target scheme `site`). Guide: [SITES.md](SITES.md).
+
+| Method & path | Purpose |
+|---|---|
+| `GET /sites` | `{github, s3, clustered, domain, sites[]}`; keys are never returned |
+| `POST /sites` | create; body = site (below), without `repo` for one you upload; `subdomain` also gives it a default address. 400 with `{"message"}` when the repository, branch or settings can't be used |
+| `GET /sites/{id}` | the site with `deploys[]`, `live` (deploy id), `error` and `routes[]` |
+| `POST /sites/{id}` | update; `repo` and `storage` can't change |
+| `DELETE /sites/{id}` | delete the site, its stored files, default addresses and workflow file; 409 while another route uses it |
+| `GET /sites/domain` | `{domain, ready}`: default addresses are `{name}.{domain}` (the system hostname; null when there is none); `ready` when their DNS reaches this server |
+| `POST /sites/{id}/upload` | one part of a zip, for a site without `repo`: `{uploadId (32 hex digits), offset, data (base64)}`, in order, each under the 10 MB body limit. The last part also has `name` (the file name), which checks and publishes the zip |
+| `POST /sites/{id}/address` | `{"subdomain"}` serves the site at `{subdomain}.{domain}`; the route is deleted with the site |
+| `POST /sites/{id}/deploy` | deploy the branch again; 409 for an uploaded site |
+| `POST /sites/{id}/live` | `{"deployId"}` serves that deploy (rollback) |
+| `POST /sites/{id}/attach` | `{"sourceId"}` makes the site that route's target |
+| `POST /sites/github/manifest` | `{returnUrl, apiUrl, org}` → `{action, manifest}`, the form a browser posts to GitHub |
+| `POST /sites/github/connect` | `{"code"}` GitHub returned; `DELETE /sites/github` disconnects |
+| `GET /sites/github/repos` | repositories the app may use |
+| `POST /sites/github/detect` | `{repo, branch, rootDir}` → suggested build settings |
+| `POST /sites/github/webhook` | called by GitHub, authenticated by its signature |
+| `POST /sites/s3` | `{endpoint, region, bucket, prefix, accessKey, secretKey}`, tried before saving; `DELETE` removes it |
+
+Site fields: `name`, `repo` (`owner/name`), `branch`, `rootDir`, `build`, `installCommand`, `buildCommand`, `outputDir`, `spa`,
+`storage` (`local` or `s3`). Give it an address with `POST /config/quickmapping` (`{"name", "sourceURL", "siteId"}`) or `attach`.
+
+## Async engines and queue events
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/asyncengines` | Configured engines |
+| `POST` | `/asyncengines` | `{"id"?, "name", "type", "description", "payload": {...}}` (type e.g. `kafka` or `embedded`) |
+| `DELETE` | `/asyncengines/{id}` | Delete an engine |
+| `GET` | `/queueevents` | Last 200 queued events, newest first. Filters: `?status=pending\|dispatching\|success\|failed\|dead`, `?engineId=` |
+| `GET` | `/queueevents/{id}` | One event |
+
+## Dynamic registration
+
+Lets backends add or remove themselves (e.g. from a container start script).
+
+| Method | Path | Body |
+|---|---|---|
+| `POST` | `/register/{targetGroupId}/bind` | Host group JSON (`host`, `port`, `scheme`, `health`, …) |
+| `POST` | `/register/{targetGroupId}/unbind` | Same host group JSON |
+
+## System settings
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/systems` | Stored system properties |
+| `POST` | `/systems/configure` | `{"hostName": "lb.example.com", "autoCertificates"?}`: set the server's own host name. `autoCertificates: false` stops requesting and renewing its certificate; left out, the saved choice stays (on by default) |
+| `POST` | `/systems` | Save system properties |
+
+## Public endpoints
+
+No auth.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/health` | `{"status": "healthy"}` |
+| `GET` | `/healthz` | Uptime, route counts, reachable hosts, memory, cache, enabled protocols (`protocols.http3.udpPorts`). `503` if no backend is reachable |
+| `GET` | `/metrics` | Prometheus text format |
+| `GET` | `/stats` | Per-route request counts and response times |
+| `GET` | `/info` | Version |
+| `GET` | `/adminui/` | Admin UI |
+| `GET` | `/.well-known/acme-challenge/{token}` | ACME HTTP-01 responses |
+| `POST` | `/oauth2/token`, `/oauth2/revoke`, `/oauth2/introspect` | OAuth 2.0 token service (client authentication, see [above](#token-endpoints)) |
+| `GET` | `/oauth2/jwks`, `/.well-known/oauth-authorization-server` | Token signing keys and discovery metadata |
+
+## Protocols: HTTP/2, HTTP/3 and gRPC
+
+- **HTTPS listener**: ALPN offers `h2` and `http/1.1`; browsers and gRPC clients get HTTP/2 automatically.
+- **HTTP/3 (QUIC)**: every HTTPS port is also served over UDP on the same port number, with the same certificates
+  (picked per SNI). HTTPS responses carry `Alt-Svc: h3=":443"; ma=86400`, so browsers switch to HTTP/3 on their
+  next request. HTTP/3 requests go through the same routing, WAF, rate limits, caching and analytics
+  (`protocol = 'HTTP/3'`); backends still receive HTTP/1.1. Open the UDP port in your firewall
+  (`docker run -p 443:443 -p 443:443/udp`). Settings: `scaleguard.http3=false` turns it off;
+  `scaleguard.http3.retry=true` requires QUIC address validation (protects against spoofed-source floods, costs one
+  round trip per new connection); `scaleguard.http3.maxStreams` (default 256 concurrent requests per connection);
+  `scaleguard.http3.idleTimeoutSeconds` (60); `scaleguard.http3.congestion` (`cubic`, `bbr`, `reno`);
+  `scaleguard.http3.sockets` (UDP sockets per port on Linux, default one per core). gRPC over HTTP/3 isn't supported;
+  gRPC clients use HTTP/2.
+- **HTTP listener**: HTTP/1.1 and HTTP/2 with prior knowledge (h2c), as used by gRPC without TLS.
+- Plain HTTP/2 requests are proxied to backends over HTTP/1.1, exactly like HTTP/1.1 requests.
+- **gRPC** (`content-type: application/grpc*`) is proxied message by message to the backends over HTTP/2:
+  unary, client streaming, server streaming and bidirectional calls, with trailers passed through.
+  Routing, client auth, rate limits and the WAF (path and headers) apply. When ScaleGuard itself refuses a call, it
+  answers with a gRPC status: `12 UNIMPLEMENTED` (no route), `8 RESOURCE_EXHAUSTED` (rate limited),
+  `7 PERMISSION_DENIED` (WAF or auth), `14 UNAVAILABLE` (backend unreachable).
+- Settings: `-Dscaleguard.http2=false` turns HTTP/2 off; `-Dscaleguard.http2.maxConcurrentStreams` (default 250).

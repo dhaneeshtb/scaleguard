@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="en" data-theme="dark" class="dark-only">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScaleGuard: Open-Source Load Balancer, WAF &amp; Reverse Proxy</title>
+<meta name="description" content="Free self-hosted gateway: load balancer, WAF, rate limiting, auto-HTTPS, DNS, tunnels, traffic mirroring, record &amp; replay and SEO/AEO analytics in one JAR.">
+<link rel="canonical" href="https://scaleguard.dev/">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta name="author" content="ScaleGuard">
+<meta name="theme-color" content="#0a0c10" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fafbfc" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="dark light">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ScaleGuard">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://scaleguard.dev/">
+<meta property="og:title" content="ScaleGuard: your whole edge in one process">
+<meta property="og:description" content="Open-source load balancer, reverse proxy, WAF, rate limiting, automatic HTTPS, DNS, tunnels and cloud functions. One command to start, a web UI to run it.">
+<meta property="og:image" content="https://scaleguard.dev/assets/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ScaleGuard: your whole edge, one process, with the install command">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ScaleGuard: your whole edge in one process">
+<meta name="twitter:description" content="Open-source load balancer, WAF, auto-TLS, DNS, tunnels and cloud functions in a single JAR with a web UI.">
+<meta name="twitter:image" content="https://scaleguard.dev/assets/og-image.png">
+
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+<link rel="preload" href="/css/styles.css?v=20261209a" as="style">
+<link rel="stylesheet" href="/css/styles.css?v=20261209a">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://scaleguard.dev/#org",
+      "name": "ScaleGuard",
+      "url": "https://scaleguard.dev/",
+      "logo": { "@type": "ImageObject", "url": "https://scaleguard.dev/assets/logo-512.png", "width": 512, "height": 512 },
+      "sameAs": ["https://github.com/dhaneeshtb/scaleguard"]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://scaleguard.dev/#website",
+      "url": "https://scaleguard.dev/",
+      "name": "ScaleGuard",
+      "description": "Open-source application gateway: load balancer, reverse proxy, WAF, rate limiting, automatic HTTPS, DNS, tunnels and cloud functions.",
+      "inLanguage": "en",
+      "publisher": { "@id": "https://scaleguard.dev/#org" }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://scaleguard.dev/#software",
+      "name": "ScaleGuard",
+      "alternateName": "ScaleGuard application gateway",
+      "applicationCategory": "DeveloperApplication",
+      "applicationSubCategory": "Load balancer, reverse proxy and web application firewall",
+      "operatingSystem": "Linux, macOS, Windows (via Docker)",
+      "softwareRequirements": "Java 25 or newer, or Docker",
+      "description": "ScaleGuard is a self-hosted application gateway in a single JAR. It combines an HTTP/1.1, HTTP/2, HTTP/3 and gRPC load balancer and reverse proxy with a web application firewall, per-client rate limiting, automatic Let's Encrypt certificates, an authoritative DNS server, SSH tunnels, request analytics and sandboxed Groovy cloud functions, all configured live from a web UI or a REST API.",
+      "url": "https://scaleguard.dev/",
+      "downloadUrl": "https://github.com/dhaneeshtb/scaleguard",
+      "installUrl": "https://scaleguard.dev/install.sh",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "screenshot": "https://scaleguard.dev/assets/screens/overview-dark.webp",
+      "image": "https://scaleguard.dev/assets/og-image.png",
+      "featureList": [
+        "Layer-7 load balancing with active and passive health checks",
+        "HTTP/1.1, HTTP/2, HTTP/3 (QUIC), gRPC, WebSocket and TCP proxying",
+        "Web application firewall with OWASP Core Rule Set import",
+        "Per-client rate limiting shared across a cluster",
+        "Automatic Let's Encrypt certificates",
+        "Authoritative DNS server",
+        "SafeExpose: open-source self-hosted ngrok alternative (one-command tunnels)",
+        "Sandboxed Groovy cloud functions",
+        "Built-in request analytics on DuckDB",
+        "SEO and AEO analytics: search-engine and AI crawlers, visits from ChatGPT, Perplexity, Gemini and Google, a site audit and leads by source",
+        "Active-active Raft-style clustering without a shared database, with a promotable disaster-recovery site",
+        "Traffic mirroring to a second system, fire-and-forget or durable (DuckDB or Kafka queue, in order, with retries)",
+        "Record and replay of real traffic for migrations, comparing every answer by status and body (JSON-aware)",
+        "Backend failure calendar: per-server failures, slowness, failed health checks and ejections over time",
+        "Visitor map and GeoIP tracking (MaxMind, ipinfo.io, IP2Location.io, ipgeolocation.io and more) with per-place IP blocking",
+        "IP blocking of addresses, networks and CDN edges, permanent or timed, applied on every cluster node",
+        "Backup and restore of the whole configuration and certificates as one zip, applied live",
+        "OAuth 2.0 authorization server",
+        "Web UI and OpenAPI 3 REST API"
+      ],
+      "sameAs": ["https://github.com/dhaneeshtb/scaleguard"],
+      "publisher": { "@id": "https://scaleguard.dev/#org" }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://scaleguard.dev/#safeexpose",
+      "name": "SafeExpose",
+      "alternateName": "ScaleGuard SafeExpose",
+      "applicationCategory": "DeveloperApplication",
+      "applicationSubCategory": "Self-hosted tunnel and localhost sharing tool",
+      "operatingSystem": "Linux, macOS, Windows",
+      "softwareRequirements": "Java 11 or newer",
+      "description": "SafeExpose is an open-source, self-hosted alternative to ngrok. One command, such as safeexpose 3000, publishes a local app at your own domain over an SSH tunnel through a ScaleGuard server, with automatic HTTPS and automatic reconnection.",
+      "url": "https://scaleguard.dev/#safeexpose",
+      "downloadUrl": "https://github.com/dhaneeshtb/scalegurad-safeexpose",
+      "installUrl": "https://raw.githubusercontent.com/dhaneeshtb/scalegurad-safeexpose/main/install.sh",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "isPartOf": { "@id": "https://scaleguard.dev/#software" },
+      "sameAs": ["https://github.com/dhaneeshtb/scalegurad-safeexpose"],
+      "publisher": { "@id": "https://scaleguard.dev/#org" }
+    },
+    {
+      "@type": "HowTo",
+      "name": "How to install ScaleGuard and put a service behind it",
+      "description": "Install the ScaleGuard gateway with one command and route traffic to a backend.",
+      "totalTime": "PT5M",
+      "tool": [{ "@type": "HowToTool", "name": "Java 25 or Docker" }],
+      "step": [
+        { "@type": "HowToStep", "position": 1, "name": "Install", "text": "Run: curl -fsSL https://scaleguard.dev/install.sh | sh. On Docker, run ./scaleguard-docker.sh from a clone of the repository instead." },
+        { "@type": "HowToStep", "position": 2, "name": "Open the admin UI", "text": "Open http://localhost:8080/adminui/ and sign in with the admin user and the password the installer printed." },
+        { "@type": "HowToStep", "position": 3, "name": "Add a route", "text": "Add a route for your domain and point it at your backends. HTTPS certificates are ordered and renewed automatically." }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://scaleguard.dev/#faq",
+      "mainEntity": [
+        {"@type": "Question", "name": "What is ScaleGuard?", "acceptedAnswer": {"@type": "Answer", "text": "A free, open-source application gateway in one Java process: load balancer, reverse proxy, WAF, rate limiting, automatic HTTPS, DNS, tunnels, analytics and cloud functions, configured from a web UI or REST API."}},
+        {"@type": "Question", "name": "How do I install ScaleGuard?", "acceptedAnswer": {"@type": "Answer", "text": "On macOS or Linux run curl -fsSL https://scaleguard.dev/install.sh | sh. With Docker, run ./scaleguard-docker.sh from a clone. Both generate an admin password and serve the admin UI at /adminui."}},
+        {"@type": "Question", "name": "How do I update ScaleGuard?", "acceptedAnswer": {"@type": "Answer", "text": "Run curl -fsSL https://scaleguard.dev/update.sh | sh. It installs the latest release over the current one, keeps your settings, login and data, restarts ScaleGuard the way it was running, and puts the previous version back if the new one does not start."}},
+        {"@type": "Question", "name": "What does it need to run?", "acceptedAnswer": {"@type": "Answer", "text": "Java 25 or newer, or Docker. SQLite by default, PostgreSQL optional. Cache and analytics use embedded DuckDB, so there is no other server to run."}},
+        {"@type": "Question", "name": "Is ScaleGuard free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. MIT license, no paid tier."}},
+        {"@type": "Question", "name": "Can I contribute?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, contributors are wanted: Java, React, networking, security, DNS, docs. ./dev.sh builds and runs it with throwaway data, and the starter tasks name the file to open and what done means."}},
+        {"@type": "Question", "name": "How does it compare with NGINX and HAProxy?", "acceptedAnswer": {"@type": "Answer", "text": "About 93% of NGINX throughput in one-core small-response benchmarks. NGINX and HAProxy are ahead on tail latency, memory and hardening. ScaleGuard adds a UI, WAF, analytics, DNS, tunnels, clustering and functions without extra modules."}},
+        {"@type": "Question", "name": "Can it show how search engines and AI assistants see my site?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The SEO & AEO page shows which search-engine and AI crawlers (Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot and more) fetch each page and what they get back, how many visitors Google, ChatGPT, Perplexity and others send, and which of them reach a goal such as a contact form. A site audit compares the sitemap with real crawls and checks each page for noindex, canonical, title, description and structured data. It reads the gateway's own access log, so there is no tracking script."}},
+        {"@type": "Question", "name": "Can I use it for internal apps?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Each app gets a named HTTPS route with IP allow-lists, scoped OAuth tokens, a WAF, rate limits and a request log. It is not a single-sign-on provider for people."}},
+        {"@type": "Question", "name": "Is it an ngrok alternative?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. SafeExpose is the open-source (MIT) tunnel client: safeexpose 3000 publishes a local service at your own domain with HTTPS. Code: dhaneeshtb/scalegurad-safeexpose."}},
+        {"@type": "Question", "name": "Can it run as a cluster with disaster recovery?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Run three or more active-active nodes with automatic master election and no shared database. A standby DR site can be promoted with one call. If a node fails, the others keep serving."}},
+        {"@type": "Question", "name": "Are cloud functions safe?", "acceptedAnswer": {"@type": "Answer", "text": "They run in a layered Groovy sandbox with no file, process or thread access, hard limits, and network calls off unless the admin allows hosts. They share the JVM, so they are not a hard security boundary; trust their authors."}},
+        {"@type": "Question", "name": "Can it mirror or replay production traffic to test a new system?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Mirroring copies live requests to a second system while clients only see the primary's answer, either fire and forget or durably through a DuckDB or Kafka queue delivered in order with retries. Record and replay stores real requests with their responses, sends them to the new system in recorded order and compares every answer by status and body, byte for byte or as JSON with chosen fields such as ids and timestamps ignored."}},
+        {"@type": "Question", "name": "Is ScaleGuard ready for business-critical production traffic?", "acceptedAnswer": {"@type": "Answer", "text": "It is one process doing many jobs and has no commercial support or compliance certification. Switch off what you don't use (DNS is off by default; cloud functions, analytics, the SSH tunnel server and the admin UI have switches), switch off the SafeExpose SSH server and the admin UI where you don't need them, keep the admin API off the internet (it shares the traffic ports), use ZGC for low tail latency, and run 3 or more nodes behind a cloud load balancer or HAProxy. docs/PRODUCTION.md lists every risk and switch."}}
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="g-brand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 8.2-8 9-4.8-.8-8-4.5-8-9V6l8-3z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 8l-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+    <symbol id="i-network" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v4M12 11l-6 6M12 11l6 6"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 18h8"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z"/></symbol>
+    <symbol id="i-logo" viewBox="0 0 32 32"><path d="M16 2l12 4.5V16c0 6.2-4.8 11.2-12 14C8.8 27.200 4 22.200 4 16V6.500L16 2z" fill="url(#g-brand)" stroke="none"/><path d="M9 12.500h14M11.500 17h9M14 21.500h4" stroke="#0a0c10" stroke-width="2.200" stroke-linecap="round" fill="none"/></symbol>
+  </defs>
+</svg>
+
+<header class="nav" id="top">
+  <div class="wrap nav-in">
+    <a class="brand" href="/" aria-label="ScaleGuard home"><svg class="logo" width="30" height="30" aria-hidden="true"><use href="#i-logo"/></svg><span>ScaleGuard</span></a>
+    <nav class="links" id="links" aria-label="Primary">
+      <a href="#start">Get started</a>
+      <a href="#safeexpose">SafeExpose</a>
+      <a href="#features">Features</a>
+      <a href="#ha">High availability</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="btn btn-ghost gh" href="https://github.com/dhaneeshtb/scaleguard" rel="noopener">GitHub</a>
+      <button class="icon-btn menu" id="menu" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="links"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ───────────────────────── HERO ───────────────────────── -->
+<section class="hero has-3d" aria-labelledby="h1">
+  <div class="hero-bg" aria-hidden="true"></div>
+  <div class="hero-art">
+    <svg class="art art-wide" viewBox="0 0 1600 560" role="img" aria-labelledby="w-t"><title id="w-t">Requests from the internet pass through TLS, rate limiting, the WAF and auth inside ScaleGuard, then fan out to three active nodes with a standby DR site. Attacks are blocked at the WAF, floods at the rate limiter.</title><defs>
+  <linearGradient id="w-edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset=".55" stop-color="#6d7cf6"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+  <linearGradient id="w-panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1628"/><stop offset="1" stop-color="#060910"/></linearGradient>
+  <linearGradient id="w-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#131d33"/><stop offset="1" stop-color="#0a101d"/></linearGradient>
+  <linearGradient id="w-shield" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7af0de"/><stop offset=".45" stop-color="#2dd4bf"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+  <radialGradient id="w-glow"><stop offset="0" stop-color="#2dd4bf" stop-opacity=".32"/><stop offset=".55" stop-color="#8b5cf6" stop-opacity=".1"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></radialGradient>
+  <radialGradient id="w-pk"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#7af0de" stop-opacity=".9"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></radialGradient>
+  <radialGradient id="w-pkv"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#c4b5fd" stop-opacity=".9"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></radialGradient>
+  <radialGradient id="w-pkr"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#fda4af" stop-opacity=".95"/><stop offset="1" stop-color="#fb7185" stop-opacity="0"/></radialGradient>
+  <radialGradient id="w-pka"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#fcd34d" stop-opacity=".95"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient>
+  <radialGradient id="w-fadeg"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  <mask id="w-fade"><rect width="100%" height="100%" fill="url(#w-fadeg)"/></mask>
+  <pattern id="w-grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#fff" stroke-opacity=".045"/></pattern>
+  <filter id="w-blur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3"/></filter>
+  <filter id="w-halo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="26"/></filter>
+</defs><rect width="1600" height="560" fill="url(#w-grid)" mask="url(#w-fade)"/><linearGradient id="w-in" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="270" y2="0"><stop offset="0" stop-color="#2dd4bf" stop-opacity="0"/><stop offset="1" stop-color="#2dd4bf" stop-opacity=".5"/></linearGradient><path d="M0 110C140 110 160 300 270 300" fill="none" stroke="url(#w-in)" stroke-width="1.2"/><path d="M0 200C140 200 160 300 270 300" fill="none" stroke="url(#w-in)" stroke-width="1.2"/><path d="M0 300C140 300 160 300 270 300" fill="none" stroke="url(#w-in)" stroke-width="1.2"/><path d="M0 390C140 390 160 300 270 300" fill="none" stroke="url(#w-in)" stroke-width="1.2"/><path d="M0 480C140 480 160 300 270 300" fill="none" stroke="url(#w-in)" stroke-width="1.2"/><text x="24" y="70" class="a-cap">Internet</text><rect x="270" y="80" width="840" height="440" rx="28" fill="url(#w-edge)" opacity=".14" filter="url(#w-halo)"/><rect x="270" y="80" width="840" height="440" rx="28" fill="url(#w-panel)" stroke="url(#w-edge)" stroke-width="1.6"/><path d="M302 80.8H1078" stroke="#fff" stroke-opacity=".18"/><use href="#i-logo" x="302" y="105" width="24" height="24"/><text x="338" y="123" class="a-title">ScaleGuard</text><text x="1078" y="123" class="a-cap" text-anchor="end">One process · one config</text><path d="M302 148H1078" stroke="#fff" stroke-opacity=".07"/><path d="M270 300H1110" stroke="#2dd4bf" stroke-opacity=".22" stroke-width="1.2"/><path class="a-flow" d="M270 300H1110" stroke="#7af0de" stroke-opacity=".55" stroke-width="1.2"/><rect x="310.0" y="172" width="130" height="256" rx="18" fill="url(#w-tile)" stroke="#fff" stroke-opacity=".08"/><path d="M326.0 172.5H424.0" stroke="#fff" stroke-opacity=".14"/><circle cx="375" cy="218" r="23" fill="rgba(45,212,191,.08)" stroke="rgba(45,212,191,.4)"/><use href="#i-lock" x="363" y="206" width="24" height="24" fill="none" stroke="#7af0de" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="366.0" y="261.0" width="18" height="78" rx="9.0" fill="rgba(45,212,191,.06)" stroke="rgba(45,212,191,.55)" stroke-width="1.3"/><path d="M359.0 300h4M387.0 300h4" stroke="#7af0de" stroke-opacity=".7" stroke-width="1.3"/><text x="375" y="384" class="a-lab" text-anchor="middle">TLS</text><text x="375" y="406" class="a-sub" text-anchor="middle">auto-HTTPS</text><rect x="464.0" y="172" width="130" height="256" rx="18" fill="url(#w-tile)" stroke="#fff" stroke-opacity=".08"/><path d="M480.0 172.5H578.0" stroke="#fff" stroke-opacity=".14"/><circle cx="529" cy="218" r="23" fill="rgba(45,212,191,.08)" stroke="rgba(45,212,191,.4)"/><use href="#i-gauge" x="517" y="206" width="24" height="24" fill="none" stroke="#7af0de" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="520.0" y="261.0" width="18" height="78" rx="9.0" fill="rgba(45,212,191,.06)" stroke="rgba(45,212,191,.55)" stroke-width="1.3"/><path d="M513.0 300h4M541.0 300h4" stroke="#7af0de" stroke-opacity=".7" stroke-width="1.3"/><text x="529" y="384" class="a-lab" text-anchor="middle">Rate limit</text><text x="529" y="406" class="a-sub" text-anchor="middle">per IP · per key</text><rect x="618.0" y="172" width="130" height="256" rx="18" fill="url(#w-tile)" stroke="#fff" stroke-opacity=".08"/><path d="M634.0 172.5H732.0" stroke="#fff" stroke-opacity=".14"/><circle cx="683" cy="218" r="23" fill="rgba(251,113,133,.08)" stroke="rgba(251,113,133,.4)"/><use href="#i-shield" x="671" y="206" width="24" height="24" fill="none" stroke="#fda4af" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="674.0" y="261.0" width="18" height="78" rx="9.0" fill="rgba(251,113,133,.06)" stroke="rgba(251,113,133,.55)" stroke-width="1.3"/><path d="M667.0 300h4M695.0 300h4" stroke="#fda4af" stroke-opacity=".7" stroke-width="1.3"/><text x="683" y="384" class="a-lab bad" text-anchor="middle">WAF</text><text x="683" y="406" class="a-sub" text-anchor="middle">OWASP CRS</text><rect x="772.0" y="172" width="130" height="256" rx="18" fill="url(#w-tile)" stroke="#fff" stroke-opacity=".08"/><path d="M788.0 172.5H886.0" stroke="#fff" stroke-opacity=".14"/><circle cx="837" cy="218" r="23" fill="rgba(45,212,191,.08)" stroke="rgba(45,212,191,.4)"/><use href="#i-key" x="825" y="206" width="24" height="24" fill="none" stroke="#7af0de" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="828.0" y="261.0" width="18" height="78" rx="9.0" fill="rgba(45,212,191,.06)" stroke="rgba(45,212,191,.55)" stroke-width="1.3"/><path d="M821.0 300h4M849.0 300h4" stroke="#7af0de" stroke-opacity=".7" stroke-width="1.3"/><text x="837" y="384" class="a-lab" text-anchor="middle">Auth</text><text x="837" y="406" class="a-sub" text-anchor="middle">OAuth 2.0 · JWT</text><linearGradient id="w-out" gradientUnits="userSpaceOnUse" x1="1110" y1="0" x2="1200" y2="0"><stop offset="0" stop-color="#8b5cf6" stop-opacity=".8"/><stop offset="1" stop-color="#2dd4bf" stop-opacity=".55"/></linearGradient><path d="M1110 300C1150 300 1160 170 1200 170" fill="none" stroke="url(#w-out)" stroke-width="1.3"/><path d="M1110 300C1150 300 1160 300 1200 300" fill="none" stroke="url(#w-out)" stroke-width="1.3"/><path d="M1110 300C1150 300 1160 430 1200 430" fill="none" stroke="url(#w-out)" stroke-width="1.3"/><defs><path id="w-p0" d="M0 110C140 110 160 300 270 300H1110C1150 300 1160 170 1200 170"/><path id="w-p1" d="M0 300C140 300 160 300 270 300H1110C1150 300 1160 300 1200 300"/><path id="w-p2" d="M0 480C140 480 160 300 270 300H1110C1150 300 1160 430 1200 430"/><path id="w-p3" d="M0 200C140 200 160 300 270 300H1110C1150 300 1160 170 1200 170"/><path id="w-p4" d="M0 390C140 390 160 300 270 300H1110C1150 300 1160 430 1200 430"/><path id="w-p5" d="M0 300C140 300 160 300 270 300H1110C1150 300 1160 170 1200 170"/><path id="w-p6" d="M0 200C140 200 160 300 270 300H1110C1150 300 1160 300 1200 300"/><path id="w-p7" d="M0 390C140 390 160 300 270 300H1110C1150 300 1160 300 1200 300"/><path id="w-pa" d="M0 200C140 200 160 300 270 300H683"/><path id="w-pb" d="M0 480C140 480 160 300 270 300H683"/><path id="w-pr" d="M0 390C140 390 160 300 270 300H529"/></defs><g opacity="0"><circle r="9" fill="url(#w-pk)"/><circle r="2.6" fill="#fff"/><animateMotion dur="5.6s" begin="-0.0s" repeatCount="indefinite" calcMode="linear"><mpath href="#w-p0"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="5.6s" begin="-0.0s" repeatCount="indefinite"/></g><g opacity="0"><circle r="9" fill="url(#w-pk)"/><circle r="2.6" fill="#fff"/><animateMotion dur="5.6s" begin="-0.7s" repeatCount="indefinite" calcMode="linear"><mpath href="#w-p1"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="5.6s" begin="-0.7s" repeatCount="indefinite"/></g><g opacity="0"><circle r="9" fill="url(#w-pk)"/><circle r="2.6" fill="#fff"/><animateMotion dur="5.6s" begin="-1.4s" repeatCount="indefinite" calcMode="linear"><mpath href="#w-p2"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="5.6s" begin="-1.4s" repeatCount="indefinite"/></g><g opacity="0"><circle r="9" fill="url(#w-pk)"/><circle r="2.6" fill="#fff"/><animateMotion dur="5.6s" begin="-2.0999999999999996s" repeatCount="indefinite" calcMode="linear"><mpath href="#w-p3"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="5.6s" begin="-2.0999999999999996s" repeatCount="indefinite"/></g><g opacity="0"><circle r="9" fill="url(#w-pk)"/><circle r="2.6" fill="#fff"/><animateMotion dur="5.6s" begin="-2.8s" repeatCount="indefinite" calcMode="linear"><mpath href="#w-p4"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="5.6s" begin="-2.8s" repeatCount="indefinite"/></g><g opacity="0"><circle r="9" fill="url(#w-pk)"/><circle r="2.6" fill="#fff"/><animateMotion dur="5.6s" begin="-3.5s" repeatCount="indefinite" calcMode="linear"><mpath href="#w-p5"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="5.6s" begin="-3.5s" repeatCount="indefinite"/></g><g opacity="0"><circle r="9" fill="url(#w-pk)"/><circle r="2.6" fill="#fff"/><animateMotion dur="5.6s" begin="-4.199999999999999s" repeatCount="indefinite" calcMode="linear"><mpath href="#w-p6"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="5.6s" begin="-4.199999999999999s" repeatCount="indefinite"/></g><g opacity="0"><circle r="9" fill="url(#w-pk)"/><circle r="2.6" fill="#fff"/><animateMotion dur="5.6s" begin="-4.8999999999999995s" repeatCount="indefinite" calcMode="linear"><mpath href="#w-p7"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="5.6s" begin="-4.8999999999999995s" repeatCount="indefinite"/></g><g opacity="0"><circle r="9" fill="url(#w-pkr)"/><circle r="2.6" fill="#fff"/><animateMotion dur="7s" begin="-1.2s" repeatCount="indefinite" calcMode="linear" keyPoints="0;1;1" keyTimes="0;.55;1"><mpath href="#w-pa"/></animateMotion><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.05;.54;.56;1" dur="7s" begin="-1.2s" repeatCount="indefinite"/></g><circle cx="683" cy="300" r="4" fill="none" stroke="#fb7185" stroke-width="1.6" opacity="0"><animate attributeName="r" values="4;4;30;30" keyTimes="0;.55;.7;1" dur="7s" begin="-1.2s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;.95;0;0" keyTimes="0;.549;.55;.72;1" dur="7s" begin="-1.2s" repeatCount="indefinite"/></circle><text x="683" y="346" class="a-code" style="font-size:12px" fill="#fb7185" text-anchor="middle" opacity="0">403<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.55;.58;.75;.82;1" dur="7s" begin="-1.2s" repeatCount="indefinite"/></text><g opacity="0"><circle r="9" fill="url(#w-pkr)"/><circle r="2.6" fill="#fff"/><animateMotion dur="7s" begin="-4.7s" repeatCount="indefinite" calcMode="linear" keyPoints="0;1;1" keyTimes="0;.55;1"><mpath href="#w-pb"/></animateMotion><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.05;.54;.56;1" dur="7s" begin="-4.7s" repeatCount="indefinite"/></g><circle cx="683" cy="300" r="4" fill="none" stroke="#fb7185" stroke-width="1.6" opacity="0"><animate attributeName="r" values="4;4;30;30" keyTimes="0;.55;.7;1" dur="7s" begin="-4.7s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;.95;0;0" keyTimes="0;.549;.55;.72;1" dur="7s" begin="-4.7s" repeatCount="indefinite"/></circle><text x="683" y="346" class="a-code" style="font-size:12px" fill="#fb7185" text-anchor="middle" opacity="0">403<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.55;.58;.75;.82;1" dur="7s" begin="-4.7s" repeatCount="indefinite"/></text><g opacity="0"><circle r="9" fill="url(#w-pka)"/><circle r="2.6" fill="#fff"/><animateMotion dur="6s" begin="-3.0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;1;.82" keyTimes="0;.55;1"><mpath href="#w-pr"/></animateMotion><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.05;.55;.8;1" dur="6s" begin="-3.0s" repeatCount="indefinite"/></g><circle cx="529" cy="300" r="4" fill="none" stroke="#fbbf24" stroke-width="1.6" opacity="0"><animate attributeName="r" values="4;4;30;30" keyTimes="0;.55;.7;1" dur="6s" begin="-3.0s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;.95;0;0" keyTimes="0;.549;.55;.72;1" dur="6s" begin="-3.0s" repeatCount="indefinite"/></circle><text x="529" y="346" class="a-code" style="font-size:12px" fill="#fbbf24" text-anchor="middle" opacity="0">429<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.55;.58;.75;.82;1" dur="6s" begin="-3.0s" repeatCount="indefinite"/></text><circle cx="1005" cy="300" r="150" fill="url(#w-glow)"/><g class="a-orb" style="transform-origin:1005px 300px"><circle cx="1005" cy="300" r="104" fill="none" stroke="url(#w-edge)" stroke-width="1.4" stroke-dasharray="1.5 7" stroke-linecap="round"/><circle cx="1005" cy="196" r="3.5" fill="#7af0de"/></g><g class="a-orb rev" style="transform-origin:1005px 300px"><circle cx="1005" cy="300" r="122" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="1" stroke-dasharray="54 16"/><circle cx="1127" cy="300" r="2.6" fill="#c4b5fd"/></g><g transform="translate(925 218) scale(5)"><path d="M16 2l12 4.5V16c0 6.2-4.8 11.2-12 14C8.8 27.2 4 22.2 4 16V6.5L16 2z" fill="url(#w-shield)" opacity=".55" filter="url(#w-blur)"/><path d="M16 2l12 4.5V16c0 6.2-4.8 11.2-12 14C8.8 27.2 4 22.2 4 16V6.5L16 2z" fill="url(#w-shield)"/><path d="M16 2l12 4.5V16c0 6.2-4.8 11.2-12 14C8.8 27.2 4 22.2 4 16V6.5L16 2z" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".22"/><path d="M9 12.5h14M11.5 17h9M14 21.5h4" stroke="#070a12" stroke-width="2.2" stroke-linecap="round"/></g><text x="1005" y="458" class="a-sub" text-anchor="middle">route · cache · proxy</text><text x="1285" y="118" class="a-cap" text-anchor="middle">Active-active</text><rect x="1200" y="140" width="170" height="60" rx="14" fill="url(#w-tile)" stroke="#2dd4bf" stroke-opacity=".4"/><circle cx="1226" cy="170" r="4.5" fill="#34d399"/><circle cx="1226" cy="170" r="4.5" fill="none" stroke="#34d399"><animate attributeName="r" values="4.5;11" dur="2.4s" begin="0.0s" repeatCount="indefinite"/><animate attributeName="opacity" values=".7;0" dur="2.4s" begin="0.0s" repeatCount="indefinite"/></circle><text x="1246" y="168" class="a-node">node-1</text><text x="1246" y="186" class="a-sub">master</text><rect x="1200" y="270" width="170" height="60" rx="14" fill="url(#w-tile)" stroke="#2dd4bf" stroke-opacity=".4"/><circle cx="1226" cy="300" r="4.5" fill="#34d399"/><circle cx="1226" cy="300" r="4.5" fill="none" stroke="#34d399"><animate attributeName="r" values="4.5;11" dur="2.4s" begin="-0.8s" repeatCount="indefinite"/><animate attributeName="opacity" values=".7;0" dur="2.4s" begin="-0.8s" repeatCount="indefinite"/></circle><text x="1246" y="298" class="a-node">node-2</text><text x="1246" y="316" class="a-sub">active</text><rect x="1200" y="400" width="170" height="60" rx="14" fill="url(#w-tile)" stroke="#2dd4bf" stroke-opacity=".4"/><circle cx="1226" cy="430" r="4.5" fill="#34d399"/><circle cx="1226" cy="430" r="4.5" fill="none" stroke="#34d399"><animate attributeName="r" values="4.5;11" dur="2.4s" begin="-1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".7;0" dur="2.4s" begin="-1.6s" repeatCount="indefinite"/></circle><text x="1246" y="428" class="a-node">node-3</text><text x="1246" y="446" class="a-sub">active</text><text x="1495" y="194" class="a-cap" text-anchor="middle">DR site</text><path class="a-flow v" d="M1370 170C1395 170 1395 240 1420 240" fill="none" stroke="#8b5cf6" stroke-opacity=".6" stroke-width="1.2"/><rect x="1420" y="214" width="150" height="52" rx="13" fill="#0a0f1c" stroke="#8b5cf6" stroke-opacity=".55" stroke-dasharray="4 4"/><circle cx="1444" cy="240" r="4" fill="#8b5cf6"/><text x="1460" y="239" class="a-node">dr-1</text><text x="1460" y="255" class="a-sub">standby</text><path class="a-flow v" d="M1370 430C1395 430 1395 360 1420 360" fill="none" stroke="#8b5cf6" stroke-opacity=".6" stroke-width="1.2"/><rect x="1420" y="334" width="150" height="52" rx="13" fill="#0a0f1c" stroke="#8b5cf6" stroke-opacity=".55" stroke-dasharray="4 4"/><circle cx="1444" cy="360" r="4" fill="#8b5cf6"/><text x="1460" y="359" class="a-node">dr-2</text><text x="1460" y="375" class="a-sub">standby</text></svg>
+    <svg class="art art-compact" viewBox="0 0 400 326" role="img" aria-labelledby="c-t"><title id="c-t">Requests pass through TLS, rate limiting, the WAF and auth inside ScaleGuard, then fan out to three active nodes. Attacks are blocked at the WAF.</title><defs>
+  <linearGradient id="c-edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset=".55" stop-color="#6d7cf6"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+  <linearGradient id="c-panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1628"/><stop offset="1" stop-color="#060910"/></linearGradient>
+  <linearGradient id="c-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#131d33"/><stop offset="1" stop-color="#0a101d"/></linearGradient>
+  <linearGradient id="c-shield" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7af0de"/><stop offset=".45" stop-color="#2dd4bf"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+  <radialGradient id="c-glow"><stop offset="0" stop-color="#2dd4bf" stop-opacity=".32"/><stop offset=".55" stop-color="#8b5cf6" stop-opacity=".1"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></radialGradient>
+  <radialGradient id="c-pk"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#7af0de" stop-opacity=".9"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></radialGradient>
+  <radialGradient id="c-pkv"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#c4b5fd" stop-opacity=".9"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></radialGradient>
+  <radialGradient id="c-pkr"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#fda4af" stop-opacity=".95"/><stop offset="1" stop-color="#fb7185" stop-opacity="0"/></radialGradient>
+  <radialGradient id="c-pka"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#fcd34d" stop-opacity=".95"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient>
+  <radialGradient id="c-fadeg"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  <mask id="c-fade"><rect width="100%" height="100%" fill="url(#c-fadeg)"/></mask>
+  <pattern id="c-grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#fff" stroke-opacity=".045"/></pattern>
+  <filter id="c-blur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3"/></filter>
+  <filter id="c-halo" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="26"/></filter>
+</defs><rect width="400" height="326" fill="url(#c-grid)" mask="url(#c-fade)"/><rect x="8" y="22" width="384" height="222" rx="18" fill="url(#c-panel)" stroke="url(#c-edge)" stroke-width="1.2"/><path d="M24 22.6H376" stroke="#fff" stroke-opacity=".18"/><use href="#i-logo" x="22" y="35" width="15" height="15"/><text x="44" y="47" class="a-title" style="font-size:10.5px">ScaleGuard</text><text x="378" y="47" class="a-cap" style="font-size:8px" text-anchor="end">One process</text><path d="M22 60H378" stroke="#fff" stroke-opacity=".07"/><path d="M0 128H332" stroke="#2dd4bf" stroke-opacity=".22"/><path class="a-flow" d="M0 128H332" stroke="#7af0de" stroke-opacity=".55"/><rect x="24.0" y="72" width="56" height="116" rx="9.0" fill="url(#c-tile)" stroke="#fff" stroke-opacity=".08"/><path d="M32.0 72.5H72.0" stroke="#fff" stroke-opacity=".14"/><circle cx="52" cy="94" r="11.5" fill="rgba(45,212,191,.08)" stroke="rgba(45,212,191,.4)"/><use href="#i-lock" x="46.0" y="88.0" width="12.0" height="12.0" fill="none" stroke="#7af0de" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="47.5" y="108.5" width="9.0" height="39.0" rx="4.5" fill="rgba(45,212,191,.06)" stroke="rgba(45,212,191,.55)" stroke-width="1.3"/><path d="M44.0 128h2.0M58.0 128h2.0" stroke="#7af0de" stroke-opacity=".7" stroke-width="1.3"/><text x="52" y="206" class="a-lab" style="font-size:8.6px" text-anchor="middle">TLS</text><rect x="89.0" y="72" width="56" height="116" rx="9.0" fill="url(#c-tile)" stroke="#fff" stroke-opacity=".08"/><path d="M97.0 72.5H137.0" stroke="#fff" stroke-opacity=".14"/><circle cx="117" cy="94" r="11.5" fill="rgba(45,212,191,.08)" stroke="rgba(45,212,191,.4)"/><use href="#i-gauge" x="111.0" y="88.0" width="12.0" height="12.0" fill="none" stroke="#7af0de" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="112.5" y="108.5" width="9.0" height="39.0" rx="4.5" fill="rgba(45,212,191,.06)" stroke="rgba(45,212,191,.55)" stroke-width="1.3"/><path d="M109.0 128h2.0M123.0 128h2.0" stroke="#7af0de" stroke-opacity=".7" stroke-width="1.3"/><text x="117" y="206" class="a-lab" style="font-size:8.6px" text-anchor="middle">Rate limit</text><rect x="154.0" y="72" width="56" height="116" rx="9.0" fill="url(#c-tile)" stroke="#fff" stroke-opacity=".08"/><path d="M162.0 72.5H202.0" stroke="#fff" stroke-opacity=".14"/><circle cx="182" cy="94" r="11.5" fill="rgba(251,113,133,.08)" stroke="rgba(251,113,133,.4)"/><use href="#i-shield" x="176.0" y="88.0" width="12.0" height="12.0" fill="none" stroke="#fda4af" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="177.5" y="108.5" width="9.0" height="39.0" rx="4.5" fill="rgba(251,113,133,.06)" stroke="rgba(251,113,133,.55)" stroke-width="1.3"/><path d="M174.0 128h2.0M188.0 128h2.0" stroke="#fda4af" stroke-opacity=".7" stroke-width="1.3"/><text x="182" y="206" class="a-lab bad" style="font-size:8.6px" text-anchor="middle">WAF</text><rect x="219.0" y="72" width="56" height="116" rx="9.0" fill="url(#c-tile)" stroke="#fff" stroke-opacity=".08"/><path d="M227.0 72.5H267.0" stroke="#fff" stroke-opacity=".14"/><circle cx="247" cy="94" r="11.5" fill="rgba(45,212,191,.08)" stroke="rgba(45,212,191,.4)"/><use href="#i-key" x="241.0" y="88.0" width="12.0" height="12.0" fill="none" stroke="#7af0de" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="242.5" y="108.5" width="9.0" height="39.0" rx="4.5" fill="rgba(45,212,191,.06)" stroke="rgba(45,212,191,.55)" stroke-width="1.3"/><path d="M239.0 128h2.0M253.0 128h2.0" stroke="#7af0de" stroke-opacity=".7" stroke-width="1.3"/><text x="247" y="206" class="a-lab" style="font-size:8.6px" text-anchor="middle">Auth</text><path d="M332 170V226C332 252 80 236 80 266" fill="none" stroke="#8b5cf6" stroke-opacity=".6"/><path d="M332 170V226C332 252 200 236 200 266" fill="none" stroke="#8b5cf6" stroke-opacity=".6"/><path d="M332 170V226C332 252 320 236 320 266" fill="none" stroke="#8b5cf6" stroke-opacity=".6"/><defs><path id="c-p0" d="M-12 128H332V226C332 252 80 236 80 266"/><path id="c-p1" d="M-12 128H332V226C332 252 200 236 200 266"/><path id="c-p2" d="M-12 128H332V226C332 252 320 236 320 266"/><path id="c-p3" d="M-12 128H332V226C332 252 80 236 80 266"/><path id="c-p4" d="M-12 128H332V226C332 252 200 236 200 266"/><path id="c-p5" d="M-12 128H332V226C332 252 320 236 320 266"/><path id="c-pa" d="M-12 128H182"/><path id="c-pr" d="M-12 128H117"/></defs><g opacity="0"><circle r="6" fill="url(#c-pk)"/><circle r="1.8" fill="#fff"/><animateMotion dur="4.6s" begin="-0.0s" repeatCount="indefinite" calcMode="linear"><mpath href="#c-p0"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="4.6s" begin="-0.0s" repeatCount="indefinite"/></g><g opacity="0"><circle r="6" fill="url(#c-pk)"/><circle r="1.8" fill="#fff"/><animateMotion dur="4.6s" begin="-0.77s" repeatCount="indefinite" calcMode="linear"><mpath href="#c-p1"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="4.6s" begin="-0.77s" repeatCount="indefinite"/></g><g opacity="0"><circle r="6" fill="url(#c-pk)"/><circle r="1.8" fill="#fff"/><animateMotion dur="4.6s" begin="-1.54s" repeatCount="indefinite" calcMode="linear"><mpath href="#c-p2"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="4.6s" begin="-1.54s" repeatCount="indefinite"/></g><g opacity="0"><circle r="6" fill="url(#c-pk)"/><circle r="1.8" fill="#fff"/><animateMotion dur="4.6s" begin="-2.31s" repeatCount="indefinite" calcMode="linear"><mpath href="#c-p3"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="4.6s" begin="-2.31s" repeatCount="indefinite"/></g><g opacity="0"><circle r="6" fill="url(#c-pk)"/><circle r="1.8" fill="#fff"/><animateMotion dur="4.6s" begin="-3.08s" repeatCount="indefinite" calcMode="linear"><mpath href="#c-p4"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="4.6s" begin="-3.08s" repeatCount="indefinite"/></g><g opacity="0"><circle r="6" fill="url(#c-pk)"/><circle r="1.8" fill="#fff"/><animateMotion dur="4.6s" begin="-3.85s" repeatCount="indefinite" calcMode="linear"><mpath href="#c-p5"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.05;.95;1" dur="4.6s" begin="-3.85s" repeatCount="indefinite"/></g><g opacity="0"><circle r="6" fill="url(#c-pkr)"/><circle r="1.8" fill="#fff"/><animateMotion dur="6s" begin="-1.0s" repeatCount="indefinite" calcMode="linear" keyPoints="0;1;1" keyTimes="0;.55;1"><mpath href="#c-pa"/></animateMotion><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.05;.54;.56;1" dur="6s" begin="-1.0s" repeatCount="indefinite"/></g><circle cx="182" cy="128" r="4" fill="none" stroke="#fb7185" stroke-width="1.6" opacity="0"><animate attributeName="r" values="4;4;16;16" keyTimes="0;.55;.7;1" dur="6s" begin="-1.0s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;.95;0;0" keyTimes="0;.549;.55;.72;1" dur="6s" begin="-1.0s" repeatCount="indefinite"/></circle><text x="182" y="156" class="a-code" style="font-size:8px" fill="#fb7185" text-anchor="middle" opacity="0">403<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.55;.58;.75;.82;1" dur="6s" begin="-1.0s" repeatCount="indefinite"/></text><g opacity="0"><circle r="6" fill="url(#c-pka)"/><circle r="1.8" fill="#fff"/><animateMotion dur="5.4s" begin="-3.4s" repeatCount="indefinite" calcMode="linear" keyPoints="0;1;.82" keyTimes="0;.55;1"><mpath href="#c-pr"/></animateMotion><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.05;.55;.8;1" dur="5.4s" begin="-3.4s" repeatCount="indefinite"/></g><circle cx="117" cy="128" r="4" fill="none" stroke="#fbbf24" stroke-width="1.6" opacity="0"><animate attributeName="r" values="4;4;16;16" keyTimes="0;.55;.7;1" dur="5.4s" begin="-3.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;.95;0;0" keyTimes="0;.549;.55;.72;1" dur="5.4s" begin="-3.4s" repeatCount="indefinite"/></circle><text x="117" y="156" class="a-code" style="font-size:8px" fill="#fbbf24" text-anchor="middle" opacity="0">429<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.55;.58;.75;.82;1" dur="5.4s" begin="-3.4s" repeatCount="indefinite"/></text><circle cx="332" cy="128" r="70" fill="url(#c-glow)"/><g class="a-orb" style="transform-origin:332px 128px"><circle cx="332" cy="128" r="44" fill="none" stroke="url(#c-edge)" stroke-width="1.1" stroke-dasharray="1.2 5" stroke-linecap="round"/><circle cx="332" cy="84" r="2.2" fill="#7af0de"/></g><g class="a-orb rev" style="transform-origin:332px 128px"><circle cx="332" cy="128" r="53" fill="none" stroke="#fff" stroke-opacity=".12" stroke-dasharray="26 8"/></g><g transform="translate(296.8 91.92) scale(2.2)"><path d="M16 2l12 4.5V16c0 6.2-4.8 11.2-12 14C8.8 27.2 4 22.2 4 16V6.5L16 2z" fill="url(#c-shield)" opacity=".55" filter="url(#c-blur)"/><path d="M16 2l12 4.5V16c0 6.2-4.8 11.2-12 14C8.8 27.2 4 22.2 4 16V6.5L16 2z" fill="url(#c-shield)"/><path d="M16 2l12 4.5V16c0 6.2-4.8 11.2-12 14C8.8 27.2 4 22.2 4 16V6.5L16 2z" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".4"/><path d="M9 12.5h14M11.5 17h9M14 21.5h4" stroke="#070a12" stroke-width="2.2" stroke-linecap="round"/></g><rect x="34" y="266" width="92" height="32" rx="10" fill="url(#c-tile)" stroke="#2dd4bf" stroke-opacity=".4"/><circle cx="50" cy="282" r="3" fill="#34d399"/><text x="60" y="285.5" class="a-node" style="font-size:9.5px">node-1</text><rect x="154" y="266" width="92" height="32" rx="10" fill="url(#c-tile)" stroke="#2dd4bf" stroke-opacity=".4"/><circle cx="170" cy="282" r="3" fill="#34d399"/><text x="180" y="285.5" class="a-node" style="font-size:9.5px">node-2</text><rect x="274" y="266" width="92" height="32" rx="10" fill="url(#c-tile)" stroke="#2dd4bf" stroke-opacity=".4"/><circle cx="290" cy="282" r="3" fill="#34d399"/><text x="300" y="285.5" class="a-node" style="font-size:9.5px">node-3</text><text x="200" y="318" class="a-cap" style="font-size:7.5px" text-anchor="middle">Active-active · DR standby</text></svg>
+  </div>
+  <div class="hero-shade" aria-hidden="true"></div>
+  <div class="telemetry" aria-hidden="true"><span><i class="tl"></i>System nominal</span><span>T+ <b id="t-clock">00:00:00</b></span><span>Node-1 master · term 7</span></div>
+
+  <div class="wrap hero-copy">
+    <p class="kicker">Open-source application gateway</p>
+    <h1 id="h1">Your whole edge.<br><span class="grad">One process.</span></h1>
+    <p class="lede">Load balancer, WAF, auto-HTTPS, DNS and tunnels in one JAR. <strong>One command</strong> to start.</p>
+
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#start">Get started</a>
+      <a class="btn btn-ghost" href="#flow">Watch a request</a>
+    </div>
+
+    <div class="install" data-install>
+      <div class="tabs" role="tablist" aria-label="Install method">
+        <button role="tab" aria-selected="true" aria-controls="cmd-script" id="t-script" data-tab="script">macOS · Linux</button>
+        <button role="tab" aria-selected="false" aria-controls="cmd-docker" id="t-docker" data-tab="docker" tabindex="-1">Docker</button>
+        <button role="tab" aria-selected="false" aria-controls="cmd-pg" id="t-pg" data-tab="pg" tabindex="-1">Docker + Postgres</button>
+      </div>
+      <div class="cmd" id="cmd-script" role="tabpanel" aria-labelledby="t-script">
+        <code><span class="prompt">$</span> curl -fsSL https://scaleguard.dev/install.sh | sh</code>
+        <button class="copy" type="button" data-copy="curl -fsSL https://scaleguard.dev/install.sh | sh" aria-label="Copy command"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
+      </div>
+      <div class="cmd" id="cmd-docker" role="tabpanel" aria-labelledby="t-docker" hidden>
+        <code><span class="prompt">$</span> ./scaleguard-docker.sh</code>
+        <button class="copy" type="button" data-copy="./scaleguard-docker.sh" aria-label="Copy command"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
+      </div>
+      <div class="cmd" id="cmd-pg" role="tabpanel" aria-labelledby="t-pg" hidden>
+        <code><span class="prompt">$</span> ./scaleguard-docker.sh up --postgres</code>
+        <button class="copy" type="button" data-copy="./scaleguard-docker.sh up --postgres" aria-label="Copy command"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
+      </div>
+      <p class="install-note">Then open <code>localhost:8080/adminui</code>. Admin password is generated. Already installed? Update with <code>curl -fsSL https://scaleguard.dev/update.sh | sh</code></p>
+    </div>
+  </div>
+
+  <ul class="trust hero-meta" aria-label="Highlights">
+    <li>HTTP/1.1 · HTTP/2 · <strong>HTTP/3</strong> · gRPC</li>
+    <li>Active-active HA + DR</li>
+    <li>Automatic HTTPS</li>
+    <li><a href="#safeexpose">SafeExpose tunnels</a></li>
+    <li>MIT licensed</li>
+  </ul>
+  <a class="scroll-cue" href="#plane" aria-label="Scroll to the control plane"><span>Scroll</span><i></i></a>
+</section>
+
+<!-- ───────────────────────── CONTROL PLANE ───────────────────────── -->
+<section class="sec plane" id="plane" aria-labelledby="plane-h">
+  <div class="wrap">
+    <p class="eyebrow">Control plane</p>
+    <h2 id="plane-h">Everything live. Nothing to reload.</h2>
+    <p class="sub">Routes, certificates, firewall, rate limits, DNS and cluster health in one web UI, with the same operations over a REST API.</p>
+    <figure class="shot">
+      <div class="frame">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>scaleguard / overview</span></div>
+        <picture>
+          <source media="(max-width: 700px)" srcset="/assets/screens/overview-dark-800.webp" data-theme-src="dark">
+          <img class="s-dark" src="/assets/screens/overview-dark.webp" srcset="/assets/screens/overview-dark-800.webp 800w, /assets/screens/overview-dark.webp 1600w" sizes="(max-width: 1240px) 94vw, 1160px" width="1600" height="1000" alt="ScaleGuard admin UI overview: live topology, route performance and traffic insights" fetchpriority="high" decoding="async">
+        </picture>
+        <img class="s-light" src="/assets/screens/overview-light.webp" srcset="/assets/screens/overview-light-800.webp 800w, /assets/screens/overview-light.webp 1600w" sizes="(max-width: 1240px) 94vw, 1160px" width="1600" height="1000" alt="ScaleGuard admin UI overview in the light theme" decoding="async">
+      </div>
+      <figcaption class="sr">The ScaleGuard admin UI showing live topology and traffic.</figcaption>
+      <div class="float f1" aria-hidden="true"><svg class="ic ok"><use href="#i-lock"/></svg><div><b>Certificate issued</b><small>app.example.com · renews itself</small></div></div>
+      <div class="float f2" aria-hidden="true"><svg class="ic bad"><use href="#i-shield"/></svg><div><b>403 · blocked by WAF</b><small>sqli-union · incident logged</small></div></div>
+      <div class="float f3" aria-hidden="true"><svg class="ic acc"><use href="#i-zap"/></svg><div><b>Cache HIT · 0.3 ms</b><small>backend never touched</small></div></div>
+    </figure>
+  </div>
+</section>
+
+<!-- ───────────────────────── WHY ───────────────────────── -->
+<section class="sec" id="why" aria-labelledby="why-h">
+  <div class="wrap">
+    <p class="eyebrow">Why ScaleGuard</p>
+    <h2 id="why-h">Putting a service on the internet shouldn't take eight tools.</h2>
+    <p class="sub">Eight tools, eight configs. ScaleGuard is all of them in one process, configured live.</p>
+
+    <div class="swap" id="swap">
+      <div class="swap-col before" aria-label="Today: separate tools">
+        <h3>Today</h3>
+        <ul>
+          <li><span>Load balancer</span><em>its own config</em></li>
+          <li><span>Reverse proxy</span><em>its own reload</em></li>
+          <li><span>Certificate client</span><em>cron job</em></li>
+          <li><span>WAF rules</span><em>module or add-on</em></li>
+          <li><span>Rate limiter</span><em>another service</em></li>
+          <li><span>DNS server</span><em>zone files</em></li>
+          <li><span>Logs &amp; metrics</span><em>a whole stack</em></li>
+          <li><span>Tunnel</span><em>a SaaS account</em></li>
+        </ul>
+      </div>
+      <div class="swap-mid" aria-hidden="true"><svg class="ic"><use href="#i-arrow"/></svg></div>
+      <div class="swap-col after" aria-label="With ScaleGuard: one process">
+        <h3>With ScaleGuard</h3>
+        <div class="one">
+          <svg class="logo" width="44" height="44" aria-hidden="true"><use href="#i-logo"/></svg>
+          <strong>1 JAR · 1 web UI · 1 REST API</strong>
+          <div class="chips">
+            <span>Load balancing</span><span>Reverse proxy</span><span>Auto-TLS</span><span>WAF</span><span>Rate limiting</span><span>DNS</span><span>Analytics</span><span>SEO &amp; AEO</span><span>Tunnels</span><span>Cloud functions</span><span>Clustering</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── STORY: INTERNAL APPS ───────────────────────── -->
+<section class="sec story-sec" id="story" aria-labelledby="story-h">
+  <div class="wrap">
+    <p class="eyebrow">A story · internal apps</p>
+    <h2 id="story-h">How a team took control of its internal infrastructure.</h2>
+    <p class="sub">From “nobody knows what is exposed” to one front door. An illustrative team, seven steps.</p>
+
+    <div class="story on-1 on-2 on-3 on-4 on-5 on-6 on-7" id="story-app" data-story data-step="7">
+      <div class="story-stage" aria-hidden="true">
+        <div class="stage-inner">
+          <div class="st-col st-in">
+            <h4>Who comes in</h4>
+            <div class="who w-office"><svg class="ic"><use href="#i-network"/></svg><b>Office &amp; VPN</b><small>10.0.0.0/8</small></div>
+            <div class="who w-partner"><svg class="ic"><use href="#i-key"/></svg><b>Partner service</b><small>token · read scope</small></div>
+            <div class="who w-laptop"><svg class="ic"><use href="#i-terminal"/></svg><b>Laptop demo</b><small>safeexpose 3000</small></div>
+            <div class="who w-world"><svg class="ic"><use href="#i-globe"/></svg><b>The internet</b><small>scanners, bots</small></div>
+          </div>
+
+          <div class="st-gate">
+            <div class="gate-label"><svg class="logo" width="30" height="30"><use href="#i-logo"/></svg><b>ScaleGuard</b><small>the one front door</small></div>
+            <ul class="layers">
+              <li class="l-https"><svg class="ic"><use href="#i-lock"/></svg>HTTPS everywhere</li>
+              <li class="l-acl"><svg class="ic"><use href="#i-key"/></svg>Who may enter</li>
+              <li class="l-waf"><svg class="ic"><use href="#i-shield"/></svg>WAF · rate limits</li>
+              <li class="l-log"><svg class="ic"><use href="#i-chart"/></svg>Every request logged</li>
+            </ul>
+          </div>
+
+          <div class="st-col st-apps">
+            <h4>Internal apps</h4>
+            <div class="app a1"><b>Metrics dashboard</b><span class="raw">:3001 · open to anyone</span><span class="named">metrics.tools.example.com</span><span class="tag t-acl">office + VPN</span><span class="tag t-waf">WAF on</span></div>
+            <div class="app a2"><b>Admin panel</b><span class="raw">:8081 · shared password</span><span class="named">admin.tools.example.com</span><span class="tag t-acl">office + VPN</span><span class="tag t-waf">5 req/s per client</span></div>
+            <div class="app a3"><b>Staging API</b><span class="raw">:9000 · no auth</span><span class="named">staging-api.tools.example.com</span><span class="tag t-acl">token · scoped</span><span class="tag t-waf">WAF on</span></div>
+            <div class="app a4"><b>Wiki</b><span class="raw">:8090 · old TLS cert</span><span class="named">wiki.tools.example.com</span><span class="tag t-acl">office + VPN</span><span class="tag t-waf">cached 5 min</span></div>
+            <div class="app a5 late5"><b>Sam's demo</b><span class="named">demo.tools.example.com</span><span class="tag t-acl">office + VPN</span><span class="tag t-waf">gone when Sam stops</span></div>
+            <div class="app a6 late6"><b>Status webhook</b><span class="named">hooks.tools.example.com/status</span><span class="tag t-acl">cloud function</span><span class="tag t-waf">no server to run</span></div>
+          </div>
+        </div>
+        <div class="st-log">
+          <span class="lg-raw">no record of who calls what</span>
+          <span class="lg-on"><b>1,284</b> requests today · <b class="r">14</b> blocked · p95 <b>31 ms</b> · searchable with SQL</span>
+          <i class="spark"><u style="--h:30"></u><u style="--h:44"></u><u style="--h:38"></u><u style="--h:62"></u><u style="--h:51"></u><u style="--h:74"></u><u style="--h:58"></u><u style="--h:82"></u></i>
+        </div>
+      </div>
+
+      <ol class="chapters">
+        <li class="chapter" data-ch="1">
+          <span class="ch-n">01</span>
+          <h3>Fourteen tools, fourteen ways in.</h3>
+          <p>Dashboards, admin panels, a staging API, a wiki. Each on its own port, with its own login and its own expiring certificate.</p>
+        </li>
+        <li class="chapter" data-ch="2">
+          <span class="ch-n">02</span>
+          <h3>One front door.</h3>
+          <p>One command installs ScaleGuard. Each app gets a named HTTPS route with Quick Mapping, and the apps stop listening to the world.</p>
+        </li>
+        <li class="chapter" data-ch="3">
+          <span class="ch-n">03</span>
+          <h3>Only the right people.</h3>
+          <p>Each route has its own allow-list. Partners get scoped OAuth tokens that can be revoked on their own.</p>
+        </li>
+        <li class="chapter" data-ch="4">
+          <span class="ch-n">04</span>
+          <h3>Even internal apps get protected.</h3>
+          <p>A per-route WAF, rate limits and one-click blocks. Abuse gets a 403 or 429 and the app never sees it.</p>
+        </li>
+        <li class="chapter" data-ch="5">
+          <span class="ch-n">05</span>
+          <h3>Sharing a laptop demo.</h3>
+          <p><code>safeexpose 3000 demo</code> publishes it as a normal route, behind the same rules. Ctrl+C removes it.</p>
+        </li>
+        <li class="chapter" data-ch="6">
+          <span class="ch-n">06</span>
+          <h3>Glue without another server.</h3>
+          <p>Small endpoints and webhooks become cloud functions in the admin UI, with no new service to patch.</p>
+        </li>
+        <li class="chapter" data-ch="7">
+          <span class="ch-n">07</span>
+          <h3>Seeing everything, staying up.</h3>
+          <p>Every request is logged and searchable with SQL. A second node keeps the front door up through restarts.</p>
+        </li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── FLOW ───────────────────────── -->
+<section class="sec alt" id="flow" aria-labelledby="flow-h">
+  <div class="wrap">
+    <p class="eyebrow">How it works</p>
+    <h2 id="flow-h">Follow a request through the gateway.</h2>
+    <p class="sub">Every request passes the same checks, in the same order, whether it is proxied to a backend, answered from the cache or handled by a cloud function. Pick a scenario and watch where it goes.</p>
+
+    <div class="flow" id="flow-app" data-flow>
+      <div class="scenarios" role="group" aria-label="Choose a scenario">
+        <button type="button" class="sc on" data-sc="normal">Normal request</button>
+        <button type="button" class="sc" data-sc="attack">SQL injection</button>
+        <button type="button" class="sc" data-sc="flood">Too many requests</button>
+        <button type="button" class="sc" data-sc="cache">Cached page</button>
+        <button type="button" class="sc" data-sc="fn">Cloud function</button>
+        <button type="button" class="sc" data-sc="blocked">Blocked address</button>
+      </div>
+
+      <ol class="track" aria-label="Request pipeline">
+        <li data-st="client"><i><svg class="ic"><use href="#i-globe"/></svg></i><b>Client</b><small>browser · app · gRPC</small></li>
+        <li data-st="tls"><i><svg class="ic"><use href="#i-lock"/></svg></i><b>TLS &amp; protocol</b><small>HTTP/1 · 2 · 3</small></li>
+        <li data-st="ip"><i><svg class="ic"><use href="#i-network"/></svg></i><b>IP rules</b><small>allow · deny · block</small></li>
+        <li data-st="rate"><i><svg class="ic"><use href="#i-gauge"/></svg></i><b>Rate limit</b><small>per client · route</small></li>
+        <li data-st="waf"><i><svg class="ic"><use href="#i-shield"/></svg></i><b>WAF</b><small>OWASP CRS</small></li>
+        <li data-st="auth"><i><svg class="ic"><use href="#i-key"/></svg></i><b>Auth</b><small>OAuth 2.0 · keys</small></li>
+        <li data-st="target"><i><svg class="ic"><use href="#i-layers"/></svg></i><b id="target-name">Backends</b><small id="target-sub">load balanced</small></li>
+      </ol>
+
+      <div class="result" aria-live="polite">
+        <div class="badge" id="res-badge">200 OK</div>
+        <div class="res-text"><b id="res-title">Routed to a healthy backend</b><span id="res-desc">Round-robin across 10.0.0.5 and 10.0.0.6, with passive health checks watching the answer.</span></div>
+      </div>
+      <pre class="logline" id="logline" aria-label="Access log line"><code>GET /api/orders  200  backend:10.0.0.5:3000  12.4ms</code></pre>
+      <p class="flow-foot">Every request is recorded in the built-in analytics (DuckDB) with a trace ID you can search and query with SQL.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── GET STARTED ───────────────────────── -->
+<section class="sec" id="start" aria-labelledby="start-h">
+  <div class="wrap">
+    <p class="eyebrow">Get started</p>
+    <h2 id="start-h">From nothing to serving traffic in three steps.</h2>
+    <p class="sub">Java 25 or Docker. No config files.</p>
+
+    <ol class="steps">
+      <li class="step">
+        <span class="num">1</span>
+        <h3>Install</h3>
+        <p>One command. It generates your admin password.</p>
+        <div class="term" role="img" aria-label="Terminal output of the installer">
+<pre><code><span class="p">$</span> curl -fsSL https://scaleguard.dev/install.sh | sh
+<span class="d">==&gt; Java 25 found</span>
+<span class="d">==&gt; Downloading release</span>
+<span class="d">==&gt; Checksum OK</span>
+<span class="d">==&gt; Generated an admin password: ••••••••••••••••••••</span>
+<span class="ok">==&gt; ScaleGuard is installed</span>
+    Admin UI : http://localhost:8080/adminui/</code></pre>
+        </div>
+      </li>
+      <li class="step">
+        <span class="num">2</span>
+        <h3>Open the admin UI</h3>
+        <p>Sign in at <code>/adminui</code>.</p>
+        <div class="mini-ui" aria-hidden="true">
+          <div class="mu-row"><i class="g"></i><b>app.example.com</b><span>2 backends · healthy</span></div>
+          <div class="mu-row"><i class="g"></i><b>api.example.com</b><span>HTTP/3 · WAF on</span></div>
+          <div class="mu-row"><i class="y"></i><b>docs.example.com</b><span>cert renewing</span></div>
+          <div class="mu-add">+ Quick mapping</div>
+        </div>
+      </li>
+      <li class="step">
+        <span class="num">3</span>
+        <h3>Add a route</h3>
+        <p>Pick a domain, list backends. HTTPS is automatic.</p>
+        <div class="term" role="img" aria-label="curl command that creates a route">
+<pre><code><span class="p">$</span> curl -X POST "http://localhost:8080/config/quickmapping?scaleguard=true" \
+    -H "Authorization: $TOKEN" \
+    -d '{"name":"app",
+         "sourceURL":"https://app.example.com",
+         "targets":["http://10.0.0.5:3000","http://10.0.0.6:3000"]}'</code></pre>
+        </div>
+      </li>
+    </ol>
+
+    <div class="paths">
+      <article class="path">
+        <svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>
+        <h3>Install script</h3>
+        <p>macOS and Linux.</p>
+        <pre><code>curl -fsSL https://scaleguard.dev/install.sh | sh
+scaleguard status
+curl -fsSL https://scaleguard.dev/update.sh | sh   # update later</code></pre>
+      </article>
+      <article class="path">
+        <svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg>
+        <h3>Docker</h3>
+        <p>One script. Add <code>--postgres</code> or <code>--dns</code>.</p>
+        <pre><code>./scaleguard-docker.sh
+./scaleguard-docker.sh up --postgres</code></pre>
+      </article>
+      <article class="path">
+        <svg class="ic" aria-hidden="true"><use href="#i-link"/></svg>
+        <h3>Expose a laptop app</h3>
+        <p>Publish a local port at your own domain.</p>
+        <pre><code>safeexpose 3000
+→ https://app-3000.your-domain</code></pre>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── SAFEEXPOSE (FLAGSHIP) ───────────────────────── -->
+<section class="sec alt safe" id="safeexpose" aria-labelledby="safe-h">
+  <div class="wrap two">
+    <div>
+      <p class="eyebrow">Flagship · SafeExpose</p>
+      <h2 id="safe-h">Put any app on the internet with one command.</h2>
+      <p class="sub"><strong>SafeExpose</strong> is the open-source, self-hosted alternative to ngrok that ships with ScaleGuard. It publishes a service from your laptop or a private network at <em>your own domain</em>, with automatic HTTPS, through the same gateway that protects the rest of your infrastructure.</p>
+      <ul class="ticks">
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>One command.</b> <code>safeexpose 3000</code> and your local app is live. Name it with <code>safeexpose 3000 demo</code>.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>Your domain, your certificate.</b> No random URLs, no vendor account, no request quotas.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>Controlled.</b> Tunnels are normal routes, so allow-lists, WAF, rate limits and analytics apply. Ctrl+C removes the route.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>Built to stay up.</b> Reconnects with back-off after Wi-Fi changes and sleep, re-creates the tunnel if the server restarted, and dev-server hot reload (WebSockets) works.</span></li>
+      </ul>
+      <div class="oss-badge">
+        <svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>
+        <p><b>Fully open source, MIT.</b> Client and server are both on GitHub. Read it, fork it, run it on your own infrastructure. <a href="https://github.com/dhaneeshtb/scalegurad-safeexpose" rel="noopener">github.com/dhaneeshtb/scalegurad-safeexpose</a></p>
+      </div>
+    </div>
+
+    <div class="safe-demo">
+      <div class="term big" role="img" aria-label="Terminal session: safeexpose 3000 publishes the local app at an HTTPS address on your own domain" data-typing>
+<pre><code><span class="p">$</span> <span class="typed" data-text="safeexpose 3000 demo">safeexpose 3000 demo</span>
+<span class="line d">Exposing localhost:3000 at</span> <span class="line ok">https://demo.tools.example.com</span>
+<span class="line d">(Ctrl+C to stop; it reconnects by itself if the network drops)</span>
+<span class="line d">Tunnel up: localhost:3000 -&gt; router.example.com:50001</span>
+<span class="line warn">Connection lost (link went quiet). Reconnecting in 2 s...</span>
+<span class="line d">Tunnel up: localhost:3000 -&gt; router.example.com:50001</span></code></pre>
+      </div>
+      <div class="safe-install">
+        <span>Install</span>
+        <div class="cmd">
+          <code><span class="prompt">$</span> curl -fsSL https://raw.githubusercontent.com/dhaneeshtb/scalegurad-safeexpose/main/install.sh | sh</code>
+          <button class="copy" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/dhaneeshtb/scalegurad-safeexpose/main/install.sh | sh" aria-label="Copy SafeExpose install command"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
+        </div>
+        <small>Needs Java 11+; the installer tells you how to get it. Windows: PowerShell installer in the repo.</small>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── FEATURES ───────────────────────── -->
+<section class="sec alt" id="features" aria-labelledby="feat-h">
+  <div class="wrap">
+    <p class="eyebrow">Everything included</p>
+    <h2 id="feat-h">Everything included. Nothing bolted on.</h2>
+    <p class="sub">No plugins, no paid tier. One open-source build.</p>
+
+    <div class="bento">
+      <article class="card c-wide">
+        <svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg>
+        <h3>Load balancing &amp; reverse proxy</h3>
+        <p>HTTP/1.1, HTTP/2, <strong>HTTP/3</strong>, gRPC, WebSockets and TCP. Health checks, retries and routing by host, path or header.</p>
+      </article>
+      <article class="card c-wide">
+        <svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>
+        <h3>Web application firewall</h3>
+        <p>Per-route policies, your own rules and <strong>OWASP CRS import</strong>. 44 of 44 test attacks blocked.</p>
+      </article>
+      <article class="card">
+        <svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg>
+        <h3>Rate limiting &amp; IP rules</h3>
+        <p>Per-client limits, IP allow/deny lists, and <strong>IP blocking</strong> for an IP, a network or a CDN edge, permanently or for a set time. Blocks apply on every node and answer <code>403</code> before any other work.</p>
+      </article>
+      <article class="card">
+        <svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>
+        <h3>Automatic HTTPS</h3>
+        <p>Let's Encrypt certificates for every route, ordered and renewed for you.</p>
+      </article>
+      <article class="card">
+        <svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg>
+        <h3>Authoritative DNS</h3>
+        <p>Host your zones on the gateway. Served names answer with every node's IP.</p>
+      </article>
+      <article class="card c-wide flagship">
+        <svg class="ic" aria-hidden="true"><use href="#i-link"/></svg>
+        <h3>SafeExpose tunnels <span class="flag">flagship</span></h3>
+        <p>Open-source, self-hosted ngrok alternative. <code>safeexpose 3000</code> and you are live. <a href="#safeexpose">See how</a>.</p>
+      </article>
+      <article class="card c-wide">
+        <svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>
+        <h3>Analytics you can query</h3>
+        <p>Every request lands in embedded <strong>DuckDB</strong>. Dashboards, latency and a SQL console, with no log stack.</p>
+      </article>
+      <article class="card c-full">
+        <svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>
+        <h3>SEO &amp; AEO from your own traffic <span class="flag">new</span></h3>
+        <p>See your sites the way <strong>Google, Bing, ChatGPT, Perplexity and Claude</strong> do: which crawlers read which pages and what they got back, how many people each search engine and AI assistant sends, and which of them become <strong>leads</strong>. A one-click <strong>site audit</strong> checks the sitemap against real crawls and flags noindex, wrong canonicals, missing titles, thin pages and missing structured data. No tracking script: it is all read from the requests the gateway already serves.</p>
+      </article>
+      <article class="card c-wide">
+        <svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>
+        <h3>Traffic mirroring <span class="flag">new</span></h3>
+        <p>Copy live requests to a second system while clients only see the primary's answer. Pick a share of traffic, methods and paths. <strong>Fire and forget</strong> or <strong>durable</strong>: queued in DuckDB or Kafka and delivered in order with retries, so a secondary that was down catches up.</p>
+      </article>
+      <article class="card c-wide">
+        <svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg>
+        <h3>Record &amp; replay <span class="flag">new</span></h3>
+        <p>Migrating a system? Record real requests and their responses, replay them against the new one in order, and compare every answer: status, then body, byte for byte or as JSON with ids and timestamps ignored.</p>
+      </article>
+      <article class="card">
+        <svg class="ic" aria-hidden="true"><use href="#i-server"/></svg>
+        <h3>Failure calendar</h3>
+        <p>An X-ray of your backends: every server, slot by slot, with failures, slow responses, failed health checks and their exact errors.</p>
+      </article>
+      <article class="card">
+        <svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg>
+        <h3>Visitor map &amp; GeoIP</h3>
+        <p>Where requests come from, down to the city, with blocked attacks. Block every IP of a place in one step. Bring your own key: MaxMind, ipinfo, IP2Location and more.</p>
+      </article>
+      <article class="card">
+        <svg class="ic" aria-hidden="true"><use href="#i-db"/></svg>
+        <h3>Backup &amp; restore</h3>
+        <p>The whole configuration and certificates as one zip. Restore it live, on any node, with no restart.</p>
+      </article>
+      <article class="card c-wide">
+        <svg class="ic" aria-hidden="true"><use href="#i-network"/></svg>
+        <h3>Active-active clustering with DR</h3>
+        <p>Every node serves traffic. Automatic master election and a standby site. <a href="#ha">Break a node and watch</a>.</p>
+      </article>
+      <article class="card c-wide">
+        <svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>
+        <h3>Cloud functions</h3>
+        <p>Answer a route with a sandboxed Groovy function instead of a server. <a href="#functions">See an example</a>.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── SCREENS ───────────────────────── -->
+<section class="sec" id="ui" aria-labelledby="ui-h">
+  <div class="wrap">
+    <p class="eyebrow">The admin UI</p>
+    <h2 id="ui-h">A control plane you will actually want to open.</h2>
+    <p class="sub">Every setting is editable live, and nothing needs a reload. The same operations are available over the REST API.</p>
+
+    <div class="gallery" data-gallery>
+      <div class="g-tabs" role="tablist" aria-label="Screens">
+        <button role="tab" aria-selected="true" data-shot="route-editor" id="g-route">Routes</button>
+        <button role="tab" aria-selected="false" data-shot="firewall" id="g-fw" tabindex="-1">Firewall</button>
+        <button role="tab" aria-selected="false" data-shot="rate-limiting" id="g-rl" tabindex="-1">Rate limiting</button>
+        <button role="tab" aria-selected="false" data-shot="backend-health" id="g-bh" tabindex="-1">Backend health</button>
+      </div>
+      <div class="frame">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span id="g-title">scaleguard / routes</span></div>
+        <img id="g-img" src="/assets/screens/route-editor.webp" srcset="/assets/screens/route-editor-800.webp 800w, /assets/screens/route-editor.webp 1600w" sizes="(max-width: 1240px) 94vw, 1160px" width="1600" height="1000" alt="ScaleGuard route editor with a live preview of the request path" loading="lazy" decoding="async">
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── CLOUD FUNCTIONS ───────────────────────── -->
+<section class="sec alt" id="functions" aria-labelledby="fn-h">
+  <div class="wrap two">
+    <div>
+      <p class="eyebrow">Cloud functions</p>
+      <h2 id="fn-h">Answer a route with code, not a server.</h2>
+      <p class="sub">Write a small Groovy function in the admin UI and attach it to any route. <code>headers</code>, <code>query</code> and the parsed <code>body</code> are just variables. It inherits the route's auth, rate limit, WAF, CORS and caching, and runs in a sandbox.</p>
+      <ul class="ticks">
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>Sandboxed.</b> No files, processes, reflection or threads; hard time, memory and size limits.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>You set the permissions.</b> Outbound calls are off until you allow them, with host allowlists and SSRF protection.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>Scales and replicates.</b> Compiled once, bounded concurrency, hot reload, synced across the cluster.</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span><b>Test in the UI.</b> Sample request panel, run logs and ready-made examples.</span></li>
+      </ul>
+      <p class="fine">Functions share the gateway's JVM, so treat authors as trusted staff. <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/CLOUD_FUNCTIONS.md" rel="noopener">Read exactly what the sandbox does and does not guarantee.</a></p>
+    </div>
+    <div class="code" role="img" aria-label="Example Groovy cloud function that returns the temperature for a latitude and longitude">
+      <div class="code-bar" aria-hidden="true"><i></i><i></i><i></i><span>weather.groovy · GET /weather?lat=9.93&amp;lon=76.26</span></div>
+<pre><code><span class="c">// headers, query and body are ready-made variables</span>
+<span class="k">def</span> r = http.get(
+  <span class="s">"https://api.open-meteo.com/v1/forecast"</span> +
+  <span class="s">"?latitude=${query.lat}&amp;longitude=${query.lon}"</span> +
+  <span class="s">"&amp;current=temperature_2m"</span>)
+
+<span class="k">if</span> (!r.ok) {
+  <span class="k">return</span> res.status(<span class="n">502</span>).json([error: <span class="s">'upstream '</span> + r.status])
+}
+<span class="k">return</span> [temperature: r.json().current.temperature_2m]</code></pre>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── HIGH AVAILABILITY + DR ───────────────────────── -->
+<section class="sec alt" id="ha" aria-labelledby="ha-h">
+  <div class="wrap">
+    <p class="eyebrow">High availability &amp; disaster recovery</p>
+    <h2 id="ha-h">Active-active by default. A second site on standby.</h2>
+    <p class="sub">Every node serves traffic. A majority elects the master. A standby site takes over with one call. <strong>No shared database, no etcd.</strong></p>
+
+    <div class="ha" data-ha>
+      <div class="ha-ctl" role="group" aria-label="Break something and watch what happens">
+        <button type="button" class="hb on" data-hs="healthy">Healthy</button>
+        <button type="button" class="hb" data-hs="follower">Lose a node</button>
+        <button type="button" class="hb" data-hs="master">Kill the master</button>
+        <button type="button" class="hb" data-hs="site">Lose the whole primary site</button>
+        <button type="button" class="hb" data-hs="promote" disabled aria-disabled="true">Promote the DR site</button>
+        <button type="button" class="hb" data-hs="return" disabled aria-disabled="true">Old site comes back</button>
+      </div>
+
+      <div class="ha-map">
+        <div class="ha-clients"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg><b>Clients</b><small>DNS · any load balancer · anycast</small></div>
+        <div class="ha-sites">
+          <div class="site">
+            <h4>Primary site <em>active-active</em></h4>
+            <div class="nodes">
+              <div class="node" data-n="n1"><b>node-1</b><span class="role">master</span><i class="led"></i></div>
+              <div class="node" data-n="n2"><b>node-2</b><span class="role">follower</span><i class="led"></i></div>
+              <div class="node" data-n="n3"><b>node-3</b><span class="role">follower</span><i class="led"></i></div>
+            </div>
+          </div>
+          <div class="site dr">
+            <h4>DR site <em>standby · still serving</em></h4>
+            <div class="nodes">
+              <div class="node" data-n="d1"><b>node-5</b><span class="role">standby</span><i class="led"></i></div>
+              <div class="node" data-n="d2"><b>node-6</b><span class="role">standby</span><i class="led"></i></div>
+            </div>
+          </div>
+        </div>
+        <dl class="ha-stats">
+          <div><dt>Serving traffic</dt><dd id="ha-serving">5 of 5 nodes</dd></div>
+          <div><dt>Master</dt><dd id="ha-master">node-1 · term 7</dd></div>
+          <div><dt>Configuration changes</dt><dd id="ha-changes" class="ok">accepted</dd></div>
+        </dl>
+      </div>
+      <div class="ha-msg" aria-live="polite"><b id="ha-title">Everything is healthy.</b><span id="ha-desc">Three voting nodes share the work. Two DR nodes copy every change and also serve traffic.</span></div>
+      <p class="fine">Measured on local test clusters: new master in 2.9–3.8 s. <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/CLUSTER.md#tested-behaviour" rel="noopener">Tested behaviour</a>.</p>
+    </div>
+
+    <div class="bento ha-cards">
+      <article class="card">
+        <svg class="ic" aria-hidden="true"><use href="#i-network"/></svg>
+        <h3>Every node serves traffic</h3>
+        <p>Add a node, add capacity. Lose one, lose only its share.</p>
+      </article>
+      <article class="card">
+        <svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>
+        <h3>A ledger instead of a database</h3>
+        <p>Config changes go into a tamper-evident hash chain on every node.</p>
+      </article>
+      <article class="card">
+        <svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>
+        <h3>No split brain</h3>
+        <p>A master needs a majority. A cut-off minority keeps serving but accepts no changes.</p>
+      </article>
+      <article class="card c-wide">
+        <svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg>
+        <h3>Disaster recovery in one call</h3>
+        <p>If the primary site is lost, <code>POST /cluster/dr/promote</code> (or one button) makes the DR site primary.</p>
+      </article>
+      <article class="card c-wide">
+        <svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg>
+        <h3>Shared where it matters</h3>
+        <p>Rate limits, refresh tokens and analytics are cluster-wide.</p>
+      </article>
+    </div>
+
+    <div class="two ha-setup">
+      <div>
+        <h3 class="h3">Three commands</h3>
+        <p class="sub">Same admin login on every node. Use an odd number (3 or more) of voting nodes. DR nodes add one flag.</p>
+      </div>
+      <div class="term big" role="img" aria-label="Commands that start three active nodes and one disaster recovery node">
+<pre><code><span class="d"># three active-active nodes: each lists the other two</span>
+<span class="p">$</span> java -Dport=80 -Dscaleguard.nodeName=a \
+    -Dscaleguard.cluster.advertise=http://10.0.0.10:80 \
+    -Dscaleguard.cluster.peers=10.0.0.11:80,10.0.0.12:80 \
+    -DadminUser=admin -DadminPassword=… -jar scaleguard.jar
+
+<span class="d"># a DR node in another region</span>
+<span class="p">$</span> java … -Dscaleguard.cluster.dr=true \
+    -Dscaleguard.cluster.advertise=http://10.1.0.10:80 \
+    -Dscaleguard.cluster.peers=10.0.0.10:80,10.0.0.11:80,10.0.0.12:80 \
+    -jar scaleguard.jar
+
+<span class="d"># after losing the primary site</span>
+<span class="p">$</span> curl -X POST http://10.1.0.10/cluster/dr/promote?scaleguard=true</code></pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── PERFORMANCE ───────────────────────── -->
+<section class="sec" id="performance" aria-labelledby="perf-h">
+  <div class="wrap">
+    <p class="eyebrow">Performance</p>
+    <h2 id="perf-h">Close to NGINX on one core. Honest about the rest.</h2>
+    <p class="sub">Built on Netty with io_uring, epoll or kqueue picked automatically. Same backend, same <code>wrk</code>, 64 keep-alive connections, one CPU core each, small responses (October 2026).</p>
+
+    <div class="stats">
+      <div class="stat"><b data-count="93" data-suffix="%">93%</b><span>of NGINX throughput on small responses</span></div>
+      <div class="stat"><b data-count="2" data-suffix="×+">2×+</b><span>the throughput of Envoy on the same core</span></div>
+      <div class="stat"><b>80–110k</b><span>authoritative DNS answers per second</span></div>
+      <div class="stat"><b>157k</b><span>requests/s on 2 proxy cores (ARM64)</span></div>
+    </div>
+
+    <figure class="bars" data-bars aria-label="Throughput as a share of NGINX, one core">
+      <figcaption>Requests per second as a share of NGINX (higher is better)</figcaption>
+      <div class="bar-row"><span>NGINX 1.29</span><div><i style="--v:100"></i></div><em>100%</em></div>
+      <div class="bar-row"><span>HAProxy 3.4</span><div><i style="--v:98"></i></div><em>~98%</em></div>
+      <div class="bar-row you"><span>ScaleGuard</span><div><i style="--v:93"></i></div><em>~93%</em></div>
+      <div class="bar-row"><span>ScaleGuard + analytics on every request</span><div><i style="--v:62"></i></div><em>~62%</em></div>
+      <div class="bar-row"><span>Envoy 1.39</span><div><i style="--v:40"></i></div><em>~40%</em></div>
+      <div class="bar-row"><span>Traefik 3.7</span><div><i style="--v:22"></i></div><em>~22%</em></div>
+      <div class="bar-row"><span>Caddy 2.11</span><div><i style="--v:18"></i></div><em>~18%</em></div>
+    </figure>
+    <p class="fine center">Where the C proxies are ahead: tail latency (JVM garbage collection; p99 about 8 ms vs 2.6 ms) and memory (about 200 MB with a 256 MB heap vs 15–25 MB). Results drift between runs, so each proxy is a share of NGINX measured in alternating runs. <a href="https://github.com/dhaneeshtb/scaleguard#-performance" rel="noopener">Methodology and how to reproduce</a>.</p>
+  </div>
+</section>
+
+<!-- ───────────────────────── COMPARE ───────────────────────── -->
+<section class="sec alt" id="compare" aria-labelledby="cmp-h">
+  <div class="wrap">
+    <p class="eyebrow">How it compares</p>
+    <h2 id="cmp-h">What you get out of the box.</h2>
+    <p class="sub">Out of the box. Checked October 2026.</p>
+
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Feature comparison table, scrollable">
+      <table class="cmp">
+        <thead><tr><th scope="col">Capability</th><th scope="col" class="us">ScaleGuard</th><th scope="col">NGINX OSS</th><th scope="col">HAProxy</th><th scope="col">Traefik</th><th scope="col">Caddy</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">L7 load balancing &amp; reverse proxy</th><td class="us"><b class="y">Yes</b></td><td><b class="y">Yes</b></td><td><b class="y">Yes</b></td><td><b class="y">Yes</b></td><td><b class="y">Yes</b></td></tr>
+          <tr><th scope="row">HTTP/3 (QUIC)</th><td class="us"><b class="y">Yes</b></td><td><b class="y">Yes</b></td><td><b class="y">Yes</b></td><td><b class="y">Yes</b></td><td><b class="y">Yes</b></td></tr>
+          <tr><th scope="row">Web application firewall</th><td class="us"><b class="y">Built in, per route</b></td><td>Module</td><td><b class="n">Enterprise</b></td><td>Plugin</td><td>Plugin</td></tr>
+          <tr><th scope="row">OWASP CRS with anomaly scoring</th><td class="us"><b class="y">Import in the UI</b></td><td>Module (ModSecurity)</td><td><b class="n">Enterprise</b></td><td><b class="n">No</b></td><td>Plugin</td></tr>
+          <tr><th scope="row">Request analytics with SQL</th><td class="us"><b class="y">Built in</b></td><td><b class="n">Logs only</b></td><td><b class="n">Logs only</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
+          <tr><th scope="row">SEO &amp; AEO analytics (search and AI crawlers, site audit)</th><td class="us"><b class="y">Built in</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
+          <tr><th scope="row">Traffic mirroring</th><td class="us"><b class="y">Built in, durable option</b></td><td><b class="y">Yes</b></td><td>External agent</td><td><b class="y">Yes</b></td><td><b class="n">No</b></td></tr>
+          <tr><th scope="row">Record &amp; replay with answer comparison</th><td class="us"><b class="y">Built in</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
+          <tr><th scope="row">Multi-node config sync, shared rate limits</th><td class="us"><b class="y">Built in</b></td><td><b class="n">NGINX Plus</b></td><td>Partial</td><td><b class="n">Hub</b></td><td><b class="n">No</b></td></tr>
+          <tr><th scope="row">Authoritative DNS server</th><td class="us"><b class="y">Yes</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
+          <tr><th scope="row">Self-hosted tunnels (ngrok-style)</th><td class="us"><b class="y">Yes</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td></tr>
+          <tr><th scope="row">Web UI that edits configuration</th><td class="us"><b class="y">Yes</b></td><td><b class="n">No</b></td><td><b class="n">No</b></td><td>Read-only</td><td><b class="n">No</b></td></tr>
+          <tr><th scope="row">Live changes via API, no reload</th><td class="us"><b class="y">Yes</b></td><td><b class="n">NGINX Plus</b></td><td>Partial</td><td><b class="y">Yes</b></td><td><b class="y">Yes</b></td></tr>
+          <tr><th scope="row">Open source</th><td class="us"><b class="y">MIT</b></td><td><b class="y">Yes</b></td><td><b class="y">Yes</b></td><td><b class="y">Yes</b></td><td><b class="y">Yes</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fine center">NGINX and HAProxy are ahead on hardening and per-request overhead. ScaleGuard's edge is breadth in one process.</p>
+  </div>
+</section>
+
+<!-- ───────────────────────── FAQ ───────────────────────── -->
+<section class="sec" id="faq" aria-labelledby="faq-h">
+  <div class="wrap narrow">
+    <p class="eyebrow">Questions</p>
+    <h2 id="faq-h">Frequently asked questions.</h2>
+
+    <div class="faq">
+      <details open><summary><h3>What is ScaleGuard?</h3></summary>
+        <p>A free, open-source application gateway in one Java process: load balancer, reverse proxy, WAF, rate limiting, automatic HTTPS, DNS, tunnels, analytics and cloud functions, configured from a web UI or REST API.</p></details>
+      <details><summary><h3>How do I install ScaleGuard?</h3></summary>
+        <p>On macOS or Linux run <code>curl -fsSL https://scaleguard.dev/install.sh | sh</code>. With Docker, run <code>./scaleguard-docker.sh</code> from a clone. Both generate an admin password and serve the admin UI at <code>/adminui</code>.</p></details>
+      <details><summary><h3>What does it need to run?</h3></summary>
+        <p>Java 25 or newer, or Docker. SQLite by default, PostgreSQL optional. Cache and analytics use embedded DuckDB, so there is no other server to run.</p></details>
+      <details><summary><h3>Is ScaleGuard free?</h3></summary>
+        <p>Yes. MIT license, no paid tier.</p></details>
+      <details><summary><h3>Can I contribute?</h3></summary>
+        <p>Yes, contributors are wanted: Java, React, networking, security, DNS, docs. <code>./dev.sh</code> builds and runs it with throwaway data, and the <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/STARTER_TASKS.md" rel="noopener">starter tasks</a> name the file to open and what done means.</p></details>
+      <details><summary><h3>How does it compare with NGINX and HAProxy?</h3></summary>
+        <p>About 93% of NGINX throughput in one-core small-response benchmarks. NGINX and HAProxy are ahead on tail latency, memory and hardening. ScaleGuard adds a UI, WAF, analytics, DNS, tunnels, clustering and functions without extra modules.</p></details>
+      <details><summary><h3>Can I use it for internal apps?</h3></summary>
+        <p>Yes. Each app gets a named HTTPS route with IP allow-lists, scoped OAuth tokens, a WAF, rate limits and a request log. It is not a single-sign-on provider for people.</p></details>
+      <details><summary><h3>Is it an ngrok alternative?</h3></summary>
+        <p>Yes. SafeExpose is the open-source (MIT) tunnel client: <code>safeexpose 3000</code> publishes a local service at your own domain with HTTPS. Code: <a href="https://github.com/dhaneeshtb/scalegurad-safeexpose" rel="noopener">dhaneeshtb/scalegurad-safeexpose</a>.</p></details>
+      <details><summary><h3>Can it show how search engines and AI assistants see my site?</h3></summary>
+        <p>Yes. The SEO &amp; AEO page shows which search-engine and AI crawlers (Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot and more) fetch each page and what they get back, how many visitors Google, ChatGPT, Perplexity and others send, and which of them reach a goal such as a contact form. A site audit compares the sitemap with real crawls and checks each page for noindex, canonical, title, description and structured data. It reads the gateway's own access log, so there is no tracking script.</p></details>
+      <details><summary><h3>Can it run as a cluster with disaster recovery?</h3></summary>
+        <p>Yes. Run three or more active-active nodes with automatic master election and no shared database. A standby DR site can be promoted with one call. If a node fails, the others keep serving.</p></details>
+      <details><summary><h3>Are cloud functions safe?</h3></summary>
+        <p>They run in a layered Groovy sandbox with no file, process or thread access, hard limits, and network calls off unless the admin allows hosts. They share the JVM, so they are not a hard security boundary; trust their authors.</p></details>
+      <details><summary><h3>Can it mirror or replay production traffic to test a new system?</h3></summary>
+        <p>Yes. Mirroring copies live requests to a second system while clients only see the primary's answer, either fire and forget or durably through a DuckDB or Kafka queue delivered in order with retries. Record and replay stores real requests with their responses, sends them to the new system in recorded order and compares every answer by status and body, byte for byte or as JSON with chosen fields such as ids and timestamps ignored.</p></details>
+      <details><summary><h3>Is ScaleGuard ready for business-critical production traffic?</h3></summary>
+        <p>It is one process doing many jobs and has no commercial support or compliance certification. Switch off what you don't use (DNS is off by default; cloud functions, analytics, the SSH tunnel server and the admin UI have switches), switch off the SafeExpose SSH server and the admin UI where you don't need them, keep the admin API off the internet (it shares the traffic ports), use ZGC for low tail latency, and run 3+ nodes behind a cloud load balancer or HAProxy. The <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/PRODUCTION.md">production guide</a> lists every risk and switch.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── FINAL CTA ───────────────────────── -->
+<section class="final" aria-labelledby="final-h">
+  <div class="wrap">
+    <h2 id="final-h">Run your edge from one place.</h2>
+    <p class="sub">One command. A web UI. Everything on your own servers.</p>
+    <div class="install center" data-install-simple>
+      <div class="cmd">
+        <code><span class="prompt">$</span> curl -fsSL https://scaleguard.dev/install.sh | sh</code>
+        <button class="copy" type="button" data-copy="curl -fsSL https://scaleguard.dev/install.sh | sh" aria-label="Copy command"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
+      </div>
+    </div>
+    <div class="cta-row center">
+      <a class="btn btn-primary" href="https://github.com/dhaneeshtb/scaleguard" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg>Star on GitHub</a>
+      <a class="btn btn-ghost" href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/STARTER_TASKS.md" rel="noopener">Help build it</a>
+      <a class="btn btn-ghost" href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/API.md" rel="noopener">Read the API docs</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand">
+      <a class="brand" href="/" aria-label="ScaleGuard home"><svg class="logo" width="26" height="26" aria-hidden="true"><use href="#i-logo"/></svg><span>ScaleGuard</span></a>
+      <p>The open-source application gateway. Your whole edge, one process.</p>
+    </div>
+    <nav aria-label="Product"><h4>Product</h4>
+      <a href="#features">Features</a><a href="#start">Get started</a><a href="#performance">Performance</a><a href="#compare">Compare</a><a href="#faq">FAQ</a></nav>
+    <nav aria-label="Documentation"><h4>Docs</h4>
+      <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/API.md" rel="noopener">REST API reference</a>
+      <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/openapi.yaml" rel="noopener">OpenAPI 3 spec</a>
+      <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/CLUSTER.md" rel="noopener">Clustering guide</a>
+      <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/OAUTH.md" rel="noopener">OAuth 2.0 guide</a>
+      <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/CLOUD_FUNCTIONS.md" rel="noopener">Cloud functions</a></nav>
+    <nav aria-label="Community"><h4>Project</h4>
+      <a href="https://github.com/dhaneeshtb/scaleguard" rel="noopener">GitHub</a>
+      <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/CONTRIBUTING.md" rel="noopener">Contribute</a>
+      <a href="https://github.com/dhaneeshtb/scaleguard/issues" rel="noopener">Issues</a>
+      <a href="https://github.com/dhaneeshtb/scalegurad-safeexpose" rel="noopener">SafeExpose (open source)</a>
+      <a href="https://github.com/dhaneeshtb/scaleguard/blob/main/LICENSE" rel="noopener">MIT license</a>
+      <a href="/llms.txt">llms.txt</a></nav>
+  </div>
+  <div class="wrap foot-end"><span>© <span id="year">2026</span> ScaleGuard. Released under the MIT license.</span><span>scaleguard.dev</span></div>
+</footer>
+
+<script src="/js/main.js" defer></script>
+<script type="module" src="/js/neuron.js?v=20261208b"></script>
+</body>
+</html>

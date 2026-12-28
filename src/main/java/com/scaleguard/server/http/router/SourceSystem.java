@@ -60,6 +60,12 @@ public class SourceSystem {
 
   private String secappid;
 
+  /** Scopes an access token must carry on this route (space or comma separated); blank = any token for the app. */
+  private String oauthScopes;
+
+  public String getOauthScopes() { return oauthScopes; }
+  public void setOauthScopes(String oauthScopes) { this.oauthScopes = oauthScopes; }
+
   public boolean isAutoProcure() {
     return autoProcure;
   }
@@ -123,6 +129,82 @@ public class SourceSystem {
         }
       });
     }
+  }
+
+  /**
+   * Per-route rate limit in requests per minute per client.
+   * null or negative = use the global setting; 0 = unlimited for this route.
+   */
+  private Integer rateLimit;
+
+  /*
+   * Client-facing protocols for this route, like nginx's per-server "http2 on", "http3 on" and "grpc_pass".
+   * null = on (the default); false = off. HTTP/1.1 is always available.
+   */
+  private Boolean http2;
+  private Boolean http3;
+  private Boolean grpc;
+
+  public Boolean getHttp2() { return http2; }
+  public void setHttp2(Boolean http2) { this.http2 = http2; }
+  public Boolean getHttp3() { return http3; }
+  public void setHttp3(Boolean http3) { this.http3 = http3; }
+  public Boolean getGrpc() { return grpc; }
+  public void setGrpc(Boolean grpc) { this.grpc = grpc; }
+
+  /** SEO &amp; AEO analysis (crawlers, AI assistants, search visits, site audit) for this route. null/false = off: opt-in. */
+  private Boolean seo;
+  public Boolean getSeo() { return seo; }
+  public void setSeo(Boolean seo) { this.seo = seo; }
+  public boolean seoEnabled() { return Boolean.TRUE.equals(seo); }
+
+  /** HTTP/2 (ALPN h2 over TLS, h2c with prior knowledge on plain HTTP) is accepted for this route. */
+  public boolean http2Enabled() { return !Boolean.FALSE.equals(http2); }
+  /** HTTP/3 over QUIC is offered (Alt-Svc) and accepted for this route; HTTPS routes only. */
+  public boolean http3Enabled() { return !Boolean.FALSE.equals(http3) && "https".equalsIgnoreCase(scheme); }
+  /** gRPC calls are proxied end to end over HTTP/2; needs HTTP/2. */
+  public boolean grpcEnabled() { return !Boolean.FALSE.equals(grpc) && http2Enabled(); }
+
+  /*
+   * Per-route IP access, like nginx "allow …; deny …;" in a server block. Comma-separated IPs / CIDRs.
+   * ipAllow non-empty = only these clients may use the route; ipDeny = refused. Checked after the gateway blocklist.
+   */
+  private String ipAllow;
+  private String ipDeny;
+  private transient volatile String compiledAllowSrc, compiledDenySrc;
+  private transient volatile com.scaleguard.server.http.utils.CidrSet compiledAllow, compiledDeny;
+
+  public String getIpAllow() { return ipAllow; }
+  public void setIpAllow(String v) { this.ipAllow = v; }
+  public String getIpDeny() { return ipDeny; }
+  public void setIpDeny(String v) { this.ipDeny = v; }
+
+  /** True when this route's allow/deny lists refuse the client (or the connecting peer, for deny). */
+  public boolean refusesClient(String peerIp, String clientIp) {
+    String d = ipDeny;
+    if (d != null && !d.isBlank()) {
+      if (!d.equals(compiledDenySrc)) { compiledDeny = com.scaleguard.server.http.utils.CidrSet.parse(d); compiledDenySrc = d; }
+      if (compiledDeny.contains(clientIp) || (peerIp != null && compiledDeny.contains(peerIp))) return true;
+    }
+    String a = ipAllow;
+    if (a != null && !a.isBlank()) {
+      if (!a.equals(compiledAllowSrc)) { compiledAllow = com.scaleguard.server.http.utils.CidrSet.parse(a); compiledAllowSrc = a; }
+      if (!compiledAllow.isEmpty() && !compiledAllow.contains(clientIp)) return true;
+    }
+    return false;
+  }
+
+  /** Login protection for apps with their own sign-in (brute force, bans, bot check, countries, alerts). null/off = none. */
+  private com.scaleguard.server.security.LoginGuard.Config loginGuard;
+  public com.scaleguard.server.security.LoginGuard.Config getLoginGuard() { return loginGuard; }
+  public void setLoginGuard(com.scaleguard.server.security.LoginGuard.Config loginGuard) { this.loginGuard = loginGuard; }
+
+  public Integer getRateLimit() {
+    return rateLimit;
+  }
+
+  public void setRateLimit(Integer rateLimit) {
+    this.rateLimit = rateLimit;
   }
 
   public String getHost() {

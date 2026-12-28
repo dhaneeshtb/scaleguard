@@ -1,5 +1,7 @@
 package com.scaleguard.server.http.reverse;
 
+import com.scaleguard.server.http.router.ClientIpResolver;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -43,22 +45,30 @@ public class InboundMessageHandler {
   }
 
   static  RouteTable routeTable = RouteTable.getInstance();
-  static CacheManager cacheManager=InMemoryCacheLooker.getInstance();
+  static CacheManager cacheManager=CacheManagers.get();
 
-  static Class tokenParser;
+  static volatile Class tokenParser;
+  static volatile Method authGetter;
 
-  static Method authGetter;
-
-  static {
-    try {
-      tokenParser = Class.forName(AppProperties.get("TokenParser"));
-      authGetter =  tokenParser.getMethod("getAuthInfo", String.class);
-    } catch (Exception e) {
-      throw new RuntimeException(e);
+  private static void ensureAuthInitialized() {
+    if (authGetter == null) {
+      synchronized (InboundMessageHandler.class) {
+        if (authGetter == null) {
+          try {
+            Class<?> tp = Class.forName(AppProperties.get("TokenParser"));
+            Method ag = tp.getMethod("getAuthInfo", String.class);
+            tokenParser = tp;
+            authGetter = ag; // publish last — volatile write
+          } catch (Exception e) {
+            throw new RuntimeException("Failed to load TokenParser: " + e.getMessage(), e);
+          }
+        }
+      }
     }
   }
 
   private AuthInfo getAuthInfo(String token){
+    ensureAuthInitialized();
     try {
       return (AuthInfo) authGetter.invoke(null,new Object[]{token});
     } catch (IllegalAccessException e) {
@@ -70,17 +80,40 @@ public class InboundMessageHandler {
     }
   }
 
+  static final io.netty.util.AsciiString X_FORWARDED_FOR = io.netty.util.AsciiString.cached("X-Forwarded-For");
+  private static final io.netty.util.AsciiString X_REAL_IP = io.netty.util.AsciiString.cached("X-Real-IP");
+  private static final io.netty.util.AsciiString X_FORWARDED_HOST = io.netty.util.AsciiString.cached("X-Forwarded-Host");
+  private static final io.netty.util.AsciiString X_FORWARDED_PROTO = io.netty.util.AsciiString.cached("X-Forwarded-Proto");
+  private static final io.netty.util.AsciiString HTTPS = io.netty.util.AsciiString.cached("https");
+  private static final io.netty.util.AsciiString HTTP = io.netty.util.AsciiString.cached("http");
+
   public RouteTarget matchTarget(ChannelHandlerContext ctx, Object msg,int port) {
-    SourceSystem ss = new SourceSystem();
-    String inAddress= ((InetSocketAddress)ctx.channel().remoteAddress()).getAddress().getHostAddress();
+    InetSocketAddress peerAddr = com.scaleguard.server.http.h3.Http3Listener.peer(ctx.channel());
+    String peerIp = peerAddr != null ? peerAddr.getAddress().getHostAddress() : "unknown";
+    String xff = msg instanceof HttpRequest r ? r.headers().get(X_FORWARDED_FOR) : null;
+    return matchTarget(ctx, msg, port, peerIp, xff, ClientIpResolver.resolve(peerIp, xff));
+  }
+
+  /** Hot path: the caller already knows the peer, its X-Forwarded-For and the resolved client address. */
+  public RouteTarget matchTarget(ChannelHandlerContext ctx, Object msg, int port, String peerIp, String incomingXff, String clientIp) {
+    return matchTarget(ctx, msg, String.valueOf(port), peerIp, incomingXff, clientIp);
+  }
+
+  /** Hot path. {@code port} is the listener port as text (the caller keeps it per connection). */
+  public RouteTarget matchTarget(ChannelHandlerContext ctx, Object msg, String port, String peerIp, String incomingXff, String clientIp) {
+    // The request-side key map (header / token values) is only built when some route selects on it.
+    SourceSystem ss = null;
+    String inAddress = peerIp;
     HttpHeaders headers =null;
-    String uri=null;
+    String uri=null, host = null;
     if (msg instanceof HttpRequest) {
 
       HttpRequest request = (HttpRequest) msg;
-      ss.setBasePath(request.uri());
 
       if(request.uri().equalsIgnoreCase("/health")){
+        return null;
+      }
+      if(request.uri().equalsIgnoreCase("/healthz")){
         return null;
       }
       if(request.uri().equalsIgnoreCase("/info")){
@@ -92,6 +125,13 @@ public class InboundMessageHandler {
       if(request.uri().equalsIgnoreCase("/config")){
         return null;
       }
+      if(request.uri().equalsIgnoreCase("/metrics")){
+        return null;
+      }
+
+      if(request.uri().startsWith("/.well-known")){
+        return null;
+      }
 
       if(request.uri().contains("?scaleguard=true")){
         return null;
@@ -99,33 +139,52 @@ public class InboundMessageHandler {
 
       headers = request.headers();
 
-      QueryStringDecoder queryStringDecoder = new QueryStringDecoder(request.uri());
-      Map<String, List<String>> params = queryStringDecoder.parameters();
-      String authorization=headers.get("Authorization","").toString();
-      if(authorization==null || authorization.isEmpty()){
-        authorization=params.get("access_token")!=null?params.get("access_token").get(0):null;
-      }
-      if(authorization!=null) {
-        Map<String,Object> keys= Optional.ofNullable(getAuthInfo(authorization)).orElse(new AuthInfo(null,Map.of())).getKeys();
-        if(keys!=null){
-          keys.forEach((k,v)-> ss.setJwtKeylookup(k+":"+v));
+      // Routes can select on header or token values ("key lookup"). Building that map means decoding the
+      // query string, parsing the token and copying every header, so it is only done when some route uses it.
+      boolean keyLookup = routeTable.hasKeyLookupRoutes();
+      if (keyLookup) {
+        ss = new SourceSystem();
+        final SourceSystem kss = ss;
+        QueryStringDecoder queryStringDecoder = new QueryStringDecoder(request.uri());
+        Map<String, List<String>> params = queryStringDecoder.parameters();
+        String authorization=headers.get("Authorization","").toString();
+        if(authorization==null || authorization.isEmpty()){
+          authorization=params.get("access_token")!=null?params.get("access_token").get(0):null;
+        }
+        if(authorization!=null) {
+          Map<String,Object> keys= Optional.ofNullable(getAuthInfo(authorization)).orElse(new AuthInfo(null,Map.of())).getKeys();
+          if(keys!=null){
+            keys.forEach((k,v)-> kss.setJwtKeylookup(k+":"+v));
+          }
         }
       }
 
-      inAddress=headers.get("X-Forwarded-For",inAddress);
+      // Real client IP (X-Forwarded-For only trusted from known proxies), and the header we pass upstream:
+      // the trusted incoming chain plus our own peer — a client can't inject a fake origin.
+      inAddress = clientIp;
+      headers.set(X_FORWARDED_FOR, ClientIpResolver.forwardedFor(peerIp, incomingXff));
+      headers.set(X_REAL_IP, inAddress);
 
-      if(request.headers().contains(HttpHeaderNames.HOST)) {
-        headers.set("X-Forwarded-Host", request.headers().get(HttpHeaderNames.HOST));
-        headers.set("X-Forwarded-Proto", ctx.pipeline().get(SslHandler.class) != null ? "https" : "http");
+      String hostHeader = headers.get(HttpHeaderNames.HOST);
+      if (hostHeader != null) {
+        headers.set(X_FORWARDED_HOST, hostHeader);
+        headers.set(X_FORWARDED_PROTO, com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel()) ? HTTPS : HTTP);
       }
 
 
-      headers.forEach(h->ss.setJwtKeylookup(h.getKey()+":"+h.getValue()));
-      ss.setHost(request.headers().get(HttpHeaderNames.HOST, "unknown").toString());
-      ss.setPort(port+"");
+      if (keyLookup) {
+        final SourceSystem kss = ss;
+        headers.forEach(h->kss.setJwtKeylookup(h.getKey()+":"+h.getValue()));
+      }
       uri=request.uri();
+      host = hostHeader != null ? hostHeader : "unknown";
     }
-    RouteTarget rt= routeTable.findTarget(ss);
+    RouteTarget rt= uri == null ? null : routeTable.findTarget(host, port, uri, ss != null ? ss.getKeyLookupMap() : null);
+    // OAuth token endpoints are served by the gateway itself on hosts it protects (and on unrouted hosts).
+    if (uri != null && com.scaleguard.server.security.oauth.OAuthServer.handlesUri(uri)
+            && (rt == null || (rt.getSourceSystem().getSecappid() != null && !rt.getSourceSystem().getSecappid().isEmpty()))) {
+      return null;
+    }
     if(rt!=null){
       rt.setClientIp(inAddress);
       rt.setHeaders(headers);
@@ -140,6 +199,27 @@ public class InboundMessageHandler {
       request.headers().set(HttpHeaderNames.HOST, host);
       if(includeHeaders!=null){
         includeHeaders.forEach((k,v)->request.headers().set(k, v));
+      }
+    }
+  }
+
+  /**
+   * Thread-safe host-rewrite: sets the Host header to {@code targetHost} without
+   * touching the shared {@link #host} field.
+   *
+   * <p>The original {@link #reset(Object, Map)} method mutates an instance field on a
+   * <em>static</em> shared handler, creating a data race when two Netty I/O threads
+   * process different client connections concurrently. This overload receives the
+   * target host as a parameter and writes it directly to the request — no shared state.</p>
+   */
+  public void reset(Object msg, String targetHost, Map<String, String> includeHeaders) {
+    if (msg instanceof HttpRequest) {
+      HttpRequest request = (HttpRequest) msg;
+      if (targetHost != null && !targetHost.isEmpty()) {
+        request.headers().set(HttpHeaderNames.HOST, targetHost);
+      }
+      if (includeHeaders != null) {
+        includeHeaders.forEach((k, v) -> request.headers().set(k, v));
       }
     }
   }
@@ -213,11 +293,19 @@ public class InboundMessageHandler {
     Map<String,String> headerMap=new HashMap<>();
     if (msg instanceof HttpRequest) {
       HttpRequest request =  (HttpRequest) msg;
-      pr.setPort(ts.getHostGroup().getPort());
-      pr.setHostGrpId(ts.getHostGroup().getGroupId());
+      HostGroup hg = ts.getHostGroup();
+      if (hg != null) {
+        pr.setPort(hg.getPort());
+        pr.setHostGrpId(hg.getGroupId());
+        pr.setHost(hg.getHost());
+      } else {
+        // Fallback when all cluster hosts are unreachable
+        pr.setPort(ts.getPort());
+        pr.setHostGrpId(ts.getGroupId());
+        pr.setHost(ts.getHost());
+      }
       pr.setScheme(ts.getScheme());
-      pr.setHost(ts.getHostGroup().getHost());
-      pr.setUri((ts.getBasePath().trim().equals("/")?"":ts.getBasePath().trim())+request.uri());
+      pr.setUri((ts.getBasePath() != null && !ts.getBasePath().trim().equals("/") ? ts.getBasePath().trim() : "")+request.uri());
       request.headers().forEach((k)->headerMap.put(k.getKey(),k.getValue()));
       pr.setMethod(request.method().name().toString());
       pr.setId(UUID.randomUUID().toString());
@@ -285,6 +373,7 @@ public class InboundMessageHandler {
     if(key!=null) {
       CachedResponse crr = key.getKey()!=null? cacheManager.lookup(ts.getTargetSystem(), key.getKey()):key;
       crr.setResource(key.getResource());
+      crr.setLastGoodKey(key.getLastGoodKey());
       return crr;
     }
     return null;
@@ -324,7 +413,12 @@ public class InboundMessageHandler {
         buf.append("\r\n");
       }
 
-      List<CachedResource> crs= ts.getCachedResources().stream().filter(crx->crx.getMethod().equalsIgnoreCase(request.method().name().toString()) && request.uri().split("[?]")[0].startsWith(crx.getPattern())).collect(Collectors.toList());
+      List<CachedResource> crs= (ts.getCachedResources() == null ? List.<CachedResource>of() : ts.getCachedResources()).stream().filter(crx->methodMatches(crx.getMethod(), request.method().name()) && matchesPattern(request.uri().split("[?]")[0], crx.getPattern())).collect(Collectors.toList());
+      if(crs.isEmpty() && ts.serveLastGood() && (request.method() == HttpMethod.GET || request.method() == HttpMethod.HEAD)) {
+        // last-good fallback covers every GET without a rule; rules add other methods and key headers
+        cr = new CachedResponse();
+        cr.setLastGoodKey(toKey(null, request));
+      }
       if(crs.size()>0) {
         CachedResource cachedResource=crs.get(0);
         cr=new CachedResponse();
@@ -339,8 +433,12 @@ public class InboundMessageHandler {
           pr.setBody(parseJosnRequest((FullHttpRequest) msg));
           cr.setProxyRequest(pr);
         }
-        if(cr.getResource().isCached()) {
-          cr.setKey(toKey(cachedResource, request));
+        String key = cachedResource.isCached() && ts.isEnableCache() || ts.serveLastGood() ? toKey(cachedResource, request) : null;
+        if(cachedResource.isCached() && ts.isEnableCache()) {
+          cr.setKey(key);
+        }
+        if(ts.serveLastGood()) {
+          cr.setLastGoodKey(key);
         }
       }
     }
@@ -348,12 +446,26 @@ public class InboundMessageHandler {
     return cr;
   }
 
+  /** A rule's method: blank or "*" matches any method, otherwise case-insensitive. */
+  static boolean methodMatches(String ruleMethod, String method) {
+    return ruleMethod == null || ruleMethod.isBlank() || ruleMethod.trim().equals("*") || ruleMethod.trim().equalsIgnoreCase(method);
+  }
+
+  /** Cache rule patterns are path prefixes; a trailing "*" ("/api/*", "/*") is accepted and means the same prefix. */
+  static boolean matchesPattern(String path, String pattern) {
+    if (pattern == null) return false;
+    String p = pattern.endsWith("*") ? pattern.substring(0, pattern.length() - 1) : pattern;
+    return path.startsWith(p);
+  }
+
   private String toKey(CachedResource crs,HttpRequest request){
     ObjectNode onode= LocalSystemLoader.mapper.createObjectNode();
     onode.put("method",request.method().name());
     onode.put("uri",request.uri());
     onode.put("host",request.headers().get(HttpHeaderNames.HOST, "unknown"));
-    Arrays.stream(crs.getKeyLookupHeaders()).forEach(s->onode.put(s,request.headers().get(s)));
+    if (crs != null && crs.getKeyLookupHeaders() != null) Arrays.stream(crs.getKeyLookupHeaders()).forEach(s->onode.put(s,request.headers().get(s)));
+    // the body is part of the request's identity (POST /search with different filters must not share an answer)
+    if (request instanceof FullHttpRequest full && full.content().isReadable()) onode.put("body", checksumKey.get(full.content().toString(CharsetUtil.UTF_8)));
     return checksumKey.get(onode.toString());
   }
 

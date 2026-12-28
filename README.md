@@ -149,7 +149,7 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 ### Traffic
 | | |
 |---|---|
-| **Layer-7 load balancing** | Round-robin, least-connections, weighted and active/standby (multi-cluster disaster recovery), per target |
+| **Layer-7 load balancing** | Round-robin, least-connections, weighted, active/standby (multi-cluster disaster recovery) and **least-loaded**: power-of-two-choices on the CPU, memory and JVM pause time that servers report ([setup](docs/LOAD_REPORTING.md)). Per target |
 | **Routing** | By host name, port, path prefix, header value or JWT claim |
 | **HTTP/2, HTTP/3 and gRPC** | ALPN `h2` on TLS, h2c on plain HTTP, and HTTP/3 over QUIC on every HTTPS port (advertised with `Alt-Svc`, same certificates, multi-core UDP listeners). Each can be switched per route, like nginx's per-server `http2` / `http3` / `grpc_pass`. gRPC unary, client-, server- and bidirectional streaming proxied message by message, trailers intact, over pooled HTTP/2 backend connections |
 | **WebSockets and TCP** | WebSocket proxying that completes the backend handshake before answering the client (so fast first frames and slow links such as tunnels work), relays frames with back-pressure and passes on the backend's refusals and sub-protocol; raw TCP routes |
@@ -174,7 +174,8 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 | | |
 |---|---|
 | **Active health checks** | Every backend's health URL polled in parallel, every 10 s by default or at each server's own interval (1 s to 1 h), with the status codes that count as healthy set per server (for example `200-399` or `204`) |
-| **Passive health checks** | Watches real requests. A backend that fails 5 in a row is ejected within seconds, then probed back with real traffic and exponential back-off. If a whole service is ejected it keeps serving rather than failing everything |
+| **Outlier ejection** (passive health checks) | Watches real requests. A backend that fails 5 in a row is ejected within seconds, then probed back with real traffic and exponential back-off. If a whole service is ejected it keeps serving rather than failing everything |
+| **Circuit breaker** | Three states (closed, open, half-open) per service, over a rolling error window. While it is open, clients can get the last good response instead of an error, marked with its age |
 | **Connect retries** | A request whose backend refuses the connection is retried on another backend before the client sees an error |
 | **Upstream controls** | Per service: connect and response timeouts (`504` on a silent backend), retry count, backend TLS verification and SNI name. Per server: max connections, failures before ejection, ejection time, backup and drain (down) — the nginx `proxy_*` and `server` parameters, editable in the UI |
 | **Failure calendar** | An X-ray of backend failures: every server's row, slot by slot over the last hour to 7 days, coloured by failure rate or by slowness against its own usual p95. Hover a slot for its requests, failures, 5xx, timeouts, p95, failed health checks with the exact error, ejections, and requests refused because no server was available; a "worst moments" list jumps to them |
@@ -420,7 +421,8 @@ WebSockets (for example a dev server's hot reload) work through it.
 - [ ] **Performance-aware routing, next phases**: a proxy agent for every other language, pressure alerts and profiling ([plan, looking for contributors](docs/PERFORMANCE_ROUTING.md))
 - [ ] Bot defences: proof-of-work challenge and CAPTCHA, per route
 - [ ] Backend connection pooling for HTTP/2 and HTTP/3 streams
-- [ ] Helm chart, canary and A/B routing, OpenID Connect sign-in, WebAssembly plugins
+- [ ] **Traffic engineering**: session affinity, canary with automatic rollback, slow start, statistical outlier ejection, Peak-EWMA, adaptive concurrency ([designs, looking for contributors](docs/TRAFFIC_ENGINEERING.md))
+- [ ] Helm chart, OpenID Connect sign-in, WebAssembly plugins
 
 Want to help? Pick a [starter task](docs/STARTER_TASKS.md) or
 [propose a feature](https://github.com/dhaneeshtb/scaleguard/issues/new?template=feature_request.md).

@@ -8,7 +8,9 @@
 set -eu
 cd "$(dirname "$0")"
 REPO="dhaneeshtb/scaleguard"
-TAG="${1:-$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])' 2>/dev/null || echo v1.0.0)}"
+# the latest tag comes from the page's redirect: the API refuses after 60 requests an hour, and a guess would overwrite another release
+TAG="${1:-$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" | sed -n 's#.*/releases/tag/##p' || true)}"
+[ -n "$TAG" ] || { echo "Couldn't tell which release is the latest; name it: ./publish-release.sh TAG" >&2; exit 1; }
 [ $# -gt 0 ] && shift
 FILES="${*:-scaleguard.jar.sha256 scaleguard.jar}"
 echo "Release: $TAG"

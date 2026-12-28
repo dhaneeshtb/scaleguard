@@ -4,10 +4,12 @@ import QuickMapping from '../components/QuickMapping';
 import useSystemContext from '../contexts/SystemContext';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
-import { FiCpu, FiGitBranch, FiLayers, FiLock, FiServer } from 'react-icons/fi';
+
+import { FiAlertTriangle, FiCpu, FiGitBranch, FiInfo, FiLayers, FiLock, FiServer } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 import TrafficFlow from '../components/TrafficFlow';
 import Insights, { deriveInsights, StatEntry } from '../components/Insights';
+import type { Finding } from './Insights';
 import { RouteTable, StatsKPIs } from '../components/Stats';
 
 function greeting() {
@@ -22,11 +24,13 @@ function Home() {
     const [initialData, setInitialData] = useState<any>({ sourcesystems: null, targetsystems: null, hostgroups: null });
     const [stats, setStats] = useState<StatEntry[] | null>(null);
     const [loading, setLoading] = useState(true);
+    const [found, setFound] = useState<Finding[]>([]);
     const fetchedRef = React.useRef(false);
 
     useEffect(() => {
         if (!auth.data || fetchedRef.current) return;
         fetchedRef.current = true;
+        axios.get(`${auth.data.host}/insights?scaleguard=true`, { headers: { Authorization: auth.data.token } }).then(r => setFound(r.data.findings || [])).catch(() => undefined);
 
         const load = async () => {
             setLoading(true);
@@ -63,8 +67,12 @@ function Home() {
     }, [auth.data]);
 
     const hostname = properties?.hostName?.value || 'ScaleGuard';
-    const insights = useMemo(() => deriveInsights(stats, counts), [stats, counts]);
-    const warnings = insights.filter(i => i.level === 'warn').length;
+    // the most urgent recommendations of the Insights page first, then what the route statistics say
+    const insights = useMemo(() => [
+        ...found.slice(0, 3).map(f => ({ level: f.severity < 3 ? 'warn' as const : 'info' as const, icon: f.severity < 3 ? FiAlertTriangle : FiInfo, title: f.title, detail: f.detail })),
+        ...deriveInsights(stats, counts).filter(i => !found.length || i.title !== 'Waiting for traffic'),   // statistics restart with the server, findings don't
+    ].slice(0, 5), [found, stats, counts]);
+    const warnings = found.filter(f => f.severity < 3).length + deriveInsights(stats, counts).filter(i => i.level === 'warn').length;
 
     const infra = [
         { icon: FiServer, label: 'Sources', count: counts.sources, tint: 'text-cyan-500 dark:text-cyan-300' },

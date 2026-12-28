@@ -194,14 +194,16 @@ final class Assistant {
 
     private void count(TokenUsage u) throws Exception {
         if (u == null) return;
-        long in = u.inputTokenCount() == null ? 0 : u.inputTokenCount(), out = u.outputTokenCount() == null ? 0 : u.outputTokenCount();
-        long cached = 0;
-        if (u instanceof AnthropicTokenUsage a) {   // Claude reports cached input apart; re-read input costs a fraction, so it isn't counted
-            in += a.cacheCreationInputTokens() == null ? 0 : a.cacheCreationInputTokens();
-            cached = a.cacheReadInputTokens() == null ? 0 : a.cacheReadInputTokens();
-        }
-        historyTokens = (int) Math.min(Integer.MAX_VALUE, in + cached + out);
-        AssistantLog.addTokens(in + out);
+        long billed = billed(u), cached = u instanceof AnthropicTokenUsage a && a.cacheReadInputTokens() != null ? a.cacheReadInputTokens() : 0;
+        historyTokens = (int) Math.min(Integer.MAX_VALUE, billed + cached);
+        AssistantLog.addTokens(billed);
+    }
+
+    /** Tokens in and out. Claude reports cached input apart; re-read input costs a fraction, so it isn't counted. */
+    static long billed(TokenUsage u) {
+        if (u == null) return 0;
+        long n = (u.inputTokenCount() == null ? 0 : u.inputTokenCount()) + (u.outputTokenCount() == null ? 0 : u.outputTokenCount());
+        return n + (u instanceof AnthropicTokenUsage a && a.cacheCreationInputTokens() != null ? a.cacheCreationInputTokens() : 0);
     }
 
     private synchronized boolean stopped() {

@@ -2,6 +2,7 @@ import { FiAlertTriangle, FiCheckCircle, FiInfo, FiTrendingUp } from "react-icon
 import { HiSparkles } from "react-icons/hi2";
 import type { IconType } from "react-icons";
 import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
 
 export interface StatEntry { key: string; total: number; min: number; max: number; avg: number }
 
@@ -80,10 +81,11 @@ export default function Insights({ insights, loading }: { insights: Insight[]; l
                         <HiSparkles className="text-base" />
                     </span>
                     <div>
-                        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Traffic insights</h3>
-                        <p className="text-2xs text-slate-500 dark:text-slate-400">Analyzed from live route statistics</p>
+                        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Insights</h3>
+                        <p className="text-2xs text-slate-500 dark:text-slate-400">The most urgent recommendations</p>
                     </div>
                 </div>
+                <Link to="/insights" className="text-xs font-semibold text-teal-700 hover:underline dark:text-teal-300">See all</Link>
             </div>
             <div className="relative space-y-2 px-3 pb-4">
                 {loading

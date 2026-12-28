@@ -27,6 +27,7 @@ const navSections: { title: string; links: NavLink[] }[] = [
         links: [
             { to: "/home", label: "Overview", icon: FiActivity, match: ["/home", "/managehost", "/hostgroups"] },
             { to: "/assistant", label: "Assistant", icon: FiCpu },
+            { to: "/insights", label: "Insights", icon: FiZap },
             { to: "/analytics", label: "Analytics", icon: FiBarChart2 },
             { to: "/seo", label: "SEO & AEO", icon: FiTrendingUp },
             { to: "/backends", label: "Backend health", icon: FiHeart },

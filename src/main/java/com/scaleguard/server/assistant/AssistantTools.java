@@ -572,11 +572,11 @@ final class AssistantTools {
         return h.getScheme() + "://" + h.getHost() + ":" + h.getPort();
     }
 
-    private static TargetSystem targetOf(SourceSystem s) {
+    static TargetSystem targetOf(SourceSystem s) {
         return s.getTarget() == null ? null : RouteTable.getInstance().getTargetSystems().get(s.getTarget());
     }
 
-    private static List<HostGroup> serversOf(TargetSystem t) {
+    static List<HostGroup> serversOf(TargetSystem t) {
         return RouteTable.getInstance().getHostGroups().stream().filter(h -> h.getGroupId() != null && h.getGroupId().equals(t.getHostGroupId())).toList();
     }
 

@@ -87,6 +87,36 @@ look things up by itself; a change runs only through `…/apply`, which an admin
 - **Outgoing connections** go to `api.anthropic.com`, `api.openai.com` or `generativelanguage.googleapis.com`.
   `-Dscaleguard.assistant.baseUrl=…` sends them to a gateway of your own instead.
 
+## Insights
+
+Every recommendation in one list, most urgent first. Fixed rules look for problems every minute, without AI and at no
+cost. When an AI key is saved, a small model adds a likely cause. Nothing changes until an admin applies it. All calls need a token.
+
+| Call | What it does |
+|---|---|
+| `GET /insights` | `{"checkedAt", "findings": [{"key", "kind": "attack"\|"traffic"\|"server"\|"risk"\|"setup", "severity": 1–3, "title", "detail", "action", "cause", …}], "earlier", "applied", "ai", …}`. Severity 1 is the most urgent. `action` is the button's text; without it there is nothing to apply |
+| `POST /insights/plan` | `{"key"}` → the exact change with its warnings and a `plan` id. Changes nothing |
+| `POST /insights/apply` | `{"plan"}` runs it: all of it or nothing. 409 when the configuration changed since |
+| `POST /insights/undo` | `{"id"}` of an applied change puts the old values back |
+| `POST /insights/dismiss` | `{"key"}` hides a finding for a day, setup advice for 30 days. `"hide": false` shows it again |
+| `POST /insights/settings` | Changes only what is given: `{"ai", "model", "everyMinutes", "dailyTokens"}` |
+| `POST /insights/explain` | Asks the AI now; the daily limit still applies |
+
+| Found | When (in the last 10 minutes unless stated) |
+|---|---|
+| Attacks | A visitor with 20 firewall hits, 30 refused sign-ins or 30 different missing pages; 5 failed admin sign-ins |
+| Heavy traffic | One visitor sends at least 3,000 requests, 40% of a route's and 10 times the next one; a route gets 3 times its highest for this hour (needs 3 days of history) |
+| Servers | Down, going up and down, or failing requests while the others on the route are fine |
+| Failure risks | Memory growing until full, memory or CPU nearly full (both need [load reports](LOAD_REPORTING.md)), routes failing or getting slower, objectives at risk, certificates not renewed |
+| Setup | Routes without a firewall, certificate, health check or second server; no global rate limit, alerts or analytics; pages that fail for Google or Bing |
+
+- **What the AI gets:** the findings as text, with route and server names. Visitors are "Visitor A"; their addresses, requested
+  paths and browsers are never sent. It has no tools, so it can't change anything. Setup advice isn't sent.
+- **Cost.** It is asked only when something new turns up, at most once an hour (`everyMinutes`), up to 100,000 tokens a day
+  (`dailyTokens`). The default for a Claude key is Claude Haiku 5.5; for ChatGPT and Gemini, enter a small model. `{"ai": false}` turns it off.
+- **Never suggested for blocking:** private networks, trusted proxies and exempt addresses. Visitors that say they are a search
+  engine are listed without a button.
+
 ## Alerts
 
 Messages when something goes wrong and when it is over. Off until a channel is added. All calls need a token and answer

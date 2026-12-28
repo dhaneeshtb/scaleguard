@@ -151,19 +151,23 @@ public final class AssistantSettings {
     record Connection(Provider provider, ExactReplay http) {
 
         ChatModel model(String name, String key) {
+            return model(name, key, MAX_OUTPUT_TOKENS);
+        }
+
+        ChatModel model(String name, String key, int maxOutput) {
             String base = AppProperties.get("scaleguard.assistant.baseUrl").trim();   // a company gateway in front of the provider
             String url = base.isEmpty() ? null : base;
             return switch (provider) {
                 case ANTHROPIC -> {
                     var b = AnthropicChatModel.builder().httpClientBuilder(http.asBuilder()).baseUrl(url).apiKey(key).modelName(name)
-                            .maxTokens(MAX_OUTPUT_TOKENS).maxRetries(1).cacheAutomatically(true).returnThinking(true).sendThinking(true);
+                            .maxTokens(maxOutput).maxRetries(1).cacheAutomatically(true).returnThinking(true).sendThinking(true);
                     if (name.matches(FALLBACK_MODELS)) b.beta("server-side-fallback-2026-07-01").customParameters(Map.of("fallbacks", "default"));
                     yield b.build();
                 }
                 case OPENAI -> OpenAiResponsesChatModel.builder().httpClientBuilder(http.asBuilder()).baseUrl(url).apiKey(key).modelName(name)
-                        .maxOutputTokens(MAX_OUTPUT_TOKENS).store(false).include(List.of("reasoning.encrypted_content")).strictTools(false).build();
+                        .maxOutputTokens(maxOutput).store(false).include(List.of("reasoning.encrypted_content")).strictTools(false).build();
                 case GEMINI -> GoogleAiGeminiChatModel.builder().httpClientBuilder(http.asBuilder()).baseUrl(url).apiKey(key).modelName(name)
-                        .maxOutputTokens(MAX_OUTPUT_TOKENS).maxRetries(1).returnThinking(true).sendThinking(true).build();
+                        .maxOutputTokens(maxOutput).maxRetries(1).returnThinking(true).sendThinking(true).build();
             };
         }
     }

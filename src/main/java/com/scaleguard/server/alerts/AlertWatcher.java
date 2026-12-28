@@ -159,7 +159,7 @@ public final class AlertWatcher {
     }
 
     /** Changes the server took back in the last hour because requests started failing ({@code ConfigGuard}). */
-    private static List<Problem> undone(long now) throws Exception {
+    public static List<Problem> undone(long now) throws Exception {
         List<Problem> out = new ArrayList<>();
         for (JsonNode u : com.scaleguard.server.cluster.ConfigGuard.recent()) {
             if (now - u.path("ts").asLong() > 3_600_000) continue;
@@ -169,7 +169,7 @@ public final class AlertWatcher {
         return out;
     }
 
-    private static List<Problem> servers() {
+    public static List<Problem> servers() {
         List<Problem> out = new ArrayList<>();
         List<HostGroup> all = List.copyOf(RouteTable.getInstance().getHostGroups());
         for (HostGroup hg : all) {
@@ -187,11 +187,11 @@ public final class AlertWatcher {
         return out;
     }
 
-    private static boolean bad(HostGroup hg) {
+    public static boolean bad(HostGroup hg) {
         return !hg.isActivelyHealthy() || hg.isEjected();
     }
 
-    private static List<Problem> certificates(int days, long now) {
+    public static List<Problem> certificates(int days, long now) {
         List<Problem> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (SourceSystem r : RouteTable.getInstance().getSourceSystsems()) {
@@ -209,7 +209,7 @@ public final class AlertWatcher {
     }
 
     /** Requests the application was asked to serve, and those that failed. */
-    private static final String SERVED = "coalesce(outcome, '') NOT IN ('waf_blocked', 'rate_limited', 'ip_blocked', 'auth_denied', 'redirected')",
+    public static final String SERVED = "coalesce(outcome, '') NOT IN ('waf_blocked', 'rate_limited', 'ip_blocked', 'auth_denied', 'redirected')",
             FAILED = "(status >= 500 OR outcome IN ('error', 'timeout', 'circuit_open', 'no_backend'))";
 
     /** A pair of windows that must both burn the error budget at least {@code rate} times too fast (Google SRE workbook, ch. 5). */
@@ -239,7 +239,7 @@ public final class AlertWatcher {
         return new java.math.BigDecimal(String.valueOf(d)).stripTrailingZeros().toPlainString();
     }
 
-    private static List<Problem> objectives(long now) throws Exception {
+    public static List<Problem> objectives(long now) throws Exception {
         Map<String, SourceSystem> routes = new java.util.HashMap<>();
         for (SourceSystem r : RouteTable.getInstance().getSourceSystsems()) if (r.getSloTarget() != null && r.getSloTarget() > 0 && r.getSloTarget() < 100) routes.put(r.getId(), r);
         List<Problem> out = new ArrayList<>();
@@ -292,7 +292,7 @@ public final class AlertWatcher {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Problem> nodes() {
+    public static List<Problem> nodes() {
         List<Problem> out = new ArrayList<>();
         if (!ClusterManager.enabled()) return out;
         for (Map<String, Object> n : (List<Map<String, Object>>) ClusterManager.get().snapshot().get("nodes")) {

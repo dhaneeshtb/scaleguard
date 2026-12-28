@@ -20,7 +20,7 @@ import java.util.UUID;
  * Where alerts go (channels) and what raises them (rules), kept as one system property so every cluster node has them.
  * Webhook addresses and mail passwords are encrypted and never returned. Without a channel, nothing is checked or sent.
  */
-final class AlertSettings {
+public final class AlertSettings {
 
     static final String PROPERTY = "alerts.settings", STATE = "alerts.state";
     private static final int MAX_CHANNELS = 10;
@@ -56,6 +56,10 @@ final class AlertSettings {
         row.setMts(System.currentTimeMillis());
         row.setUts(row.getMts());
         SystemPropertyDB.getInstance().save(List.of(row));
+    }
+
+    public static boolean hasChannel() throws Exception {
+        return !read(PROPERTY).path("channels").isEmpty();
     }
 
     static boolean on(JsonNode s, String rule) {

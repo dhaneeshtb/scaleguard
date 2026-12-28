@@ -474,6 +474,78 @@ paths:
       responses:
         '200': { description: 'Changes, newest first', content: { application/json: { schema: { type: array, items: { type: object } } } } }
         '400': { description: 'Refused; message says why' }
+  /insights:
+    get:
+      tags: [Insights]
+      summary: Every recommendation, most urgent first, with the AI's explanation when there is one
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /insights/plan:
+    post:
+      tags: [Insights]
+      summary: The exact change behind a finding; changes nothing
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [key], properties: { key: { type: string } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+        '400': { description: 'Refused; message says why' }
+  /insights/apply:
+    post:
+      tags: [Insights]
+      summary: Run a planned change
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [plan], properties: { plan: { type: string } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+        '400': { description: 'Refused; message says why' }
+        '409': { description: 'The configuration changed since the plan was made, or a step failed' }
+  /insights/undo:
+    post:
+      tags: [Insights]
+      summary: Put the old values back
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+        '400': { description: 'Refused; message says why' }
+  /insights/dismiss:
+    post:
+      tags: [Insights]
+      summary: Hide a finding for a day (setup advice for 30 days), or show it again
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [key], properties: { key: { type: string }, hide: { type: boolean, default: true } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+        '400': { description: 'Refused; message says why' }
+  /insights/settings:
+    post:
+      tags: [Insights]
+      summary: Change the AI settings; only what is given changes
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { ai: { type: boolean }, model: { type: string }, everyMinutes: { type: integer }, dailyTokens: { type: integer } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+        '400': { description: 'Refused; message says why' }
+  /insights/explain:
+    post:
+      tags: [Insights]
+      summary: Ask the AI for an explanation now
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+        '400': { description: 'Refused; message says why' }
   /alerts:
     get:
       tags: [Alerts]

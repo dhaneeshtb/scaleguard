@@ -49,7 +49,7 @@ final class ConfigPlan {
     static final Set<String> TABLES = Set.of(ROUTES, TARGETS, SERVERS, "dns_entries", "cloud_functions", "applications",
             "clientinfos", "asyncengines", "system_properties");
     /** Settings that are the server's own notes or keys in use, not choices an admin would take back. */
-    private static final List<String> NOT_SETTINGS = List.of("alerts.state", ConfigGuard.PREFIX, "oauth.keys", "sites.");
+    private static final List<String> NOT_SETTINGS = List.of("alerts.state", "insights.", ConfigGuard.PREFIX, "oauth.keys", "sites.");
     private static final int MAX_ITEMS = 20_000;
 
     private ConfigPlan() {}

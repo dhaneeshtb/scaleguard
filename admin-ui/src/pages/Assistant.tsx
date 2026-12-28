@@ -54,7 +54,7 @@ function Prose({ text }: { text: string }) {
     );
 }
 
-function Steps({ steps }: { steps: Step[] }) {
+export function Steps({ steps }: { steps: Step[] }) {
     return (
         <ul className="space-y-2">
             {steps.map((s, i) => (

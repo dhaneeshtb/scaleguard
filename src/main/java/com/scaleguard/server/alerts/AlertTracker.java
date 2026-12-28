@@ -17,12 +17,12 @@ import java.util.Set;
  * Turns "what is wrong right now" into messages: one when a problem has lasted long enough, one when it is over, and a
  * reminder a day while it lasts. A problem that comes and goes is one problem until it has been gone for two minutes.
  */
-final class AlertTracker {
+public final class AlertTracker {
 
     static final long CLEAR_MS = 120_000, REMIND_MS = 86_400_000;
 
     /** {@code key} is "rule:what"; the problem is reported once it has lasted {@code holdMs}. */
-    record Problem(String key, String title, String detail, long holdMs) {
+    public record Problem(String key, String title, String detail, long holdMs) {
         String rule() {
             return ruleOf(key);
         }

@@ -3,6 +3,7 @@ package com.scaleguard.server.http.h2;
 import com.scaleguard.server.http.reverse.InboundMessageHandler;
 import com.scaleguard.server.http.reverse.ScaleguardClientAuthHandler;
 import com.scaleguard.server.http.router.HostGroup;
+import com.scaleguard.server.http.router.LoadReport;
 import com.scaleguard.server.http.router.PassiveHealthManager;
 import com.scaleguard.server.http.router.RateLimitManager;
 import com.scaleguard.server.http.router.RouteTarget;
@@ -64,6 +65,7 @@ final class GrpcProxyHandler extends ChannelInboundHandlerAdapter {
     private boolean responseStarted;
     private boolean responseEnded;
     private HostGroup backendHost;
+    private boolean leastLoaded;
     private com.scaleguard.server.analytics.AccessRecord rec;   // access-log record of this call (null if analytics is off)
     private int responseStatus = 200;
     private boolean healthRecorded;
@@ -184,6 +186,7 @@ final class GrpcProxyHandler extends ChannelInboundHandlerAdapter {
         TargetSystem ts = rt.getTargetSystem();
         HostGroup hg = ts.getHostGroup();
         backendHost = hg;
+        leastLoaded = ts.isLeastLoaded();
         rt.setSelectedHost(hg);
         String host = hg != null ? hg.getHost() : ts.getHost();
         String portStr = hg != null ? hg.getPort() : ts.getPort();
@@ -344,6 +347,11 @@ final class GrpcProxyHandler extends ChannelInboundHandlerAdapter {
         public void channelRead(ChannelHandlerContext ctx, Object msg) {
             Http2StreamFrame out;
             if (msg instanceof Http2HeadersFrame h) {
+                CharSequence load = backendHost == null ? null : h.headers().get(LoadReport.HEADER);
+                if (load != null) {
+                    backendHost.reportLoad(load.toString());
+                    if (leastLoaded) h.headers().remove(LoadReport.HEADER);
+                }
                 out = new DefaultHttp2HeadersFrame(h.headers(), h.isEndStream());
                 CharSequence st = h.headers().status();
                 if (st != null) {

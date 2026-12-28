@@ -19,6 +19,7 @@ import com.scaleguard.server.http.cache.CacheManager;
 import com.scaleguard.server.http.cache.CacheManagers;
 import com.scaleguard.server.http.cache.CachedResource;
 import com.scaleguard.server.http.router.HostGroup;
+import com.scaleguard.server.http.router.LoadReport;
 import com.scaleguard.server.http.router.PassiveHealthManager;
 import com.scaleguard.server.http.router.RouteLogger;
 import com.scaleguard.server.http.router.RouteTarget;
@@ -40,6 +41,7 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
 
     private RouteTarget rt;
     private boolean timedOut;
+    private boolean retired;
     private String tlsFailure;
     /** The backend this connection goes to (fixed for the connection's lifetime). */
     private final HostGroup host;
@@ -190,6 +192,12 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
         com.scaleguard.server.analytics.AccessRecord rec = com.scaleguard.server.analytics.AccessLog.nextResponse(ctx.channel());
         com.scaleguard.server.security.LoginGuard.response(ctx.channel(), response.status().code());
         if (rec != null && rec.capture != null) rec.capture.head(response);   // the backend's own headers, before ours
+        String load = host == null ? null : response.headers().get(LoadReport.HEADER);
+        if (load != null) {
+            host.reportLoad(load);
+            // meant for us, not the client; without LEAST_LOADED it passes, as something in front may be reading it
+            if (rt.getTargetSystem().isLeastLoaded()) response.headers().remove(LoadReport.HEADER);
+        }
         if (rec != null && rec.traceId != null && com.scaleguard.server.analytics.TraceContext.HEADERS) response.headers().set("X-Trace-Id", rec.traceId);
         if (response.status().code() >= 300 && response.status().code() < 400) {
             // Handle Redirect
@@ -288,8 +296,23 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
         ctx.fireChannelReadComplete();
     }
 
+    /** Closes an idle backend connection whose client goes on with another backend. */
+    static void retire(Channel backend) {
+        ScaleGuardBackendHandler h = backend.pipeline().get(ScaleGuardBackendHandler.class);
+        if (h != null) h.retired = true;
+        backend.close();
+    }
+
+    /** True when every response this connection owes has been passed on. */
+    static boolean isIdle(Channel backend) {
+        ResponseTimeoutHandler t = backend.pipeline().get(ResponseTimeoutHandler.class);
+        ScaleGuardBackendHandler h = backend.pipeline().get(ScaleGuardBackendHandler.class);
+        return t != null && t.outstanding() == 0 && h != null && h.held.get() == 0;
+    }
+
     @Override
     public void channelInactive(ChannelHandlerContext ctx) {
+        if (retired) return;   // the client connection stays open
         ResponseTimeoutHandler rth = ctx.pipeline().get(ResponseTimeoutHandler.class);
         boolean owed = !timedOut && rth != null && rth.outstanding() > 0 && inboundChannel.isActive();
         if (owed && !midResponse) {

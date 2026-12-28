@@ -166,7 +166,7 @@ components:
         hostGroupId: { type: string }
         scheme: { type: string, enum: [http, https, tcp] }
         basePath: { type: string }
-        lbStrategy: { type: string, enum: [ROUND_ROBIN, LEAST_CONNECTIONS, WEIGHTED, ACTIVE_STANDBY] }
+        lbStrategy: { type: string, enum: [ROUND_ROBIN, LEAST_CONNECTIONS, WEIGHTED, ACTIVE_STANDBY, LEAST_LOADED] }
         enableCache: { type: boolean }
         cachedResources: { type: array, items: { type: object, properties: { ttl: { type: integer } } } }
         includeHeaders: { type: object, additionalProperties: { type: string } }
@@ -259,6 +259,9 @@ components:
         lastFailure: { type: string, nullable: true }
         lastFailureAt: { type: integer, format: int64, nullable: true }
         activeConnections: { type: integer }
+        load: { type: integer, nullable: true, description: "Percent busy, from the server's own reports; null without a recent one" }
+        cpu: { type: integer, nullable: true }
+        memory: { type: integer, nullable: true }
     BackendsView:
       type: object
       properties:

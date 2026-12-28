@@ -19,6 +19,7 @@ interface Host {
     state: "healthy" | "probing" | "ejected" | "down"; activeCheck: "none" | "passing" | "failing";
     ejectedForSeconds: number; ejections: number; totalEjections: number; consecutiveFailures: number;
     requests: number; failures: number; lastFailure: string | null; lastFailureAt: number | null; activeConnections: number;
+    load?: number | null; cpu?: number | null; memory?: number | null;
 }
 interface Circuit {
     targetId: string; name: string; state: "closed" | "open" | "half_open"; requests: number; failures: number; errorPercent: number;
@@ -181,6 +182,12 @@ export default function BackendHealth() {
                                                 <span className={h.failures ? "text-rose-600 dark:text-rose-300" : ""}>{fmt(h.failures)} failed{h.requests ? ` (${failRate.toFixed(failRate < 1 ? 2 : 1)}%)` : ""}</span>
                                                 <span>{fmt(h.totalEjections)} ejection{h.totalEjections === 1 ? "" : "s"}</span>
                                                 <span>{fmt(h.activeConnections)} open connection{h.activeConnections === 1 ? "" : "s"}</span>
+                                                {h.load != null && (
+                                                    <span title="Reported by the server itself, averaged over about a second. Used by the least-loaded strategy."
+                                                        className={h.load >= 90 ? "font-semibold text-rose-600 dark:text-rose-300" : h.load >= 75 ? "text-amber-600 dark:text-amber-300" : ""}>
+                                                        {h.load}% busy{h.cpu != null || h.memory != null ? ` (${[h.cpu != null && `CPU ${h.cpu}%`, h.memory != null && `memory ${h.memory}%`].filter(Boolean).join(", ")})` : ""}
+                                                    </span>
+                                                )}
                                                 {h.lastFailure && <span className="min-w-0 truncate">Last failure {h.lastFailureAt ? ago(h.lastFailureAt) : ""}: <span className="font-mono">{h.lastFailure}</span></span>}
                                             </div>
                                         </li>

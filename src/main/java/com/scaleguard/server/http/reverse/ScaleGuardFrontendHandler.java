@@ -348,6 +348,10 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
             || (targetSystem.getSelectedHost() != null && !targetSystem.getSelectedHost().isReachable())) {
       // (a kept-alive connection to a host that has since failed its health checks is not reused)
       handleNewOutboundChannel(ts, ctx, msg, messageKey);
+    } else if (com.scaleguard.server.http.router.BestHostSelector.shouldMove(ts.getTargetSystem(), targetSystem.getSelectedHost())
+            && ScaleGuardBackendHandler.isIdle(outboundChannel)) {
+      ScaleGuardBackendHandler.retire(outboundChannel);
+      handleNewOutboundChannel(ts, ctx, msg, messageKey);
     } else {
       targetSystem.setStartTime(ts.getStartTime());   // the request's own start (one clock read per request)
       handleExistingOutboundChannel(ctx, msg, ts);

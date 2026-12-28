@@ -1,7 +1,34 @@
-# Proposal: performance-aware routing
+# Performance-aware routing
 
-**Status: proposal, not built yet.** Comments and contributors are welcome: [open an issue](https://github.com/dhaneeshtb/scaleguard/issues/new)
+**Status: phase 1 is built** (the `LEAST_LOADED` strategy, which reads load reports). **Phases 2 to 4, the agents and profiling,
+are proposals.** Comments and contributors are welcome: [open an issue](https://github.com/dhaneeshtb/scaleguard/issues/new)
 with "Performance routing" in the title. Each phase below is useful on its own and can be picked up separately.
+
+## Use it now
+
+1. In the admin console, open a target and set **Load balancing** to **Least loaded**, or send `"lbStrategy": "LEAST_LOADED"`.
+2. Have each server add this header to its responses, with its own numbers from 0 to 1:
+   `endpoint-load-metrics: TEXT cpu_utilization=0.42, mem_utilization=0.61`
+3. **Backend health** shows how busy each server says it is.
+
+Until servers send the header, it behaves like least connections. Details: [Load reports](API.md#load-reports).
+
+### Does it help?
+
+Three simulated servers of 4 cores, 450 requests a second through ScaleGuard. Other work takes 3 of server 3's cores:
+
+| Client connections | Strategy | p50 | p95 | p99 | Requests to the slowed server |
+|---|---|---|---|---|---|
+| New for each request | Round robin | 14.7 ms | 2393 ms | 2540 ms | 38% |
+| | Least connections | 13.1 ms | 31.3 ms | 42.8 ms | 22% |
+| | **Least loaded** | 12.5 ms | **18.3 ms** | 21.9 ms | under 1% |
+| Kept open | Round robin | 12.7 ms | 49.6 ms | 61.7 ms | 22% |
+| | Least connections | 12.7 ms | 55.0 ms | 62.6 ms | 22% |
+| | **Least loaded** | 12.3 ms | **20.0 ms** | 23.5 ms | 2% |
+
+When no server is slowed, the three are level (p95 15.8 to 17.2 ms). These are the middle of 3 short rounds on one laptop with
+simulated servers, so expect the pattern, not the exact numbers. Rerun it with
+[`BalancingBench`](../dev-tools/java/BalancingBench.java); the commands are at the top of the file.
 
 ## The problem
 
@@ -52,7 +79,7 @@ endpoint-load-metrics: TEXT cpu_utilization=0.42, mem_utilization=0.61, named_me
 ```
 
 - No extra port, connection or firewall rule, and any language can send it. **An application can take part without an agent.**
-- ScaleGuard removes the header before the client sees it. A client can't fake it: only backend responses are read.
+- ScaleGuard removes the header before the client sees it (on `LEAST_LOADED` targets; others pass it on as before). A client can't fake it: only backend responses are read.
 - Published descriptions differ on key names (`cpu` or `cpu_utilization`) and spacing, so the parser accepts both.
 - An idle server sends no responses and so no reports. That is fine: see "Old reports" below.
 
@@ -75,28 +102,31 @@ What the Java agent would watch:
 
 ### 3. Choosing a server
 
-A new strategy, `LEAST_LOADED`, next to today's four in
+The `LEAST_LOADED` strategy in
 [`BestHostSelector`](../src/main/java/com/scaleguard/server/http/router/BestHostSelector.java):
 
-1. Take the servers that are healthy and in use, exactly as today.
-2. Pick **two at random** and send the request to the one with the lower score. Always choosing the single best server would
-   send every request to it at once until its next report. Two random choices avoid that.
-3. Score = the highest of CPU, memory pressure and pause time, smoothed over a few seconds, plus a share for the requests
-   already on their way to that server.
+1. Take the servers that are healthy and in use, as every strategy does.
+2. Compare **two at random**. Always choosing the single best server would send every request to it at once until its next
+   report.
+3. The one with **fewer open connections for the room it has left** wins. Load is the reported CPU, averaged over about a
+   second. Memory counts only above 90%, because a healthy server often sits at 80%.
+4. A client connection that is kept open normally stays with one server. When that server is clearly busier than another one,
+   some of its connections move, between two requests.
 
-Rules that must hold whatever is reported:
+Rules that hold whatever is reported:
 
 - **Old reports don't count.** After 10 seconds without one, a server's load is unknown. When either of the two servers
-  compared is unknown, open connections decide, as in `LEAST_CONNECTIONS`.
-- **Load never takes a server out.** It gets fewer requests, never none, so a wrong report can't cause an outage. Taking servers
+  compared is unknown, open connections decide, as in `LEAST_CONNECTIONS`. That also gives a server nobody has heard from
+  a request, and with it the chance to report again.
+- **Load never takes a server out.** It gets fewer requests, so a wrong report can't cause an outage. Taking servers
   out stays the job of [health checks](API.md#backend-health).
 - **Nonsense is ignored:** values that are negative, not a number or absurdly large, and headers that are too long.
 - **Nothing changes unless chosen.** Existing strategies don't read the reports.
 
 ### 4. Seeing it
 
-- **Backend health** shows CPU, memory and pauses per server, and the share of traffic each one got.
-- **[Alerts](API.md#alerts)** gain "server under pressure", for example 90% CPU for 5 minutes.
+- **Backend health** shows how busy each server is, with its CPU and memory. Pauses follow with the Java agent.
+- **[Alerts](API.md#alerts)** *(phase 4)* gain "server under pressure", for example 90% CPU for 5 minutes.
 - **Profile now** *(phase 4)*: record 60 seconds of JFR on one server from the console and download it. A recording can contain
   class names, file paths, SQL text and command-line secrets, so it is off by default, allowed per server by whoever runs
   that server, and logged.
@@ -105,12 +135,12 @@ Rules that must hold whatever is reported:
 
 | Phase | What | Skills | Done when |
 |---|---|---|---|
-| **1. Header and strategy** | Read and strip the header, `LEAST_LOADED`, load on the Backend health page. Works with any app that sends the header | Java, a little React | With one of three servers slowed down, it gets clearly less traffic and p95 latency beats `ROUND_ROBIN` and `LEAST_CONNECTIONS` in a benchmark anyone can rerun |
+| **1. Header and strategy: done** | Read and strip the header, `LEAST_LOADED`, load on the Backend health page. Works with any app that sends the header | Java, a little React | With one of three servers slowed down, it gets clearly less traffic and p95 latency beats `ROUND_ROBIN` and `LEAST_CONNECTIONS` in a benchmark anyone can rerun |
 | **2. Java agent** | A separate small jar with no dependencies the application could clash with | Java, JFR, bytecode | A Spring Boot app and a plain servlet app report with no code change. Added CPU and latency are measured and published |
 | **3. Proxy agent** | One small binary for every other language | Go or Rust, or Java native image | A Node and a Python app report from inside a container with a CPU limit |
 | **4. Profiling and alerts** | Pressure alerts, "Profile now" | Java, security, React | The permission, logging and size limits above are tested |
 
-Phase 1 comes first: if routing on load doesn't beat `LEAST_CONNECTIONS` in the benchmark, the agents aren't worth building.
+Phase 1 came first to find out whether routing on load beats `LEAST_CONNECTIONS` at all. It does, so the agents are worth building.
 
 ## Not part of this
 
@@ -123,7 +153,7 @@ Phase 1 comes first: if routing on load doesn't beat `LEAST_CONNECTIONS` in the 
 2. Should a server be able to ask for a complete stop (`drain`) while it shuts down, as in HAProxy?
 3. Is JFR's cost acceptable at your traffic? [Red Hat](https://docs.redhat.com/en/documentation/red_hat_build_of_openjdk/17/html/using_jdk_flight_recorder_with_red_hat_build_of_openjdk/openjdk-flight-recorded-overview)
    gives typically under 1% for its default profile. That isn't a measurement of this agent, which phase 2 must provide.
-4. HTTP/2, HTTP/3 and gRPC backends: gRPC reports load in trailers, which needs its own reader.
+4. gRPC libraries report load in binary trailers (`endpoint-load-metrics-bin`). Only the text form is read today, also for gRPC.
 
 ## Where to start in the code
 

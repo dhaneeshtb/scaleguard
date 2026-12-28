@@ -31,6 +31,89 @@ public class BestHostSelectorTest {
         }
     }
 
+    @Test
+    public void leastConnectionsAlwaysPicksWhileCountsChange() throws Exception {
+        java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread busy = new Thread(() -> {
+            while (!stop.get()) { hosts.forEach(HostGroup::incrementConnections); hosts.forEach(HostGroup::decrementConnections); }
+        });
+        busy.start();
+        try {
+            for (int i = 0; i < 300_000; i++) assertNotNull(BestHostSelector.getBestHost(hosts, BestHostSelector.LoadBalanceStrategy.LEAST_CONNECTIONS));
+        } finally {
+            stop.set(true);
+            busy.join();
+        }
+    }
+
+    // --- Least loaded ---
+
+    private int[] pick(int times) {
+        int[] counts = new int[3];
+        for (int i = 0; i < times; i++) counts[hosts.indexOf(BestHostSelector.getBestHost(hosts, BestHostSelector.LoadBalanceStrategy.LEAST_LOADED))]++;
+        return counts;
+    }
+
+    @Test
+    public void leastLoadedAvoidsTheBusyServerButKeepsUsingIt() {
+        hosts.get(0).reportLoad("TEXT cpu_utilization=0.2");
+        hosts.get(1).reportLoad("cpu=0.2,mem=0.8");            // 80% memory is normal and doesn't count
+        hosts.get(2).reportLoad("cpu_utilization=0.9");
+        int[] c = pick(3000);
+        assertEquals(0, c[2]);
+        assertTrue(c[0] > 1200 && c[1] > 1200);
+        for (int i = 0; i < 20; i++) { hosts.get(0).incrementConnections(); hosts.get(1).incrementConnections(); }
+        assertTrue("others filling up brings it back in", pick(300)[2] > 0);
+    }
+
+    @Test
+    public void leastLoadedWithoutReportsUsesConnections() {
+        hosts.get(2).reportLoad("cpu_utilization=0.99");       // the others don't report, so nothing can be compared
+        hosts.get(0).incrementConnections();
+        int[] c = pick(3000);
+        assertEquals(0, c[0]);
+        assertTrue(c[2] > 800);
+    }
+
+    @Test
+    public void loadReportIgnoresNonsenseSmoothsAndExpires() {
+        long t = 1_000_000_000L;
+        for (String bad : new String[]{null, "", "TEXT", "cpu_utilization", "cpu_utilization=NaN", "cpu_utilization=-1", "cpu_utilization=85",
+                "cpu_utilization=x", "rps=5", "cpu_utilization=0.5," + "x".repeat(2000)}) assertNull(bad, LoadReport.parse(bad, null, t));
+        LoadReport a = LoadReport.parse("TEXT cpu_utilization=0.4, mem_utilization=0.61, named_metrics.gc=0.03", null, t);
+        assertEquals(0.4, a.load(), 1e-9);
+        assertEquals(0.61, a.memory(), 1e-9);
+        assertEquals(0.95, LoadReport.parse("cpu=0.1,mem=0.95", null, t).load(), 1e-9);
+        assertEquals(0.3, LoadReport.parse("cpu_utilization=0.9,application_utilization=0.3", null, t).load(), 1e-9);
+        assertEquals(1, LoadReport.parse("cpu_utilization=1.4", null, t).load(), 1e-9);
+        double next = LoadReport.parse("cpu_utilization=1", a, t + 1_000_000).load();
+        assertTrue("one spike barely counts", next > 0.4 && next < 0.41);
+        assertTrue(LoadReport.parse("cpu_utilization=1", a, t + 5_000_000_000L).load() > 0.99);
+        assertFalse(a.isFresh(t + LoadReport.STALE_NANOS));
+    }
+
+    @Test
+    public void keptConnectionsMoveOnlyOffAClearlyBusierServer() {
+        TargetSystem target = new TargetSystem();
+        target.setHostGroups(hosts);
+        hosts.get(0).reportLoad("cpu_utilization=0.95");
+        hosts.get(1).reportLoad("cpu_utilization=0.1");
+        hosts.get(2).reportLoad("cpu_utilization=0.2");
+        java.util.function.IntUnaryOperator moves = h -> {
+            int n = 0;
+            for (int i = 0; i < 2000; i++) if (BestHostSelector.shouldMove(target, hosts.get(h))) n++;
+            return n;
+        };
+        assertEquals("other strategies never move", 0, moves.applyAsInt(0));
+        target.setLbStrategy("least_loaded");
+        int off = moves.applyAsInt(0);
+        assertTrue("some requests, not all: " + off, off > 200 && off < 500);
+        assertEquals(0, moves.applyAsInt(2));
+        hosts.get(1).setReachable(false);
+        hosts.get(2).setReachable(false);
+        assertEquals("nowhere to go", 0, moves.applyAsInt(0));
+    }
+
     // --- Null / Empty ---
 
     @Test

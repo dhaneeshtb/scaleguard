@@ -172,7 +172,7 @@ another host) gets `421 Misdirected Request`, which makes clients retry on a fre
 | `hostGroupId` | string | `groupId` of the host groups (backends) to use |
 | `scheme` | `http` \| `https` \| `tcp` | Protocol to the backends. For gRPC, `https` = TLS (ALPN h2), `http` = h2c |
 | `basePath` | string | |
-| `lbStrategy` | `ROUND_ROBIN` \| `LEAST_CONNECTIONS` \| `WEIGHTED` \| `ACTIVE_STANDBY` | Default `ROUND_ROBIN` |
+| `lbStrategy` | `ROUND_ROBIN` \| `LEAST_CONNECTIONS` \| `WEIGHTED` \| `ACTIVE_STANDBY` \| `LEAST_LOADED` | Default `ROUND_ROBIN`. `LEAST_LOADED` needs [load reports](#load-reports) |
 | `enableCache`, `cachedResources` | boolean, list | Response caching (`cachedResources[].ttl` in seconds) |
 | `includeHeaders` / `excludeHeaders` | object | Headers to add to / remove from proxied requests |
 | `connectTimeoutMs` | integer | Connect timeout per backend. `-1` = default (`scaleguard.connectTimeoutMs`, 5000). nginx `proxy_connect_timeout` |
@@ -258,9 +258,26 @@ POST /backends/settings
 `activeCheck` (`none` | `passing` | `failing`), `ejectedForSeconds`, `ejections`, `totalEjections`,
 `consecutiveFailures`, `requests`, `failures`, `lastFailure`, `lastFailureAt` (epoch ms) and `activeConnections`.
 `probing` means the ejection has ended and the host is back in rotation, but one more failure ejects it again.
+`load`, `cpu` and `memory` are percentages from the server's own [load reports](#load-reports), or `null` without a recent one.
 `circuits` lists targets with a circuit breaker: `targetId`, `name`, `state` (`closed` | `open` | `half_open`),
 `requests`, `failures`, `errorPercent` (current window), `retryInSeconds`, `opens`, `shortCircuited`, `serveLastGood`
 and `settings`. `POST /backends/circuits/{targetId}/reset` closes a circuit now.
+
+### Load reports
+
+A backend can say how busy it is in a response header, the text form of ORCA that Envoy and Google Cloud also use:
+
+```
+endpoint-load-metrics: TEXT cpu_utilization=0.42, mem_utilization=0.61
+```
+
+- Values are shares from 0 to 1. `cpu` and `mem` are accepted as short names. `application_utilization`, when sent, is used
+  instead of CPU. Memory only counts from 0.9 up. Anything else in the header is ignored.
+- Targets with `"lbStrategy": "LEAST_LOADED"` send more requests to servers with more room. A server's report counts for
+  10 seconds; when either of the two servers compared has none, open connections decide.
+- With `LEAST_LOADED`, a client connection that is kept open can move to a less busy server between two requests, so don't use
+  it for backends that keep state per connection, such as NTLM sign-in.
+- The header is removed from responses of `LEAST_LOADED` targets. Other targets pass it on, as before.
 
 ## Rate limiting
 

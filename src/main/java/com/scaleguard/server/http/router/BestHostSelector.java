@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
  *   <li><b>ROUND_ROBIN</b> — equal distribution across all reachable hosts.</li>
  *   <li><b>LEAST_CONNECTIONS</b> — always pick the host with the fewest in-flight connections.</li>
  *   <li><b>WEIGHTED</b> — distribute proportionally to each host's {@code weight} field.</li>
+ *   <li><b>LEAST_LOADED</b> — of two hosts picked at random, the one with more room left by its own report.</li>
  * </ul>
  *
  * <p>All strategies silently skip unreachable hosts (active checks by {@link HostGroupWatcher}, passive
@@ -36,7 +37,8 @@ public class BestHostSelector {
         ROUND_ROBIN,
         LEAST_CONNECTIONS,
         WEIGHTED,
-        ACTIVE_STANDBY
+        ACTIVE_STANDBY,
+        LEAST_LOADED
     }
 
     // Counters are per-strategy so they do not interfere with each other
@@ -97,6 +99,7 @@ public class BestHostSelector {
             case LEAST_CONNECTIONS: return selectLeastConnections(reachable);
             case WEIGHTED:          return selectWeighted(reachable);
             case ACTIVE_STANDBY:    return selectActiveStandby(reachable);
+            case LEAST_LOADED:      return selectLeastLoaded(reachable);
             default:                return selectRoundRobin(reachable);
         }
     }
@@ -133,16 +136,58 @@ public class BestHostSelector {
      * {@link HostGroup#decrementConnections()} in the proxy handlers.
      */
     static HostGroup selectLeastConnections(List<HostGroup> hosts) {
-        int min = Integer.MAX_VALUE;
-        for (HostGroup h : hosts) min = Math.min(min, h.getActiveConnections().get());
         // Rotate among the hosts tied for the fewest connections; otherwise the first host in the
         // list wins every tie and takes all traffic whenever connections are short-lived.
+        int min = Integer.MAX_VALUE;
         List<HostGroup> least = new java.util.ArrayList<>(hosts.size());
-        for (HostGroup h : hosts) if (h.getActiveConnections().get() == min) least.add(h);
+        for (HostGroup h : hosts) {
+            int open = h.getActiveConnections().get();   // read once: other threads change it meanwhile
+            if (open < min) { min = open; least.clear(); }
+            if (open == min) least.add(h);
+        }
         return least.get((int) (Math.abs(leastConnCounter.getAndIncrement()) % least.size()));
     }
 
     private static final AtomicLong leastConnCounter = new AtomicLong(0);
+
+    /**
+     * Least-loaded: compares two random hosts, so that requests don't all rush to the single best one between two reports.
+     * The one with fewer connections for the room it has left wins. Unless both reported recently, connections decide,
+     * which also lets a host nobody has heard from get a request and report again.
+     */
+    static HostGroup selectLeastLoaded(List<HostGroup> hosts) {
+        int n = hosts.size();
+        if (n == 1) return hosts.get(0);
+        java.util.concurrent.ThreadLocalRandom rnd = java.util.concurrent.ThreadLocalRandom.current();
+        int i = rnd.nextInt(n), j = rnd.nextInt(n - 1);
+        HostGroup a = hosts.get(i), b = hosts.get(j < i ? j : j + 1);
+        LoadReport la = a.getLoadReport(), lb = b.getLoadReport();
+        boolean known = la != null && lb != null;
+        return cost(a, known ? la.load() : 0) <= cost(b, known ? lb.load() : 0) ? a : b;
+    }
+
+    private static double cost(HostGroup h, double load) {
+        return (h.getActiveConnections().get() + 1) / Math.max(1 - load, 0.02);
+    }
+
+    /**
+     * For a kept-alive client connection on a LEAST_LOADED target: true when its next request should go to a new choice
+     * instead of {@code current}, because that host is clearly busier than another one. Only some requests move, more of
+     * them the bigger the gap, so that the connections don't all leave at once.
+     */
+    public static boolean shouldMove(TargetSystem target, HostGroup current) {
+        if (current == null || !target.isLeastLoaded() || target.getHostGroups() == null) return false;
+        LoadReport mine = current.getLoadReport();
+        if (mine == null) return false;
+        double least = 1;
+        for (HostGroup h : target.getHostGroups()) {
+            if (h == current || !h.isActive() || !h.isReachable() || h.isAtCapacity() || h.isBackup()) continue;
+            LoadReport r = h.getLoadReport();
+            if (r != null) least = Math.min(least, r.load());
+        }
+        double gap = mine.load() - least;
+        return gap > 0.2 && java.util.concurrent.ThreadLocalRandom.current().nextDouble() < gap * 0.2;
+    }
 
     /**
      * Weighted round-robin: distribute proportionally to each host's {@code weight} field.

@@ -46,6 +46,11 @@ public class TargetSystem {
   }
 
 
+  @JsonIgnore
+  public boolean isLeastLoaded() {
+    return "LEAST_LOADED".equalsIgnoreCase(lbStrategy);
+  }
+
   public void setHostGroups(List<HostGroup> hostGroups) {
     this.hostGroups = hostGroups;
   }

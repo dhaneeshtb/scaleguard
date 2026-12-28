@@ -130,6 +130,10 @@ public class BackendHealthRoute implements RequestRoute {
             h.put("lastFailure", p.lastFailure);
             h.put("lastFailureAt", p.lastFailureMillis == 0 ? null : p.lastFailureMillis);
             h.put("activeConnections", hg.getActiveConnections().get());
+            LoadReport load = hg.getLoadReport();       // null: this server doesn't report, or went quiet
+            h.put("load", load == null ? null : percent(load.load()));
+            h.put("cpu", load == null ? null : percent(load.cpu()));
+            h.put("memory", load == null ? null : percent(load.memory()));
             h.put("enabled", hg.isActive());            // false = nginx "down": takes no traffic
             h.put("backup", hg.isBackup());
             h.put("maxConns", hg.getMaxConns() != null && hg.getMaxConns() > 0 ? hg.getMaxConns() : null);
@@ -147,6 +151,10 @@ public class BackendHealthRoute implements RequestRoute {
         }
         out.put("circuits", circuits);
         return out;
+    }
+
+    private static Integer percent(double share) {
+        return share < 0 ? null : (int) Math.round(share * 100);
     }
 
     private static RequestRoutingResponse error(String message) {

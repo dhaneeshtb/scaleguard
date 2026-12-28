@@ -31,6 +31,10 @@ java -Dport=8081 -Dsport=8443 -DadminUser=admin -DadminPassword=$SG_ADMIN_PASSWO
 Raise the limit for load tests: `POST /ratelimit {"enabled":false}` or `-Dscaleguard.rateLimit=2000000000`.
 Pick a transport with `-Dscaleguard.transport=io_uring|epoll|nio`.
 
+### Balancing strategies
+`java/BalancingBench.java` slows one of three simulated servers down and compares latency per strategy, about 90 s for 3 rounds
+of 3 s; the commands are at the top of the file.
+
 ## 2. HTTP/2 and gRPC
 
 ```

@@ -1198,6 +1198,17 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                         Requests reach the servers over <b>HTTP/1.1 with keep-alive</b>, whatever the client used (HTTP/1.1, HTTP/2 or HTTP/3).
                         {" "}gRPC calls go over <b>HTTP/2</b>: {scheme === "https" ? <><span className="font-mono">h2</span> over TLS</> : <>cleartext <span className="font-mono">h2c</span></>}.
                     </div>
+                    <Field label="Load balancing" htmlFor="f-lb" span={2} hint={asText(draft.lbStrategy).toUpperCase() === "LEAST_LOADED"
+                        ? <>Servers report how busy they are in the <span className="font-mono">endpoint-load-metrics</span> response header. Until they do, this works like least connections.</>
+                        : "How requests are shared among the servers in the host group."}>
+                        <SelectInput id="f-lb" value={asText(draft.lbStrategy).toUpperCase() || "ROUND_ROBIN"} onChange={v => set("lbStrategy", v)}>
+                            <option value="ROUND_ROBIN">Round robin (default)</option>
+                            <option value="LEAST_CONNECTIONS">Least connections</option>
+                            <option value="LEAST_LOADED">Least loaded, by reported CPU and memory</option>
+                            <option value="WEIGHTED">By server weight</option>
+                            <option value="ACTIVE_STANDBY">Active / standby</option>
+                        </SelectInput>
+                    </Field>
                     <Field label="Connect timeout" htmlFor="f-cto" hint={<>Give up on a server that doesn't accept the connection.</>}>
                         <OptionalNumber id="f-cto" value={draft.connectTimeoutMs} onChange={v => set("connectTimeoutMs", v)} placeholder="5000 (default)" unit="ms" />
                     </Field>

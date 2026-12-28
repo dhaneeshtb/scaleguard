@@ -165,6 +165,22 @@ public class HostGroup {
     @JsonIgnore
     private final transient PassiveState passive = new PassiveState();
 
+    /** The server's own load report; runtime state, never stored. */
+    private transient volatile LoadReport loadReport;
+
+    /** Notes the load a backend reported with a response ({@link LoadReport#HEADER}); unusable values are ignored. */
+    public void reportLoad(String header) {
+        LoadReport r = LoadReport.parse(header, loadReport, System.nanoTime());
+        if (r != null) loadReport = r;
+    }
+
+    /** The latest load report, or null when there is none or it is too old to trust. */
+    @JsonIgnore
+    public LoadReport getLoadReport() {
+        LoadReport r = loadReport;
+        return r != null && r.isFresh(System.nanoTime()) ? r : null;
+    }
+
     public int getWeight() {
         return weight;
     }

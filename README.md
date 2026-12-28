@@ -44,7 +44,7 @@ flowchart LR
         T[TLS + ALPN · QUIC<br/>HTTP/1.1 · HTTP/2 · HTTP/3 · h2c] --> M[Router<br/>host · path · header · JWT]
         M --> R[Rate limiter<br/>per client · per route]
         R --> W[WAF<br/>per-route policy]
-        W --> L[Load balancer<br/>4 strategies<br/>active + passive health]
+        W --> L[Load balancer<br/>5 strategies<br/>active + passive health]
         L -.-> AN[(Analytics<br/>DuckDB)]
     end
     L --> B1[(Service A)]
@@ -320,6 +320,7 @@ curl -X POST "http://localhost/config/sourcesystems?scaleguard=true" -H "Authori
 | Round robin | `ROUND_ROBIN` | Even spread across healthy backends (default) |
 | Least connections | `LEAST_CONNECTIONS` | Backend with the fewest in-flight connections |
 | Weighted | `WEIGHTED` | Proportional to each backend's `weight` |
+| Least loaded | `LEAST_LOADED` | Server with the most room, from the CPU and memory it reports ([how](docs/PERFORMANCE_ROUTING.md)) |
 | Active / standby | `ACTIVE_STANDBY` | Primary cluster first; standby takes over only when every active backend is down |
 
 📘 **Full API reference: [docs/API.md](docs/API.md)** · OpenAPI spec: [docs/openapi.yaml](docs/openapi.yaml)
@@ -395,7 +396,7 @@ WebSockets (for example a dev server's hot reload) work through it.
 ## 🗺️ Roadmap
 
 **Shipped**
-- [x] HTTP/HTTPS reverse proxy and 4 load-balancing strategies
+- [x] HTTP/HTTPS reverse proxy and 5 load-balancing strategies
 - [x] Automatic TLS (Let's Encrypt, HTTP-01 and DNS-01)
 - [x] HTTP/2, h2c and gRPC proxying (all streaming modes)
 - [x] Per-route web application firewall
@@ -414,7 +415,8 @@ WebSockets (for example a dev server's hot reload) work through it.
 
 **Next**
 - [x] Alerts by email, Slack, Discord or webhook
-- [ ] **Performance-aware routing**: send requests to the server with the most room, from CPU, memory and Java Flight Recorder signals ([proposal, looking for contributors](docs/PERFORMANCE_ROUTING.md))
+- [x] Least-loaded balancing: servers report how busy they are, and the ones with more room get more requests
+- [ ] **Performance-aware routing, next phases**: agents that report CPU, memory and Java Flight Recorder signals with no code change ([plan, looking for contributors](docs/PERFORMANCE_ROUTING.md))
 - [ ] Bot defences: proof-of-work challenge and CAPTCHA, per route
 - [ ] Backend connection pooling for HTTP/2 and HTTP/3 streams
 - [ ] Helm chart, canary and A/B routing, OpenID Connect sign-in, WebAssembly plugins

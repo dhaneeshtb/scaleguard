@@ -248,6 +248,7 @@ const targetSchema = {
     "excludeHeaders": {},
     "cachedResources": [],
     "enableCache": true,
+    "lbStrategy": "ROUND_ROBIN",
     "connectTimeoutMs": -1,
     "readTimeoutSeconds": -1,
     "retries": -1,

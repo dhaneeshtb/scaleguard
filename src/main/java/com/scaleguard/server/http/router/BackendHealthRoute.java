@@ -20,6 +20,7 @@ import java.util.Set;
  *                                  "maxEjectionSeconds":300,"failureStatuses":"502,503,504"}
  * POST /backends/{hostId}/reset   put an ejected host back into rotation now
  * POST /backends/circuits/{targetId}/reset   close a target's open circuit breaker now
+ * POST /backends/{hostId}/profile {"port":9911,"secret":"...","seconds":30}   a Flight Recorder file ({@link ServerProfile})
  * </pre>
  */
 public class BackendHealthRoute implements RequestRoute {
@@ -32,6 +33,16 @@ public class BackendHealthRoute implements RequestRoute {
     @Override
     public boolean receivesQueryString() {
         return true;
+    }
+
+    @Override
+    public RequestRoutingResponse handle(String method, String uri, String body, Caller caller) throws Exception {
+        String[] parts = uri.split("\\?")[0].replaceAll("^/+|/+$", "").split("/");
+        if ("post".equalsIgnoreCase(method) && parts.length == 3 && "profile".equals(parts[2])) {
+            for (HostGroup hg : RouteTable.getInstance().getHostGroups()) if (parts[1].equals(hg.getId())) return ServerProfile.record(hg, body, caller);
+            return RequestRoutingResponse.response(404, JSON.toString(Map.of("message", "No backend host with id " + parts[1])));
+        }
+        return handle(method, uri, body);
     }
 
     @Override
@@ -136,6 +147,7 @@ public class BackendHealthRoute implements RequestRoute {
             h.put("memory", load == null ? null : percent(load.memory()));
             h.put("gcPause", load == null ? null : percent(load.gcPause()));
             h.put("lockWait", load == null || load.lockWait() < 0 ? null : Math.round(load.lockWait() * 10) / 10d);
+            h.put("javaAgent", hg.isJavaAgentSeen());   // so a profile can be asked for
             h.put("enabled", hg.isActive());            // false = nginx "down": takes no traffic
             h.put("backup", hg.isBackup());
             h.put("maxConns", hg.getMaxConns() != null && hg.getMaxConns() > 0 ? hg.getMaxConns() : null);

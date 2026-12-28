@@ -162,6 +162,14 @@ components:
         ipDeny: { type: string, description: "IPs/CIDRs refused on this route (comma-separated)" }
         grpc: { type: boolean, default: true, description: "Proxy gRPC calls end to end over HTTP/2; off = UNIMPLEMENTED" }
         loginGuard: { $ref: "#/components/schemas/LoginGuard" }
+        botCheck:
+          type: object
+          description: "Browser check for the route (docs/BOT_CHECK.md). Off unless enabled."
+          properties:
+            enabled: { type: boolean, default: false }
+            type: { type: string, enum: [puzzle, captcha], default: puzzle }
+            paths: { type: string, description: "Paths to check, comma-separated; blank = the whole route" }
+            except: { type: string, description: "Paths that are never checked" }
     LoginGuard:
       type: object
       description: "Login protection for apps with their own sign-in (docs/LOGIN_PROTECTION.md). Off unless enabled."
@@ -190,6 +198,7 @@ components:
         lbStrategy: { type: string, enum: [ROUND_ROBIN, LEAST_CONNECTIONS, WEIGHTED, ACTIVE_STANDBY, LEAST_LOADED, SESSION_AFFINITY] }
         affinityKey: { type: string, default: ip, description: "SESSION_AFFINITY: ip, cookie or header:NAME" }
         slowStartSeconds: { type: integer, maximum: 3600, description: "-1 = off (default)" }
+        keepaliveConnections: { type: integer, maximum: 1000, description: "Idle connections kept per server and processor core for HTTP/2 and HTTP/3 clients; -1 = off (default)" }
         enableCache: { type: boolean }
         cachedResources: { type: array, items: { type: object, properties: { pattern: { type: string }, method: { type: string }, ttl: { type: integer }, cached: { type: boolean }, keyLookupHeaders: { type: array, items: { type: string } }, collapse: { type: boolean, default: false, description: "Send identical requests that miss together to the backend once" } } } }
         includeHeaders: { type: object, additionalProperties: { type: string } }
@@ -546,6 +555,28 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object } } } }
         '400': { description: 'Refused; message says why' }
+  /botcheck:
+    get:
+      tags: [App security]
+      summary: The CAPTCHA keys all routes share, without the secret
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { provider: { type: string }, siteKey: { type: string }, secretSaved: { type: boolean } } } } } }
+    post:
+      tags: [App security]
+      summary: Save the CAPTCHA keys; without secret the saved one stays
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [provider, siteKey], properties: { provider: { type: string, enum: [turnstile, hcaptcha, recaptcha] }, siteKey: { type: string }, secret: { type: string, writeOnly: true } } } } }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { type: object } } } }
+        '400': { description: 'Refused; message says why' }
+    delete:
+      tags: [App security]
+      summary: Remove the CAPTCHA keys; routes that ask for a CAPTCHA use the puzzle
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200': { description: Removed }
   /alerts:
     get:
       tags: [Alerts]
@@ -725,6 +756,19 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BackendsView' } } } }
         '404': { description: No such host }
+  /backends/{id}/profile:
+    post:
+      tags: [Backend health]
+      summary: Record a Java Flight Recorder profile of a server and return the file
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [port, secret], properties: { port: { type: integer }, secret: { type: string }, seconds: { type: integer, minimum: 1, maximum: 60, default: 30 } } } } }
+      responses:
+        '200': { description: The recording, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '400': { description: 'Refused; message says why' }
+        '404': { description: No such host }
+        '409': { description: A recording of this server is already running }
+        '502': { description: The agent on the server can't be reached or couldn't record }
   /backends/circuits/{targetId}/reset:
     post:
       tags: [Backend health]

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { FiActivity, FiAlertTriangle, FiHeart, FiRotateCcw, FiServer, FiSliders, FiZap } from "react-icons/fi";
+import { FiActivity, FiAlertTriangle, FiDownload, FiHeart, FiRotateCcw, FiServer, FiSliders, FiZap } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, SaveBar, ToggleRow, ago, fmt, inputCls } from "../../components/ui/controls";
 import FailureCalendar from "./FailureCalendar";
@@ -19,7 +19,7 @@ interface Host {
     state: "healthy" | "probing" | "ejected" | "down"; activeCheck: "none" | "passing" | "failing";
     ejectedForSeconds: number; ejections: number; totalEjections: number; consecutiveFailures: number;
     requests: number; failures: number; lastFailure: string | null; lastFailureAt: number | null; activeConnections: number;
-    load?: number | null; cpu?: number | null; memory?: number | null; gcPause?: number | null; lockWait?: number | null;
+    load?: number | null; cpu?: number | null; memory?: number | null; gcPause?: number | null; lockWait?: number | null; javaAgent?: boolean;
 }
 interface Circuit {
     targetId: string; name: string; state: "closed" | "open" | "half_open"; requests: number; failures: number; errorPercent: number;
@@ -54,6 +54,48 @@ const loadParts = (h: Host) => [
     !!h.lockWait && `${h.lockWait} thread${h.lockWait === 1 ? "" : "s"} waiting for locks`,
 ].filter(Boolean).join(", ");
 
+/** Records a Java profile of one server and downloads it. The server's own administrator has to allow it there. */
+function ProfileForm({ server, url, headers, onClose }: { server: Host; url: string; headers: object; onClose: () => void }) {
+    const [f, setF] = useState({ port: "9911", secret: "", seconds: 30 });
+    const [state, setState] = useState<{ busy?: boolean; error?: string; done?: boolean }>({});
+    const record = async () => {
+        setState({ busy: true });
+        try {
+            const r = await axios.post(`${url}/backends/${encodeURIComponent(server.id)}/profile?scaleguard=true`, { ...f, port: Number(f.port) || 0 }, { headers, responseType: "blob" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(r.data);
+            a.download = `${server.address.replace(/^\w+:\/\//, "").replace(/[^\w.-]/g, "-")}-${new Date().toISOString().slice(0, 19).replace(/:/g, "")}.jfr`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+            setState({ done: true });
+        } catch (e: any) {
+            let message = "Couldn't record the profile.";
+            try { message = JSON.parse(await e.response.data.text()).message || message; } catch { /* no answer */ }
+            setState({ error: message });
+        }
+    };
+    return (
+        <form onSubmit={e => { e.preventDefault(); record(); }} className="mt-3 space-y-3 rounded-xl border border-slate-200 p-4 dark:border-white/10">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+                Records what this Java server spends its time on, as a file for JDK Mission Control or your IDE. It works once the ScaleGuard agent on that server is started with <span className="font-mono">=profile=9911</span> and a secret.
+                The file can contain class names, file paths and SQL, so share it with care.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Agent's port" htmlFor={`pr-port-${server.id}`}><input id={`pr-port-${server.id}`} inputMode="numeric" className={`${inputCls} font-mono`} value={f.port} onChange={e => setF({ ...f, port: e.target.value.replace(/\D/g, "") })} /></Field>
+                <Field label="Secret set on that server" htmlFor={`pr-secret-${server.id}`}><input id={`pr-secret-${server.id}`} type="password" autoComplete="off" required className={`${inputCls} font-mono`} value={f.secret} onChange={e => setF({ ...f, secret: e.target.value })} /></Field>
+                <Field label="Length" htmlFor={`pr-len-${server.id}`}><select id={`pr-len-${server.id}`} className={inputCls} value={f.seconds} onChange={e => setF({ ...f, seconds: Number(e.target.value) })}>{[10, 30, 60].map(s => <option key={s} value={s}>{s} seconds</option>)}</select></Field>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+                <button type="submit" disabled={state.busy} className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">
+                    <FiDownload aria-hidden /> {state.busy ? `Recording for ${f.seconds} seconds…` : "Record and download"}
+                </button>
+                <button type="button" onClick={onClose} className="h-9 rounded-xl px-3 text-sm text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/5">Close</button>
+                <span role="status" className={`min-w-0 text-xs ${state.error ? "text-rose-600 dark:text-rose-300" : "text-slate-500 dark:text-slate-400"}`}>{state.error || (state.done && "Downloaded.")}</span>
+            </div>
+        </form>
+    );
+}
+
 export default function BackendHealth() {
     const { auth } = useAuth() as any;
     const toast = useToast();
@@ -65,6 +107,7 @@ export default function BackendHealth() {
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [profiling, setProfiling] = useState<string | null>(null);
 
     const load = useCallback(async (resetDraft: boolean) => {
         try {
@@ -177,6 +220,12 @@ export default function BackendHealth() {
                                                     </p>
                                                 </div>
                                                 <div className="flex items-center gap-2">
+                                                    {h.javaAgent && (
+                                                        <button onClick={() => setProfiling(profiling === h.id ? null : h.id)} aria-expanded={profiling === h.id}
+                                                            className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
+                                                            <FiActivity aria-hidden /> Profile
+                                                        </button>
+                                                    )}
                                                     <span title={st.help}><Pill tone={st.tone}>{st.label}{h.state === "ejected" ? ` · ${h.ejectedForSeconds}s` : ""}</Pill></span>
                                                     {(h.state === "ejected" || h.state === "probing") && (
                                                         <button onClick={() => reset(h)} className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold text-teal-600 hover:bg-teal-500/10 dark:text-teal-300">
@@ -198,6 +247,7 @@ export default function BackendHealth() {
                                                 )}
                                                 {h.lastFailure && <span className="min-w-0 truncate">Last failure {h.lastFailureAt ? ago(h.lastFailureAt) : ""}: <span className="font-mono">{h.lastFailure}</span></span>}
                                             </div>
+                                            {profiling === h.id && <ProfileForm server={h} url={host} headers={headers} onClose={() => setProfiling(null)} />}
                                         </li>
                                     );
                                 })}

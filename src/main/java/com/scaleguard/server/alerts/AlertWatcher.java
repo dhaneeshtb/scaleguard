@@ -9,6 +9,7 @@ import com.scaleguard.server.analytics.AccessLogStore;
 import com.scaleguard.server.cluster.ClusterManager;
 import com.scaleguard.server.concurrent.VirtualThreads;
 import com.scaleguard.server.http.router.HostGroup;
+import com.scaleguard.server.http.router.LoadReport;
 import com.scaleguard.server.http.router.RouteTable;
 import com.scaleguard.server.http.router.SourceSystem;
 import com.scaleguard.server.http.router.TargetSystem;
@@ -32,7 +33,7 @@ import java.util.Set;
 public final class AlertWatcher {
 
     private static final Logger LOG = LoggerFactory.getLogger(AlertWatcher.class);
-    private static final long ROUND_MS = 30_000, WINDOW_MS = 300_000, SIGNIN_WINDOW_MS = 600_000, DOWN_MS = 60_000;
+    private static final long ROUND_MS = 30_000, WINDOW_MS = 300_000, SIGNIN_WINDOW_MS = 600_000, DOWN_MS = 60_000, PRESSURE_MS = 300_000;
     private static final int MIN_REQUESTS = 50;   // fewer in 5 minutes: one failure would be a "spike"
     private static final int MIN_FAILED = 5;      // a few failures alone are no trend
     private static final int KEEP_EVENTS = 100;
@@ -143,6 +144,7 @@ public final class AlertWatcher {
     private static List<Problem> check(String rule, JsonNode s, long now) throws Exception {
         return switch (rule) {
             case "server" -> servers();
+            case "pressure" -> pressure(AlertSettings.limit(s, rule));
             case "certificate" -> certificates(AlertSettings.limit(s, rule), now);
             case "errors" -> errors(AlertSettings.limit(s, rule), now);
             case "slo" -> objectives(now);
@@ -187,6 +189,21 @@ public final class AlertWatcher {
         return out;
     }
 
+    /** Servers that say themselves that they are nearly full (docs/LOAD_REPORTING.md); the others can't be judged. */
+    static List<Problem> pressure(int percent) {
+        List<Problem> out = new ArrayList<>();
+        for (HostGroup hg : List.copyOf(RouteTable.getInstance().getHostGroups())) {
+            LoadReport r = hg.isActive() ? hg.getLoadReport() : null;
+            if (r == null) continue;
+            boolean cpu = r.cpu() * 100 >= percent, memory = r.memory() * 100 >= percent;
+            if (!cpu && !memory) continue;
+            out.add(new Problem("pressure:" + hg.getId(), "Server " + hg.getHost() + ":" + hg.getPort() + " is under pressure",
+                    (cpu ? "Processor at " + Math.round(r.cpu() * 100) + "%. " : "") + (memory ? "Memory at " + Math.round(r.memory() * 100) + "%. " : "")
+                            + "It has been like this for 5 minutes. Add a server, or find out what is using it.", PRESSURE_MS));
+        }
+        return out;
+    }
+
     public static boolean bad(HostGroup hg) {
         return !hg.isActivelyHealthy() || hg.isEjected();
     }
@@ -209,7 +226,7 @@ public final class AlertWatcher {
     }
 
     /** Requests the application was asked to serve, and those that failed. */
-    public static final String SERVED = "coalesce(outcome, '') NOT IN ('waf_blocked', 'rate_limited', 'ip_blocked', 'auth_denied', 'redirected')",
+    public static final String SERVED = "coalesce(outcome, '') NOT IN ('waf_blocked', 'rate_limited', 'ip_blocked', 'auth_denied', 'redirected', 'bot_check')",
             FAILED = "(status >= 500 OR outcome IN ('error', 'timeout', 'circuit_open', 'no_backend'))";
 
     /** A pair of windows that must both burn the error budget at least {@code rate} times too fast (Google SRE workbook, ch. 5). */

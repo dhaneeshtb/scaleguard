@@ -13,6 +13,18 @@ public class RequestRoutingResponse {
         this.body = body;
     }
 
+    /** Set instead of the text for a file. */
+    private byte[] bytes;
+
+    public byte[] getBytes() {
+        return bytes;
+    }
+
+    public RequestRoutingResponse(byte[] bytes, String contentType) {
+        this.bytes = bytes;
+        this.contentType = contentType;
+    }
+
     public String getContentType() {
         return contentType;
     }

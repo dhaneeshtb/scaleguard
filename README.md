@@ -155,7 +155,7 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 ### Traffic
 | | |
 |---|---|
-| **Layer-7 load balancing** | Round-robin, least-connections, weighted, session affinity (by IP address, cookie or header), active/standby (multi-cluster disaster recovery) and **least-loaded**: power-of-two-choices on the CPU, memory and JVM pause time that servers report ([setup](docs/LOAD_REPORTING.md)), with a Java agent that needs no code change. Slow start eases a returning server back in. Per target |
+| **Layer-7 load balancing** | Round-robin, least-connections, weighted, session affinity (by IP address, cookie or header), active/standby (multi-cluster disaster recovery) and **least-loaded**: power-of-two-choices on the CPU, memory and JVM pause time that servers report ([setup](docs/LOAD_REPORTING.md)), with agents for Java and for every other language that need no code change. Slow start eases a returning server back in. Per target |
 | **Routing** | By host name, port, path prefix, header value or JWT claim |
 | **HTTP/2, HTTP/3 and gRPC** | ALPN `h2` on TLS, h2c on plain HTTP, and HTTP/3 over QUIC on every HTTPS port (advertised with `Alt-Svc`, same certificates, multi-core UDP listeners). Each can be switched per route, like nginx's per-server `http2` / `http3` / `grpc_pass`. gRPC unary, client-, server- and bidirectional streaming proxied message by message, trailers intact, over pooled HTTP/2 backend connections |
 | **WebSockets and TCP** | WebSocket proxying that completes the backend handshake before answering the client (so fast first frames and slow links such as tunnels work), relays frames with back-pressure and passes on the backend's refusals and sub-protocol; raw TCP routes |
@@ -172,6 +172,7 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 | **Web application firewall** | 21 built-in rules (SQL injection, XSS, path traversal, command injection, SSRF, Log4Shell, scanners and more) plus your own regex rules, plus **OWASP Core Rule Set import** with CRS-style anomaly scoring and paranoia levels. Enable per route; block, score or detect-only; tune each rule; dry-run any request. Inputs are normalised (multi-pass URL decoding, HTML entities, SQL comments) and patterns are ReDoS-safe |
 | **IP blocking & allow-lists** | Block IPs, networks (CIDR) or a whole proxy/CDN edge gateway-wide, permanently or for 1 hour, 24 hours, 7 days or 30 days, in one click from the rate-limited clients, the analytics client list or the visitor map (every IP of a place at once). Blocked requests get `403` straight from memory before any other work, the list applies on every cluster node, and each block is counted in analytics. Exempt monitoring and office networks from limits, and give any route its own allow/deny list |
 | **Login protection** | For apps that keep their own sign-in, per route and off by default: IPs that keep failing to sign in are slowed down (`429`) and then blocked on every route and node, IPs that keep tripping the firewall are blocked, a browser bot check and an allow/deny country rule guard the login pages, and Slack/Teams/Discord webhooks are told when it happens. Users sign in exactly as before. [Guide](docs/LOGIN_PROTECTION.md) |
+| **Bot check** | An invisible puzzle or a CAPTCHA (Turnstile, hCaptcha, reCAPTCHA) in front of any route or some of its paths. Visitors pass once and go straight through for 12 hours. Per route and off by default. [Guide](docs/BOT_CHECK.md) |
 | **Admin sign-in audit** | Every sign-in to the admin console, successful or failed: who, when, from which IP and place, which browser and which node, with the reason for each failure. Filter by result or search, and block an IP that keeps failing from its row. Kept 365 days; passwords are never recorded. |
 | **Rate limiting** | Token bucket per client per route, smooth across minute boundaries, `429` + `Retry-After`. Per-route overrides; trusted-proxy aware, so spoofed `X-Forwarded-For` can't dodge it. In a cluster, one budget across all nodes (`strict` mode: never exceeded, steady per-client throughput) |
 | **OAuth 2.0 for APIs** | Built-in authorization server: client credentials and rotating refresh tokens, RS256 JWT access tokens checked at the edge, per-route required scopes, revocation, introspection, JWKS and discovery. Or check the tokens of your own sign-in service (Google, Entra, Auth0, Okta, Keycloak, any OpenID Connect issuer) on a route. Secrets are stored hashed and downloadable once at creation, with ready-to-run samples. [Guide](docs/OAUTH.md) |
@@ -199,7 +200,7 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 | | |
 |---|---|
 | **Admin UI** | Live traffic, insights, AI assistant, analytics, SEO & AEO, visitor map, routes, backend health and failure calendar, mirroring, record & replay, firewall, rate limits, alerts, cluster, certificates, DNS, sites, cloud functions, configuration history and backup & restore, all editable |
-| **Alerts** | An email, Slack or Discord message (or a JSON POST to any URL) when a server goes down, a certificate isn't being renewed, errors spike, a route's availability objective is at risk, an attack is being blocked, someone guesses the admin password or a cluster node disappears, and another when it is over. One message per problem, however long it lasts |
+| **Alerts** | An email, Slack or Discord message (or a JSON POST to any URL) when a server goes down or is nearly full, a certificate isn't being renewed, errors spike, a route's availability objective is at risk, an attack is being blocked, someone guesses the admin password or a cluster node disappears, and another when it is over. One message per problem, however long it lasts |
 | **Insights** | Every recommendation in one list, most urgent first: attackers to block, visitors taking all the capacity, failing servers, memory about to run out, slow routes and gaps in the setup. Checked every minute by fixed rules, so it works without AI; with a key, a small model adds the likely cause for very few tokens. You approve each change and can undo it. [What it looks for](docs/API.md#insights) |
 | **AI assistant** | Ask in plain words with your own Claude, ChatGPT or Gemini key: put a site online with HTTPS, add, drain or remove servers, change balancing, rate limits and the firewall, block an IP, or find out why a site is slow. You see the exact change first and nothing happens until you press Apply; every change is logged with who approved it and can be undone. Off until you add a key. Details in the [API reference](docs/API.md#ai-assistant) |
 | **Configuration history** | See every change, go back to an earlier state with a preview of what changes, and optionally undo a change automatically when errors rise after it. Not available with a shared PostgreSQL database. [Details](docs/API.md#configuration-history-preview-and-automatic-undo) |
@@ -427,15 +428,15 @@ WebSockets (for example a dev server's hot reload) work through it.
 - [x] Alerts by email, Slack, Discord or webhook
 - [x] Least-loaded balancing: servers report how busy they are, and the ones with more room get more requests
 - [x] **Java agent**: servers report CPU, memory and garbage collection pauses with no code change ([setup](docs/LOAD_REPORTING.md))
+- [x] **Load agent for every other language**, alerts for servers under pressure, and Java profiles recorded from the console ([setup](docs/LOAD_REPORTING.md))
+- [x] **Bot check on any route**: an invisible puzzle or a CAPTCHA ([guide](docs/BOT_CHECK.md))
+- [x] Server connections reused across HTTP/2 and HTTP/3 requests
 - [x] **Session affinity and slow start**: keep a visitor on one server; ease a returning server back in
 - [x] **Trust every change**: configuration history, going back, preview before applying, and automatic undo when errors rise
 - [x] **Quick wins of the platform plan**: latency waterfall, availability objectives with burn-rate alerts, HTTPS redirect and HSTS, ACME renewal information, tokens from any issuer, request collapsing
 - [x] Static sites from a zip or GitHub, and cloud functions
 
 **Next**
-- [ ] **Performance-aware routing, next phases**: a proxy agent for every other language, pressure alerts and profiling ([plan, looking for contributors](docs/PERFORMANCE_ROUTING.md))
-- [ ] Bot defences: proof-of-work challenge and CAPTCHA, per route
-- [ ] Backend connection pooling for HTTP/2 and HTTP/3 streams
 - [ ] **Traffic engineering**: canary with automatic rollback, statistical outlier ejection, Peak-EWMA, adaptive concurrency ([designs, looking for contributors](docs/TRAFFIC_ENGINEERING.md))
 - [ ] **Platform**: OpenTelemetry, API keys and quotas, OpenAPI import, Docker and Kubernetes Gateway API discovery, console roles ([architecture proposal](docs/PLATFORM_ARCHITECTURE.md))
 - [ ] Helm chart, OpenID Connect sign-in, WebAssembly plugins

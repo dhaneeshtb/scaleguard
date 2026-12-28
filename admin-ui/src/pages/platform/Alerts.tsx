@@ -22,6 +22,7 @@ const messageOf = (e: any, fallback: string) => e?.response?.data?.message || fa
 
 const RULES: { id: string; label: string; text: string; traffic?: boolean; limit?: { field: "days" | "percent" | "blocked" | "failures"; before: string; after: string; min: number; max: number } }[] = [
     { id: "server", label: "Server down", text: "A server failed its health checks or live requests for a minute." },
+    { id: "pressure", label: "Server under pressure", text: "Processor or memory nearly full for 5 minutes, on servers that report their load.", limit: { field: "percent", before: "From", after: "% used", min: 50, max: 100 } },
     { id: "certificate", label: "Certificate expiring", text: "Renewal normally happens well before this, so this means it isn't working.", limit: { field: "days", before: "Tell me", after: "days before", min: 1, max: 60 } },
     { id: "errors", label: "Error spike", text: "Too many failed requests on a route, out of at least 50 in 5 minutes.", traffic: true, limit: { field: "percent", before: "From", after: "% failing", min: 1, max: 100 } },
     { id: "slo", label: "Objective at risk", text: "A route with an availability objective (set on the route) fails so often that it will miss it.", traffic: true },

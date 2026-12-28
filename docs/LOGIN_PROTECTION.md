@@ -35,6 +35,8 @@ shop", and can be lifted there. An IP on the **exempt** list (Rate limiting page
 - **Bot check and non-browser clients.** A mobile app or API client that posts to a login path without opening it in
   a browser first gets `403` while the bot check is on. Leave the bot check off for such paths, or list only the
   browser login page (`/login`) and not the API path.
+- **Other pages.** To check more than the login pages, or to use a CAPTCHA, see the [bot check](BOT_CHECK.md) for any route.
+  A visitor who passed one puzzle doesn't get the other.
 - **Country rule needs IP location.** Turn on IP location on the **Visitor map** page. An IP that hasn't been located
   yet is let through, and is looked up so the rule applies from the next request.
 

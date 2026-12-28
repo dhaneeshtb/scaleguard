@@ -6,7 +6,8 @@ import java.util.jar.JarFile;
 
 /**
  * Started by {@code -javaagent:scaleguard-agent.jar}: measures how busy this JVM and its machine are, and adds the result to
- * the application's HTTP responses, where ScaleGuard reads it. Opens no port or connection. Whatever goes wrong in here, the
+ * the application's HTTP responses, where ScaleGuard reads it. Opens no connection, and no port unless
+ * {@code =profile=PORT} asks for one (see {@link Profiler}). Whatever goes wrong in here, the
  * application must run on as if the agent weren't there.
  */
 public final class Agent {
@@ -21,6 +22,7 @@ public final class Agent {
             inst.appendToBootstrapClassLoaderSearch(new JarFile(new File(
                     Agent.class.getProtectionDomain().getCodeSource().getLocation().toURI())));
             Sampler.start(inst);
+            Sampler.allowProfiles(args);
         } catch (Throwable t) {
             System.err.println("ScaleGuard agent: not started, the application goes on without it: " + t);
         }

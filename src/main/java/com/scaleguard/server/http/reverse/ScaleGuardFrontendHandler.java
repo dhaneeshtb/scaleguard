@@ -290,6 +290,17 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         return;
       }
 
+      // Bot check (per route; off unless the route turns it on)
+      if (ts != null && ts.getSourceSystem() != null && ts.getSourceSystem().getBotCheck() != null && msg instanceof HttpRequest req) {
+        RequestRoutingResponse refusal = com.scaleguard.server.security.BotCheck.check(ts.getSourceSystem(), inAddress, req);
+        if (refusal != null) {
+          if (rec != null) rec.finish(refusal.getStatus(), com.scaleguard.server.security.BotCheck.OUTCOME);
+          withTrace(rec, java.util.Map.of()).forEach(refusal::header);
+          DefaultResponseHandler.getInstance().handleResponse(ctx, refusal);
+          return;
+        }
+      }
+
       // Web application firewall (per-route policy; a no-op when the route has it switched off)
       if (ts != null && msg instanceof FullHttpRequest && ts.getSourceSystem() != null) {
         WafEngine.Verdict verdict = WafEngine.getInstance().inspect(ts.getSourceSystem().getId(),
@@ -477,6 +488,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     }
     ts.setSelectedHost(hg);
     final HostGroup chosen = hg;
+    if (failed == null && messageKey == null && reuse(ts, ctx, (FullHttpRequest) msg, hg, rec)) return;
     ChannelFuture f;
     if (hg != null) {
       ts.setTargetHost(hg.getHost() + ":" + hg.getPort());
@@ -527,14 +539,10 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
 
     f.addListener((ChannelFutureListener) future -> {
       if (future.isSuccess()) {
-        if (chosen != null) {
-          // open backend connections per host — what LEAST_CONNECTIONS balances on
-          chosen.incrementConnections();
-          future.channel().closeFuture().addListener(c -> chosen.decrementConnections());
-        }
+        BackendPool.open(future.channel(), chosen, inboundChannel);   // open connections per host: what LEAST_CONNECTIONS balances on
         inboundChannel.config().setAutoRead(true);
         if (rec != null) rec.connected();
-        outboundChannel.writeAndFlush(msg);
+        outboundChannel.writeAndFlush(msg).addListener(BackendPool.REQUEST_SENT);
       } else {
         // Use future.cause() — NOT future.get().
         // Calling get() inside operationComplete() re-throws as ExecutionException,
@@ -561,6 +569,40 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         inboundChannel.close();
       }
     });
+  }
+
+  /** Sends the request over a connection an earlier HTTP/2 or HTTP/3 request left open, if there is one. */
+  private boolean reuse(RouteTarget ts, ChannelHandlerContext ctx, FullHttpRequest msg, HostGroup hg, AccessRecord rec) {
+    if (ts.getTargetSystem().keepaliveConnections() == 0 || !BackendPool.repeatable(msg)) return false;
+    String host = hg != null ? hg.getHost() : ts.getTargetSystem().getHost(), port = hg != null ? hg.getPort() : ts.getTargetSystem().getPort();
+    if (host == null || port == null || SecureProxyInitializer.needsWholeResponse(ts, null)) return false;
+    ts.setTargetHost(host + ":" + port);
+    String key = BackendPool.key(ts, ctx.channel());
+    Channel ch = key == null ? null : BackendPool.take(key, hg, ctx.channel());
+    if (ch == null) return false;
+    outboundChannel = ch;
+    targetSystem = ts;
+    outboundKeyed = false;
+    inboundHandler.reset(msg, host, ts.getTargetSystem().getIncludeHeaders());
+    if (rec != null) {
+      rec.backend = ts.getTargetHost();
+      rec.handedOn(true);
+      AccessLog.expectResponse(ch, rec);
+    }
+    final com.scaleguard.server.security.LoginGuard.Attempt attempt = loginAttempt;
+    com.scaleguard.server.security.LoginGuard.expect(ch, attempt);
+    // the body is empty, so a second copy of the request is only its head
+    FullHttpRequest again = new io.netty.handler.codec.http.DefaultFullHttpRequest(msg.protocolVersion(), msg.method(), msg.uri(),
+            io.netty.buffer.Unpooled.EMPTY_BUFFER, msg.headers().copy(), msg.trailingHeaders().copy());
+    ch.pipeline().addLast("response-timeout", new ResponseTimeoutHandler(ts.getTargetSystem().readTimeoutMillis()));
+    ch.pipeline().addLast(new ScaleGuardBackendHandler(ts, ctx.channel(), null).ifStale(() -> {
+      AccessLog.withdraw(ch, rec);
+      com.scaleguard.server.security.LoginGuard.withdraw(ch, attempt);
+      if (ctx.channel().isActive()) handleNewOutboundChannel(ts, ctx, again, null, new java.util.HashSet<>(), rec);
+      else if (rec != null) rec.finish(502, AccessRecord.ERROR);     // the client left
+    }));
+    ch.writeAndFlush(msg).addListener(BackendPool.REQUEST_SENT);
+    return true;
   }
 
   private void handleConnectionError(RouteTarget ts, final ChannelHandlerContext ctx) {
@@ -595,7 +637,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
 
   @Override
   public void channelInactive(ChannelHandlerContext ctx) {
-    closeOnFlush(outboundChannel);
+    if (BackendPool.stillFor(outboundChannel, ctx.channel())) closeOnFlush(outboundChannel);
   }
 
   @Override

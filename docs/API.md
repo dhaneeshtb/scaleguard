@@ -133,6 +133,7 @@ with the same view: `{"channels", "rules", "open", "recent", "analytics"}`.
 | Rule | Raised when | Limit (default) |
 |---|---|---|
 | `server` | A server in use fails its health check, or is taken out after failed requests, for a minute | – |
+| `pressure` | A server that [reports its load](LOAD_REPORTING.md) has had its processor or memory this full for 5 minutes. Dips shorter than 2 minutes don't end it | `percent` (90, from 50) |
 | `certificate` | The certificate an HTTPS route serves expires soon, or has expired. Renewal normally starts well before this, so it means it isn't working | `days` (14) |
 | `errors` | This share of a route's requests failed in 5 minutes, out of at least 50. Needs request analytics | `percent` (10) |
 | `slo` | A route with an availability objective (`sloTarget`) uses its error budget 14.4 times too fast over both 1 hour and 5 minutes, or 6 times over both 6 hours and 30 minutes, with at least 50 requests and 5 failures. Needs request analytics | the route's `sloTarget` |
@@ -195,6 +196,7 @@ Changes take effect immediately; no restart.
 | `ipAllow` | string | Comma-separated IPs/CIDRs. When set, only these clients may use the route; others get `403` (nginx `allow …; deny all`) |
 | `ipDeny` | string | Comma-separated IPs/CIDRs refused on this route (client or connecting peer), in addition to the gateway blocklist (nginx `deny`) |
 | `loginGuard` | object | Login protection for apps with their own sign-in: brute-force slow-down, automatic blocks, bot check, country rule and webhook alerts on the login paths. Off unless `loginGuard.enabled` is `true`. Fields and behaviour: [LOGIN_PROTECTION.md](LOGIN_PROTECTION.md) |
+| `botCheck` | object | Browser check (invisible puzzle or CAPTCHA) for the route or some of its paths. Off unless `botCheck.enabled` is `true`. Fields, and the CAPTCHA keys at `/botcheck`: [BOT_CHECK.md](BOT_CHECK.md) |
 | `grpc` | boolean | Default `true` (needs HTTP/2). Proxy `application/grpc` calls end to end over HTTP/2. When off, gRPC calls get status `12 UNIMPLEMENTED`. nginx `grpc_pass` |
 
 A request that arrives over a protocol its route has turned off (e.g. HTTP/2 to a name that shares a connection with
@@ -212,6 +214,7 @@ another host) gets `421 Misdirected Request`, which makes clients retry on a fre
 | `lbStrategy` | `ROUND_ROBIN` \| `LEAST_CONNECTIONS` \| `WEIGHTED` \| `ACTIVE_STANDBY` \| `LEAST_LOADED` \| `SESSION_AFFINITY` | Default `ROUND_ROBIN`. `LEAST_LOADED` needs [load reports](#load-reports) |
 | `affinityKey` | `ip` \| `cookie` \| `header:NAME` | How `SESSION_AFFINITY` recognises a visitor. Default `ip`. See [below](#session-affinity-and-slow-start) |
 | `slowStartSeconds` | integer | A new or returning server gets back to its full share over this time (at most 3600). `-1` = off (default). nginx `slow_start` |
+| `keepaliveConnections` | integer | Idle connections kept open per server and processor core (at most 1000), reused by HTTP/2 and HTTP/3 clients. Every such request opens its own otherwise. `-1` = off (default). nginx `keepalive`. See [below](#reusing-server-connections) |
 | `enableCache`, `cachedResources` | boolean, list | Response caching (`cachedResources[].ttl` in seconds). `cachedResources[].collapse: true` sends one request to the backend when many clients miss the same item at once; the others wait for its answer, 5 seconds at most, per node |
 | `includeHeaders` / `excludeHeaders` | object | Headers to add to / remove from proxied requests |
 | `connectTimeoutMs` | integer | Connect timeout per backend. `-1` = default (`scaleguard.connectTimeoutMs`, 5000). nginx `proxy_connect_timeout` |
@@ -257,6 +260,17 @@ visitor without the cookie can't be given one there.
 
 **Slow start** (`slowStartSeconds`) works with every strategy. A server that was added, switched on, passes its health check again or
 is let back in after failing starts at 10% of its usual share and grows to all of it.
+
+### Reusing server connections
+
+An HTTP/1.1 client keeps one connection through ScaleGuard to a server. Over HTTP/2 and HTTP/3 a browser sends many requests at
+once, and each opens its own connection to the server and closes it again. With `keepaliveConnections` (try 32) up to that many stay open per server
+and processor core and serve the next requests, which saves connecting, and the TLS handshake for `https` servers.
+
+- Requests with a body, and methods other than `GET`, `HEAD` and `OPTIONS`, always open a new connection: a server may close an idle one just as
+  it is used, and only these can safely be sent again. That happens on its own, once.
+- Not used for responses that are cached or copied to a mirror with a condition, or for backends that keep state per connection, such as NTLM sign-in: leave it off for those.
+- An idle connection is closed after 60 seconds, or when the server closes it. gRPC has had shared connections all along.
 
 ### Host group (backend)
 
@@ -345,6 +359,7 @@ target is ejected, they are used anyway (panic mode). A failed connect is retrie
 | `GET` | `/backends` | Settings, summary and per-host state |
 | `POST` | `/backends/settings` | Update settings (partial) |
 | `POST` | `/backends/{hostId}/reset` | Put an ejected host back into rotation now |
+| `POST` | `/backends/{hostId}/profile` | Record a [Java profile](LOAD_REPORTING.md#record-a-profile-from-the-console) of the server: `{"port": 9911, "secret": "…", "seconds": 30}` (1 to 60). Answers with the `.jfr` file when it is done |
 
 ```json
 POST /backends/settings

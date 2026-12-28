@@ -31,6 +31,7 @@ public final class AlertSettings {
     static final Map<String, Limit> RULES = new LinkedHashMap<>();
     static {
         RULES.put("server", null);
+        RULES.put("pressure", new Limit("percent", 90, 50, 100));
         RULES.put("certificate", new Limit("days", 14, 1, 60));
         RULES.put("errors", new Limit("percent", 10, 1, 100));
         RULES.put("slo", null);

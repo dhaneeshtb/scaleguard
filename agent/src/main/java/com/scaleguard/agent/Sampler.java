@@ -33,6 +33,22 @@ public final class Sampler {
         });
     }
 
+    /** {@code profile=PORT} lets ScaleGuard record profiles; without it no port is opened. */
+    public static void allowProfiles(String args) {
+        if (args == null || args.isEmpty()) return;
+        background(() -> {
+            try {
+                if (!args.matches("profile=\\d{1,5}")) throw new IllegalArgumentException("unknown option " + args);
+                // by name, as this class is for Java 11 or newer
+                Class.forName("com.scaleguard.agent.Profiler").getMethod("start", int.class).invoke(null, Integer.parseInt(args.substring(8)));
+            } catch (Throwable t) {
+                Throwable why = t instanceof java.lang.reflect.InvocationTargetException ? t.getCause() : t;
+                System.err.println("ScaleGuard agent: profiles can't be recorded: "
+                        + (why instanceof UnsupportedClassVersionError ? "that needs Java 11 or newer" : why));
+            }
+        });
+    }
+
     private static void background(Runnable work) {
         Thread t = new Thread(work, "scaleguard-agent");
         t.setDaemon(true);

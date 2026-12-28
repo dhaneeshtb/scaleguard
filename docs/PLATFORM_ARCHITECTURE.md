@@ -72,13 +72,12 @@ Without these, each new feature adds its own special case to the request path.
 A developer portal comes after these: it has nothing to show without consumers and contracts.
 
 ### 2. Security
-**Built:** firewall with 21 rules and OWASP Core Rule Set import, IP blocking, login protection with bot check and country rules, request limits.
+**Built:** firewall with 21 rules and OWASP Core Rule Set import, IP blocking, login protection with country rules, a [bot check](BOT_CHECK.md) or CAPTCHA on any route, request limits.
 
 | Mechanism | How it works | Size |
 |---|---|---|
 | **Country rules on any route** | Today only for login pages; the lookup already exists | Small |
 | **Client certificates (mTLS)** | Per host name: a trusted CA, then the certificate's identity as a header and in rules | Medium |
-| **Proof-of-work challenge** | The browser spends a second of CPU for a signed, short-lived pass. No third-party CAPTCHA | Medium |
 | **Slow-client defence** | Minimum body rate and header deadline per connection | Small |
 | **IP reputation feeds** | Published lists compiled into a prefix trie, refreshed in the background | Small |
 

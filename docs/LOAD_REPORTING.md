@@ -4,7 +4,7 @@ How to set up an application on another machine so that ScaleGuard knows how bus
 servers with more room.
 
 **Java applications need no code change:** add the [Java agent](#2-report-the-load-from-the-application) to the start command.
-Other languages report with one of the small pieces of code below, until the [proxy agent](#planned-the-proxy-agent) exists.
+**Every other language** can use the [proxy agent](#2-report-the-load-from-the-application), a small program beside the application, or one of the small pieces of code below.
 
 ## How the two talk
 
@@ -64,7 +64,7 @@ java -javaagent:/opt/scaleguard-agent.jar -jar app.jar
 - **It reports** the CPU of the machine, or of the container against its limit; heap still in use after a garbage collection; time paused
   for garbage collection; and, on Java 14 or newer, threads waiting for locks. CPU and pauses together make the load used for routing. Locks are only
   shown in Backend health.
-- **It opens no port or connection.** If something in it fails, it says so in the log and the application runs on without it.
+- **It opens no connection, and no port** unless you [allow profiles](#record-a-profile-from-the-console). If something in it fails, it says so in the log and the application runs on without it.
 - **Java 8 to 13:** everything but the lock figures, which come from Java Flight Recorder's event streaming. In a container with a CPU limit,
   older Java updates may measure the whole machine instead of the limit. If a busy container shows a low CPU, update Java.
 - **Read-only containers:** Flight Recorder needs a writable temporary folder. Without one, the lock figures are missing.
@@ -73,6 +73,42 @@ java -javaagent:/opt/scaleguard-agent.jar -jar app.jar
   measure yours.
 - **Not covered:** Spring WebFlux and other applications without servlets, and responses a filter sends itself before
   a servlet is reached, such as a login rejection.
+</details>
+
+<details><summary><b>Proxy agent</b>: no code change (Node.js, Python, PHP, Ruby, Go, .NET: anything that speaks HTTP, on Linux)</summary>
+
+One program of 6 MB without dependencies. It takes the requests from ScaleGuard, passes them on to the application unchanged and
+adds the header to the answers. Build it from this repository with [Go](https://go.dev/dl/) (`GOARCH=arm64` for ARM servers):
+
+```bash
+cd agent/proxy && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o scaleguard-proxy-agent .
+```
+
+Run it **beside the application, in the same container**:
+
+```bash
+scaleguard-proxy-agent -listen :9000 -app http://127.0.0.1:3000
+```
+
+In a Dockerfile, for an application that listens on 3000:
+
+```dockerfile
+COPY scaleguard-proxy-agent /usr/local/bin/
+CMD ["sh", "-c", "node server.js & exec scaleguard-proxy-agent -app http://127.0.0.1:3000"]
+```
+
+Then enter port **9000** in ScaleGuard instead of 3000, and let the application listen on `127.0.0.1` only.
+
+- **It reports** CPU and memory of the container against its own limits, or of the whole machine when it has none. Memory that Linux only
+  uses as cache doesn't count.
+- **In Kubernetes** put it in the application's image. As a sidecar it would measure its own container, not the application's.
+- **When the application is down** it answers `502`, so set a health URL in ScaleGuard as usual. If the application ends in the
+  example above, the container keeps running and answers `502`; a process manager or a health check has to restart it.
+- **It passes on** the host name, the visitor's address (`X-Forwarded-For`), WebSockets and streams. For gRPC let ScaleGuard connect to
+  the application directly.
+- **Node.js** runs your code on one thread, which can be full while the CPU shows 12%. There the piece of code below tells more; if the
+  application sends the header itself, the agent leaves it as it is.
+- **macOS and Windows:** it runs and passes requests on, but reports nothing.
 </details>
 
 <details><summary><b>Java without the agent</b> (Spring Boot 3, Tomcat 10 or newer, Jetty 11 or newer)</summary>
@@ -211,8 +247,28 @@ You can do steps 2 and 3 in any order, one server at a time. Until both servers 
 | Clients see the header | The target isn't on **Least loaded**. Other strategies pass it on |
 | Everything goes to a broken server | A server that fails quickly looks idle. Set a health URL, and keep passive health checks on ([Backend health](API.md#backend-health)) |
 
-## Planned: the proxy agent
+## Record a profile from the console
 
-**This doesn't exist yet.** A small process next to an app in any language, which adds the header without code. In ScaleGuard you
-would enter the proxy agent's port instead of the app's. It would use the same header, so the ScaleGuard side of this guide
-stays the same. [Help build it](PERFORMANCE_ROUTING.md#phases).
+For servers with the Java agent, **Backend health → Profile** records up to 60 seconds of Java Flight Recorder and downloads the file. Open
+it with [JDK Mission Control](https://www.oracle.com/java/technologies/jdk-mission-control.html) or your IDE to see which methods use the CPU, what
+allocates memory and where threads wait. Needs Java 11 or newer on the server.
+
+It is **off until whoever runs that server allows it**, with a port and a secret of at least 16 characters:
+
+```bash
+export SCALEGUARD_PROFILE_SECRET="$(openssl rand -hex 24)"
+java -javaagent:/opt/scaleguard-agent.jar=profile=9911 -jar app.jar
+```
+
+- **Open the port to ScaleGuard's address only.** The recording travels unencrypted, like the requests to an `http` server, so keep it on a private network.
+- **A recording can contain** class names, file paths, SQL and host names. Environment variables, system properties and the command lines
+  of programs are left out. Share the file with care.
+- **The secret isn't stored in ScaleGuard**; it is asked for each time. It signs the request and is never sent. The two
+  servers' clocks may differ by up to 5 minutes.
+- One recording at a time, at most about 50 MB. Both sides write to their log when one is made, ScaleGuard with the name of the admin who asked.
+
+## Be told when a server is nearly full
+
+Add a channel on the **Alerts** page. **Server under pressure** then tells you when a server that reports its load has had its processor or
+memory 90% full for 5 minutes. It works with every load-balancing strategy. A server without requests doesn't report, so it can't raise it.
+In a cluster the master judges by the requests that go through it.

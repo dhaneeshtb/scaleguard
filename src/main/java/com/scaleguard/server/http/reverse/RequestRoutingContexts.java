@@ -50,6 +50,7 @@ public class RequestRoutingContexts {
         routesMap.put("audit",new com.scaleguard.server.security.AdminAudit());
         routesMap.put("alerts",new com.scaleguard.server.alerts.AlertsRoute());
         routesMap.put("assistant",new com.scaleguard.server.assistant.AssistantRoute());
+        routesMap.put("botcheck",new com.scaleguard.server.security.BotCheck());
         routesMap.put("insights",new com.scaleguard.server.assistant.InsightsRoute());
 
 

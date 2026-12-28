@@ -26,10 +26,9 @@ Open an issue to agree on the shape first.
 
 | Project | Skills | Why it matters |
 |---|---|---|
-| **[Performance-aware routing](PERFORMANCE_ROUTING.md)** | Go or Rust for the proxy agent; Java and bytecode for the Java agent | Routing by reported load and the Java agent work. Next: a proxy agent for Node.js, Python and other languages, and the Java agent for WebFlux and Netty |
+| **[Performance-aware routing](PERFORMANCE_ROUTING.md)** | Java and bytecode | Routing by reported load works with any language. Next: the Java agent for WebFlux and Netty |
 | **[Traffic engineering](TRAFFIC_ENGINEERING.md)** | Java | Statistical outlier ejection and Peak-EWMA balancing are designed and each mostly touches one tested class |
 | **[Platform](PLATFORM_ARCHITECTURE.md)** | Java | Many small pieces with a clear edge: DNS discovery, OpenTelemetry export, OpenAPI import |
 | **Helm chart** | Kubernetes | Makes ScaleGuard installable on a cluster. [`docs/CLUSTER.md`](CLUSTER.md) explains how nodes find each other |
-| **Bot challenge** (proof of work, per route) | Java, security, a little JavaScript | Stops scrapers without a third-party CAPTCHA |
+| **Let search engines through the [bot check](BOT_CHECK.md)** | Java, networking | It refuses Googlebot too. Reverse DNS can tell the real one from an imitation |
 | **OpenID Connect sign-in** for protected routes | Java, OAuth | The [OAuth 2.0 server](OAUTH.md) issues tokens to apps; people can't sign in through it yet |
-| **HTTP/2 connection pooling to backends** | Java, Netty | Each HTTP/2 and HTTP/3 stream currently opens its own backend connection |

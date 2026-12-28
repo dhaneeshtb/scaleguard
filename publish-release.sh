@@ -1,5 +1,5 @@
 #!/bin/sh
-# Uploads dist/scaleguard.jar, dist/scaleguard-agent.jar and their checksums (built by make-release.sh, which calls this at the end) to a GitHub release, replacing the files
+# Uploads dist/scaleguard.jar, the agents and their checksums (built by make-release.sh, which calls this at the end) to a GitHub release, replacing the files
 # of the same name. Creates the release when the tag has none. Needs curl, python3 and a token with write access to the repo's contents.
 #
 #   ./publish-release.sh [TAG [FILE...]]   TAG defaults to the release GitHub marks latest (what install.sh and update.sh download);
@@ -12,7 +12,7 @@ REPO="dhaneeshtb/scaleguard"
 TAG="${1:-$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" | sed -n 's#.*/releases/tag/##p' || true)}"
 [ -n "$TAG" ] || { echo "Couldn't tell which release is the latest; name it: ./publish-release.sh TAG" >&2; exit 1; }
 [ $# -gt 0 ] && shift
-FILES="${*:-scaleguard-agent.jar.sha256 scaleguard-agent.jar scaleguard.jar.sha256 scaleguard.jar}"
+FILES="${*:-$(ls -r dist 2>/dev/null | grep "^scaleguard-") scaleguard.jar.sha256 scaleguard.jar}"
 echo "Release: $TAG"
 # the token: GH_TOKEN, else the GitHub login git already stores for pushing, else asked for (hidden) in a terminal
 if [ -z "${GH_TOKEN:-}" ]; then

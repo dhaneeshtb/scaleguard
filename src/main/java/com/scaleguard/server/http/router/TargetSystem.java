@@ -66,10 +66,17 @@ public class TargetSystem {
   public void setSlowStartSeconds(Integer v) { this.slowStartSeconds = v; }
   public int slowStartSeconds() { return slowStartSeconds == null ? 0 : Math.min(3600, slowStartSeconds); }
 
+  /** Idle connections kept per server and processor core for HTTP/2 and HTTP/3 requests (nginx keepalive); null or <= 0 = none. */
+  private Integer keepaliveConnections;
+  public Integer getKeepaliveConnections() { return keepaliveConnections; }
+  public void setKeepaliveConnections(Integer v) { this.keepaliveConnections = v; }
+  public int keepaliveConnections() { return keepaliveConnections == null ? 0 : Math.clamp(keepaliveConnections, 0, 1000); }
+
   /** What is wrong with these settings, in words for the admin, or null. */
   public String problem() {
     if (affinityKey != null && !affinityKey.isBlank() && !affinityKey.matches("ip|cookie|header:[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}"))
       return "Session affinity key must be ip, cookie or header:NAME.";
+    if (keepaliveConnections != null && keepaliveConnections > 1000) return "At most 1000 connections can be kept open per server.";
     if (slowStartSeconds != null && slowStartSeconds > 3600) return "Slow start can be at most 3600 seconds.";
     return null;
   }

@@ -142,9 +142,9 @@ public class SystemManager {
 
                 properties =   SystemPropertyDB.getInstance().readAll();
 
-      // the assistant's AI keys and the alert channels' secrets are encrypted, but still not for reading back
+      // the AI keys, the alert channels' secrets and the CAPTCHA secret are encrypted, but still not for reading back
       return   mapper.valueToTree(properties.stream()
-              .filter(p -> !com.scaleguard.server.assistant.AssistantSettings.PROPERTY.equals(p.getName()) && !"alerts.settings".equals(p.getName())).collect(Collectors.toList()));
+              .filter(p -> !java.util.Set.of(com.scaleguard.server.assistant.AssistantSettings.PROPERTY, "alerts.settings", "botcheck.captcha").contains(p.getName())).collect(Collectors.toList()));
     }
 
     public static Map<String,SystemProperty> readPropertyMap() throws Exception {

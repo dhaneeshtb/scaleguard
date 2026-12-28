@@ -474,7 +474,8 @@ public class DefaultResponseHandler {
                     r != null ? r : new RequestRoutingResponse(500, "{\"message\":\"internal error\"}"))));
             return;
         }
-        ByteBuf content = Unpooled.copiedBuffer(resp.getBody() != null ? resp.getBody() : "", CharsetUtil.UTF_8);
+        ByteBuf content = resp.getBytes() != null ? Unpooled.wrappedBuffer(resp.getBytes())
+                : Unpooled.copiedBuffer(resp.getBody() != null ? resp.getBody() : "", CharsetUtil.UTF_8);
         HttpResponseStatus status = HttpResponseStatus.valueOf(resp.getStatus());
         FullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, status, content);
         String contentType = resp.getContentType() != null ? resp.getContentType() : "application/json";

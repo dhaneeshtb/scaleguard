@@ -50,6 +50,11 @@ public class SecureProxyInitializer extends ChannelInitializer<SocketChannel> {
 			.setMaxChunkSize(64 * 1024)   // fewer, larger body pieces when streaming
 			.setValidateHeaders(Boolean.getBoolean("scaleguard.validateBackendHeaders"));
 
+	static boolean needsWholeResponse(RouteTarget rt, String cacheKey) {
+		return cacheKey != null || (rt != null && (rt.getLastGoodKey() != null || com.scaleguard.server.analytics.TrafficMirror.hasWaiting(rt.getTargetSystem())))
+				|| !STREAM_RESPONSES;
+	}
+
 	@Override
 	public void initChannel(SocketChannel ch) throws Exception {
 		ChannelPipeline pipeline = ch.pipeline();
@@ -78,8 +83,7 @@ public class SecureProxyInitializer extends ChannelInitializer<SocketChannel> {
 		pipeline.addLast(new HttpClientCodec(BACKEND_DECODER, false, false));
 		// Responses are streamed to the client as they arrive; only routes that cache responses need them whole.
 		// (and targets with sync / strict mirrors, whose answers are held until the backup has answered)
-		if (cacheKey != null || (rt != null && (rt.getLastGoodKey() != null || com.scaleguard.server.analytics.TrafficMirror.hasWaiting(rt.getTargetSystem())))
-				|| !STREAM_RESPONSES) pipeline.addLast(new HttpObjectAggregator(maxBody));
+		if (needsWholeResponse(rt, cacheKey)) pipeline.addLast(new HttpObjectAggregator(maxBody));
 		// proxy_read_timeout: 504 when a backend that owes a response goes quiet
 		long readTimeout = rt != null && rt.getTargetSystem() != null ? rt.getTargetSystem().readTimeoutMillis()
 				: Integer.getInteger("scaleguard.readTimeoutSeconds", 60) * 1000L;

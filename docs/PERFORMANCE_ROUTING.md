@@ -1,7 +1,7 @@
 # Performance-aware routing
 
-**Status: phases 1 and 2 are built** (the `LEAST_LOADED` strategy, which reads load reports, and the Java agent, which sends them
-with no code change). **Phases 3 and 4, the proxy agent and profiling, are proposals.** Comments and contributors are welcome: [open an issue](https://github.com/dhaneeshtb/scaleguard/issues/new)
+**Status: all four phases are built**: the `LEAST_LOADED` strategy, which reads load reports; the Java agent and the proxy agent for every other
+language, which send them with no code change; and pressure alerts and profiles from the console. Comments and contributors are welcome: [open an issue](https://github.com/dhaneeshtb/scaleguard/issues/new)
 with "Performance routing" in the title. Each phase below is useful on its own and can be picked up separately.
 
 ## Use it now
@@ -89,7 +89,7 @@ endpoint-load-metrics: TEXT cpu_utilization=0.42, mem_utilization=0.61, named_me
 | Agent | For | How |
 |---|---|---|
 | **Java agent** ([`agent/`](../agent)) | Servlet applications (Tomcat, Jetty, Undertow, Spring MVC), Java 8 or newer | `java -javaagent:scaleguard-agent.jar -jar app.jar`. Reads JFR in-process with [event streaming](https://openjdk.org/jeps/349) and adds the header to responses |
-| **Proxy agent** *(planned)* | Node, Python, Go, PHP, anything else | A small process beside the application. ScaleGuard sends requests to it, it passes them on and adds the header, with CPU and memory from the operating system or the container's own limits |
+| **Proxy agent** ([`agent/proxy/`](../agent/proxy)) | Node, Python, Go, PHP, anything else | A small process beside the application. ScaleGuard sends requests to it, it passes them on and adds the header, with CPU and memory from the operating system or the container's own limits |
 
 What the Java agent watches:
 
@@ -133,10 +133,9 @@ Rules that hold whatever is reported:
 
 - **Backend health** shows how busy each server is, with its CPU and memory. For servers with the Java agent also
   garbage collection pauses and threads waiting for locks.
-- **[Alerts](API.md#alerts)** *(phase 4)* gain "server under pressure", for example 90% CPU for 5 minutes.
-- **Profile now** *(phase 4)*: record 60 seconds of JFR on one server from the console and download it. A recording can contain
-  class names, file paths, SQL text and command-line secrets, so it is off by default, allowed per server by whoever runs
-  that server, and logged.
+- **[Alerts](API.md#alerts)** have "server under pressure": 90% CPU or memory for 5 minutes, or the limit you set.
+- **[Profile](LOAD_REPORTING.md#record-a-profile-from-the-console)**: record up to 60 seconds of JFR on one server from the console and download it. Off by
+  default, allowed per server by whoever runs that server, and logged.
 
 ## Phases
 
@@ -144,8 +143,8 @@ Rules that hold whatever is reported:
 |---|---|---|---|
 | **1. Header and strategy: done** | Read and strip the header, `LEAST_LOADED`, load on the Backend health page. Works with any app that sends the header | Java, a little React | With one of three servers slowed down, it gets clearly less traffic and p95 latency beats `ROUND_ROBIN` and `LEAST_CONNECTIONS` in a benchmark anyone can rerun |
 | **2. Java agent: done** for servlet applications | A separate small jar with no dependencies the application could clash with. Next: WebFlux and plain Netty | Java, JFR, bytecode | A Spring Boot app and a plain servlet app report with no code change, and [its cost is measured](LOAD_REPORTING.md#2-report-the-load-from-the-application) |
-| **3. Proxy agent** | One small binary for every other language | Go or Rust, or Java native image | A Node and a Python app report from inside a container with a CPU limit |
-| **4. Profiling and alerts** | Pressure alerts, "Profile now" | Java, security, React | The permission, logging and size limits above are tested |
+| **3. Proxy agent: done** | One small binary for every other language, in Go | Go | An app in any language reports from inside a container with a CPU limit |
+| **4. Profiling and alerts: done** | Pressure alerts, profiles from the console | Java, security, React | The permission, logging and size limits above are tested |
 
 Phase 1 came first to find out whether routing on load beats `LEAST_CONNECTIONS` at all. It does.
 
@@ -170,6 +169,7 @@ Phase 1 came first to find out whether routing on load beats `LEAST_CONNECTIONS`
 | What is known about a server | [`http/router/HostGroup.java`](../src/main/java/com/scaleguard/server/http/router/HostGroup.java) |
 | Where a backend's response headers arrive | `onHead` in [`http/reverse/ScaleGuardBackendHandler.java`](../src/main/java/com/scaleguard/server/http/reverse/ScaleGuardBackendHandler.java), and [`http/h2/GrpcProxyHandler.java`](../src/main/java/com/scaleguard/server/http/h2/GrpcProxyHandler.java) for gRPC |
 | The Java agent | [`agent/`](../agent), with its own build: `mvn -f agent/pom.xml package` |
+| The proxy agent | [`agent/proxy/`](../agent/proxy), with its own tests: `cd agent/proxy && go test ./...` |
 | Backend health API and page | [`http/router/BackendHealthRoute.java`](../src/main/java/com/scaleguard/server/http/router/BackendHealthRoute.java), [`admin-ui/src/pages/traffic/BackendHealth.tsx`](../admin-ui/src/pages/traffic/BackendHealth.tsx) |
 
 Set up with `./dev.sh`; see [CONTRIBUTING](../CONTRIBUTING.md).

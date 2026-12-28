@@ -41,7 +41,7 @@ public final class LoginGuard {
     public static final String OUTCOME = "login_guard";
     static final String COOKIE = "sg_login_ok";
     static final String WORK = "0000";                 // leading hex zeros the browser's proof of work must find (16 bits)
-    private static final long COOKIE_MS = 12 * 3600_000L;
+    static final long COOKIE_MS = 12 * 3600_000L;
     private static final int MAX_TRACKED = 100_000;
 
     private LoginGuard() {}
@@ -79,12 +79,7 @@ public final class LoginGuard {
         private void compile() {
             String src = paths + "|" + failStatuses + "|" + countries;
             if (src.equals(compiledSrc)) return;
-            List<Pattern> ps = new ArrayList<>();
-            for (String p : split(paths)) {
-                String path = p.startsWith("/") ? p : "/" + p;
-                String re = Pattern.quote(path).replace("*", "\\E.*\\Q");
-                ps.add(Pattern.compile(path.contains("*") ? re : re + "(/.*)?"));
-            }
+            List<Pattern> ps = patterns(paths);
             Set<Integer> st = new HashSet<>();
             for (String s : split(failStatuses)) try { st.add(Integer.parseInt(s)); } catch (NumberFormatException ignored) { }
             Set<String> cc = new HashSet<>();
@@ -119,6 +114,17 @@ public final class LoginGuard {
                 return "The alert webhook must be an http:// or https:// URL.";
             return null;
         }
+    }
+
+    /** "/login" covers /login and /login/…; "*" matches anything. */
+    static List<Pattern> patterns(String paths) {
+        List<Pattern> out = new ArrayList<>();
+        for (String p : split(paths)) {
+            String path = p.startsWith("/") ? p : "/" + p;
+            String re = Pattern.quote(path).replace("*", "\\E.*\\Q");
+            out.add(Pattern.compile(path.contains("*") ? re : re + "(/.*)?"));
+        }
+        return out;
     }
 
     static List<String> split(String s) {
@@ -216,7 +222,7 @@ public final class LoginGuard {
         return m <= 1 ? "a minute" : m + " minutes";
     }
 
-    private static RequestRoutingResponse json(int status, String message) {
+    static RequestRoutingResponse json(int status, String message) {
         String safe = new String(com.fasterxml.jackson.core.io.JsonStringEncoder.getInstance().quoteAsString(message));
         return new RequestRoutingResponse(status, "{\"message\":\"" + safe + "\"}").header("Cache-Control", "no-store");
     }
@@ -320,10 +326,14 @@ public final class LoginGuard {
     }
 
     static String sign(SourceSystem ss, String ip, long exp) {
+        return sign(ss.getId(), ip, exp);
+    }
+
+    static String sign(String purpose, String ip, long exp) {
         try {
             Mac m = Mac.getInstance("HmacSHA256");
             m.init(new SecretKeySpec(key(), "HmacSHA256"));
-            byte[] s = m.doFinal((ss.getId() + "|" + ip + "|" + exp).getBytes(StandardCharsets.UTF_8));
+            byte[] s = m.doFinal((purpose + "|" + ip + "|" + exp).getBytes(StandardCharsets.UTF_8));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(s);
         } catch (Exception e) {
             throw new IllegalStateException(e);
@@ -353,7 +363,7 @@ public final class LoginGuard {
         return sha256Hex(p[2] + "." + p[1]).startsWith(WORK);
     }
 
-    private static boolean passed(SourceSystem ss, String ip, HttpRequest req) {
+    static boolean passed(SourceSystem ss, String ip, HttpRequest req) {
         String header = req.headers().get(HttpHeaderNames.COOKIE);
         if (header == null) return false;
         long now = System.currentTimeMillis();
@@ -374,7 +384,7 @@ public final class LoginGuard {
             <meta name="robots" content="noindex"><title>Checking your browser…</title>
             <style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;color:#334155;background:#f8fafc}
             div{text-align:center}p{color:#64748b;font-size:14px}</style></head>
-            <body><div><h1 style="font-size:20px">Checking your browser…</h1><p>This takes a moment and keeps sign-in safe from bots.</p>
+            <body><div><h1 style="font-size:20px">Checking your browser…</h1><p>This takes a moment and keeps the site safe from bots.</p>
             <noscript><p>Please turn on JavaScript to continue.</p></noscript></div>
             <script>
             (function(){

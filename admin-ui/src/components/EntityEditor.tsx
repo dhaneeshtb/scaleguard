@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
     FiAlertCircle, FiArrowLeft, FiArrowRight, FiCheck, FiChevronDown, FiCornerDownLeft, FiLayers,
     FiLock, FiPlus, FiRotateCcw, FiServer, FiShield, FiTrash2, FiZap, FiGitBranch, FiRadio, FiClock, FiCopy, FiTrendingUp,
-    FiCode, FiExternalLink, FiRefreshCw, FiSearch,
+    FiCode, FiCpu, FiExternalLink, FiRefreshCw, FiSearch,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
 import { formatData, getBaseSchema, updateSource } from "./sourceupdate";
@@ -29,10 +29,13 @@ const isOn = (v: any) => v !== false && v !== "false";
 const LOGIN_DEFAULTS = { enabled: false, paths: "", failStatuses: "401,403", maxFailures: 5, windowMinutes: 10, banAfter: 20, banMinutes: 60,
     wafBanAfter: 0, challenge: false, countries: "", countryMode: "allow", alertWebhook: "" };
 const loginOf = (d: any) => ({ ...LOGIN_DEFAULTS, ...(d?.loginGuard || {}) });
+/** A route's bot check (server: BotCheck.Config). Off by default; existing routes have none. */
+const BOT_DEFAULTS = { enabled: false, type: "puzzle", paths: "", except: "" };
+const botOf = (d: any) => ({ ...BOT_DEFAULTS, ...(d?.botCheck || {}) });
 const NUM_LOGIN = ["maxFailures", "windowMinutes", "banAfter", "banMinutes", "wafBanAfter"] as const;
 
 const NUMERIC_DEFAULTS = ["connectTimeoutMs", "readTimeoutSeconds", "retries", "maxConns", "maxFails", "failTimeoutSeconds",
-    "cbErrorPercent", "cbMinRequests", "cbWindowSeconds", "cbOpenSeconds", "lastGoodTtlSeconds", "healthIntervalSeconds", "slowStartSeconds"];
+    "cbErrorPercent", "cbMinRequests", "cbWindowSeconds", "cbOpenSeconds", "lastGoodTtlSeconds", "healthIntervalSeconds", "slowStartSeconds", "keepaliveConnections"];
 /** Loose IPv4/IPv6 address or CIDR check (the server validates precisely). */
 const isCidr = (x: string) => {
     const [ip, bits, extra] = x.split("/");
@@ -111,6 +114,68 @@ function Toggle({ id, label, description, checked, onChange, disabled, badge }: 
             <Switch id={id} checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} className="mt-0.5" />
         </label>
     );
+}
+
+const CAPTCHAS = [{ value: "turnstile", label: "Turnstile" }, { value: "hcaptcha", label: "hCaptcha" }, { value: "recaptcha", label: "reCAPTCHA v2" }] as const;
+
+/** The CAPTCHA account all routes share. The secret is stored encrypted and never comes back. */
+function CaptchaKeys() {
+    const { auth } = useAuth() as any;
+    const call = useCallback((method: "get" | "post" | "delete", data?: object) =>
+        axios.request({ method, url: `${auth.data.host}/botcheck?scaleguard=true`, data, headers: { Authorization: auth.data.token } }).then(r => r.data), [auth]);
+    const [saved, setSaved] = useState<{ provider?: string; siteKey?: string; secretSaved: boolean } | null>(null);
+    const [f, setF] = useState({ provider: "turnstile", siteKey: "", secret: "" });
+    const [state, setState] = useState<{ busy?: boolean; error?: string; done?: string }>({});
+    const show = useCallback((v: any) => { setSaved(v); setF({ provider: v.provider || "turnstile", siteKey: v.siteKey || "", secret: "" }); }, []);
+    useEffect(() => { call("get").then(show).catch(() => setState({ error: "Couldn't load the CAPTCHA keys." })); }, [call, show]);
+    const run = (method: "post" | "delete", done: string) => {
+        setState({ busy: true });
+        call(method, method === "post" ? f : undefined).then(v => { show(v); setState({ done }); })
+            .catch(e => setState({ error: e?.response?.data?.message || "Couldn't save the keys." }));
+    };
+    const keep = saved?.secretSaved && saved.provider === f.provider;
+    return (
+        <div className="grid min-w-0 gap-4 rounded-xl border border-slate-200 p-4 dark:border-white/10 sm:col-span-2 sm:grid-cols-2">
+            <p className="text-xs text-slate-500 dark:text-slate-400 sm:col-span-2">
+                <span className="font-medium text-slate-800 dark:text-slate-100">CAPTCHA keys, shared by all routes.</span> Create them in your account at the provider and add this route's host name there.
+                {saved && !saved.secretSaved && " Until they are saved, visitors get the puzzle instead."}
+            </p>
+            <Field label="Provider" htmlFor="f-cap-provider" span={2}>
+                <Segmented id="f-cap-provider" value={f.provider} onChange={v => setF({ ...f, provider: v })} options={[...CAPTCHAS]} />
+            </Field>
+            <Field label="Site key" htmlFor="f-cap-site"><TextInput id="f-cap-site" value={f.siteKey} onChange={v => setF({ ...f, siteKey: v.trim() })} mono /></Field>
+            <Field label="Secret key" htmlFor="f-cap-secret" hint="Stored encrypted and never shown again.">
+                <TextInput id="f-cap-secret" type="password" value={f.secret} onChange={v => setF({ ...f, secret: v.trim() })} placeholder={keep ? "Saved" : ""} mono />
+            </Field>
+            <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+                <button type="button" disabled={state.busy || !f.siteKey || (!f.secret && !keep)} onClick={() => run("post", "Keys saved.")}
+                    className="h-9 rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">Save keys</button>
+                {saved?.secretSaved && <button type="button" disabled={state.busy} onClick={() => run("delete", "Keys removed. Routes that ask for a CAPTCHA use the puzzle now.")}
+                    className="h-9 rounded-xl px-3 text-sm font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-500/10">Remove keys</button>}
+                <span role="status" className={`text-xs ${state.error ? "text-rose-600 dark:text-rose-300" : "text-slate-500 dark:text-slate-400"}`}>{state.error || state.done}</span>
+            </div>
+        </div>
+    );
+}
+
+function BotCheckFields({ value, onChange, errors }: { value: any; onChange: (v: any) => void; errors: { paths?: string; except?: string } }) {
+    const put = (k: string, v: any) => onChange({ ...value, [k]: v });
+    return (<>
+        <Toggle id="f-bot-on" label="Check for bots" checked={isTrue(value.enabled)} onChange={v => put("enabled", v)}
+            description="Programs that aren't browsers get 403: API clients, mobile apps, webhooks and search engines too. List their paths below, or check only some paths." />
+        {isTrue(value.enabled) && (<>
+            <Field label="Kind of check" htmlFor="f-bot-type" span={2} hint={value.type === "captcha" ? "Stops more bots. The provider sees your visitors." : "The browser solves it by itself in under a second. Nothing leaves your site."}>
+                <Segmented id="f-bot-type" value={value.type === "captcha" ? "captcha" : "puzzle"} onChange={v => put("type", v)} options={[{ value: "puzzle", label: "Invisible puzzle" }, { value: "captcha", label: "CAPTCHA" }]} />
+            </Field>
+            {value.type === "captcha" && <CaptchaKeys />}
+            <Field label="Only these paths" htmlFor="f-bot-paths" error={errors.paths} hint={<>Comma-separated, like <span className="font-mono">/search, /cart</span>. Blank is the whole route.</>}>
+                <TextInput id="f-bot-paths" value={value.paths} onChange={v => put("paths", v)} placeholder="Whole route" mono error={!!errors.paths} />
+            </Field>
+            <Field label="Never these paths" htmlFor="f-bot-except" error={errors.except} hint={<>For APIs, webhooks and pages search engines should find. <span className="font-mono">*</span> matches anything.</>}>
+                <TextInput id="f-bot-except" value={value.except} onChange={v => put("except", v)} placeholder="/api, /webhooks" mono error={!!errors.except} />
+            </Field>
+        </>)}
+    </>);
 }
 
 /** Small monospace tag. */
@@ -708,6 +773,8 @@ function validate(type: EntityType, o: any): Record<string, string> {
             if (!(Number(lg.windowMinutes) >= 1 && Number(lg.windowMinutes) <= 1440)) e["login.windowMinutes"] = "1 to 1440 minutes.";
             if (!(Number(lg.banMinutes) >= 1 && Number(lg.banMinutes) <= 43200)) e["login.banMinutes"] = "1 minute to 30 days (43200).";
         }
+        const bot = botOf(o);
+        if (isTrue(bot.enabled)) (["paths", "except"] as const).forEach(k => { if (/[?#]/.test(asText(bot[k]))) e[`bot.${k}`] = "Paths only, without ? or #."; });
         const badScope = asText(o.oauthScopes).split(/[\s,]+/).find(x => x && !/^[\x21\x23-\x5B\x5D-\x7E]+$/.test(x));
         if (badScope) e.oauthScopes = `“${badScope}” isn't a valid scope.`;
         const httpsUrl = (v: any) => /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])\S+$/i.test(asText(v).trim());
@@ -872,6 +939,10 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 out.hstsDays = Number(out.hstsDays) || 0;       // 0 turns these off; a blank would leave the saved value
                 out.sloTarget = Number(out.sloTarget) || 0;
                 ["tokenIssuer", "tokenAudience", "tokenJwksUrl"].forEach(k => { out[k] = asText(out[k]).trim(); });
+                if (out.botCheck) {
+                    const bot = botOf(out), list = (v: any) => asText(v).split(/[,\s]+/).filter(Boolean).join(", ");
+                    out.botCheck = { enabled: isTrue(bot.enabled), type: bot.type, paths: list(bot.paths), except: list(bot.except) };
+                }
                 if (out.loginGuard) {
                     const lg = loginOf(out), list = (v: any) => asText(v).split(/[,\s]+/).filter(Boolean).join(", ");
                     out.loginGuard = { ...lg, enabled: isTrue(lg.enabled), challenge: isTrue(lg.challenge), paths: list(lg.paths), failStatuses: list(lg.failStatuses).replace(/ /g, ""),
@@ -1189,6 +1260,13 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             })()}
 
             {isHttp && (
+                <Section id="sec-bot" icon={FiCpu} title="Bot check" collapsible defaultOpen={isTrue(botOf(draft).enabled)}
+                    description="Visitors prove they use a real browser before they reach this route, then go straight through for 12 hours. Off by default.">
+                    <BotCheckFields value={botOf(draft)} onChange={v => set("botCheck", v)} errors={{ paths: err("bot.paths"), except: err("bot.except") }} />
+                </Section>
+            )}
+
+            {isHttp && (
                 <Section id="sec-advanced" icon={FiZap} title="Async processing & auth" description="Queue requests through an async engine and look up JWT keys." collapsible
                     defaultOpen={isTrue(draft.async) || !!draft.callbackId || !!draft.jwtKeylookup}>
                     <Toggle id="f-async" label="Process requests asynchronously" description="Requests are accepted right away and delivered to the upstream through an async engine."
@@ -1287,6 +1365,9 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                     )}
                     <Field label="Slow start" htmlFor="f-slow" hint="A new or recovered server gets its share of requests gradually over this time. Blank is off.">
                         <OptionalNumber id="f-slow" value={draft.slowStartSeconds} onChange={v => set("slowStartSeconds", v)} placeholder="Off" unit="seconds" />
+                    </Field>
+                    <Field label="Connections kept open" htmlFor="f-keep" hint="Idle connections per server and processor core, reused by HTTP/2 and HTTP/3 visitors so requests skip connecting. 32 is a good start. Blank is off.">
+                        <OptionalNumber id="f-keep" value={draft.keepaliveConnections} onChange={v => set("keepaliveConnections", v)} placeholder="Off" unit="connections" />
                     </Field>
                     <Field label="Connect timeout" htmlFor="f-cto" hint={<>Give up on a server that doesn't accept the connection.</>}>
                         <OptionalNumber id="f-cto" value={draft.connectTimeoutMs} onChange={v => set("connectTimeoutMs", v)} placeholder="5000 (default)" unit="ms" />

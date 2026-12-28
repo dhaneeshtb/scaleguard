@@ -83,8 +83,8 @@ public class CertificateStore {
     }
 
     private static CertificateInfo getWildcardCheck(String alias){
-        String wTups=alias.substring(alias.indexOf("."));
-        return wildcardCertsMap.get(wTups);
+        int dot=alias.indexOf('.');
+        return dot<0?null:wildcardCertsMap.get(alias.substring(dot));     // no wildcard covers a name like "localhost"
     }
 
     public static void loadAllCerts(){

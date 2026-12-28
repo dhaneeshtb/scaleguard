@@ -202,6 +202,12 @@ public class HostGroup {
         return r != null && r.isFresh(System.nanoTime()) ? r : null;
     }
 
+    /** The ScaleGuard agent for Java has reported from this server, if only once: nothing else sends the garbage collection time. */
+    @JsonIgnore
+    public boolean isJavaAgentSeen() {
+        return loadReport != null && loadReport.gcPause() >= 0;
+    }
+
     public int getWeight() {
         return weight == null ? 1 : weight;
     }

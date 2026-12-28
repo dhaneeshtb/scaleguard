@@ -50,7 +50,14 @@
         <executions>
           <execution>
             <id>default-compile</id>
-            <configuration><excludes><exclude>**/JvmEvents.java</exclude></excludes></configuration>
+            <configuration><excludes><exclude>**/JvmEvents.java</exclude><exclude>**/Profiler.java</exclude></excludes></configuration>
+          </execution>
+          <!-- Flight Recorder came with Java 11 -->
+          <execution>
+            <id>profiler</id>
+            <phase>compile</phase>
+            <goals><goal>compile</goal></goals>
+            <configuration><release>11</release><includes><include>**/Profiler.java</include></includes></configuration>
           </execution>
           <!-- Flight Recorder's event streaming came with Java 14; only used there (see Sampler) -->
           <execution>

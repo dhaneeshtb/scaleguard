@@ -27,8 +27,7 @@ public final class JvmEvents implements Runnable {
         events.onEvent("jdk.VirtualThreadPinned", e -> waited += e.getDuration().toNanos());
         events.onEvent("jdk.GCHeapSummary", JvmEvents::heap);
         events.onFlush(JvmEvents::sumUp);
-        events.startAsync();
-        Sampler.events = true;
+        events.start();     // on this daemon thread: the one startAsync makes would keep a finished application running
     }
 
     private static void heap(RecordedEvent e) {
@@ -37,6 +36,7 @@ public final class JvmEvents implements Runnable {
     }
 
     private static void sumUp() {
+        Sampler.events = true;
         long now = System.nanoTime();
         double elapsed = now - since;
         if (elapsed < 900_000_000) return;      // flushes can come in quick bursts: keep adding up

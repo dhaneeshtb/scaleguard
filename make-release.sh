@@ -3,6 +3,7 @@
 #   dist/scaleguard.jar          the whole server and admin UI in one file:  java -jar scaleguard.jar
 #                                (install.sh / update.sh download this same file)
 #   dist/scaleguard-agent.jar    the Java agent for application servers (agent/, docs/LOAD_REPORTING.md)
+#   dist/scaleguard-proxy-agent-linux-*  the load agent for every other language (agent/proxy; needs Go to build)
 #   dist/*.sha256                their checksums
 # Usage: ./make-release.sh [--no-ui] [TAG]
 #   --no-ui   build the server without the admin UI (it then serves /adminui from an adminui/ folder, if there is one)
@@ -27,6 +28,13 @@ mvn -q -f agent/pom.xml clean package
 rm -rf dist; mkdir -p dist
 cp target/scaleguard-*-SNAPSHOT.jar dist/scaleguard.jar
 cp agent/target/scaleguard-agent.jar dist/
-(cd dist && for f in scaleguard.jar scaleguard-agent.jar; do { shasum -a 256 $f 2>/dev/null || sha256sum $f; } > $f.sha256; done)
+if command -v go >/dev/null; then
+  for arch in amd64 arm64; do
+    (cd agent/proxy && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags='-s -w' -o ../../dist/scaleguard-proxy-agent-linux-$arch .)
+  done
+else
+  echo "Go isn't installed: leaving out the load agent for other languages (agent/proxy)" >&2
+fi
+(cd dist && for f in *; do { shasum -a 256 $f 2>/dev/null || sha256sum $f; } > $f.sha256; done)
 ls -l dist; cat dist/*.sha256
 if [ -n "${GH_TOKEN:-}" ]; then ./publish-release.sh "$@"; else echo "GH_TOKEN not set: built only. To publish: export GH_TOKEN=... && ./publish-release.sh"; fi

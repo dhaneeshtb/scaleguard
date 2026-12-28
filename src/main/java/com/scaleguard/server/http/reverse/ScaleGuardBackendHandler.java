@@ -51,6 +51,8 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
     /** Streaming: its analytics record, finished when the last content arrives. */
     private com.scaleguard.server.analytics.AccessRecord streamRec;
     private int streamStatus;
+    /** Streaming: the server leaves the connection open after this response. */
+    private boolean reusable;
     /** Streaming: a head was written in this read batch and needs a flush; a read was already requested. */
     private boolean pendingFlush, readRequested;
     /** Response-time stats for this connection's route and backend (fixed for its lifetime), looked up once. */
@@ -84,6 +86,14 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
         this.host = null;
     }
 
+    /** On a connection that was kept from an earlier request: sends the request again when the server closed it meanwhile. */
+    private Runnable stale;
+
+    ScaleGuardBackendHandler ifStale(Runnable again) {
+        stale = again;
+        return this;
+    }
+
     @Override
     public void channelActive(ChannelHandlerContext ctx) {
         ctx.read();
@@ -91,6 +101,7 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
 
     @Override
     public void channelRead(final ChannelHandlerContext ctx, Object msg) {
+        stale = null;
         if (!(msg instanceof FullHttpResponse) && msg instanceof io.netty.handler.codec.http.HttpObject) {
             stream(ctx, msg);   // no aggregator in the pipeline: forward head and body as they arrive
             return;
@@ -251,6 +262,7 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
             streamRec = onHead(ctx, head);
             streamStatus = head.status().code();
             midResponse = true;
+            reusable = streamStatus >= 200 && io.netty.handler.codec.http.HttpUtil.isKeepAlive(head);
             inboundChannel.write(head);
             pendingFlush = true;
         }
@@ -266,15 +278,19 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
                 streamRec = null;
                 pendingFlush = false;
                 readRequested = true;
+                // handed back before the client gets the end of the response: its channel closes then, and the connection with it
+                String key = reusable ? BackendPool.key(rt, inboundChannel) : null;
+                reusable = false;
+                boolean kept = key != null && BackendPool.keep(ctx.channel(), key, rt.getTargetSystem().keepaliveConnections());
                 inboundChannel.writeAndFlush(content).addListener((ChannelFutureListener) f -> {
                     if (f.isSuccess()) {
                         if (rec != null) rec.finish(status);
-                        ctx.channel().read();
+                        if (!kept) ctx.channel().read();
                         logResponseTime();
                     } else {
                         logger.debug("Could not deliver the response to the client: {}", f.cause() == null ? "closed" : f.cause().toString());
                         f.channel().close();
-                        ctx.close();
+                        if (!kept) ctx.close();
                     }
                 });
             } else {
@@ -322,6 +338,12 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
 
     @Override
     public void channelInactive(ChannelHandlerContext ctx) {
+        if (stale != null) {
+            Runnable again = stale;
+            stale = null;
+            again.run();
+            return;
+        }
         com.scaleguard.server.http.cache.Collapse.done(cacheKey);   // no answer will come: don't keep identical requests waiting
         if (retired) return;   // the client connection stays open
         ResponseTimeoutHandler rth = ctx.pipeline().get(ResponseTimeoutHandler.class);
@@ -374,6 +396,7 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
             return;
         }
         timedOut = true;
+        stale = null;       // it was sent and is being worked on
         PassiveHealthManager.getInstance().recordFailure(host, "response timeout");
         com.scaleguard.server.http.router.CircuitBreaker cb = rt == null ? null : com.scaleguard.server.http.router.CircuitBreaker.of(rt.getTargetSystem());
         if (cb != null) cb.record(false);
@@ -414,6 +437,10 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
 
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        if (stale != null) {    // closed while it waited: says nothing about the server's health
+            ctx.close();
+            return;
+        }
         PassiveHealthManager.getInstance().recordFailure(host, "connection error: " + cause.getMessage());
         logger.debug("Backend connection error: {}", cause.toString());
         ScaleGuardFrontendHandler.closeOnFlush(ctx.channel());

@@ -200,6 +200,11 @@ public class SourceSystem {
   public com.scaleguard.server.security.LoginGuard.Config getLoginGuard() { return loginGuard; }
   public void setLoginGuard(com.scaleguard.server.security.LoginGuard.Config loginGuard) { this.loginGuard = loginGuard; }
 
+  /** Bot check for the route or some of its paths; null = off. */
+  private com.scaleguard.server.security.BotCheck.Config botCheck;
+  public com.scaleguard.server.security.BotCheck.Config getBotCheck() { return botCheck; }
+  public void setBotCheck(com.scaleguard.server.security.BotCheck.Config botCheck) { this.botCheck = botCheck; }
+
   /** Send visitors of http:// to this HTTPS route (308). null/false = off. */
   private Boolean httpsRedirect;
   public Boolean getHttpsRedirect() { return httpsRedirect; }
@@ -234,6 +239,7 @@ public class SourceSystem {
 
   /** What is wrong with these settings, or null. */
   public String problem() {
+    if (botCheck != null && botCheck.problem() != null) return botCheck.problem();
     if (hstsDays != null && (hstsDays < -1 || hstsDays > 730)) return "Strict-Transport-Security must be 0 (off) to 730 days.";
     if (sloTarget != null && sloTarget > 0 && (sloTarget < 90 || sloTarget > 99.99)) return "The availability objective must be between 90 and 99.99 percent.";
     return com.scaleguard.server.security.oauth.ExternalTokens.problem(this);

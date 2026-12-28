@@ -1,349 +1,476 @@
-import {
-  Button, IconButton, Link,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalFooter,
-  ModalBody,
-  ModalCloseButton,
-  useDisclosure,
-  Heading
-} from '@chakra-ui/react';
 import axios from 'axios';
 import React, { useEffect, useState } from 'react';
 import {
-  FaArrowCircleDown, FaArrowCircleUp, FaCheck, FaCheckCircle, FaClipboard, FaEdit, FaFileDownload, FaInfoCircle, FaPlusCircle, FaTrash,
+    FaArrowCircleDown, FaArrowCircleUp, FaCheckCircle, FaClipboard, FaCertificate,
+    FaFileDownload, FaInfoCircle, FaKey, FaPlusCircle, FaShieldAlt, FaSyncAlt
 } from "react-icons/fa";
 import { CopyToClipboard } from 'react-copy-to-clipboard';
-import { useToast } from '@chakra-ui/react'
 import { useAuth } from '../contexts/AuthContext';
 import DeleteSystem from './DeleteSystem';
 import { formatData } from './sourceupdate';
 import VerificationMethodModal from './Verification';
-
+import { Badge, Button, IconButton, Modal, ModalCloseButton, Tooltip, useDisclosure, useToast } from "./ui/kit";
 
 export default function Certificates() {
-
-  const [systems, setSystems] = useState<any>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const { auth } = useAuth() as any;
-
-
-
-  const load = async () => {
-    const r = await axios.get(auth.data.host + "/certificates?scaleguard=true", {
-      headers: {
-        Authorization: auth.data.token
-      }
-    });
-    setSystems(formatData(r.data))
-  }
-  useEffect(() => {
-    load();
-
-  }, [])
-
-  const deleteItem = async (id) => {
-    setLoading(true)
-    await axios.delete(auth.data.host + "/certificates/" + id + "?scaleguard=true", {
-      headers: {
-        Authorization: auth.data.token
-      }
-    })
-    await load()
-    setLoading(false);
-
-  }
-  const verify = async (id, method) => {
-    setLoading(true)
-    try {
-      const resp = await axios.post(auth.data.host + "/certificates/" + id + "/verify?scaleguard=true", {
-        challengeType: method
-      }, {
-        headers: {
-          Authorization: auth.data.token
-        }
-      })
-      setLoading(false);
-
-      await load()
-      return resp;
-    } catch (e: any) {
-      return e.response;
-    }
-  }
-
-
-
-
-
-  function NewCertificate({ onUpdate }) {
-    const { isOpen, onOpen, onClose } = useDisclosure()
-    const [domainNames, setDomainNames] = useState<string>("");
-    const [saving, setSaving] = useState<boolean>(false);
-
-
-    const onCreate = async () => {
-      setSaving(true)
-      await axios.post(auth.data.host + "/certificates?scaleguard=true", {
-        domainNames: domainNames.split(",")
-      }, {
-        headers: {
-          Authorization: auth.data.token
-        }
-      })
-      await onUpdate()
-      setSaving(false);
-      onClose();
-
-    }
-
-    return (
-      <>
-        <Button mt="2" onClick={onOpen} leftIcon={<FaPlusCircle></FaPlusCircle>} variant={"outline"} colorScheme='teal' size={"xs"}>Certificate</Button>
-
-
-        <Modal isOpen={isOpen} onClose={onClose}>
-          <ModalOverlay />
-          <ModalContent className='dark:bg-slate-900 dark:text-white shadow-3xl'>
-            <ModalHeader>Request Certificate</ModalHeader>
-            <ModalCloseButton />
-            <ModalBody className='dark:text-white'>
-              <label className="block text-sm font-bold mb-1">
-                Domain Names (Comma separated if multiple)
-              </label>
-              <input value={domainNames} onChange={(e) => setDomainNames(e.target.value)} className="dark:bg-black shadow appearance-none border rounded w-full py-2 px-1 " />
-
-            </ModalBody>
-
-            <ModalFooter className='dark:text-white'>
-              <Button colorScheme='blue' mr={3} onClick={onClose}>
-                Close
-              </Button>
-              <Button isLoading={saving} variant='outline' colorScheme='teal' onClick={onCreate}>Save</Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
-      </>
-    )
-  }
-
-
-  function DnsChallenge({ info }) {
-    const { isOpen, onOpen, onClose } = useDisclosure()
-    return (
-      <>
-        <Button onClick={onOpen} leftIcon={<FaInfoCircle></FaInfoCircle>}  size={"xs"} variant={"outline"}>DNS Challenge Info</Button>
-
-        <Modal isOpen={isOpen} onClose={onClose}>
-          <ModalOverlay />
-          <ModalContent className='dark:bg-slate-900 dark:text-white shadow-3xl'>
-            <ModalHeader>Auth Challenge Info</ModalHeader>
-            <ModalCloseButton />
-            <ModalBody>
-              <div>
-                <ModalHeader>HTTP Challenge Info</ModalHeader>
-
-                <code className='w-full text-gray-400 text-xs break-words	'> {info.httpChallenge.message}</code>
-              </div>
-              <div>
-                <ModalHeader>DNS Challenge Info</ModalHeader>
-
-                {info.dnsChallenge && <><code className='w-full text-gray-400 text-xs break-words	'> {info.dnsChallenge.message}</code>
-
-                  <table className='table-auto m-[20px] border-collapse border border-slate-400'>
-                    <thead>
-                      <tr>
-                        <th className='text-left text-gray-500 border border-slate-300 px-3'>Type</th>
-                        <th className='text-left text-gray-500 border border-slate-300 px-3'>Name</th>
-                        <th className='text-left text-gray-500 border border-slate-300 px-3'>Content</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td className='text-xs text-left border border-slate-300 px-3'>{info.dnsChallenge.dnsRecordType}</td>
-                        <td className='text-xs text-left break-all border border-slate-300 px-3'>{info.dnsChallenge.domainRecordName}</td>
-                        <td className='text-xs text-left break-all border border-slate-300 px-3'>{info.dnsChallenge.dnsRecordValue}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-
-                </>
-                }
-              </div>
-
-
-
-            </ModalBody>
-            <ModalFooter>
-              <Button colorScheme='blue' mr={3} onClick={onClose}>
-                Close
-              </Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
-      </>
-    )
-  }
-  function HttpChallenge({ id }) {
-    const { isOpen, onOpen, onClose } = useDisclosure()
-
-    const [certificate, setCertificate] = useState<any>({});
+    const [systems, setSystems] = useState<any>([]);
     const [loading, setLoading] = useState<boolean>(false);
-    const toast = useToast()
-    const filePrivateKey = new Blob([certificate.privateKey], { type: 'text/plain' });
-    const fileCertificate = new Blob([certificate.certificate], { type: 'text/plain' });
-
-
-
-    const alertit = (keyType) => {
-      toast({
-        title: keyType + ' Copied.',
-        description: "copied " + keyType + " to clipboard",
-        status: 'success',
-        position: "top",
-        duration: 9000,
-        isClosable: true,
-      })
-    }
+    const { auth } = useAuth() as any;
 
     const load = async () => {
-      try {
-        const r = await axios.get(auth.data.host + "/certificates/" + id + "/download?scaleguard=true", {
-          headers: {
-            Authorization: auth.data.token
-          }
+        const r = await axios.get(auth.data.host + "/certificates?scaleguard=true", {
+            headers: { Authorization: auth.data.token }
         });
-        setCertificate((r.data))
-      } catch (e) {
-
-      }
+        setSystems(formatData(r.data));
     }
-    const openView = async () => {
-      await load();
-      onOpen();
-    }
-    useEffect(() => {
-      // load();
+    useEffect(() => { load(); }, []);
 
-    }, [id])
+    const deleteItem = async (id) => {
+        setLoading(true);
+        await axios.delete(auth.data.host + "/certificates/" + id + "?scaleguard=true", {
+            headers: { Authorization: auth.data.token }
+        });
+        await load();
+        setLoading(false);
+    }
+
+    const verify = async (id, method) => {
+        setLoading(true);
+        try {
+            const resp = await axios.post(auth.data.host + "/certificates/" + id + "/verify?scaleguard=true", {
+                challengeType: method
+            }, {
+                headers: { Authorization: auth.data.token }
+            });
+            setLoading(false);
+            await load();
+            return resp;
+        } catch (e: any) {
+            return e.response;
+        }
+    }
+
+    const renewCert = async (id) => {
+        setLoading(true);
+        try {
+            await axios.post(auth.data.host + "/certificates/" + id + "/renew?scaleguard=true", {}, {
+                headers: { Authorization: auth.data.token }
+            });
+            await load();
+        } catch (e) {
+            console.error("Failed to renew certificate:", e);
+        }
+        setLoading(false);
+    }
+
+    function RenewConfirm({ id, domains, isExpired, onRenew, loading }) {
+        const { isOpen, onOpen, onClose } = useDisclosure();
+        const [renewing, setRenewing] = useState(false);
+
+        const handleRenew = async () => {
+            setRenewing(true);
+            await onRenew(id);
+            setRenewing(false);
+            onClose();
+        };
+
+        return (
+            <>
+                <Button size="xs" tone={isExpired ? 'red' : 'orange'} leftIcon={<FaSyncAlt />} onClick={onOpen} isLoading={loading} className="rounded-full">
+                    Renew
+                </Button>
+
+                <Modal isOpen={isOpen} onClose={onClose}>
+                    <ModalCloseButton onClick={onClose} />
+                    <div className="pt-5 pb-4 px-5">
+                        <div className="flex flex-col items-center text-center">
+                            <div className={`w-14 h-14 rounded-full ${isExpired ? 'bg-red-500/10' : 'bg-amber-500/10'} flex items-center justify-center mb-4`}>
+                                <FaSyncAlt className={`${isExpired ? 'text-red-500' : 'text-amber-500'} text-xl`} />
+                            </div>
+                            <h3 className="text-base font-bold text-slate-800 dark:text-white mb-1">
+                                Renew Certificate
+                            </h3>
+                            <p className="text-sm text-slate-500 dark:text-slate-400">
+                                This will delete the existing certificate and create a new order for:
+                            </p>
+                            <p className="text-xs font-mono text-slate-700 dark:text-slate-300 mt-2 bg-slate-50 dark:bg-slate-800 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 break-all max-w-xs">
+                                {domains}
+                            </p>
+                            <p className="text-2xs text-slate-400 mt-2">
+                                You will need to verify the new certificate after renewal.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-3 px-5 pb-4 border-t border-slate-100 pt-4 dark:border-slate-700">
+                        <Button onClick={onClose} variant="ghost" size="sm" className="rounded-2xl px-4">Cancel</Button>
+                        <Button isLoading={renewing} tone={isExpired ? 'red' : 'orange'} onClick={handleRenew} size="sm" leftIcon={<FaSyncAlt />} className="rounded-2xl px-4 hover:-translate-y-px hover:shadow-lg !transition-all">
+                            Renew Certificate
+                        </Button>
+                    </div>
+                </Modal>
+            </>
+        );
+    }
+
+    function NewCertificate({ onUpdate }) {
+        const { isOpen, onOpen, onClose } = useDisclosure();
+        const [domainNames, setDomainNames] = useState<string>("");
+        const [saving, setSaving] = useState<boolean>(false);
+
+        const onCreate = async () => {
+            setSaving(true);
+            await axios.post(auth.data.host + "/certificates?scaleguard=true", {
+                domainNames: domainNames.split(",")
+            }, {
+                headers: { Authorization: auth.data.token }
+            });
+            await onUpdate();
+            setSaving(false);
+            onClose();
+        }
+
+        return (
+            <>
+                <Button onClick={onOpen} leftIcon={<FaPlusCircle />} tone="teal" size="xs" className="rounded-full">
+                    New Certificate
+                </Button>
+
+                <Modal isOpen={isOpen} onClose={onClose}>
+                    {/* Header */}
+                    <div className="relative overflow-hidden">
+                        <div className="absolute inset-0 bg-gradient-to-br from-emerald-600 to-teal-700"></div>
+                        <div className="absolute inset-0 opacity-[0.05]" style={{
+                            backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
+                            backgroundSize: '20px 20px'
+                        }}></div>
+                        <div className="relative px-5 py-2">
+                            <div className="flex items-center gap-4">
+                                <div className="p-2 bg-white/15 rounded-xl">
+                                    <FaCertificate className="text-white text-sm" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-white">Request Certificate</h3>
+                                    <p className="text-xs text-white/60">Issue a new SSL/TLS certificate</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <ModalCloseButton onClick={onClose} className="text-white" />
+
+                    <div className="py-4 px-5">
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                                Domain Names <span className="text-red-400 text-xs">*</span>
+                            </label>
+                            <input
+                                value={domainNames}
+                                onChange={(e) => setDomainNames(e.target.value)}
+                                className="w-full px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white text-sm focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500 transition-all outline-none"
+                                placeholder="example.com, api.example.com"
+                            />
+                            <p className="text-2xs text-slate-400 pl-1">Comma-separated domain names for the certificate</p>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-3 px-5 pb-4 border-t border-slate-100 pt-4 dark:border-slate-700">
+                        <Button onClick={onClose} variant="ghost" size="sm" className="rounded-2xl px-4">Cancel</Button>
+                        <Button isLoading={saving} tone="teal" onClick={onCreate} size="sm" leftIcon={<FaPlusCircle />} className="rounded-2xl px-4 hover:-translate-y-px hover:shadow-lg !transition-all">
+                            Request Certificate
+                        </Button>
+                    </div>
+                </Modal>
+            </>
+        )
+    }
+
+    function DnsChallenge({ info }) {
+        const { isOpen, onOpen, onClose } = useDisclosure();
+        return (
+            <>
+                <Button onClick={onOpen} leftIcon={<FaInfoCircle />} size="xs" variant="outline" tone="blue" className="rounded-full">Challenge Info</Button>
+
+                <Modal isOpen={isOpen} onClose={onClose} size="lg">
+                    {/* Header */}
+                    <div className="relative overflow-hidden">
+                        <div className="absolute inset-0 bg-gradient-to-br from-blue-600 to-indigo-700"></div>
+                        <div className="absolute inset-0 opacity-[0.05]" style={{
+                            backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
+                            backgroundSize: '20px 20px'
+                        }}></div>
+                        <div className="relative px-5 py-2">
+                            <div className="flex items-center gap-4">
+                                <div className="p-2 bg-white/15 rounded-xl">
+                                    <FaShieldAlt className="text-white text-sm" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-white">Auth Challenge Info</h3>
+                                    <p className="text-xs text-white/60">Verification details for domain ownership</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <ModalCloseButton onClick={onClose} className="text-white" />
+
+                    <div className="py-4 px-5">
+                        <div className="space-y-4">
+                            {/* HTTP Challenge */}
+                            <div className="space-y-2">
+                                <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                                    <Badge tone="blue" className="px-2 rounded-full">HTTP</Badge>
+                                    Challenge Info
+                                </h4>
+                                <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200 dark:border-slate-700/40">
+                                    <code className='text-slate-500 dark:text-slate-400 text-xs break-words'>{info.httpChallenge.message}</code>
+                                </div>
+                            </div>
+
+                            {/* DNS Challenge */}
+                            {info.dnsChallenge && (
+                                <div className="space-y-2">
+                                    <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                                        <Badge tone="purple" className="px-2 rounded-full">DNS</Badge>
+                                        Challenge Info
+                                    </h4>
+                                    <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200 dark:border-slate-700/40">
+                                        <code className='text-slate-500 dark:text-slate-400 text-xs break-words'>{info.dnsChallenge.message}</code>
+                                    </div>
+                                    <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700/40 mt-2">
+                                        <table className="min-w-full text-left text-sm">
+                                            <thead>
+                                                <tr className="bg-slate-50 dark:bg-slate-800/80 text-xs uppercase tracking-wider text-slate-500">
+                                                    <th className="px-4 py-2 font-medium">Type</th>
+                                                    <th className="px-4 py-2 font-medium">Name</th>
+                                                    <th className="px-4 py-2 font-medium">Content</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr className="border-t border-slate-100 dark:border-slate-700/40">
+                                                    <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400">{info.dnsChallenge.dnsRecordType}</td>
+                                                    <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400 break-all">{info.dnsChallenge.domainRecordName}</td>
+                                                    <td className="px-4 py-2 text-xs font-mono text-slate-600 dark:text-slate-400 break-all">{info.dnsChallenge.dnsRecordValue}</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-3 px-5 pb-4 border-t border-slate-100 pt-4 dark:border-slate-700">
+                        <Button onClick={onClose} tone="gray" variant="ghost" size="sm" className="rounded-2xl px-4">Close</Button>
+                    </div>
+                </Modal>
+            </>
+        )
+    }
+
+    function HttpChallenge({ id }) {
+        const { isOpen, onOpen, onClose } = useDisclosure();
+        const [certificate, setCertificate] = useState<any>({});
+        const [loading, setLoading] = useState<boolean>(false);
+        const toast = useToast();
+        const filePrivateKey = new Blob([certificate.privateKey], { type: 'text/plain' });
+        const fileCertificate = new Blob([certificate.certificate], { type: 'text/plain' });
+
+        const alertit = (keyType) => {
+            toast({ title: keyType + ' Copied.', description: "Copied " + keyType + " to clipboard", status: 'success', position: "top", duration: 3000, isClosable: true });
+        }
+
+        const load = async () => {
+            try {
+                const r = await axios.get(auth.data.host + "/certificates/" + id + "/download?scaleguard=true", {
+                    headers: { Authorization: auth.data.token }
+                });
+                setCertificate(r.data);
+            } catch (e) { }
+        }
+
+        const openView = async () => { await load(); onOpen(); }
+        useEffect(() => { }, [id]);
+
+        return (
+            <>
+                <Button size="xs" variant="outline" tone="teal" isLoading={loading} onClick={openView} leftIcon={<FaFileDownload />} className="rounded-full">Download</Button>
+
+                <Modal isOpen={isOpen} onClose={onClose} size="xl">
+                    {/* Header */}
+                    <div className="relative overflow-hidden">
+                        <div className="absolute inset-0 bg-gradient-to-br from-amber-600 to-orange-700"></div>
+                        <div className="absolute inset-0 opacity-[0.05]" style={{
+                            backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
+                            backgroundSize: '20px 20px'
+                        }}></div>
+                        <div className="relative px-5 py-2">
+                            <div className="flex items-center gap-4">
+                                <div className="p-2 bg-white/15 rounded-xl">
+                                    <FaKey className="text-white text-sm" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-white">Download Certificate</h3>
+                                    <p className="text-xs text-white/60">Private key and certificate files</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <ModalCloseButton onClick={onClose} className="text-white" />
+
+                    <div className="py-4 px-5">
+                        <div className="space-y-4">
+                            {/* Private Key */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                                        <FaKey className="text-amber-500 text-xs" /> Private Key
+                                    </h4>
+                                    <div className='flex gap-2'>
+                                        <Tooltip label="Download">
+                                            <a download="private.key" target="_blank" rel="noreferrer" href={URL.createObjectURL(filePrivateKey)}>
+                                                <IconButton variant="ghost" size="xs" tone="teal" aria-label='Download' icon={<FaFileDownload />} className="rounded-full" />
+                                            </a>
+                                        </Tooltip>
+                                        <CopyToClipboard text={certificate.privateKey} onCopy={() => alertit("Private Key")}>
+                                            <Tooltip label="Copy">
+                                                <IconButton aria-label='Copy' icon={<FaClipboard />} tone="teal" size="xs" variant="ghost" className="rounded-full" />
+                                            </Tooltip>
+                                        </CopyToClipboard>
+                                    </div>
+                                </div>
+                                <textarea value={certificate.privateKey} className='w-full dark:bg-slate-800 bg-slate-50 rounded-xl p-4 text-xs text-slate-600 dark:text-slate-400 font-mono h-[200px] border border-slate-200 dark:border-slate-700 resize-none outline-none' readOnly />
+                            </div>
+
+                            {/* Certificate */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                                        <FaCertificate className="text-emerald-500 text-xs" /> Certificate
+                                    </h4>
+                                    <div className='flex gap-2'>
+                                        <Tooltip label="Download">
+                                            <a download="server.crt" target="_blank" rel="noreferrer" href={URL.createObjectURL(fileCertificate)}>
+                                                <IconButton variant="ghost" size="xs" tone="teal" aria-label='Download' icon={<FaFileDownload />} className="rounded-full" />
+                                            </a>
+                                        </Tooltip>
+                                        <CopyToClipboard text={certificate.certificate} onCopy={() => alertit("Certificate")}>
+                                            <Tooltip label="Copy">
+                                                <IconButton aria-label='Copy' icon={<FaClipboard />} tone="teal" size="xs" variant="ghost" className="rounded-full" />
+                                            </Tooltip>
+                                        </CopyToClipboard>
+                                    </div>
+                                </div>
+                                <textarea value={certificate.certificate} className='w-full dark:bg-slate-800 bg-slate-50 rounded-xl p-4 text-xs text-slate-600 dark:text-slate-400 font-mono h-[200px] border border-slate-200 dark:border-slate-700 resize-none outline-none' readOnly />
+                            </div>
+                        </div>
+                    </div>
+                </Modal>
+            </>
+        )
+    }
+
     return (
-      <>
-        <Button size={"xs"} variant={"outline"} colorScheme='gray.400' isLoading={loading} onClick={openView} leftIcon={<FaInfoCircle></FaInfoCircle>}>Download</Button>
+        <div className="flex flex-col">
+            <div className='mb-2 flex items-center justify-between gap-2'>
+                <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">Certificates <span className="ml-1 text-xs font-medium text-slate-400">{systems.length}</span></h1>
+                <NewCertificate onUpdate={load} />
+            </div>
+            <div className="overflow-x-auto">
+                <div className="inline-block min-w-full">
+                    <div className="overflow-hidden rounded-xl border border-slate-200/40 dark:border-slate-700/40">
+                        <table className="min-w-full text-left text-sm">
+                            <thead>
+                                <tr className="bg-slate-50/80 dark:bg-slate-800/80 text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <th className="whitespace-nowrap px-3 py-1 font-medium">#ID</th>
+                                    <th className="whitespace-nowrap px-3 py-1 font-medium">Status</th>
+                                    <th className="whitespace-nowrap px-3 py-1 font-medium">Expiry</th>
+                                    <th className="whitespace-nowrap px-3 py-1 font-medium">Domains</th>
+                                    <th className="whitespace-nowrap px-3 py-1 font-medium">Auth</th>
+                                    <th className="whitespace-nowrap px-3 py-1 font-medium">Download</th>
+                                    <th className="whitespace-nowrap px-3 py-1 font-medium">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-700/40">
+                                {systems && systems.map((system: any) => {
+                                    const now = Date.now();
+                                    const expiryMs = system.expiryTime;
+                                    const isValid = system.json.status === "valid";
+                                    const isFailed = system.json.status === "invalid";
+                                    const isExpired = isValid && expiryMs && expiryMs < now;
+                                    const isExpiringSoon = isValid && expiryMs && !isExpired && (expiryMs - now) < 30 * 24 * 60 * 60 * 1000;
+                                    const daysLeft = expiryMs ? Math.ceil((expiryMs - now) / (24 * 60 * 60 * 1000)) : null;
+                                    const canRenew = isExpired || isExpiringSoon || isFailed;
 
-        <Modal isOpen={isOpen} onClose={onClose} size={"xl"}>
-          <ModalOverlay />
-          <ModalContent className='dark:bg-slate-900 dark:text-white shadow-3xl'>
-            <ModalHeader>Download</ModalHeader>
-            <ModalCloseButton />
-            <ModalBody>
-
-              <Heading className='flex gap-2 justify-between'>Private Key
-
-                <div className='flex gap-2'>
-
-                  <a className='text-sm' download="private.key" target="_blank" rel="noreferrer" href={URL.createObjectURL(filePrivateKey)} style={{
-                    textDecoration: "inherit",
-                    color: "inherit",
-                  }}><IconButton variant={"outline"} size={"sm"} colorScheme='green' aria-label='' icon={<FaFileDownload></FaFileDownload>} ></IconButton></a>
-                  <CopyToClipboard text={certificate.privateKey} onCopy={() => alertit("Private Key")}>
-
-
-                    <IconButton aria-label='' icon={<FaClipboard></FaClipboard>} colorScheme='green' size={"sm"} variant={"outline"}></IconButton>
-
-                  </CopyToClipboard></div></Heading>
-
-              <textarea value={certificate.privateKey} className='w-full text-black dark:text-white dark:bg-slate-700 h-[300px] text-xs' disabled>
-
-              </textarea>
-              <Heading className='flex gap-2 justify-between'>Certificate
-                <div className='flex gap-2'>
-
-                  <a className='text-sm' download="server.crt" target="_blank" rel="noreferrer" href={URL.createObjectURL(fileCertificate)} style={{
-                    textDecoration: "inherit",
-                    color: "inherit",
-                  }}><IconButton variant={"outline"} size={"sm"} colorScheme='green' aria-label='' icon={<FaFileDownload></FaFileDownload>} ></IconButton></a>
-
-
-                  <CopyToClipboard text={certificate.certificate} onCopy={() => alertit("Certificate")}>
-
-                    <IconButton aria-label='' icon={<FaClipboard></FaClipboard>} colorScheme='green' size={"sm"} variant={"outline"}></IconButton>
-
-                  </CopyToClipboard>
+                                    return (
+                                    <tr key={system.id} className="text-slate-700 dark:text-slate-300 hover:bg-slate-50/50 dark:hover:bg-slate-700/20 transition-colors">
+                                        <td className="whitespace-nowrap px-3 py-1 font-mono text-xs text-slate-400" title={system.id}>{String(system.id).slice(0, 8)}</td>
+                                        <td className="whitespace-nowrap px-3 py-1">
+                                            <div className='flex items-center gap-2'>
+                                                {isFailed ? (
+                                                    <><span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span><Badge tone="red" className="px-2 rounded-full">failed</Badge></>
+                                                ) : isExpired ? (
+                                                    <><span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span><Badge tone="red" className="px-2 rounded-full">expired</Badge></>
+                                                ) : isExpiringSoon ? (
+                                                    <><span className="w-2 h-2 rounded-full bg-amber-400"></span><Badge tone="orange" className="px-2 rounded-full">expiring soon</Badge></>
+                                                ) : isValid ? (
+                                                    <><span className="w-2 h-2 rounded-full bg-emerald-400"></span><Badge tone="green" className="px-2 rounded-full">{system.json.status}</Badge></>
+                                                ) : (
+                                                    <><span className="w-2 h-2 rounded-full bg-amber-400"></span><Badge tone="yellow" className="px-2 rounded-full">{system.json.status}</Badge></>
+                                                )}
+                                            </div>
+                                        </td>
+                                        <td className="whitespace-nowrap px-3 py-1 text-xs">
+                                            {isValid ? (
+                                                <div className="flex items-baseline gap-2">
+                                                    <span className={isExpired ? "text-red-500 font-medium" : isExpiringSoon ? "text-amber-500 font-medium" : "text-slate-600 dark:text-slate-400"}>
+                                                        {new Date(expiryMs).toLocaleDateString()}
+                                                    </span>
+                                                    {daysLeft !== null && (
+                                                        <span className={`text-2xs ${isExpired ? "text-red-400" : isExpiringSoon ? "text-amber-400" : "text-slate-400"}`}>
+                                                            {isExpired ? `Expired ${Math.abs(daysLeft)} days ago` : `${daysLeft} days left`}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span className="text-slate-400">{system.json.expires ? new Date(system.json.expires).toLocaleDateString() : "N/A"}</span>
+                                            )}
+                                        </td>
+                                        <td className="min-w-[220px] px-3 py-1 text-xs font-mono [overflow-wrap:anywhere]">{system.json.identifiers.map(s => s.value).join(", ")}</td>
+                                        <td className="whitespace-nowrap px-3 py-1">
+                                            {isValid ?
+                                                <Button isDisabled tone="green" leftIcon={<FaCheckCircle />} size="xs" variant="outline" className="rounded-full">Valid</Button>
+                                                : <DnsChallenge info={system} />}
+                                        </td>
+                                        <td className="whitespace-nowrap px-3 py-1"><HttpChallenge id={system.id} /></td>
+                                        <td className="whitespace-nowrap px-3 py-1">
+                                            <div className="flex gap-2 items-center">
+                                                {canRenew && (() => {
+                                                    const domains = system.json.identifiers.map(s => s.value).join(", ");
+                                                    return (
+                                                        <RenewConfirm
+                                                            id={system.id}
+                                                            domains={domains}
+                                                            isExpired={isExpired || isFailed}
+                                                            onRenew={renewCert}
+                                                            loading={loading}
+                                                        />
+                                                    );
+                                                })()}
+                                                {system.json.status !== "valid" && !isFailed && <VerificationMethodModal id={system.id} onContinue={verify} />}
+                                                <DeleteSystem id={system.id} source={"Certificate"} onAction={() => deleteItem(system.id) as any} buttonType='big' />
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                        {(!systems || systems.length === 0) && (
+                            <div className="text-center py-12">
+                                <FaCertificate className="mx-auto text-xl text-slate-300 dark:text-slate-600 mb-4" />
+                                <p className="text-sm text-slate-400">No certificates configured</p>
+                            </div>
+                        )}
+                    </div>
                 </div>
-
-              </Heading>
-              <textarea value={certificate.certificate} className='w-full dark:bg-slate-700 h-[300px] text-xs' disabled>
-
-              </textarea>
-
-            </ModalBody>
-
-            {/* <ModalFooter>
-              <Button colorScheme='blue' mr={3} onClick={onClose}>
-                Close
-              </Button>
-            </ModalFooter> */}
-          </ModalContent>
-        </Modal>
-      </>
-    )
-  }
-  return (
-    <div className="flex flex-col dark:bg-slate-900 ">
-      <div className='flex gap-2 justify-end px-[20px]'>
-
-        <NewCertificate onUpdate={load}></NewCertificate>
-
-
-      </div>
-      <div className="overflow-x-auto sm:-mx-6 lg:-mx-8">
-        <div className="inline-block min-w-full py-2 sm:px-6 lg:px-8">
-          <div className="overflow-hidden">
-            <table className="min-w-full text-left text-sm font-light dark:text-white">
-              <thead className="border-b font-medium dark:border-neutral-500">
-                <tr>
-                  <th scope="col" className="px-6 py-4 ">#id</th>
-                  <th scope="col" className="px-6 py-4">Status</th>
-                  <th scope="col" className="px-6 py-4">Expiry Time</th>
-                  <th scope="col" className="px-6 py-4">Domains</th>
-                  <th scope="col" className="px-6 py-4">Auth Keys</th>
-                  <th scope="col" className="px-6 py-4">Download Certs</th>
-                  <th scope="col" className="px-6 py-4">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-
-                {
-                  systems && systems.map((system: any) => {
-                    return <tr
-                      className="border-b transition duration-300 ease-in-out hover:bg-neutral-100 dark:border-neutral-500 dark:hover:bg-neutral-600">
-                      <td className="px-6 py-4 font-medium">{system.id}</td>
-                      <td className=" px-6 py-4  "><div className='flex gap-2 uppercase justify-center'>{system.json.status} {system.json.status == "valid" ? <FaArrowCircleUp color='green'></FaArrowCircleUp> : <FaArrowCircleDown color='red'></FaArrowCircleDown>}</div></td>
-                      <td className=" px-6 py-4">{system.json.status == "valid" ? new Date(system.expiryTime).toLocaleString() : system.json.expires}</td>
-                      <td className="px-6 py-4">{system.json.identifiers.map(s => s.value).join(",")}</td>
-                      <td className=" px-6 py-4">{system.json.status == "valid" ?       
-                        <Button isDisabled colorScheme='green' leftIcon={<FaCheckCircle></FaCheckCircle>}  size={"xs"} variant={"outline"}>Validated</Button>
-  : <DnsChallenge info={system}></DnsChallenge>}</td>
-                      <td className=" px-6 py-4"><HttpChallenge id={system.id}></HttpChallenge></td>
-                      <td><div className=" px-6 py-4 flex gap-2 justify-start items-center">
-                        {system.json.status != "valid" && <VerificationMethodModal id={system.id} onContinue={verify}></VerificationMethodModal>}
-                        {/* <Button isLoading={loading} onClick={() => verify(system.id)} colorScheme='green' leftIcon={<FaCheck></FaCheck>} variant={"outline"} size={"xs"}>Verify</Button> } */}
-
-                        <DeleteSystem id={system.id} source={"Certificate"} onAction={() => deleteItem(system.id) as any} buttonType='big'></DeleteSystem>
-                        {/* <Button isLoading={loading} onClick={() => deleteItem(system.id)} colorScheme='red' leftIcon={<FaTrash></FaTrash>} variant={"outline"} size={"xs"}>Delete</Button> */}
-                      </div> </td>
-                    </tr>
-                  })
-                }
-
-
-              </tbody>
-            </table>
-          </div>
+            </div>
         </div>
-      </div>
-    </div>
-  );
+    );
 }

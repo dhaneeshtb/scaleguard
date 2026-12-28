@@ -1,0 +1,1514 @@
+openapi: 3.0.3
+info:
+  title: ScaleGuard Admin API
+  version: "1.0"
+  description: |
+    Admin API of the ScaleGuard load balancer. See docs/API.md for the narrative guide.
+
+    Append `?scaleguard=true` to every call. It makes sure the request reaches the admin API even when the
+    Host header matches a proxied route. Get a token from `POST /signin` and send it as
+    `Authorization: <token>` (a `Bearer ` prefix is also accepted).
+servers:
+  - url: http://localhost:8081
+    description: Local
+security:
+  - token: []
+components:
+  securitySchemes:
+    token:
+      type: apiKey
+      in: header
+      name: Authorization
+    oauthClient:
+      type: http
+      scheme: basic
+      description: 'OAuth client authentication: client_id and client_secret (client_secret_basic). client_secret_post (form fields) also works.'
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from /oauth2/token, sent to routes that have an app attached
+  parameters:
+    scaleguard:
+      name: scaleguard
+      in: query
+      required: false
+      schema: { type: boolean, default: true }
+      description: Force the request to the admin API.
+    id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+    configType:
+      name: type
+      in: path
+      required: true
+      schema: { type: string, enum: [sourcesystems, targetsystems, hostgroups] }
+  responses:
+    Forbidden:
+      description: Missing or invalid token
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    BadRequest:
+      description: Invalid input
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooMany:
+      description: Admin rate limit exceeded (see Retry-After)
+  schemas:
+    AssistantSettings:
+      type: object
+      properties:
+        configured: { type: boolean }
+        provider: { type: string }
+        model: { type: string }
+        dailyTokenLimit: { type: integer, format: int64 }
+        usedToday: { type: integer, format: int64 }
+        providers: { type: object, additionalProperties: { type: object, properties: { label: { type: string }, defaultModel: { type: string }, keyHint: { type: string, nullable: true } } } }
+    AssistantConversation:
+      type: object
+      properties:
+        id: { type: string }
+        running: { type: boolean }
+        provider: { type: string }
+        model: { type: string }
+        items: { type: array, items: { type: object, properties: { type: { type: string, enum: [user, assistant, step, error, change] }, text: { type: string }, change: { type: object } } } }
+    CloudFunction:
+      type: object
+      required: [name, code]
+      properties:
+        id: { type: string, readOnly: true }
+        name: { type: string }
+        description: { type: string }
+        code: { type: string, description: Groovy source; see docs/CLOUD_FUNCTIONS.md }
+        enabled: { type: boolean, default: true }
+        methods: { type: array, items: { type: string }, description: 'Allowed HTTP methods; empty = any. Others get 405.' }
+        timeoutMs: { type: integer, default: 5000 }
+        maxRequestBytes: { type: integer, default: 1048576 }
+        maxResponseBytes: { type: integer, default: 1048576 }
+        maxConcurrent: { type: integer, default: 10 }
+        maxMemoryMb: { type: integer, default: 512, description: Allocation budget per run }
+        networkEnabled: { type: boolean, default: false }
+        allowedHosts: { type: array, items: { type: string }, description: '[http://|https://]host[:port], host may start with *.' }
+        allowPrivateNetworks: { type: boolean, default: false }
+        maxHttpCalls: { type: integer, default: 5 }
+        maxHttpBytes: { type: integer, default: 1048576 }
+        secrets: { type: array, items: { type: string }, description: Gateway secret names ctx.secret() may return }
+        config: { type: object, additionalProperties: { type: string } }
+    Error:
+      type: object
+      properties: { message: { type: string } }
+    SourceSystem:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        host: { type: string, example: api.example.com }
+        port: { type: string, example: "443" }
+        scheme: { type: string, enum: [http, https] }
+        basePath: { type: string, example: / }
+        target: { type: string, description: groupId of the target system }
+        autoProcure: { type: boolean }
+        certificateId: { type: string }
+        async: { type: boolean }
+        asyncEngine: { type: string }
+        secappid: { type: string, description: 'Require an OAuth 2.0 access token issued for this app (401 without one)' }
+        oauthScopes: { type: string, description: 'Space-separated scopes the token must carry on this route (403 insufficient_scope otherwise)' }
+        jwtKeylookup: { type: string }
+        headerLookup: { type: string }
+        keyLookupMap: { type: object, additionalProperties: { type: array, items: { type: string } } }
+        tunnel: { type: boolean }
+        rateLimit: { type: integer, description: "Requests/min per client. -1 or absent = default, 0 = unlimited" }
+        http2: { type: boolean, default: true, description: "HTTP/2 (ALPN h2 / h2c) for this route" }
+        http3: { type: boolean, default: true, description: "HTTP/3 over QUIC (HTTPS routes), advertised with Alt-Svc" }
+        ipAllow: { type: string, description: "Only these IPs/CIDRs may use the route (comma-separated)" }
+        ipDeny: { type: string, description: "IPs/CIDRs refused on this route (comma-separated)" }
+        grpc: { type: boolean, default: true, description: "Proxy gRPC calls end to end over HTTP/2; off = UNIMPLEMENTED" }
+        loginGuard: { $ref: "#/components/schemas/LoginGuard" }
+    LoginGuard:
+      type: object
+      description: "Login protection for apps with their own sign-in (docs/LOGIN_PROTECTION.md). Off unless enabled."
+      properties:
+        enabled: { type: boolean, default: false }
+        paths: { type: string, description: "Login paths, comma-separated; /login covers /login/...; * matches anything" }
+        failStatuses: { type: string, default: "401,403", description: "Backend statuses that mean a failed sign-in" }
+        windowMinutes: { type: integer, default: 10, minimum: 1, maximum: 1440 }
+        maxFailures: { type: integer, default: 5, description: "Failures before the IP's sign-ins get 429; 0 = off" }
+        banAfter: { type: integer, default: 20, description: "Failures before the IP is blocked on every route; 0 = off" }
+        banMinutes: { type: integer, default: 60, minimum: 1, maximum: 43200 }
+        wafBanAfter: { type: integer, default: 0, description: "Firewall blocks on the route before the IP is blocked; 0 = off" }
+        challenge: { type: boolean, default: false, description: "Browser bot check on the login paths" }
+        countries: { type: string, description: "Two-letter country codes, comma-separated; blank = any" }
+        countryMode: { type: string, enum: [allow, deny], default: allow }
+        alertWebhook: { type: string, description: "http(s) URL for JSON alerts; blank = none" }
+    TargetSystem:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        groupId: { type: string }
+        hostGroupId: { type: string }
+        scheme: { type: string, enum: [http, https, tcp] }
+        basePath: { type: string }
+        lbStrategy: { type: string, enum: [ROUND_ROBIN, LEAST_CONNECTIONS, WEIGHTED, ACTIVE_STANDBY] }
+        enableCache: { type: boolean }
+        cachedResources: { type: array, items: { type: object, properties: { ttl: { type: integer } } } }
+        includeHeaders: { type: object, additionalProperties: { type: string } }
+        excludeHeaders: { type: object, additionalProperties: { type: string } }
+        connectTimeoutMs: { type: integer, description: "-1 = default (5000)" }
+        readTimeoutSeconds: { type: integer, description: "Silence before 504; -1 = default (60)" }
+        retries: { type: integer, description: "Connect retries on another backend; -1 = default (1), 0 = off" }
+        tlsVerify: { type: boolean, default: false, description: Verify the backend certificate (https targets) }
+        tlsServerName: { type: string, description: "SNI / verified name; empty = backend host" }
+        circuitBreaker: { type: boolean, default: false, description: Open the circuit when the upstream keeps failing }
+        cbErrorPercent: { type: integer, description: "Failure share that opens the circuit; -1 = default (50)" }
+        cbMinRequests: { type: integer, description: "Requests needed in the window before judging; -1 = default (20)" }
+        cbWindowSeconds: { type: integer, description: "Rolling window; -1 = default (10), at most 120" }
+        cbOpenSeconds: { type: integer, description: "How long the circuit stays open before a trial; -1 = default (30)" }
+        serveLastGood: { type: boolean, default: false, description: "Serve the last 2xx answer for the same cache key while the circuit is open or the upstream fails" }
+        lastGoodTtlSeconds: { type: integer, description: "-1 = default (86400)" }
+        mirrors:
+          type: array
+          description: Request mirrors (see API.md, Request mirroring)
+          items:
+            type: object
+            required: [name, url]
+            properties:
+              name: { type: string }
+              url: { type: string, example: "http://new-system:8080" }
+              methods: { type: string, example: "POST,PUT,DELETE" }
+              pattern: { type: string, description: Regex on the path }
+              percent: { type: integer, default: 100 }
+              target: { type: string, description: "An existing target id instead of url: copies go to its best healthy host" }
+              onPrimary: { type: string, enum: [success, accepted, any], default: accepted, description: "Mirror when the primary answered 2xx (success), below 400 (accepted) or anything (any)" }
+              onlyIfPrimaryOk: { type: boolean, deprecated: true, description: "false = onPrimary any" }
+              durable: { type: boolean, default: false }
+              transport: { type: string, enum: [embedded, kafka], default: embedded, description: Durable copies go through the DuckDB queue or Kafka }
+              kafkaEngine: { type: string, description: "kafka: Async Engine id or name" }
+              topic: { type: string }
+              ledger: { type: boolean, description: Hash-chained ledger of every mirrored write }
+              mode: { type: string, enum: [async, sync, strict], default: async, description: "async: don't wait; sync: wait, ignore backup failure; strict: wait, 502 when the backup fails" }
+              maxAttempts: { type: integer, description: "0 = keep trying" }
+              timeoutSeconds: { type: integer, default: 10 }
+              disabled: { type: boolean }
+    HostGroup:
+      type: object
+      properties:
+        id: { type: string }
+        groupId: { type: string }
+        scheme: { type: string, enum: [http, https] }
+        host: { type: string }
+        port: { type: string }
+        health: { type: string, description: Health-check URL (2xx = healthy) }
+        weight: { type: integer, default: 1 }
+        type: { type: string, enum: [Active, Standby] }
+        priority: { type: integer }
+        active: { type: boolean, default: true, description: "false = takes no traffic (nginx down)" }
+        maxConns: { type: integer, description: "Max open connections; 0/-1 = unlimited" }
+        maxFails: { type: integer, description: "Failures in a row before ejection; -1 = global setting" }
+        failTimeoutSeconds: { type: integer, description: "First ejection length; -1 = global setting" }
+    QuickMapping:
+      type: object
+      required: [sourceURL, targets]
+      properties:
+        sourceURL: { type: string, example: https://app.example.com }
+        targets: { type: array, items: { type: string }, example: ["http://10.0.0.5:3000"] }
+        name: { type: string }
+        tunnel: { type: boolean }
+    HealthSettings:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        consecutiveFailures: { type: integer, minimum: 1, maximum: 1000, default: 5 }
+        baseEjectionSeconds: { type: integer, minimum: 1, maximum: 3600, default: 10 }
+        maxEjectionSeconds: { type: integer, maximum: 86400, default: 300 }
+        failureStatuses: { type: string, example: "502,503,504" }
+        activeIntervalSeconds: { type: integer, readOnly: true }
+    BackendState:
+      type: object
+      properties:
+        id: { type: string }
+        groupId: { type: string }
+        address: { type: string }
+        healthUrl: { type: string, nullable: true }
+        targets: { type: array, items: { type: string } }
+        state: { type: string, enum: [healthy, probing, ejected, down] }
+        activeCheck: { type: string, enum: [none, passing, failing] }
+        ejectedForSeconds: { type: integer }
+        ejections: { type: integer }
+        totalEjections: { type: integer }
+        consecutiveFailures: { type: integer }
+        requests: { type: integer }
+        failures: { type: integer }
+        lastFailure: { type: string, nullable: true }
+        lastFailureAt: { type: integer, format: int64, nullable: true }
+        activeConnections: { type: integer }
+    BackendsView:
+      type: object
+      properties:
+        settings: { $ref: '#/components/schemas/HealthSettings' }
+        summary: { type: object, properties: { hosts: { type: integer }, ejected: { type: integer }, down: { type: integer } } }
+        hosts: { type: array, items: { $ref: '#/components/schemas/BackendState' } }
+    RateLimitSettings:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        perMinute: { type: integer, minimum: 1, maximum: 10000000 }
+        burstSeconds: { type: integer, minimum: 1, maximum: 3600 }
+        trustedProxies: { type: string, example: "127.0.0.0/8,::1/128" }
+        clusterMode: { type: string, enum: [shared, strict, divided, local], description: "How limits apply across cluster nodes (default shared)" }
+    RateLimitView:
+      type: object
+      properties:
+        settings: { $ref: '#/components/schemas/RateLimitSettings' }
+        stats:
+          type: object
+          properties:
+            allowed: { type: integer }
+            rejected: { type: integer }
+            trackedClients: { type: integer }
+            limitedClients:
+              type: array
+              items:
+                type: object
+                properties:
+                  client: { type: string }
+                  route: { type: string }
+                  rejected: { type: integer }
+                  limitPerMinute: { type: integer }
+                  lastRejectedSecondsAgo: { type: integer }
+        routes:
+          type: array
+          items: { type: object, properties: { id: { type: string }, name: { type: string }, host: { type: string }, rateLimit: { type: integer, nullable: true } } }
+    WafPolicy:
+      type: object
+      properties:
+        enabled: { type: boolean, default: false }
+        mode: { type: string, enum: [block, anomaly, detect] }
+        anomalyThreshold: { type: integer, minimum: 1, default: 5, description: "anomaly mode: block when the summed severity reaches this" }
+        paranoiaLevel: { type: integer, minimum: 1, maximum: 4, default: 1 }
+        ruleSets: { type: array, items: { type: string }, description: Imported rule sets enabled on this route }
+        inspectBody: { type: boolean, default: true }
+        maxBodyBytes: { type: integer, default: 65536 }
+        rules:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              enabled: { type: boolean }
+              action: { type: string, enum: [block, log], nullable: true }
+    WafRule:
+      type: object
+      required: [name, pattern, targets]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        pattern: { type: string, description: Java regex }
+        targets: { type: array, items: { type: string, enum: [PATH, QUERY, HEADERS, USER_AGENT, BODY] } }
+        action: { type: string, enum: [BLOCK, LOG] }
+    WafTest:
+      type: object
+      properties:
+        sourceId: { type: string }
+        policy: { $ref: '#/components/schemas/WafPolicy' }
+        uri: { type: string }
+        headers: { type: object, additionalProperties: { type: string } }
+        body: { type: string, nullable: true }
+    DnsRecord:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: api.example.com }
+        type: { type: string, enum: [base, a, aaaa, txt, cname, mx, ns, srv, caa, ptr, zone, record] }
+        ip: { type: string, description: Record value }
+        ttl: { type: integer, minimum: 1, maximum: 604800 }
+paths:
+  /signin:
+    post:
+      tags: [Auth]
+      summary: Get an admin token
+      security: []
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [username, password], properties: { username: { type: string }, password: { type: string } } } } }
+      responses:
+        '200': { description: Token, content: { application/json: { schema: { type: object, properties: { token: { type: string } } } } } }
+        '401': { description: Wrong user name or password }
+  /assistant/settings:
+    get:
+      tags: [Assistant]
+      summary: AI provider, model, daily limit and usage, never the keys
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantSettings' } } } }
+        '400': { description: 'Refused; message says why' }
+    post:
+      tags: [Assistant]
+      summary: Save the provider, model, key or limit, or remove a key
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { provider: { type: string, enum: [anthropic, openai, gemini] }, model: { type: string }, apiKey: { type: string, writeOnly: true }, dailyTokenLimit: { type: integer }, removeKey: { type: string, enum: [anthropic, openai, gemini] } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantSettings' } } } }
+        '400': { description: 'Refused; message says why' }
+  /assistant/chat:
+    post:
+      tags: [Assistant]
+      summary: Send a message; it is answered in the background
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [message], properties: { message: { type: string, maxLength: 8000 }, conversationId: { type: string } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantConversation' } } } }
+        '400': { description: 'Refused; message says why' }
+  /assistant/conversations/{id}:
+    get:
+      tags: [Assistant]
+      summary: Messages, progress and proposed changes; poll while running
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantConversation' } } } }
+        '400': { description: 'Refused; message says why' }
+  /assistant/conversations/{id}/stop:
+    post:
+      tags: [Assistant]
+      summary: Stop answering
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantConversation' } } } }
+        '400': { description: 'Refused; message says why' }
+  /assistant/conversations/{id}/changes/{n}/apply:
+    post:
+      tags: [Assistant]
+      summary: Run a proposed change
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: n, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantConversation' } } } }
+        '400': { description: 'Refused; message says why' }
+        '409': { description: 'The configuration changed since, or a step failed; nothing was changed' }
+  /assistant/conversations/{id}/changes/{n}/cancel:
+    post:
+      tags: [Assistant]
+      summary: Decline a proposed change
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: n, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantConversation' } } } }
+        '400': { description: 'Refused; message says why' }
+  /assistant/changes:
+    get:
+      tags: [Assistant]
+      summary: Applied changes
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+      responses:
+        '200': { description: 'Changes, newest first', content: { application/json: { schema: { type: array, items: { type: object } } } } }
+        '400': { description: 'Refused; message says why' }
+  /assistant/changes/{id}/undo:
+    post:
+      tags: [Assistant]
+      summary: Put the old values back
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'Changes, newest first', content: { application/json: { schema: { type: array, items: { type: object } } } } }
+        '400': { description: 'Refused; message says why' }
+  /audit:
+    get:
+      tags: [Auth]
+      summary: Admin sign-in history (successful and failed), newest first
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: range, in: query, schema: { type: string, enum: [24h, 7d, 30d, 90d, all], default: 30d } }
+        - { name: outcome, in: query, schema: { type: string, enum: [success, failure] } }
+        - { name: q, in: query, description: Text matched against user, IP, browser and node, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 200, maximum: 1000 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rows:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        ts: { type: integer, format: int64 }
+                        user: { type: string, nullable: true }
+                        ok: { type: boolean }
+                        reason: { type: string, nullable: true }
+                        ip: { type: string }
+                        userAgent: { type: string, nullable: true }
+                        node: { type: string, nullable: true }
+                        city: { type: string }
+                        region: { type: string }
+                        country: { type: string }
+                        country_code: { type: string }
+                        org: { type: string }
+                  success: { type: integer }
+                  failure: { type: integer }
+                  keepDays: { type: integer }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /config:
+    get:
+      tags: [Routing]
+      summary: All source systems
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { sourcesystems: { type: array, items: { $ref: '#/components/schemas/SourceSystem' } } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /config/{type}:
+    parameters: [{ $ref: '#/components/parameters/configType' }, { $ref: '#/components/parameters/scaleguard' }]
+    get:
+      tags: [Routing]
+      summary: List records of a type
+      description: 'Response is `{"<type>": [...]}`.'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, additionalProperties: { type: array, items: { type: object } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Routing]
+      summary: Create (no id) or update (with id); updates are partial
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf: [{ $ref: '#/components/schemas/SourceSystem' }, { $ref: '#/components/schemas/TargetSystem' }, { $ref: '#/components/schemas/HostGroup' }]
+      responses:
+        '200': { description: The saved record with its id, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { description: Validation or storage error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /config/{type}/{id}:
+    parameters: [{ $ref: '#/components/parameters/configType' }, { $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+    get:
+      tags: [Routing]
+      summary: One record (same envelope as the list)
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Forbidden' } }
+    delete:
+      tags: [Routing]
+      summary: Delete a record
+      responses: { '200': { description: Deleted }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /config/renewcert/{id}:
+    post:
+      tags: [Routing]
+      summary: Re-issue a route's certificate
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: The source system }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /config/quickmapping:
+    post:
+      tags: [Routing]
+      summary: Create source, target and host groups in one call
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QuickMapping' } } } }
+      responses: { '200': { description: Created records }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /backends:
+    get:
+      tags: [Backend health]
+      summary: Health settings and per-backend state
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BackendsView' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /backends/settings:
+    post:
+      tags: [Backend health]
+      summary: Update passive health settings (partial)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/HealthSettings' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BackendsView' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /backends/{id}/reset:
+    post:
+      tags: [Backend health]
+      summary: Put an ejected backend back into rotation
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BackendsView' } } } }
+        '404': { description: No such host }
+  /backends/circuits/{targetId}/reset:
+    post:
+      tags: [Backend health]
+      summary: Close a target's circuit breaker now
+      parameters: [{ name: targetId, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BackendsView' } } } }
+        '404': { description: No circuit breaker for that target }
+  /ratelimit:
+    parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+    get:
+      tags: [Rate limiting]
+      summary: Settings, live stats and per-route overrides
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RateLimitView' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Rate limiting]
+      summary: Update settings (partial)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RateLimitSettings' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RateLimitView' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /ratelimit/access:
+    post:
+      tags: [Rate limiting]
+      summary: Block IPs/networks or exempt them from rate limits
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [list, values]
+              properties:
+                list: { type: string, enum: [blocked, exempt] }
+                values: { type: string, description: "IPs / CIDR ranges separated by commas, spaces or new lines" }
+                note: { type: string }
+                ttlSeconds: { type: integer, minimum: 0, description: "0 = permanent" }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RateLimitView' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /ratelimit/access/remove:
+    post:
+      tags: [Rate limiting]
+      summary: Remove an entry from the blocked or exempt list
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [list, value], properties: { list: { type: string, enum: [blocked, exempt] }, value: { type: string } } } } } }
+      responses: { '200': { description: OK }, '404': { description: Not on the list } }
+  /waf:
+    get:
+      tags: [Firewall]
+      summary: Rules, route policies, stats and recent events
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /waf/policy/{id}:
+    post:
+      tags: [Firewall]
+      summary: Save a route's WAF policy
+      parameters: [{ name: id, in: path, required: true, description: Source system id, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/WafPolicy' } } } }
+      responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /waf/rules:
+    post:
+      tags: [Firewall]
+      summary: Create or update a custom rule
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/WafRule' } } } }
+      responses: { '200': { description: OK }, '400': { description: Invalid regular expression } }
+  /waf/rules/{id}:
+    delete:
+      tags: [Firewall]
+      summary: Delete a custom rule
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: Deleted } }
+  /waf/test:
+    post:
+      tags: [Firewall]
+      summary: Dry-run a request against a route policy or an unsaved policy
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/WafTest' } } } }
+      responses:
+        '200': { description: Verdict, content: { application/json: { schema: { type: object, properties: { blocked: { type: boolean }, matches: { type: array, items: { type: object } } } } } } }
+  /waf/rulesets:
+    post:
+      tags: [Firewall]
+      summary: Import or replace a ModSecurity / OWASP CRS rule set
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, files]
+              properties:
+                name: { type: string, maxLength: 80 }
+                files: { type: object, additionalProperties: { type: string }, description: "File name → contents (.conf and .data files)" }
+      responses:
+        '200': { description: "Import summary: imported, byParanoia, byCategory, skipped, examples, waf" }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /waf/rulesets/{name}:
+    delete:
+      tags: [Firewall]
+      summary: Delete an imported rule set
+      parameters: [{ name: name, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: Deleted }, '404': { description: Not found } }
+  /analytics/summary:
+    get:
+      tags: [Analytics]
+      summary: Dashboard totals, time series and top lists
+      parameters:
+        - $ref: '#/components/parameters/scaleguard'
+        - { name: range, in: query, schema: { type: string, enum: [15m, 1h, 6h, 24h, 7d, 30d], default: 1h } }
+        - { name: route, in: query, schema: { type: string }, description: Source system id }
+        - { name: node, in: query, schema: { type: string }, description: Cluster node whose log to read }
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /analytics/logs:
+    get:
+      tags: [Analytics]
+      summary: Access log rows, newest first
+      parameters:
+        - $ref: '#/components/parameters/scaleguard'
+        - { name: range, in: query, schema: { type: string, default: 1h } }
+        - { name: route, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string }, description: "2xx–5xx or an exact code" }
+        - { name: outcome, in: query, schema: { type: string, enum: [proxied, rate_limited, waf_blocked, auth_denied, no_backend, no_route, error, cancelled] } }
+        - { name: ip, in: query, schema: { type: string } }
+        - { name: method, in: query, schema: { type: string } }
+        - { name: trace, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string }, description: Text in path or query string }
+        - { name: limit, in: query, schema: { type: integer, maximum: 500, default: 100 } }
+        - { name: before, in: query, schema: { type: integer }, description: "Cursor: the previous page's next value" }
+        - { name: node, in: query, schema: { type: string } }
+      responses: { '200': { description: "{rows, next}" } }
+  /analytics/export:
+    get:
+      tags: [Analytics]
+      summary: Export access log rows (up to 100,000)
+      parameters:
+        - $ref: '#/components/parameters/scaleguard'
+        - { name: format, in: query, schema: { type: string, enum: [csv, ndjson], default: csv } }
+        - { name: range, in: query, schema: { type: string } }
+        - { name: node, in: query, schema: { type: string } }
+      responses: { '200': { description: CSV or NDJSON file } }
+  /analytics/query:
+    post:
+      tags: [Analytics]
+      summary: Read-only DuckDB SQL over the access_log view
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }, { name: node, in: query, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [sql], properties: { sql: { type: string } } } } } }
+      responses:
+        '200': { description: "{columns, rows, truncated, ms}" }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /analytics/replicate:
+    get:
+      tags: [Analytics]
+      summary: "Cluster replication: one origin node's access-log rows after a sequence number (called by peer nodes; the master serves every origin)"
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: origin, in: query, description: "Node whose rows to return (default this node)", schema: { type: string } }
+        - { name: after, in: query, schema: { type: integer, format: int64, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 50000, default: 20000 } }
+      responses:
+        '200':
+          description: '{"node", "servedBy", "latestSeq", "cursors": {node: seq}, "columns": [...], "rows": [[seq, ts_ms, trace_hi, trace_lo, client_ip, ...], ...]}'
+  /analytics/settings:
+    get:
+      tags: [Analytics]
+      summary: Analytics settings and storage status
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Analytics]
+      summary: Update analytics settings
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, retentionDays: { type: integer, minimum: 1, maximum: 3650 } } } } } }
+      responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /analytics/geoip:
+    get:
+      tags: [Analytics]
+      summary: IP location settings, the services to choose from, and lookup counters (the key is never returned, only its last 4 characters)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: '{"enabled", "provider", "providers": [{"id", "label", "site", "keyRequired", "keyHint", "defaultDailyLimit"}], "apiKeySet", "apiKeyHint", "dailyLimit", "located", "queued", "lookupsToday", "lookupsSinceStart", "paused", "lastError"}' } }
+    post:
+      tags: [Analytics]
+      summary: Turn IP location on or off and choose the service (ipgeolocation, ipinfo, ipapico, ipapicom, ipstack, ip2location, maxmind-geolite, maxmind-geoip2)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, provider: { type: string }, apiKey: { type: string, description: 'omit to keep the saved key; MaxMind takes accountId:licenseKey' }, dailyLimit: { type: integer, minimum: 0, description: '0 = no limit' } } } } } }
+      responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /analytics/geo:
+    get:
+      tags: [Analytics]
+      summary: Requests per located place for the visitor map, with the hosts, APIs, client IPs and networks seen there
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: range, in: query, schema: { type: string, enum: [15m, 1h, 6h, 24h, 7d, 30d], default: 1h } }
+        - { name: route, in: query, schema: { type: string } }
+      responses: { '200': { description: '{"places": [{"lat", "lon", "city", "region", "country", "countryCode", "requests", "ips", "errors4xx", "errors5xx", "blocked", "lastSeen", "hosts": [], "apis": [], "topIps": [], "orgs": []}], "totals": {"requests", "located", "ips", "countries"}, "geoip": {...}}' } }
+  /traffic:
+    get:
+      tags: [Traffic]
+      summary: Recordings with capture counts, recent replays and recorder stats
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: '{"recorder": {"active", "queuedBytes", "dropped"}, "recordings": [], "replays": []}' } }
+  /traffic/recordings:
+    post:
+      tags: [Traffic]
+      summary: Start recording proxied requests and backend responses
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                routeId: { type: string, description: Source system id; all routes when omitted }
+                pattern: { type: string, description: Regular expression searched in the request path }
+                methods: { type: string, example: "GET,POST" }
+                maxBodyBytes: { type: integer, default: 1048576, maximum: 16777216 }
+                maxRequests: { type: integer, format: int64, default: 100000, description: 0 = no limit }
+      responses: { '200': { description: '{"id"}' }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /traffic/recordings/{id}/stop:
+    post:
+      tags: [Traffic]
+      summary: Stop a recording
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }, { name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK }, '404': { description: Not found } }
+  /traffic/recordings/{id}:
+    delete:
+      tags: [Traffic]
+      summary: Delete a recording with its captures and replays
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }, { name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK }, '404': { description: Not found } }
+  /traffic/recordings/{id}/captures:
+    get:
+      tags: [Traffic]
+      summary: Captured exchanges in recorded order
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: after, in: query, schema: { type: integer, format: int64, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 500, default: 50 } }
+        - { name: q, in: query, description: Text in the path, schema: { type: string } }
+        - { name: method, in: query, schema: { type: string, example: POST } }
+        - { name: status, in: query, description: 'A code (404) or a class (5xx)', schema: { type: string } }
+        - { name: client, in: query, description: 'Client IP prefix, part of a city, region or country name, or a country code', schema: { type: string } }
+        - { name: summary, in: query, description: 'Leave out headers and bodies; adds req_bytes, resp_bytes', schema: { type: boolean } }
+        - { name: count, in: query, description: 'Return {"total"} for the filters instead of rows', schema: { type: boolean } }
+      responses: { '200': { description: 'Rows: seq, ts_ms, trace_id, method, host, uri, req_headers, req_body, req_truncated, status, resp_headers, resp_body, resp_truncated, duration_ms, backend' } }
+  /traffic/recordings/{id}/captures/{seq}:
+    get:
+      tags: [Traffic]
+      summary: One captured exchange in full
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: seq, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses: { '200': { description: Captured exchange }, '404': { description: Not found } }
+  /traffic/recordings/{id}/captures/{seq}/send:
+    post:
+      tags: [Traffic]
+      summary: Send one captured request to another server, as recorded or edited
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: seq, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target]
+              properties:
+                target: { type: string, example: "http://new-server:8080" }
+                method: { type: string }
+                uri: { type: string, example: "/api/orders?id=7" }
+                headers: { type: array, items: { type: array, items: { type: string } }, description: '[[name, value], ...]; replaces the recorded headers' }
+                body: { type: string, description: Replaces the recorded body }
+                timeoutSeconds: { type: integer, default: 30, maximum: 600 }
+      responses: { '200': { description: 'sent, status, headers, body, bodyBytes, durationMs, matches, comparison; or error when there was no answer' } }
+  /traffic/replays:
+    post:
+      tags: [Traffic]
+      summary: Replay a recording against another server and compare the answers
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recordingId, target]
+              properties:
+                recordingId: { type: string }
+                target: { type: string, example: "http://new-server:8080" }
+                concurrency: { type: integer, default: 4, maximum: 64 }
+                ignoreFields: { type: array, items: { type: string }, description: JSON field names ignored at any depth }
+                setHeaders: { type: object, additionalProperties: { type: string } }
+                methods: { type: string, example: "GET" }
+                timeoutSeconds: { type: integer, default: 30, maximum: 600 }
+      responses: { '200': { description: '{"id", "requests"}' }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /traffic/replays/{id}:
+    get:
+      tags: [Traffic]
+      summary: Replay totals and per-request results
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: result, in: query, schema: { type: string, enum: [match, mismatch, error] } }
+        - { name: after, in: query, schema: { type: integer, format: int64, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 500, default: 100 } }
+      responses: { '200': { description: '{"state", "total", "matched", "mismatched", "errors", "results": []}' }, '404': { description: Not found } }
+  /traffic/replays/{id}/cancel:
+    post:
+      tags: [Traffic]
+      summary: Stop a running replay
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }, { name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK }, '404': { description: Not running } }
+  /traffic/mirrors:
+    get:
+      tags: [Traffic]
+      summary: Request mirrors with delivery status (waiting, lag, delivered, rejected, failed, dead, dropped, last error, recent problems)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: 'OK: {"mirrors": [], "stats": {"durableStorage", "queuedBytes"}}' } }
+  /traffic/mirrors/{key}/{action}:
+    post:
+      tags: [Traffic]
+      summary: 'pause | resume | retry (rejected and dead back in the queue) | skip (oldest waiting copy → dead) | purge (?state=pending|rejected|dead)'
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: key, in: path, required: true, description: 'targetId:name, URL-encoded', schema: { type: string } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [pause, resume, retry, skip, purge, ledger-reset] } }
+        - { name: state, in: query, schema: { type: string, enum: [pending, rejected, dead] } }
+      responses: { '200': { description: OK }, '404': { description: Unknown mirror } }
+  /traffic/mirrors/{key}/ledger:
+    get:
+      tags: [Traffic]
+      summary: 'Ledger entries and the chain check: {"verify": {"entries","intact","brokenAt","inSync","diverged","outcomes","headSeq","headHash"}, "entries": []}'
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { name: last, in: query, description: The newest N entries, schema: { type: integer, maximum: 500 } }
+        - { name: after, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 500 } }
+        - { name: verify, in: query, schema: { type: boolean, default: true } }
+      responses: { '200': { description: OK } }
+  /traffic/mirrors/{key}/queue:
+    get:
+      tags: [Traffic]
+      summary: Stored copies of a durable mirror, with headers and body
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string, enum: [pending, rejected, dead] } }
+        - { name: after, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 500 } }
+      responses: { '200': { description: OK } }
+  /functions:
+    get:
+      tags: [Cloud functions]
+      summary: List functions, gateway secret names (never values), limits and defaults
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: 'OK: {"enabled", "functions": [], "secrets": [], "limits": {}, "defaults": {}}' } }
+    post:
+      tags: [Cloud functions]
+      summary: Create a function (the code is compiled and checked against the sandbox allowlist first)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CloudFunction' } } } }
+      responses: { '200': { description: 'The saved function (replicated to every node)' }, '400': { description: 'Invalid settings or compile / sandbox error ({"message"})' } }
+  /functions/check:
+    post:
+      tags: [Cloud functions]
+      summary: Compile-check code without saving
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { code: { type: string } } } } } }
+      responses: { '200': { description: 'OK: {"ok": true|false, "error": ""}' } }
+  /functions/{id}:
+    get:
+      tags: [Cloud functions]
+      summary: A function with the routes that use it and its counters
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '404': { description: Not found } }
+    post:
+      tags: [Cloud functions]
+      summary: Update a function (hot reload; runs in flight finish on the old version)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CloudFunction' } } } }
+      responses: { '200': { description: OK }, '400': { description: 'Invalid settings or compile / sandbox error' }, '404': { description: Not found } }
+    delete:
+      tags: [Cloud functions]
+      summary: Delete a function
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '409': { description: Still used by a route } }
+  /functions/{id}/test:
+    post:
+      tags: [Cloud functions]
+      summary: Run the saved function with a sample request on this node
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { method: { type: string }, path: { type: string }, query: { type: string }, headers: { type: object, additionalProperties: { type: string } }, body: { type: string } } } } } }
+      responses: { '200': { description: 'OK: {"status", "headers", "body", "error", "detail", "logs", "ms", "runId"}' } }
+  /functions/{id}/runs:
+    get:
+      tags: [Cloud functions]
+      summary: Last 50 runs on this node with their log lines, plus counters
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /functions/{id}/attach:
+    post:
+      tags: [Cloud functions]
+      summary: Make the function the target of a route (creates a target system with scheme "function")
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [sourceId], properties: { sourceId: { type: string } } } } } }
+      responses: { '200': { description: 'OK: {"routes": []}' }, '404': { description: Route or function not found } }
+  /functions/{id}/cache:
+    post:
+      tags: [Cloud functions]
+      summary: Response caching for the function's target systems (same rules as proxied targets)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, ttl: { type: integer, description: seconds, minimum: 1, maximum: 86400 }, pattern: { type: string, description: path prefix }, methods: { type: array, items: { type: string } }, keyHeaders: { type: array, items: { type: string } } } } } } }
+      responses: { '200': { description: 'OK: {"cache": {...}}' }, '400': { description: Invalid TTL, pattern or method }, '409': { description: Function not attached to a route yet } }
+  /functions/secrets/{name}:
+    put:
+      tags: [Cloud functions]
+      summary: Create or replace a gateway secret (write-only, replicated)
+      parameters: [{ name: name, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [value], properties: { value: { type: string } } } } } }
+      responses: { '200': { description: 'OK: {"secrets": [names]}' }, '400': { description: Invalid name } }
+    delete:
+      tags: [Cloud functions]
+      summary: Delete a gateway secret
+      parameters: [{ name: name, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /sites:
+    get:
+      tags: [Sites]
+      summary: 'Sites, GitHub and S3 status (never their keys)'
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Sites]
+      summary: Create a site (without repo, its files are uploaded)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, subdomain: { type: string, description: 'also serve it at {subdomain}.{system hostname}' }, repo: { type: string, description: 'owner/name; empty for an uploaded site' }, branch: { type: string }, rootDir: { type: string }, build: { type: boolean }, installCommand: { type: string }, buildCommand: { type: string }, outputDir: { type: string }, spa: { type: boolean }, storage: { type: string, enum: [local, s3] } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /sites/{id}:
+    get:
+      tags: [Sites]
+      summary: A site with its deploys and routes
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '404': { description: Not found } }
+    post:
+      tags: [Sites]
+      summary: Update a site (repo and storage can't change)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, repo], properties: { name: { type: string }, repo: { type: string, description: owner/name }, branch: { type: string }, rootDir: { type: string }, build: { type: boolean }, installCommand: { type: string }, buildCommand: { type: string }, outputDir: { type: string }, spa: { type: boolean }, storage: { type: string, enum: [local, s3] } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+    delete:
+      tags: [Sites]
+      summary: 'Delete a site, its files and its workflow file'
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '409': { description: Still used by a route } }
+  /sites/domain:
+    get:
+      tags: [Sites]
+      summary: The domain of default addresses and whether its DNS reaches this server
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /sites/{id}/upload:
+    post:
+      tags: [Sites]
+      summary: One base64 part of a zip; the part with name publishes it
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [uploadId, offset, data], properties: { uploadId: { type: string }, offset: { type: integer }, data: { type: string, format: byte }, name: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' }, '404': { description: Not found } }
+  /sites/{id}/address:
+    post:
+      tags: [Sites]
+      summary: 'Serve the site at {subdomain}.{system hostname}'
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [subdomain], properties: { subdomain: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' }, '404': { description: Not found } }
+  /sites/{id}/deploy:
+    post:
+      tags: [Sites]
+      summary: Deploy the branch again
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '404': { description: Not found } }
+  /sites/{id}/live:
+    post:
+      tags: [Sites]
+      summary: Serve an earlier deploy (rollback)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { deployId: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /sites/{id}/attach:
+    post:
+      tags: [Sites]
+      summary: Make the site the target of a route
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { sourceId: { type: string } } } } } }
+      responses: { '200': { description: OK }, '404': { description: Not found } }
+  /sites/github:
+    delete:
+      tags: [Sites]
+      summary: Disconnect GitHub (sites stay online)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /sites/github/manifest:
+    post:
+      tags: [Sites]
+      summary: The form a browser posts to GitHub to register the app
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { returnUrl: { type: string }, apiUrl: { type: string }, org: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /sites/github/connect:
+    post:
+      tags: [Sites]
+      summary: Finish connecting with the one-time code GitHub returned
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { code: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /sites/github/repos:
+    get:
+      tags: [Sites]
+      summary: Repositories the app may use
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /sites/github/detect:
+    post:
+      tags: [Sites]
+      summary: Suggested build settings for a repository
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { repo: { type: string }, branch: { type: string }, rootDir: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /sites/github/webhook:
+    post:
+      tags: [Sites]
+      summary: Called by GitHub; authenticated by X-Hub-Signature-256
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      security: []
+      responses: { '200': { description: OK }, '401': { description: Bad signature } }
+  /sites/s3:
+    post:
+      tags: [Sites]
+      summary: S3 settings; the bucket is tried before they are saved
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { endpoint: { type: string }, region: { type: string }, bucket: { type: string }, prefix: { type: string }, accessKey: { type: string }, secretKey: { type: string } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+    delete:
+      tags: [Sites]
+      summary: Remove the S3 settings (refused while sites use them)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /cluster:
+    get:
+      tags: [Cluster]
+      summary: Mode, master, election, members, ledger chains, DR status and sync status
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /cluster/resync:
+    post:
+      tags: [Cluster]
+      summary: Reload all configuration on this node (ledger mode also pulls missing entries)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '400': { description: Not part of a cluster } }
+  /cluster/ledger/verify:
+    get:
+      tags: [Cluster]
+      summary: Re-hash every ledger chain on this node
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  tookMs: { type: integer }
+                  chains:
+                    type: array
+                    items: { type: object, properties: { origin: { type: string }, node: { type: string }, entries: { type: integer }, ok: { type: boolean }, problem: { type: string } } }
+  /cluster/ledger:
+    get:
+      tags: [Cluster]
+      summary: "Node to node: entries of one ledger chain after a sequence number (without origin: ledger status)"
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: origin, in: query, schema: { type: string } }
+        - { name: after, in: query, schema: { type: integer, format: int64, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 5000, default: 1000 } }
+      responses:
+        '200': { description: '{"origin", "entries": [{"origin", "seq", "hlc", "node", "tbl", "key", "op", "scopes", "row", "prev", "hash"}]}' }
+  /cluster/dr/promote:
+    post:
+      tags: [Cluster]
+      summary: "On a DR standby: promote the DR site to primary (its nodes elect a master in a new, higher term)"
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { force: { type: boolean, description: "Promote even while the primary master is reachable" } } } } } }
+      responses:
+        '200': { description: '{"ok": true, "message", "nodes": [...]}' }
+        '409': { description: Not a DR standby, or the primary master is still reachable (use force) }
+  /cluster/gossip:
+    post:
+      tags: [Cluster]
+      summary: "Node to node: membership heartbeat (address, term, role, ledger chain heads, known members); answers with the receiver's"
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /cluster/vote:
+    post:
+      tags: [Cluster]
+      summary: "Node to node: request a vote for master ({term, candidate, entries} → {node, term, granted, reason?})"
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /cluster/rates:
+    post:
+      tags: [Cluster]
+      summary: "Node to node: per-client rate-limit totals ({node, rows: [[key, consumed, limit, demand]]})"
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /dns:
+    parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+    get:
+      tags: [DNS]
+      summary: All records grouped by name
+      responses: { '200': { description: OK } }
+    post:
+      tags: [DNS]
+      summary: Add a record
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DnsRecord' } } } }
+      responses: { '200': { description: OK }, '400': { description: 'Invalid record ({"error": "..."})' } }
+  /dns/status:
+    get:
+      tags: [DNS]
+      summary: Desired (cluster-wide) and actual (this node) DNS server state
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: 'OK: {"enabled", "running", "port"}' } }
+  /dns/test:
+    get:
+      tags: [DNS]
+      summary: Test one domain, or (no domain) the whole DNS configuration
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }, { name: domain, in: query, required: false, schema: { type: string } }]
+      responses: { '200': { description: 'One domain: {"domain", "ok", "checks": [{"name", "ok", "detail"}], "instructions": []}. No domain: {"ok", "checks": [], "domains": [<one-domain result>]}' }, '400': { description: 'Invalid domain ({"error": "..."})' } }
+  /dns/settings:
+    get:
+      tags: [DNS]
+      summary: Effective DNS server settings and their defaults
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: 'OK: {"settings": {}, "defaults": {}}' } }
+    post:
+      tags: [DNS]
+      summary: Save DNS server settings (replicated; each node restarts its DNS server)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: { type: string }, example: { dnsRateLimit: '50', dnsProxy: '1.1.1.1,9.9.9.9' } } } } }
+      responses: { '200': { description: Saved }, '400': { description: 'Invalid value ({"error": "..."})' }, '500': { description: Saved, but the restart failed on this node } }
+  /dns/start:
+    post:
+      tags: [DNS]
+      summary: Start the DNS server on every connected node (saved as dns.enabled)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '500': { description: 'Could not start on this node ({"error": "..."})' } }
+  /dns/stop:
+    post:
+      tags: [DNS]
+      summary: Stop the DNS server on every connected node (saved as dns.enabled)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /dns/stats:
+    get:
+      tags: [DNS]
+      summary: DNS server counters
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /dns/cache:
+    delete:
+      tags: [DNS]
+      summary: Clear the forwarding cache
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: Cleared } }
+  /dns/{id}:
+    delete:
+      tags: [DNS]
+      summary: Delete a record
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: Deleted } }
+  /tunnel:
+    parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+    get:
+      tags: [Tunnels]
+      summary: Tunnel DNS records
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Tunnels]
+      summary: Expose a service through an SSH tunnel
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, port: { type: integer }, host: { type: string }, baseDNS: { type: string } } } } } }
+      responses: { '200': { description: Tunnel record }, '500': { description: Could not configure }, '503': { description: 'SafeExpose tunnels switched off (-Dscaleguard.ssh=false)' } }
+  /tunnel/{id}:
+    delete:
+      tags: [Tunnels]
+      summary: Remove a tunnelled service
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: Deleted } }
+  /certificates:
+    parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+    get:
+      tags: [Certificates]
+      summary: All certificates and orders
+      responses: { '200': { description: OK } }
+    post:
+      tags: [Certificates]
+      summary: Order a certificate
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [domainNames], properties: { domainNames: { type: array, items: { type: string } }, challengeType: { type: string, enum: [http, dns], default: http } } } } } }
+      responses: { '200': { description: Order } }
+  /certificates/{id}:
+    delete:
+      tags: [Certificates]
+      summary: Delete a certificate
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: Deleted } }
+  /certificates/{id}/verify:
+    parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+    get:
+      tags: [Certificates]
+      summary: Verify the order's challenge
+      responses: { '200': { description: 'Status ({"status": "..."})' } }
+    post:
+      tags: [Certificates]
+      summary: Verify the order's challenge
+      requestBody: { content: { application/json: { schema: { type: object, properties: { challengeType: { type: string, enum: [http, dns] } } } } } }
+      responses: { '200': { description: 'Status ({"status": "..."})' } }
+  /certificates/{id}/renew:
+    post:
+      tags: [Certificates]
+      summary: Renew now
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /certificates/{id}/download:
+    get:
+      tags: [Certificates]
+      summary: Certificate and key material
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /apps:
+    parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+    get: { tags: [App security], summary: List apps (each with its clients), responses: { '200': { description: OK } } }
+    post:
+      tags: [App security]
+      summary: Create an app (one per API you protect)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, description: { type: string } } } } } }
+      responses: { '200': { description: Created } }
+  /apps/{id}:
+    delete:
+      tags: [App security]
+      summary: Delete an app and its clients
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: Deleted } }
+  /clients:
+    parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+    get: { tags: [App security], summary: 'List OAuth clients (never includes secrets)', responses: { '200': { description: OK } } }
+    post:
+      tags: [App security]
+      summary: Create an OAuth client. The response is the only place the secret appears
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [appid, name]
+              properties:
+                appid: { type: string }
+                name: { type: string }
+                description: { type: string }
+                clientid: { type: string, description: Generated when omitted }
+                clientsecret: { type: string, minLength: 24, description: 'Import an existing secret; generated when omitted' }
+                scopes: { type: array, items: { type: string } }
+                expiry: { type: integer, format: int64, description: 'Epoch ms when the credentials expire; 0 = never' }
+                accessTokenTtlSeconds: { type: integer, description: '60-86400; -1 = gateway default' }
+                refreshTokenTtlSeconds: { type: integer, description: '300-31536000; -1 = gateway default' }
+                refreshTokens: { type: boolean, default: true }
+                enabled: { type: boolean, default: true }
+      responses:
+        '201':
+          description: 'Created: {client, client_secret, credentials}'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  client: { type: object }
+                  client_secret: { type: string }
+                  credentials: { type: object, properties: { client_id: { type: string }, client_secret: { type: string }, token_endpoint_path: { type: string }, grant_type: { type: string }, scope: { type: string }, app: { type: string } } }
+        '400': { description: Invalid input }
+        '404': { description: App not found }
+  /clients/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+    post:
+      tags: [App security]
+      summary: Update a client (name, description, expiry, scopes, token lifetimes, refreshTokens, enabled)
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses: { '200': { description: Saved client }, '404': { description: Not found } }
+    delete:
+      tags: [App security]
+      summary: Delete a client (its tokens stop working)
+      responses: { '200': { description: Deleted } }
+  /clients/{id}/secret:
+    post:
+      tags: [App security]
+      summary: Rotate the secret. Old secret and all tokens issued so far stop working
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '201': { description: 'New secret: {client, client_secret, credentials}' } }
+  /clients/{id}/revoke:
+    post:
+      tags: [App security]
+      summary: Revoke every access and refresh token issued to the client so far
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: '{"revoked": true}' } }
+  /oauth:
+    get:
+      tags: [App security]
+      summary: OAuth settings, signing keys (public info) and endpoint paths
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /oauth/settings:
+    post:
+      tags: [App security]
+      summary: Change OAuth settings
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                accessTokenTtlSeconds: { type: integer, minimum: 60, maximum: 86400 }
+                refreshTokenTtlSeconds: { type: integer, minimum: 300, maximum: 31536000 }
+                issuer: { type: string, description: 'iss claim; blank = the address the token was requested on' }
+                pathPrefix: { type: string, default: /oauth2 }
+                legacyHeaders: { type: boolean, description: 'Also accept client_id/client_secret request headers' }
+      responses: { '200': { description: Saved }, '400': { description: Out of range } }
+  /oauth/keys/rotate:
+    post:
+      tags: [App security]
+      summary: New RS256 signing key (older keys keep verifying for 7 days)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /oauth2/token:
+    post:
+      tags: [OAuth 2.0]
+      summary: 'Token endpoint: client_credentials and refresh_token grants (RFC 6749)'
+      security: [{ oauthClient: [] }]
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type: { type: string, enum: [client_credentials, refresh_token] }
+                scope: { type: string, description: Space-separated subset of the allowed scopes }
+                refresh_token: { type: string }
+                client_id: { type: string, description: client_secret_post only }
+                client_secret: { type: string, description: client_secret_post only }
+      responses:
+        '200':
+          description: Token response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string, enum: [Bearer] }
+                  expires_in: { type: integer }
+                  scope: { type: string }
+                  refresh_token: { type: string }
+                  refresh_token_expires_in: { type: integer }
+        '400': { description: 'invalid_request, invalid_grant, invalid_scope, unauthorized_client, unsupported_grant_type' }
+        '401': { description: invalid_client }
+  /oauth2/revoke:
+    post:
+      tags: [OAuth 2.0]
+      summary: Revoke an access or refresh token (RFC 7009)
+      security: [{ oauthClient: [] }]
+      requestBody: { required: true, content: { application/x-www-form-urlencoded: { schema: { type: object, required: [token], properties: { token: { type: string }, token_type_hint: { type: string } } } } } }
+      responses: { '200': { description: Revoked (also for unknown tokens) }, '401': { description: invalid_client } }
+  /oauth2/introspect:
+    post:
+      tags: [OAuth 2.0]
+      summary: Token introspection (RFC 7662), for clients of the same app or the admin
+      security: [{ oauthClient: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/x-www-form-urlencoded: { schema: { type: object, required: [token], properties: { token: { type: string } } } } } }
+      responses: { '200': { description: '{"active": false} or {"active": true, client_id, scope, aud, exp, ...}' }, '401': { description: invalid_client } }
+  /oauth2/jwks:
+    get: { tags: [OAuth 2.0], summary: 'Public signing keys (RFC 7517 JWK Set)', security: [], responses: { '200': { description: OK } } }
+  /.well-known/oauth-authorization-server:
+    get: { tags: [OAuth 2.0], summary: 'Authorization server metadata (RFC 8414)', security: [], responses: { '200': { description: OK } } }
+  /asyncengines:
+    parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+    get: { tags: [Async], summary: List async engines, responses: { '200': { description: OK } } }
+    post:
+      tags: [Async]
+      summary: Create or update an async engine
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { id: { type: string }, name: { type: string }, type: { type: string }, description: { type: string }, payload: { type: object } } } } } }
+      responses: { '200': { description: Saved } }
+  /asyncengines/{id}:
+    delete:
+      tags: [Async]
+      summary: Delete an async engine
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: Deleted } }
+  /queueevents:
+    get:
+      tags: [Async]
+      summary: Last 200 queue events, newest first
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: status, in: query, schema: { type: string, enum: [pending, dispatching, success, failed, dead] } }
+        - { name: engineId, in: query, schema: { type: string } }
+      responses: { '200': { description: '{"total", "events": [...]}' } }
+  /queueevents/{id}:
+    get:
+      tags: [Async]
+      summary: One queue event
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '404': { description: Not found } }
+  /register/{targetGroupId}/{action}:
+    post:
+      tags: [Registration]
+      summary: Let a backend add (bind) or remove (unbind) itself
+      parameters:
+        - { name: targetGroupId, in: path, required: true, schema: { type: string } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [bind, unbind] } }
+        - { $ref: '#/components/parameters/scaleguard' }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/HostGroup' } } } }
+      responses: { '200': { description: OK }, '405': { description: Unknown action } }
+  /systems:
+    parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+    get: { tags: [System], summary: Stored system properties, responses: { '200': { description: OK } } }
+  /systems/configure:
+    post:
+      tags: [System]
+      summary: Set the server's own host name (and its certificate)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [hostName], properties: { hostName: { type: string }, autoCertificates: { type: boolean, description: 'Request and renew the certificate for this name automatically. Left out, the saved choice stays (on by default).' } } } } } }
+      responses: { '200': { description: Saved property } }
+  /health:
+    get: { tags: [Public], summary: Liveness, security: [], responses: { '200': { description: '{"status":"healthy"}' } } }
+  /healthz:
+    get: { tags: [Public], summary: 'Detailed health (503 when no backend is reachable)', security: [], responses: { '200': { description: OK }, '503': { description: Unhealthy } } }
+  /metrics:
+    get: { tags: [Public], summary: Prometheus metrics, security: [], responses: { '200': { description: text/plain exposition format } } }
+  /stats:
+    get: { tags: [Public], summary: Per-route request counts and response times, security: [], responses: { '200': { description: OK } } }
+  /info:
+    get: { tags: [Public], summary: Version, security: [], responses: { '200': { description: OK } } }

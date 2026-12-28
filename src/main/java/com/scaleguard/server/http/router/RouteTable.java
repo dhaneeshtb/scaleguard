@@ -1,12 +1,15 @@
 package com.scaleguard.server.http.router;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class RouteTable {
 
-  private List<SourceSystem> sourceSystsems = new ArrayList<>();
-  private Map<String,TargetSystem> targetSystemMap = new HashMap<>();
-  private List<HostGroup> hostGroups = new ArrayList<>();
+  // Read on every request by the I/O threads, written by the admin API and cluster reloads: copy-on-write.
+  private volatile List<SourceSystem> sourceSystsems = new CopyOnWriteArrayList<>();
+  private final Map<String,TargetSystem> targetSystemMap = new ConcurrentHashMap<>();
+  private final List<HostGroup> hostGroups = new CopyOnWriteArrayList<>();
   static SystemLoader loader =new DBSystemLoader();
 
   public static SystemLoader getLoader() {
@@ -45,11 +48,73 @@ public class RouteTable {
     remapSourceSystems();
   }
 
+  /**
+   * Re-reads routes, targets and backends from the database after another cluster node changed them.
+   * Backends that still exist keep their identity — and with it their health state, passive-health ejections and
+   * open-connection counts; only their configuration is refreshed. Requests in flight finish on the old objects.
+   */
+  public synchronized void reload(){
+    List<HostGroup> freshHosts = loader.loadHostGroups();
+    List<SourceSystem> freshSources = loader.loadSources();
+    if (freshHosts == null || freshSources == null) {
+      throw new IllegalStateException("could not read routes from the database; keeping the current configuration");
+    }
+    Map<String,HostGroup> current = new HashMap<>();
+    hostGroups.forEach(h -> { if (h.getId() != null) current.put(h.getId(), h); });
+    List<HostGroup> merged = new ArrayList<>();
+    for (HostGroup f : freshHosts) {
+      if (f.getId() == null) f.setId(UUID.randomUUID().toString());
+      HostGroup cur = current.get(f.getId());
+      if (cur != null) {
+        copyConfig(f, cur);
+        merged.add(cur);
+      } else {
+        merged.add(f);
+      }
+    }
+    List<TargetSystem> freshTargets = loader.loadTargets(merged);
+    if (freshTargets == null) {
+      throw new IllegalStateException("could not read targets from the database; keeping the current configuration");
+    }
+    Set<HostGroup> keep = Collections.newSetFromMap(new IdentityHashMap<>());
+    keep.addAll(merged);
+    hostGroups.removeIf(h -> !keep.contains(h));
+    for (HostGroup h : merged) {
+      if (hostGroups.stream().noneMatch(x -> x == h)) hostGroups.add(h);
+    }
+    Map<String,TargetSystem> tm = new HashMap<>();
+    freshTargets.forEach(t -> tm.put(t.getGroupId(), t));
+    targetSystemMap.putAll(tm);
+    targetSystemMap.keySet().retainAll(tm.keySet());
+    freshSources.forEach(src -> src.setTargetSystem(tm.get(src.getTarget())));
+    sourceSystsems = new CopyOnWriteArrayList<>(freshSources);
+  }
+
+  /** Copies persisted settings from a freshly loaded backend onto the live one, leaving runtime state alone. */
+  private static void copyConfig(HostGroup from, HostGroup to){
+    for (java.lang.reflect.Field f : HostGroup.class.getDeclaredFields()) {
+      int mod = f.getModifiers();
+      if (java.lang.reflect.Modifier.isStatic(mod) || java.lang.reflect.Modifier.isFinal(mod)
+              || java.lang.reflect.Modifier.isTransient(mod) || f.getName().equals("isReachable")) continue;
+      f.setAccessible(true);
+      try {
+        f.set(to, f.get(from));
+      } catch (IllegalAccessException e) {
+        throw new IllegalStateException(e);
+      }
+    }
+  }
+
   public void deleteSource(String id){
     sourceSystsems.removeIf(st -> st.getId().equalsIgnoreCase(id));
   }
   public void deleteHost(String id){
     hostGroups.removeIf(st -> st.getId().equalsIgnoreCase(id));
+    // targets keep their own list: without this a removed server went on getting requests until a restart
+    targetSystemMap.values().forEach(t -> {
+      if (t.getHostGroups() != null)
+        t.setHostGroups(t.getHostGroups().stream().filter(h -> !id.equalsIgnoreCase(h.getId())).collect(java.util.stream.Collectors.toList()));
+    });
   }
 
   public void deleteTarget(String id){
@@ -149,12 +214,54 @@ public class RouteTable {
   }
 
   public RouteTarget findTarget(SourceSystem source){
-    SourceSystem ss =sourceSystsems.stream().filter(s->isMatchedSpecific(source,s)).findFirst().orElse(sourceSystsems.stream().filter(s->isMatched(source,s)).findFirst().orElse(null)) ;
+    return findTarget(source.getHost(), source.getPort(), source.getBasePath(), source.getKeyLookupMap());
+  }
+
+  /** Hot path (every request): plain loops, no streams, no per-route string building, no allocation until a match. */
+  public RouteTarget findTarget(String inHost, String inPort, String inPath, Map<String, List<String>> requestKeys){
+    List<SourceSystem> routes = sourceSystsems;
+    SourceSystem ss = null, fallback = null;
+    for (SourceSystem s : routes) {
+      if (!sameHostPort(inHost, inPort, s.getHost(), s.getPort())) continue;
+      String base = s.getBasePath();
+      if (base == null || inPath == null) continue;
+      if (!(base.equalsIgnoreCase(inPath) || inPath.startsWith(base))) continue;
+      Map<String, List<String>> keys = s.getKeyLookupMap();
+      if (keys != null && !keys.isEmpty()) {
+        if (isIntersectMaps(requestKeys, keys)) { ss = s; break; }
+      } else if (fallback == null) {
+        fallback = s;
+      }
+    }
+    if (ss == null) ss = fallback;
     if(ss!=null && ss.getTarget()!=null && !ss.getTarget().isEmpty()){
       TargetSystem ts =  targetSystemMap.get(ss.getTarget());
       return new RouteTarget(ss,ts);
     }
     return null;
+  }
+
+  /** Same as comparing "host:port" strings case-insensitively (a host may carry its own ":port"), without allocating. */
+  static boolean sameHostPort(String inHost, String inPort, String rHost, String rPort) {
+    if (inHost == null || rHost == null) return false;
+    int ic = inHost.indexOf(':'), rc = rHost.indexOf(':');
+    int ihl = ic >= 0 ? ic : inHost.length(), rhl = rc >= 0 ? rc : rHost.length();
+    if (ihl != rhl || !inHost.regionMatches(true, 0, rHost, 0, ihl)) return false;
+    // compare the ports in place (no substrings): "host:port" or the separate port field
+    String ip = ic >= 0 ? inHost : inPort; int ipFrom = ic >= 0 ? ic + 1 : 0;
+    String rp = rc >= 0 ? rHost : rPort;   int rpFrom = rc >= 0 ? rc + 1 : 0;
+    if (ip == null || rp == null) return ip == rp;
+    int ipLen = ip.length() - ipFrom, rpLen = rp.length() - rpFrom;
+    return ipLen == rpLen && ip.regionMatches(true, ipFrom, rp, rpFrom, ipLen);
+  }
+
+  /** True when some route selects on header or token values, so requests need their key map built. */
+  public boolean hasKeyLookupRoutes(){
+    for (SourceSystem s : sourceSystsems) {
+      Map<String, List<String>> m = s.getKeyLookupMap();
+      if (m != null && !m.isEmpty()) return true;
+    }
+    return false;
   }
 
   public RouteTarget findTarget(String id){
@@ -164,6 +271,34 @@ public class RouteTable {
       return new RouteTarget(ss,ts);
     }
     return null;
+  }
+
+  /** Routes listening on this host name and port (any path). Used to choose protocols before a request is read. */
+  public List<SourceSystem> routesFor(String host, int port){
+    if (host == null) return List.of();
+    String p = String.valueOf(port);
+    List<SourceSystem> out = new ArrayList<>();
+    for (SourceSystem s : sourceSystsems) {
+      if (s.getHost() == null) continue;
+      String h = s.getHost();
+      String sp = s.getPort();
+      int colon = h.indexOf(':');
+      if (colon > 0) { sp = h.substring(colon + 1); h = h.substring(0, colon); }
+      if (h.equalsIgnoreCase(host) && p.equals(sp)) out.add(s);
+    }
+    return out;
+  }
+
+  /** HTTP/2 may be negotiated for this host name on this port: true unless every route for it turned HTTP/2 off. */
+  public boolean http2Allowed(String host, int port){
+    List<SourceSystem> rs = routesFor(host, port);
+    return rs.isEmpty() || rs.stream().anyMatch(SourceSystem::http2Enabled);
+  }
+
+  /** HTTP/3 may be used for this host name on this port: true unless every route for it turned HTTP/3 off. */
+  public boolean http3Allowed(String host, int port){
+    List<SourceSystem> rs = routesFor(host, port);
+    return rs.isEmpty() || rs.stream().anyMatch(SourceSystem::http3Enabled);
   }
 
   public List<SourceSystem> getSourceSystsems(){

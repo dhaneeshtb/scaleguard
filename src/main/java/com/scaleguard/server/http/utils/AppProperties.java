@@ -25,7 +25,8 @@ public class AppProperties {
     }
 
     public static String get(String key){
-        return properties.getProperty(key,"");
+        // live: a property set after startup (System.setProperty) still wins, as -D does
+        return System.getProperty(key, properties.getProperty(key,""));
     }
 
 

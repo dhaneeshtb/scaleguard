@@ -10,6 +10,28 @@ public class RouteTarget {
 
     private String targetHost;
 
+    /** Backend host chosen for this request's connection (for passive health accounting). */
+    private HostGroup selectedHost;
+
+    public HostGroup getSelectedHost() {
+        return selectedHost;
+    }
+
+    public void setSelectedHost(HostGroup selectedHost) {
+        this.selectedHost = selectedHost;
+    }
+
+    /** Cache key under which this request's last good answer is kept / served (null = no last-good fallback). */
+    private String lastGoodKey;
+
+    public String getLastGoodKey() {
+        return lastGoodKey;
+    }
+
+    public void setLastGoodKey(String lastGoodKey) {
+        this.lastGoodKey = lastGoodKey;
+    }
+
     private String uri;
 
     public String getUri() {

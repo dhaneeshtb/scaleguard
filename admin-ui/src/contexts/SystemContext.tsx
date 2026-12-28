@@ -5,7 +5,6 @@ import useDarkSide from '../components/usedarkmode';
 import { useAuth } from './AuthContext';
 import axios from 'axios';
 import { ConfigureSystem } from '../components/ConfigureSystem';
-import { setPriority } from 'os';
 import { ConfigureServer } from '../components/ConfigureServer';
 import LoadingScreen from './Loading';
 
@@ -57,6 +56,13 @@ export const SystemContextProvider = ({ children }: { children: any }) => {
       //setDiscovery(true)
     }
 
+  }, [auth])
+
+  // a hostname saved anywhere (the header's System dialog included) shows everywhere at once
+  useEffect(() => {
+    const reload = () => { if (auth.data) loadProperties(); };
+    window.addEventListener("sg-hostname-saved", reload);
+    return () => window.removeEventListener("sg-hostname-saved", reload);
   }, [auth])
 
   return (

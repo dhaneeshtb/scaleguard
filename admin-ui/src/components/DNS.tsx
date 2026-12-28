@@ -1,204 +1,135 @@
-import {
-  Button, IconButton, Link,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalFooter,
-  ModalBody,
-  ModalCloseButton,
-  useDisclosure,
-  Heading,
-  Text
-} from '@chakra-ui/react';
-import axios from 'axios';
-import React, { useEffect, useState } from 'react';
-import {
-  FaArrowCircleDown, FaArrowCircleUp, FaCheck, FaClipboard, FaEdit, FaFileDownload, FaInfoCircle, FaPlusCircle, FaSave, FaTrash,
-} from "react-icons/fa";
-import { CopyToClipboard } from 'react-copy-to-clipboard';
-import { useToast } from '@chakra-ui/react'
-import { useAuth } from '../contexts/AuthContext';
-import DeleteSystem from './DeleteSystem';
-import { formatData } from './sourceupdate';
-import NameServers from './NameServers';
+import React, { useCallback, useEffect, useState } from "react";
+import { FiGlobe } from "react-icons/fi";
+import { useAuth } from "../contexts/AuthContext";
+import DnsGuide from "./dns/DnsGuide";
+import DnsNodes from "./dns/DnsNodes";
+import DnsRecords from "./dns/DnsRecords";
+import DnsSettings from "./dns/DnsSettings";
+import DnsZones from "./dns/DnsZones";
+import { dnsCall, errorText } from "./dns/dnsApi";
+import { Card, PageHeader, Pill, inputCls } from "./ui/controls";
 
+const TABS = [["records", "Records"], ["settings", "Server settings"], ["nodes", "Nodes"], ["guide", "Setup guide"]] as const;
+type Tab = typeof TABS[number][0];
 
 export default function DNS() {
+    const { auth } = useAuth() as any;
+    const [tab, setTab] = useState<Tab>("records");
+    const [zones, setZones] = useState<Record<string, any[]>>({});
+    const [status, setStatus] = useState<any>();
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string>();
 
-  const [systems, setSystems] = useState<any>();
-  const [loading, setLoading] = useState<boolean>(false);
-  const { auth } = useAuth() as any;
+    const [testDomain, setTestDomain] = useState("");
+    const [testing, setTesting] = useState(false);
+    const [testResult, setTestResult] = useState<any>();
 
-  const [name, setName] = useState<string>();
-  const [type, setType] = useState<string>("base");
-  const [ttl, setTTL] = useState<number>(600);
-  const [ip, setIp] = useState<string>();
-  const [nameServers, setNameServers] = useState<any[]>([]);
-  const [nameServer, setNameServer] = useState<string>("");
+    const load = useCallback(async () => {
+        const [z, s] = await Promise.all([dnsCall(auth, "get", "/dns"), dnsCall(auth, "get", "/dns/status")]);
+        setZones(z.data); setStatus(s.data);
+    }, [auth]);
+    useEffect(() => { load(); }, [load]);
 
+    const all = Object.values(zones).flat();
+    const records = all.filter(r => r.type !== "base" && r.type !== "zone");
+    const domains = all.filter(r => r.type === "zone");
 
+    const run = async (fn: () => Promise<any>, fallback: string): Promise<boolean> => {
+        setBusy(true); setError(undefined);
+        try { await fn(); await load(); setBusy(false); return true; }
+        catch (e) { setError(errorText(e, fallback)); setBusy(false); return false; }
+    };
 
-  const load = async () => {
-    const r = await axios.get(auth.data.host + "/dns?scaleguard=true", {
-      headers: {
-        Authorization: auth.data.token
-      }
-    });
-    const res=r.data;
-    const ns = Object.keys(res).map(s=>res[s]).reduce((acc,r)=>r.length>0?acc.push(...r) && acc:acc,[]).filter(x=>x.type=="base")
-    setSystems(res)
-    setNameServers(ns);
-  }
-  useEffect(() => {
-    load();
+    const toggleServer = () => run(() => dnsCall(auth, "post", `/dns/${status?.enabled ? "stop" : "start"}`, {}), "Could not change the DNS server state");
+    const addRecord = (body: any) => run(() => dnsCall(auth, "post", "/dns", body), "Could not save the record");
+    const addDomain = (name: string) => run(() => dnsCall(auth, "post", "/dns", { name, type: "zone" }), "Could not add the domain");
+    const deleteRecord = async (id: string) => { await run(() => dnsCall(auth, "delete", `/dns/${id}`), "Could not delete the record"); };
 
-  }, [])
+    /** domain given: test that one; none: test the whole configuration (server, name servers, forwarders, every domain). */
+    const runTest = async (domain?: string) => {
+        setTesting(true); setTestResult(undefined); setError(undefined);
+        try { setTestResult((await dnsCall(auth, "get", "/dns/test", undefined, domain ? "&domain=" + encodeURIComponent(domain) : "")).data); }
+        catch (e) { setError(errorText(e, "Could not run the test")); }
+        setTesting(false);
+    };
 
-  const deleteItem = async (id) => {
-    setLoading(true)
-    await axios.delete(auth.data.host + "/dns/" + id + "?scaleguard=true", {
-      headers: {
-        Authorization: auth.data.token
-      }
-    })
-    await load()
-    setLoading(false);
+    // one shape for both answers: sections of checks, plus the setup steps of the first domain that needs them
+    const sections: { title: string; ok: boolean; checks: any[] }[] = !testResult ? [] : testResult.domains
+        ? [{ title: "Server", ok: testResult.checks.every((c: any) => c.ok), checks: testResult.checks },
+        ...testResult.domains.map((d: any) => ({ title: d.domain, ok: d.ok, checks: d.checks }))]
+        : [{ title: testResult.domain, ok: testResult.ok, checks: testResult.checks }];
+    const steps: string[] | undefined = testResult?.instructions ?? (testResult?.domains?.find((d: any) => !d.ok) ?? testResult?.domains?.[0])?.instructions;
 
-  }
-  
-  const save=async ()=>{
-    setLoading(true)
-    await axios.post(auth.data.host + "/dns?scaleguard=true",{
-      name:name,
-      ip:ip,
-      type:"record",
-      ttl:ttl
-    }, {
-      headers: {
-        Authorization: auth.data.token
-      }
-    })
-    await load()
-    setLoading(false);
-  }
+    const state = !status ? null : status.running ? <Pill tone="good">Running on :{status.port}</Pill>
+        : status.enabled ? <Pill tone="warn">Enabled, not running here</Pill> : <Pill tone="muted">Stopped</Pill>;
 
+    return (
+        <div className="pb-14">
+            <PageHeader icon={FiGlobe} eyebrow="Platform" title="DNS"
+                description="Authoritative DNS server with forwarding. Records, settings and start/stop are replicated to every connected node."
+                actions={status && <>
+                    {state}
+                    <button type="button" onClick={toggleServer} disabled={busy}
+                        className={`h-10 rounded-xl px-4 text-sm font-semibold text-white disabled:opacity-60 ${status.enabled ? "bg-rose-500 hover:bg-rose-600" : "bg-emerald-500 hover:bg-emerald-600"}`}>
+                        {status.enabled ? "Stop DNS server" : "Start DNS server"}
+                    </button>
+                </>} />
 
-  const saveNameserver=async (name,ip)=>{
-    setLoading(true)
-    await axios.post(auth.data.host + "/dns?scaleguard=true",{
-      type:"base",
-      ttl:600,
-      name:name,
-      ip:ip
-    }, {
-      headers: {
-        Authorization: auth.data.token
-      }
-    })
-    await load()
-    setLoading(false);
-  }
-
-
-
-
-
-
-  return (
-    <div className="flex flex-col dark:bg-slate-900 ">
- <div className="flex w-full justify-center dark:text-white ">
-      <NameServers nameServers={nameServers} onSave={saveNameserver} onDelete={deleteItem}></NameServers>
-      </div>
-
-
-      <div className="rounded-lg shadow-lg flex justify-center items-center mt-1 p-2">
-        <div className="container mx-auto bg-indigo-800 dark:bg-slate-800 rounded-lg p-14 dark:text-white">
-          <div>
-            <h1 className="text-center font-bold text-4xl dark:text-white">Configure DNS entries</h1>
-            <p className="text-black dark:text-white mx-auto font-normal text-sm my-6 max-w-lg">
-              
-            </p>
-            <div className="flex flex-col lg:flex-row items-center bg-white rounded-lg overflow-hidden px-2 py-1 justify-between gap-2 items-center dark:text-white">
-              <div className='w-full lg:w-1/3 flex flex-col justify-start'>
-                <Text className='text-black'>Name</Text>
-              <input value={name} onChange={(e)=>setName(e.target.value.trim())} className="w-full  text-base text-gray-400 flex-grow rounded-lg border-2 px-2 py-2" type="text" placeholder="DNS base domain name" />
-
-              </div>
-              <div className='w-full lg:w-1/3  flex flex-col justify-start'>
-              <Text className='text-black'>Host</Text>
-
-              <input   value={ip} onChange={(e)=>setIp(e.target.value.trim())} className="w-full text-base text-gray-400 flex-grow rounded-lg border-2 px-2 py-2" type="text" placeholder="IP Address" />
-              </div>
-                {/* <select  value={type} onChange={(e)=>setType(e.target.value)}  id="type" className="w-1/2 text-base text-gray-800 outline-none border-2 px-4 py-2 rounded-lg">
-                  <option value="base" selected>base</option>
-                  <option value="record">record</option>
-                </select> */}
-
-                {/* <select  value={nameServer} onChange={(e)=>setNameServer(e.target.value)}  id="type" className="w-1/2 text-base text-gray-800 outline-none border-2 px-4 py-2 rounded-lg">
-                  {
-                    nameServers.map(n=>{
-                      return <option value={n.name}>{n.name}</option>
-                    })
-                  }
-                  
-                </select> */}
- <div className='w-full lg:w-1/3 flex flex-col justify-start'>
- <Text className='text-black'>TTL</Text>
-                <input  value={ttl} onChange={(e)=>setTTL(+e.target.value)} className="  text-base text-gray-400  rounded-lg border-2 px-2 py-2" type="text" placeholder="TTL" />
-                  </div>
-                  <div className=' flex flex-col justify-start'>
-                  <div className='h-6'> </div>
-              <Button isDisabled={!name||!ttl||!ip} onClick={()=>save()} leftIcon={<FaSave></FaSave>} colorScheme='green' className="w-full lg:w-[200px] bg-indigo-500 text-white text-base rounded-lg px-4 py-2 font-thin">Save</Button>
-                  </div>
+            <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-white/10">
+                {TABS.map(([id, label]) => (
+                    <button key={id} role="tab" aria-selected={tab === id} type="button" onClick={() => setTab(id)}
+                        className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${tab === id ? "border-teal-400 text-slate-900 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400"}`}>
+                        {label}{id === "records" && <span className="ml-1.5 text-2xs opacity-60">{records.length}</span>}
+                    </button>
+                ))}
             </div>
-          </div>
+
+            {error && tab !== "records" && <p className="mb-4 text-xs text-rose-500 dark:text-rose-300">{error}</p>}
+
+            {tab === "records" && <DnsRecords records={records} busy={busy} error={error} setupHint={status && !status.setup ? status.setupHint : undefined} onSetup={() => setTab("settings")} onAdd={addRecord} onDelete={deleteRecord} />}
+
+            {tab === "settings" && (
+                <div className="space-y-4 pb-16">
+                    <DnsSettings onSaved={load} />
+                    <DnsZones domains={domains} busy={busy} setupHint={status && !status.setup ? status.setupHint : undefined}
+                        onAdd={addDomain} onDelete={deleteRecord} onTest={d => { setTestDomain(d); runTest(d); }} />
+                    <Card title="Test your setup" description="Test everything checks the server, name servers, forwarders, cluster nodes and every domain above. Or test one domain.">
+                        <div className="flex flex-wrap gap-2">
+                            <button type="button" onClick={() => runTest()} disabled={testing}
+                                className="h-10 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950 disabled:opacity-50">{testing ? "Testing…" : "Test everything"}</button>
+                            <input value={testDomain} onChange={e => setTestDomain(e.target.value)} className={`${inputCls} max-w-xs`} placeholder="one domain, e.g. app.example.com" aria-label="Domain to test" />
+                            <button type="button" onClick={() => runTest(testDomain.trim())} disabled={testing || !testDomain.trim()}
+                                className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 disabled:opacity-50 dark:border-white/10 dark:text-slate-200">Test domain</button>
+                        </div>
+                        {testResult && (
+                            <div className="mt-4 space-y-4">
+                                <Pill tone={testResult.ok ? "good" : "bad"}>{testResult.ok ? "Everything is configured" : "Needs attention"}</Pill>
+                                {sections.map(sec => (
+                                    <div key={sec.title} className="space-y-2">
+                                        <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">{sec.title}<Pill tone={sec.ok ? "good" : "bad"}>{sec.ok ? "OK" : "Failing"}</Pill></div>
+                                        {sec.checks.map((c: any, i: number) => (
+                                            <div key={i} className="flex gap-2 text-sm">
+                                                <span className={c.ok ? "text-emerald-500" : "text-rose-500"}>{c.ok ? "✓" : "✗"}</span>
+                                                <span className="text-slate-700 dark:text-slate-300">{c.name}<span className="block text-xs text-slate-400">{c.detail}</span></span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </Card>
+                    {steps && (
+                        <Card title="Next steps" description="For the first domain that needs attention.">
+                            <ol className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
+                                {steps.map((t: string, i: number) => <li key={i}>{t}</li>)}
+                            </ol>
+                            <button type="button" onClick={() => setTab("guide")} className="mt-4 text-sm font-semibold text-teal-600 hover:underline dark:text-teal-300">Open the full setup guide</button>
+                        </Card>
+                    )}
+                </div>
+            )}
+            {tab === "nodes" && <DnsNodes status={status} />}
+            {tab === "guide" && <DnsGuide status={status} domains={domains} onOpenSettings={() => setTab("settings")} />}
         </div>
-      </div>
-
-      <div className="overflow-x-auto sm:-mx-6 ">
-        <div className="inline-block min-w-full py-2 sm:px-6 lg:px-8">
-          <div className="overflow-hidden">
-            <table className="min-w-full text-left text-sm font-light dark:text-white">
-              <thead className="border-b font-medium dark:border-neutral-500">
-                <tr>
-                  <th scope="col" className="px-6 py-4 ">#id</th>
-                  <th scope="col" className="px-6 py-4">Name</th>
-                  <th scope="col" className="px-6 py-4">IP</th>
-                  <th scope="col" className="px-6 py-4">Type</th>
-                  <th scope="col" className="px-6 py-4">TTL</th>
-                  <th scope="col" className="px-6 py-4">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-
-                {
-                  systems && Object.keys(systems).map((key: any) => {
-
-                    return systems[key].filter(s=>s.type!="base").map(system=>{
-                      return   <tr
-                      className="border-b transition duration-300 ease-in-out hover:bg-neutral-100 dark:border-neutral-500 dark:hover:bg-neutral-600">
-                      <td className="px-6 py-4 font-medium">{system.id}</td>
-                      <td className="px-6 py-4 font-medium">{system.name}</td>
-                      <td className="px-6 py-4 font-medium">{system.ip}</td>
-                      <td className="px-6 py-4 font-medium">{system.type}</td>
-                      <td className="px-6 py-4 font-medium">{system.ttl}</td>
-
-                      <td><div className=" px-6 py-4 flex gap-2 justify-center items-center">
-                        <DeleteSystem id={system.id} source={"dns"} onAction={() => deleteItem(system.id) as any} buttonType='big'></DeleteSystem>
-                      </div> </td>
-                    </tr>
-                    })
-                   
-                  })
-                }
-
-
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+    );
 }

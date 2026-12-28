@@ -42,6 +42,17 @@ public class AuthUtils{
       return false;
     }
   }
+  /** A key for one purpose, the same on every node that shares the admin credentials. */
+  public static byte[] derivedKey(String purpose) {
+    try {
+      javax.crypto.Mac m = javax.crypto.Mac.getInstance("HmacSHA256");
+      m.init(new SecretKeySpec(SECRET_KEY.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+      return m.doFinal(purpose.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   public static String createJWT(long ttlMillis) {
     if(adminUser==null || adminPassword==null){
       throw new RuntimeException("credentials are not set");
@@ -69,11 +80,27 @@ public class AuthUtils{
     return builder.compact();
   }
 
+  /** Admin token lifetime in hours; -Dscaleguard.tokenTtlHours (default 168 = 7 days). */
+  static final long TOKEN_TTL_HOURS = Math.max(1, Long.getLong("scaleguard.tokenTtlHours", 168));
+
+  /** True when the name is the admin user's (for the audit history: wrong password vs unknown user). */
+  public static boolean isAdminUser(String userName) {
+    return adminUser.equals(userName);
+  }
+
+  /** A wrong user name or password at sign-in. */
+  public static class InvalidCredentialsException extends RuntimeException {
+    public InvalidCredentialsException() {
+      super("invalid user name or password");
+    }
+  }
+
   public static String login(String userName,String password) {
     if(adminUser.equals(userName) && adminPassword.equals(password)){
-      return createJWT(24*60*60*1000*365);
+      // Was 24*60*60*1000*365 in int arithmetic, which overflowed to ~17 days. Now explicit and configurable.
+      return createJWT(TOKEN_TTL_HOURS * 3_600_000L);
     }else{
-      throw new RuntimeException("invalid user name or password");
+      throw new InvalidCredentialsException();
     }
 
   }

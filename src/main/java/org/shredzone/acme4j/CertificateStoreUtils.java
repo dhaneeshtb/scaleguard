@@ -52,37 +52,27 @@ public class CertificateStoreUtils {
     }
 
     public static KeyPair loadOrCreateDomainKeyPair() throws IOException {
-        String domainKeyContent=FileStorage.retrieveFileAsString("domain_key","domain.key");
-        if (domainKeyContent!=null) {
-            try (StringReader fr = new StringReader(domainKeyContent)) {
-                return KeyPairUtils.readKeyPair(fr);
-            }
-        } else {
-            KeyPair domainKeyPair = KeyPairUtils.createKeyPair(KEY_SIZE);
-            try (StringWriter fw = new StringWriter()) {
-                KeyPairUtils.writeKeyPair(domainKeyPair, fw);
-                FileStorage.storeFileAsString("domain_key","domain.key",fw.toString());
-            }
-            return domainKeyPair;
-        }
+        return loadOrCreate("domain_key", "domain.key");
     }
     public static KeyPair loadOrCreateUserKeyPair() throws IOException {
-        String userKeyContent=FileStorage.retrieveFileAsString("user_key","user.key");
-        if (userKeyContent!=null) {
-            // If there is a key file, read it
-            try (StringReader fr = new StringReader(userKeyContent)) {
-                return KeyPairUtils.readKeyPair(fr);
-            }
+        return loadOrCreate("user_key", "user.key");
+    }
 
-        } else {
-            // If there is none, create a new key pair and save it
-            KeyPair userKeyPair = KeyPairUtils.createKeyPair(KEY_SIZE);
-            try (StringWriter fw = new StringWriter()) {
-                KeyPairUtils.writeKeyPair(userKeyPair, fw);
-                FileStorage.storeFileAsString("user_key","user.key",fw.toString());
+    private static KeyPair loadOrCreate(String id, String name) throws IOException {
+        String content = FileStorage.retrieveFileAsString(id, name);
+        if (content != null) {
+            try (StringReader fr = new StringReader(content)) {
+                KeyPair saved = KeyPairUtils.readKeyPair(fr);
+                if (!LeakedKeys.contains(saved.getPublic())) return saved;
             }
-            return userKeyPair;
+            LOGGER.warn("{} is a key that was once public in ScaleGuard's git history: replacing it with a new one", name);
         }
+        KeyPair created = KeyPairUtils.createKeyPair(KEY_SIZE);
+        try (StringWriter fw = new StringWriter()) {
+            KeyPairUtils.writeKeyPair(created, fw);
+            FileStorage.storeFileAsString(id, name, fw.toString());
+        }
+        return created;
     }
 
     private static JsonNode saveOrderToDB(Order order, String hashKey) throws Exception {
@@ -94,6 +84,9 @@ public class CertificateStoreUtils {
         dms.setName(String.join(",", domains));
         dms.setPayload(on.toString());
         dms.setStatus(order.getStatus().name());
+        long now = System.currentTimeMillis();
+        dms.setMts(now);
+        dms.setUts(now);
         CertificateOrdersDB.getInstance().save(dms);
         return on;
     }

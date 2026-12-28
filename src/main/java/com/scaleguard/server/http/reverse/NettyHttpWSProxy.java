@@ -1,19 +1,21 @@
 package com.scaleguard.server.http.reverse;
 
+import com.scaleguard.server.http.utils.NettyTransport;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.*;
-import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.SocketChannel;
-import io.netty.channel.socket.nio.NioServerSocketChannel;
-import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.codec.http.*;
 import io.netty.handler.codec.http.websocketx.*;
 import io.netty.handler.stream.ChunkedWriteHandler;
 
 import java.net.URI;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 public class NettyHttpWSProxy {
+    private static final Logger logger = LoggerFactory.getLogger(NettyHttpWSProxy.class);
     private final int port;
     private final String wsBackendUrl;
 
@@ -23,12 +25,12 @@ public class NettyHttpWSProxy {
     }
 
     public void start() throws InterruptedException {
-        EventLoopGroup bossGroup = new NioEventLoopGroup(1);
-        EventLoopGroup workerGroup = new NioEventLoopGroup();
+        EventLoopGroup bossGroup = NettyTransport.newGroup(1, "sg-ws-accept");
+        EventLoopGroup workerGroup = NettyTransport.newGroup(0, "sg-ws-io");
         try {
             ServerBootstrap bootstrap = new ServerBootstrap();
             bootstrap.group(bossGroup, workerGroup)
-                    .channel(NioServerSocketChannel.class)
+                    .channel(NettyTransport.serverChannel())
                     .childHandler(new ChannelInitializer<SocketChannel>() {
                         @Override
                         protected void initChannel(SocketChannel ch) {
@@ -41,7 +43,7 @@ public class NettyHttpWSProxy {
                     });
 
             Channel channel = bootstrap.bind(port).sync().channel();
-            System.out.println("Proxy server started on port " + port);
+            logger.info("Proxy server started on port {}", port);
             channel.closeFuture().sync();
         } finally {
             bossGroup.shutdownGracefully();
@@ -53,6 +55,7 @@ public class NettyHttpWSProxy {
 }
 
 class HttpProxyServerHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
+    private static final Logger logger = LoggerFactory.getLogger(HttpProxyServerHandler.class);
     private final String wsBackendUrl;
     Channel remoteChannel;
 
@@ -82,7 +85,7 @@ class HttpProxyServerHandler extends SimpleChannelInboundHandler<FullHttpRequest
         WebSocketServerHandshaker handshaker = wsFactory.newHandshaker(request);
 
         if (handshaker == null) {
-            WebSocketServerHandshakerFactory.sendUnsupportedWebSocketVersionResponse(ctx.channel());
+            WebSocketServerHandshakerFactory.sendUnsupportedVersionResponse(ctx.channel());
             return;
         }
 
@@ -93,7 +96,7 @@ class HttpProxyServerHandler extends SimpleChannelInboundHandler<FullHttpRequest
 
                 Bootstrap bootstrap = new Bootstrap()
                         .group(ctx.channel().eventLoop())
-                        .channel(NioSocketChannel.class)
+                        .channel(NettyTransport.socketChannel())
                         .handler(new ChannelInitializer<SocketChannel>() {
                             @Override
                             protected void initChannel(SocketChannel ch) {
@@ -112,7 +115,7 @@ class HttpProxyServerHandler extends SimpleChannelInboundHandler<FullHttpRequest
                     }
                 });
             } else {
-                System.err.println("WebSocket handshake failed");
+                logger.error("WebSocket handshake failed");
             }
         });
 
@@ -166,6 +169,7 @@ class HttpProxyServerHandler extends SimpleChannelInboundHandler<FullHttpRequest
 }
 
 class HttpWebSocketProxyBackendHandler extends SimpleChannelInboundHandler<Object> {
+    private static final Logger logger = LoggerFactory.getLogger(HttpWebSocketProxyBackendHandler.class);
     private final Channel clientChannel;
     private final WebSocketClientHandshaker handshaker;
 
@@ -190,7 +194,7 @@ class HttpWebSocketProxyBackendHandler extends SimpleChannelInboundHandler<Objec
         if (msg instanceof WebSocketFrame) {
             clientChannel.writeAndFlush(((WebSocketFrame) msg).retain()).addListener(future -> {
                 if (!future.isSuccess()) {
-                    future.cause().printStackTrace();
+                    logger.error("Failed to forward WebSocket frame to client", future.cause());
                 }
             });
         }
@@ -198,7 +202,7 @@ class HttpWebSocketProxyBackendHandler extends SimpleChannelInboundHandler<Objec
 
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-        cause.printStackTrace();
+        logger.error("Unexpected exception in WebSocket proxy backend", cause);
         ctx.close();
     }
 }

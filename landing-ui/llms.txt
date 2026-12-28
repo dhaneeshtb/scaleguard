@@ -1,0 +1,47 @@
+# ScaleGuard
+
+> ScaleGuard is a free, open-source (MIT), self-hosted application gateway: a load balancer and reverse proxy, web application firewall, rate limiter, automatic HTTPS, authoritative DNS server, SSH tunnels (SafeExpose), request analytics and sandboxed cloud functions in one Java process, configured live from a web UI or REST API. Home: https://scaleguard.dev/
+
+ScaleGuard replaces the separate load balancer, reverse proxy, certificate client, WAF, rate limiter, DNS server, log stack and tunnel service that a team usually runs in front of its services. It runs as a single JAR (Java 25+) or in Docker. The configuration store is SQLite by default or PostgreSQL; the response cache and analytics use embedded DuckDB.
+
+## Key facts
+- Protocols: HTTP/1.1, HTTP/2, HTTP/3 over QUIC, gRPC (unary and streaming), WebSocket, raw TCP.
+- Security: per-route web application firewall with OWASP Core Rule Set import and anomaly scoring; per-client rate limiting shared across a cluster; IP allow/deny lists; OAuth 2.0 authorization server with JWT checks at the edge.
+- Automatic TLS: Let's Encrypt certificates ordered and renewed per route (HTTP-01 or DNS-01).
+- SafeExpose: fully open-source (MIT), self-hosted ngrok alternative. `safeexpose 3000` publishes a local app at your own domain over an SSH tunnel with automatic HTTPS and automatic reconnection. Repository: https://github.com/dhaneeshtb/scalegurad-safeexpose
+- Cloud functions: Groovy scripts attached to a route, in a layered sandbox (no files, processes, reflection or threads; time, memory and size limits; outbound network off unless the admin allows hosts; SSRF protection). They share the JVM and are not a hard security boundary.
+- High availability: active-active clustering. Run 3 or more nodes; every node serves traffic. Nodes elect a master by majority vote (Raft-style) and replicate configuration through a SHA-256 hash-chained ledger, with no shared database. Measured on local test clusters: a new master 2.9-3.8 s after the old one was killed. A minority side of a network split stops accepting changes but keeps serving traffic.
+- Disaster recovery: a standby site copies every configuration change and the cluster's analytics, serves traffic, never votes. If the primary site is lost it refuses changes with a promote hint; POST /cluster/dr/promote makes it the primary (measured 3.7 s to elect its master). Old nodes that return follow the new master. Details: https://github.com/dhaneeshtb/scaleguard/blob/main/docs/CLUSTER.md
+- Traffic mirroring: copies live requests to a second system per target (percent, methods, path regex); clients only see the primary's answer. Fire and forget, or durable through an embedded DuckDB or Kafka queue delivered in order with retries; modes async, sync and strict; optional hash-chained ledger of mirrored writes.
+- Record & replay for migrations: records real requests with their responses (by route, path regex, method), replays them against a new system in recorded order and compares each answer by status and body, byte-equal or JSON-equal with chosen fields ignored.
+- Backend failure calendar: per server and time slot (1 hour to 7 days), failed requests, slowness against the server's usual p95, failed health checks with the exact error, ejections and requests refused because no server was available.
+- Visitor map and GeoIP tracking: where requests come from (country, region, city), with blocked attacks; block every IP of a place in one step. Locations come from a GeoIP service the admin picks with their own key: ipgeolocation.io, ipinfo.io, ipapi.co, ip-api.com, ipstack, IP2Location.io, MaxMind GeoLite2 (free) or MaxMind GeoIP2 City. Each public IP is looked up once and stored; private addresses are never sent; lookups run in the background with rate and daily limits. Off until a key is added.
+- Login protection (per route, off by default) for apps that keep their own sign-in: slows down and then blocks IPs that keep failing to sign in, blocks IPs that keep hitting the firewall, a browser bot check and an allow/deny country rule on the login paths, and Slack/Teams/Discord webhook alerts. No second login for users. Details: docs/LOGIN_PROTECTION.md
+- Admin sign-in audit: every console sign-in and failed attempt with user, IP, location, browser and node, filterable, with one-click blocking of an IP that keeps failing. API: GET /audit
+- IP blocking: block an IP, a CIDR network or a CDN edge on every node, permanently or for 1 hour to 30 days, from the Blocked IPs page, the rate-limited clients, analytics or the visitor map. Blocked requests get 403 before any other work. Routes can also have their own allow/deny lists.
+- Backup & restore: the whole configuration and certificates as one zip, restored live on every node without a restart; the previous configuration is saved first.
+- SEO & AEO analytics, read from the access log (no tracking script): which search-engine and AI crawlers (Googlebot, Bingbot, GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, PerplexityBot and more) fetch each page and what they get back; visits sent by Google, Bing, ChatGPT, Perplexity, Gemini, Claude and Copilot; leads by source (visitors who later reach a goal such as POST /contact); and a site audit that compares the sitemap with real crawls and checks each page for status, noindex, canonical, title, description, H1, structured data, text length and speed.
+- Performance (one CPU core each, small responses, October 2026): about 93% of NGINX throughput and more than twice Envoy; NGINX and HAProxy are ahead on tail latency and memory.
+- Production hardening (exact facts; details in docs/PRODUCTION.md): the DNS server is off unless turned on (UI or POST /dns/start). The SafeExpose SSH tunnel server listens on TCP 2222 by default; -Dscaleguard.ssh=false turns it off and -Dscaleguard.ssh.shell=false refuses shell sessions while tunnels keep working. The admin UI turns off with -Dscaleguard.adminui=false; the admin API stays on (clusters use it), shares the traffic ports and has no built-in IP allow-list, so restrict it at the network or a front proxy. Request analytics turns off with -Dscaleguard.analytics=false and cloud functions with -Dscaleguard.functions=false. The default garbage collector is ParallelGC (throughput); -XX:+UseZGC (via SCALEGUARD_JAVA_OPTS) gives lower tail latency. The network transport is native (io_uring/epoll) by default on Linux. HTTP parsing uses Netty's codecs. There is no commercial support, SLA, third-party audit or compliance certification. For business-critical internet traffic, run 3+ nodes behind a cloud load balancer, Cloudflare or HAProxy.
+- Not a single-sign-on provider for people: human access is limited by network address, API access by scoped OAuth 2.0 tokens.
+
+## Install
+- macOS / Linux: `curl -fsSL https://scaleguard.dev/install.sh | sh` (needs Java 25), then open http://localhost:8080/adminui/
+- Update: `curl -fsSL https://scaleguard.dev/update.sh | sh` (keeps settings and data; rolls back if the new version doesn't start)
+- Both register ScaleGuard as a service that starts at boot: systemd on Linux (system-wide as root, else a user service), launchd on macOS. `--no-service` to skip.
+- Docker: `./scaleguard-docker.sh` (add `--postgres` for PostgreSQL, `--dns` for the DNS server)
+- A strong admin password is generated; there is no default login.
+
+## Docs
+- [Landing page](https://scaleguard.dev/): overview, comparison, FAQ
+- [Source code and README](https://github.com/dhaneeshtb/scaleguard)
+- [REST API reference](https://github.com/dhaneeshtb/scaleguard/blob/main/docs/API.md)
+- [OpenAPI 3 spec](https://github.com/dhaneeshtb/scaleguard/blob/main/docs/openapi.yaml)
+- [Clustering guide](https://github.com/dhaneeshtb/scaleguard/blob/main/docs/CLUSTER.md)
+- [OAuth 2.0 guide](https://github.com/dhaneeshtb/scaleguard/blob/main/docs/OAUTH.md)
+- [Production hardening guide](https://github.com/dhaneeshtb/scaleguard/blob/main/docs/PRODUCTION.md): risks of an all-in-one gateway and how to reduce them
+- [Cloud functions guide](https://github.com/dhaneeshtb/scaleguard/blob/main/docs/CLOUD_FUNCTIONS.md)
+- [SafeExpose](https://github.com/dhaneeshtb/scalegurad-safeexpose)
+
+## Optional
+- [Issues and discussion](https://github.com/dhaneeshtb/scaleguard/issues)

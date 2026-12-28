@@ -991,6 +991,24 @@ paths:
       parameters: [{ $ref: '#/components/parameters/scaleguard' }]
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, provider: { type: string }, apiKey: { type: string, description: 'omit to keep the saved key; MaxMind takes accountId:licenseKey' }, dailyLimit: { type: integer, minimum: 0, description: '0 = no limit' } } } } } }
       responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /analytics/seo:
+    get:
+      tags: [Analytics]
+      summary: SEO & AEO report for routes with seo on - crawlers, visits from search and AI, data served to crawlers, backlinks
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: range, in: query, schema: { type: string, enum: [1h, 6h, 24h, 7d, 30d], default: 24h } }
+        - { name: route, in: query, schema: { type: string } }
+        - { name: platform, in: query, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+  /analytics/crawlers:
+    get:
+      tags: [Analytics]
+      summary: Every crawler ScaleGuard recognises, with its kind and owner
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
   /analytics/geo:
     get:
       tags: [Analytics]

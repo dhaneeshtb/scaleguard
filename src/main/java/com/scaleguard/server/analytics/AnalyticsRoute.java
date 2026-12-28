@@ -271,6 +271,10 @@ public class AnalyticsRoute implements RequestRoute {
             }
         }
         out.put("leads", SeoAnalytics.leads((sql, params, max) -> store.query(sql, params, max, 15).records(), w, p, from, platform, goals));
+        List<String> own = new ArrayList<>();      // links between our own sites aren't backlinks
+        for (com.scaleguard.server.http.router.SourceSystem s : com.scaleguard.server.http.router.RouteTable.getInstance().getSourceSystsems())
+            if (s.getHost() != null) own.add(s.getHost().split(":")[0].trim().toLowerCase(Locale.ROOT).replaceFirst("^www\\.", ""));
+        out.put("backlinks", platform != null ? List.of() : SeoAnalytics.backlinks((sql, params, max) -> store.query(sql, params, max, 15).records(), w, p, from, own));
         out.put("range", range);
         out.put("status", store.status());
         out.put("seoRoutes", seoRoutes());

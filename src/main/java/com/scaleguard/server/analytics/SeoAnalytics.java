@@ -175,13 +175,14 @@ final class SeoAnalytics {
     static String classified(String where, long from, String platform) {
         List<String[]> bots = BOTS.stream().map(x -> new String[]{x.name(), x.category(), x.owner()}).toList();
         List<String[]> srcs = SOURCES.stream().map(s -> new String[]{s.name(), s.kind(), s.owner()}).toList();
-        return "WITH r AS (SELECT ts_ms, client_ip, method, host, path, status, duration_ms, sent, " + botCase() + " AS bot, " + sourceCase() + " AS src"
+        return "WITH r AS (SELECT ts_ms, client_ip, method, host, path, status, duration_ms, sent, rh, ref, " + botCase() + " AS bot, " + sourceCase() + " AS src"
                 + " FROM (SELECT ts_ms, client_ip, upper(coalesce(method, 'GET')) AS method, lower(coalesce(host, '')) AS host, path, status, duration_ms, coalesce(bytes_out, 0) AS sent, lower(coalesce(user_agent, '')) AS ua,"
-                + " regexp_extract(lower(coalesce(referer, '')), '^[a-z][a-z0-9+.-]*://([^/:?#]+)', 1) AS rh, lower(coalesce(query, '')) AS lq"
+                + " regexp_extract(lower(coalesce(referer, '')), '^[a-z][a-z0-9+.-]*://([^/:?#]+)', 1) AS rh, lower(coalesce(query, '')) AS lq,"
+                + " regexp_extract(coalesce(referer, ''), '^https?://[^?#]+') AS ref"      // the linking page without its query: that can hold tokens
                 + " FROM access_log_raw" + where + ")),"
                 + " k(bot, category, owner) AS (VALUES " + values(bots) + "),"
                 + " s(src, kind, sowner) AS (VALUES " + values(srcs) + "),"
-                + " a AS (SELECT * FROM (SELECT r.ts_ms, r.client_ip, r.method, r.host, r.path, r.status, r.duration_ms, r.sent, r.bot, k.category,"
+                + " a AS (SELECT * FROM (SELECT r.ts_ms, r.client_ip, r.method, r.host, r.path, r.status, r.duration_ms, r.sent, r.rh, r.ref, r.bot, k.category,"
                 + " CASE WHEN r.bot IS NULL THEN r.src END AS source, CASE WHEN r.bot IS NULL THEN s.kind END AS kind,"
                 + " CASE WHEN r.bot IS NULL THEN s.sowner ELSE k.owner END AS owner"
                 + " FROM r LEFT JOIN k ON k.bot = r.bot LEFT JOIN s ON s.src = r.src)"
@@ -230,6 +231,27 @@ final class SeoAnalytics {
                 ORDER BY 5 * (coalesce(searchVisits, 0) + coalesce(aiVisits, 0)) + 3 * coalesce(aiLive, 0)
                          + coalesce(searchCrawls, 0) + coalesce(aiCrawls, 0) + coalesce(prevVisits, 0) DESC, %2$s
                 LIMIT %5$d""".formatted(select, keys, rows, from, limit);
+    }
+
+    /**
+     * Websites that link here, seen when someone follows the link: the visits whose referrer is another site that is neither a
+     * search engine nor an AI assistant nor one of our own hosts. {@code readOn}: visitors from it who opened a second page,
+     * which is what tells a link people care about from one they bounce off. Anyone can send a made-up referrer.
+     */
+    static List<Map<String, Object>> backlinks(Query q, String where, List<Object> p, long from, List<String> ownHosts) throws Exception {
+        String page = CONTENT_PAGE.formatted(DISCOVERY), bare = "regexp_replace(%s, '^www\\.', '')";
+        String own = ownHosts.stream().filter(h -> !h.contains("'")).map(SeoAnalytics::lit).collect(Collectors.joining(", "));
+        return q.run(classified(where, from, null) + """
+                , m AS (SELECT client_ip FROM c WHERE bot IS NULL AND %1$s GROUP BY client_ip HAVING count(DISTINCT path) >= 2),
+                  b AS (SELECT *, %2$s AS domain FROM a WHERE bot IS NULL AND source IS NULL AND rh <> '' AND method = 'GET' AND status < 400 AND %1$s
+                        AND %2$s <> %3$s%4$s),
+                  cur AS (SELECT domain, count(*) AS visits, count(DISTINCT client_ip) AS visitors, count(DISTINCT path) AS pages,
+                                 count(DISTINCT ref) FILTER (WHERE ref <> '') AS linkingPages, mode(path) AS topPage, mode(ref) FILTER (WHERE ref <> '') AS topFrom,
+                                 max(ts_ms) AS lastSeen, count(DISTINCT client_ip) FILTER (WHERE client_ip IN (SELECT client_ip FROM m)) AS readOn
+                          FROM b WHERE ts_ms >= %5$d GROUP BY 1),
+                  prev AS (SELECT domain, count(*) AS prevVisits FROM b WHERE ts_ms < %5$d GROUP BY 1)
+                SELECT cur.*, coalesce(prevVisits, 0) AS prevVisits FROM cur LEFT JOIN prev USING (domain) ORDER BY visits DESC, domain LIMIT 100"""
+                .formatted(page, bare.formatted("rh"), bare.formatted("regexp_replace(host, ':\\d+$', '')"), own.isEmpty() ? "" : " AND " + bare.formatted("rh") + " NOT IN (" + own + ")", from), p, 100);
     }
 
     /** A goal: a request that means a lead (a form sent, a thank-you page). Method null = any; path ending in * = prefix. */

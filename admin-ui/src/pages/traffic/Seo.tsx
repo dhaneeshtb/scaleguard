@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { FiAlertTriangle, FiArrowLeft, FiCheckCircle, FiCompass, FiCpu, FiFileText, FiFolder, FiGlobe, FiLayers, FiMap, FiRefreshCw, FiTarget, FiTrendingUp, FiUserCheck, FiUsers } from "react-icons/fi";
+import { FiAlertTriangle, FiArrowLeft, FiCheckCircle, FiCompass, FiCpu, FiFileText, FiFolder, FiGlobe, FiLayers, FiLink, FiMap, FiRefreshCw, FiTarget, FiTrendingUp, FiUserCheck, FiUsers } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, Pill, Segmented, ago, fmt, inputCls } from "../../components/ui/controls";
@@ -229,6 +229,8 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
 
             {!d.platform && <Platforms rows={d.platforms || []} range={range} onPick={onPlatform} />}
 
+            {!d.platform && <Backlinks rows={d.backlinks || []} range={range} />}
+
             <ContentTable rows={d.content || []} sections={d.sections || []} range={range} />
 
             <Card title="Crawlers" description="Who fetched your pages. Many IPs for one crawler is normal for Google and Bing; a big name on one odd IP may be an impostor using its user agent.">
@@ -443,6 +445,46 @@ function Platforms({ rows, range, onPick }: { rows: any[]; range: Range; onPick:
 }
 
 type View = "pages" | "sections";
+
+/** Websites that link here, known from the visits they send: a link nobody follows can't be seen from the server. */
+function Backlinks({ rows, range }: { rows: any[]; range: Range }) {
+    const total = rows.reduce((n, r) => n + (r.visits || 0), 0);
+    return (
+        <Card icon={FiLink} title="Backlinks" description={`Other websites people arrived from in this ${range}, with the page that links to you and where they landed. A link shows up here the first time someone follows it. "Read on" is the share of its visitors who opened a second page: the links worth having. Search engines and AI assistants are in the tables above.`}>
+            {!rows.length ? <p className="text-sm text-slate-500">Nobody arrived from another website in this time range.</p> : (<>
+                <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                        <thead>
+                            <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
+                                <th scope="col" className="pb-2 font-medium">Website</th>
+                                {["Visits", "Share", `vs previous ${range}`, "Visitors", "Read on"].map(h => <th scope="col" key={h} className="pb-2 pl-3 text-right font-medium">{h}</th>)}
+                                <th scope="col" className="pb-2 pl-4 font-medium">Links from</th>
+                                <th scope="col" className="pb-2 pl-4 font-medium">Lands on</th>
+                                <th scope="col" className="pb-2 pl-3 text-right font-medium">Last visit</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {rows.map(r => (
+                                <tr key={r.domain} className="border-t border-slate-100 align-top dark:border-white/[0.05]">
+                                    <td className="py-2 pr-3 font-medium text-slate-900 dark:text-white"><span className="break-all">{r.domain}</span>{!r.prevVisits && <span className="ml-2"><Pill tone="good">New</Pill></span>}</td>
+                                    <Num>{fmt(r.visits)}</Num>
+                                    <Num>{pct(r.visits, total)}</Num>
+                                    <Num><Trend cur={r.visits} prev={r.prevVisits} /></Num>
+                                    <Num>{fmt(r.visitors)}</Num>
+                                    <Num warn={r.visitors >= 5 && !r.readOn}>{pct(r.readOn, r.visitors)}</Num>
+                                    <td className="max-w-[16rem] py-2 pl-4 text-xs text-slate-600 dark:text-slate-300"><span className="break-all font-mono">{r.topFrom || "not sent"}</span>{r.linkingPages > 1 && <span className="text-slate-500"> +{r.linkingPages - 1} more</span>}</td>
+                                    <td className="max-w-[12rem] py-2 pl-4 text-xs text-slate-600 dark:text-slate-300"><span className="break-all font-mono">{r.topPage}</span>{r.pages > 1 && <span className="text-slate-500"> +{r.pages - 1} more</span>}</td>
+                                    <td className="whitespace-nowrap py-2 pl-3 text-right text-xs text-slate-500">{ago(r.lastSeen)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">A referrer is whatever the browser sends, so it can be made up: a website with one visit and nobody reading on is often referrer spam. Some sites and apps send none, and their visits can't be counted here.</p>
+            </>)}
+        </Card>
+    );
+}
 
 function ContentTable({ rows, sections, range }: { rows: any[]; sections: any[]; range: Range }) {
     const [view, setView] = useState<View>("pages");

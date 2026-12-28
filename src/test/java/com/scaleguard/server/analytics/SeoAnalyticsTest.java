@@ -26,6 +26,56 @@ public class SeoAnalyticsTest {
         }
     }
 
+    @Test
+    public void backlinksAreTheOtherWebsitesPeopleArriveFrom() throws Exception {
+        try (Connection db = DriverManager.getConnection("jdbc:duckdb:")) {
+            db.createStatement().execute("CREATE TABLE access_log_raw (bytes_out BIGINT, ts_ms BIGINT, client_ip VARCHAR, path VARCHAR, status INTEGER, duration_ms DOUBLE,"
+                    + " user_agent VARCHAR, referer VARCHAR, query VARCHAR, route_id VARCHAR, node VARCHAR, host VARCHAR DEFAULT 'www.example.com:8443', method VARCHAR DEFAULT 'GET')");
+            long now = 1_000_000, before = 100_000;
+            row(db, now, "9.2.0.1", "/pricing", 200, CHROME, "https://www.blog.test/best-tools?utm=x&token=secret#top", null);
+            row(db, now, "9.2.0.1", "/docs", 200, CHROME, "https://example.com/pricing", null);                  // then reads on, from our own page
+            row(db, now, "9.2.0.2", "/pricing", 200, CHROME, "https://blog.test/best-tools", null);
+            row(db, now, "9.2.0.3", "/", 200, CHROME, "http://blog.test/other", null);
+            row(db, before, "9.2.0.9", "/", 200, CHROME, "https://blog.test/other", null);                       // the period before
+            row(db, now, "9.2.0.4", "/", 200, CHROME, "https://news.test/item?id=7", null);
+            row(db, now, "9.2.0.5", "/", 200, CHROME, "https://www.google.com/", null);                          // a search engine: reported elsewhere
+            row(db, now, "9.2.0.6", "/", 200, CHROME, "https://chatgpt.com/", null);
+            row(db, now, "9.2.0.7", "/", 200, CHROME, "https://shop.example.org/cart", null);                    // another site of ours
+            row(db, now, "9.2.0.8", "/app.js", 200, CHROME, "https://cdn.test/x", null);                         // not a page
+            row(db, now, "9.2.0.8", "/gone", 404, CHROME, "https://dead.test/x", null);                          // didn't arrive
+            row(db, now, "66.249.66.1", "/", 200, "Googlebot/2.1", "https://spam.test/", null);                  // a crawler, not a person
+            row(db, now, "9.2.0.10", "/", 200, CHROME, "javascript:alert(1)", null);
+            SeoAnalytics.Query q = (sql, params, max) -> {
+                try (PreparedStatement ps = db.prepareStatement(sql)) {
+                    for (int i = 0; i < params.size(); i++) ps.setObject(i + 1, params.get(i));
+                    List<Map<String, Object>> rows = new ArrayList<>();
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next() && rows.size() < max) {
+                            Map<String, Object> m = new LinkedHashMap<>();
+                            for (int i = 1; i <= rs.getMetaData().getColumnCount(); i++) m.put(rs.getMetaData().getColumnLabel(i), rs.getObject(i));
+                            rows.add(m);
+                        }
+                    }
+                    return rows;
+                }
+            };
+            List<Map<String, Object>> b = SeoAnalytics.backlinks(q, " WHERE ts_ms >= ?", List.of(0L), 500_000, List.of("shop.example.org", "example.com"));
+            assertEquals(b.toString(), 2, b.size());
+            Map<String, Object> blog = b.get(0);
+            assertEquals("www. is the same site", "blog.test", blog.get("domain"));
+            assertEquals(3L, ((Number) blog.get("visits")).longValue());
+            assertEquals(3L, ((Number) blog.get("visitors")).longValue());
+            assertEquals("one of them opened a second page", 1L, ((Number) blog.get("readOn")).longValue());
+            assertEquals("/pricing", blog.get("topPage"));
+            assertEquals(3L, ((Number) blog.get("linkingPages")).longValue());
+            assertEquals(1L, ((Number) blog.get("prevVisits")).longValue());
+            assertFalse("the linking page is shown without its query", b.toString().contains("secret") || b.toString().contains("id=7"));
+            assertEquals("news.test", b.get(1).get("domain"));
+            assertEquals("https://news.test/item", b.get(1).get("topFrom"));
+            assertEquals("new this period", 0L, ((Number) b.get(1).get("prevVisits")).longValue());
+        }
+    }
+
     @SuppressWarnings("unchecked")
     @Test
     public void classifiesCrawlersAndVisitsFromSearchAndAi() throws Exception {

@@ -138,7 +138,7 @@ public final class Insights {
     }
 
     private static int everyMinutes(JsonNode s) {
-        return s.path("everyMinutes").asInt(60);
+        return s.path("everyMinutes").asInt(360);
     }
 
     private static long dailyTokens(JsonNode s) {

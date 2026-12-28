@@ -110,9 +110,11 @@ cost. When an AI key is saved, a small model adds a likely cause. Nothing change
 | Failure risks | Memory growing until full, memory or CPU nearly full (both need [load reports](LOAD_REPORTING.md)), routes failing or getting slower, objectives at risk, certificates not renewed |
 | Setup | Routes without a firewall, certificate, health check or second server; no global rate limit, alerts or analytics; pages that fail for Google or Bing |
 
+- **Effect on speed.** Measured on one core of an Apple M2 Pro with 10 routes: a check took 0.13 s of processor time at 50 requests a second and 0.34 s at 300,
+  so 0.2% and 0.6% of one core. Requests don't wait for it, nor for the AI, which runs at its provider.
 - **What the AI gets:** the findings as text, with route and server names. Visitors are "Visitor A"; their addresses, requested
   paths and browsers are never sent. It has no tools, so it can't change anything. Setup advice isn't sent.
-- **Cost.** It is asked only when something new turns up, at most once an hour (`everyMinutes`), up to 100,000 tokens a day
+- **Cost.** It is asked only when something new turns up, at most once every 6 hours (`everyMinutes`, 360; from 15 to 1,440), up to 100,000 tokens a day
   (`dailyTokens`). The default for a Claude key is Claude Haiku 5.5; for ChatGPT and Gemini, enter a small model. `{"ai": false}` turns it off.
 - **Never suggested for blocking:** private networks, trusted proxies and exempt addresses. Visitors that say they are a search
   engine are listed without a button.

@@ -3,7 +3,7 @@
 Visitors prove they use a real browser before they reach your app, then go straight through for 12 hours. Set **per route**, for
 the whole route or some of its paths. **Off by default**; a route without it behaves as it always has.
 
-Turn it on in the admin UI: **Overview → a source system → Bot check**, or through the API (below).
+Turn it on in the admin UI: **Overview → a source system → Bot check**, or through the API (below). The AI assistant can also propose it for a route ("turn on the bot check for shop"); you approve the change as usual.
 
 | Kind | What the visitor sees | Good for |
 |---|---|---|

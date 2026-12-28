@@ -97,6 +97,25 @@ public class ChangesTest {
     }
 
     @Test
+    public void botCheckIsProposedAppliedAndUndone() throws Exception {
+        publish();
+        assertTrue(new AssistantTools(ADMIN).run("list_routes", "{\"search\":\"" + name + "\"}").contains("\"botCheck\":\"off\""));
+        refused("update_route_protection", "{\"route\":\"" + route().getName() + "\",\"bot_check\":\"off\"}");
+        AssistantTools t = propose("update_route_protection", "{\"route\":\"" + route().getName() + "\",\"bot_check\":\"captcha\"}");
+        assertEquals("Invisible puzzle or CAPTCHA is shown, not JSON", "CAPTCHA", t.steps.at("/0/rows/0/to").asText());
+        assertEquals("Off", t.steps.at("/0/rows/0/from").asText());
+        assertEquals("browsers only, and no keys yet", 2, t.warnings.size());
+        assertNull("nothing changes before approval", route().getBotCheck());
+        String log = Changes.apply(t.steps, ADMIN, "test");
+        assertTrue(route().getBotCheck().enabled);
+        assertEquals("captcha", route().getBotCheck().type);
+        assertEquals("everything else is kept", Integer.valueOf(120), route().getRateLimit());
+        refused("update_route_protection", "{\"route\":\"" + route().getName() + "\",\"bot_check\":\"captcha\"}");
+        Changes.undo(log, ADMIN);
+        assertFalse(route().getBotCheck() != null && route().getBotCheck().enabled);
+    }
+
+    @Test
     public void refusesWhenTheConfigurationMovedOn() throws Exception {
         publish();
         HostGroup h = target().getHostGroups().get(0);

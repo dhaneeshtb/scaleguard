@@ -105,12 +105,14 @@ final class AssistantTools {
                         .addIntegerProperty("retries", "Connection attempts on another server, 0-10")
                         .addBooleanProperty("circuit_breaker", "Stop sending requests for a while when most of them fail").required("route"),
                 AssistantTools::updateBalancing);
-        tool("update_route_protection", "Prepared a protection change", "Proposes changing a route's own rate limit, IP rules or firewall.",
+        tool("update_route_protection", "Prepared a protection change", "Proposes changing a route's own rate limit, IP rules, firewall or bot check.",
                 b -> b.addStringProperty("route", "Route id or name")
                         .addIntegerProperty("rate_limit_per_minute", "Per client IP; 0 = unlimited, -1 = follow the global limit")
                         .addProperty("allowed_ips", strings("The complete list of IPs/CIDRs allowed in; everyone else is refused. Empty list = no restriction"))
                         .addProperty("denied_ips", strings("The complete list of IPs/CIDRs refused on this route. Empty list = none"))
-                        .addEnumProperty("firewall", List.of("off", "detect", "block"), "detect only logs attacks").required("route"),
+                        .addEnumProperty("firewall", List.of("off", "detect", "block"), "detect only logs attacks")
+                        .addEnumProperty("bot_check", List.of("off", "puzzle", "captcha"), "A \"verify you are human\" page before visitors reach the route: puzzle is invisible and takes under a second, captcha shows the widget of Turnstile, hCaptcha or reCAPTCHA. Everything that isn't a browser then gets 403")
+                        .required("route"),
                 AssistantTools::updateProtection);
         tool("enable_https", "Prepared a certificate request", "Proposes requesting a free certificate for an existing HTTPS route that has none, or retrying one that failed. For a site that is only on http, use publish_site with https.",
                 b -> b.addStringProperty("route", "Route id or name").required("route"), AssistantTools::enableHttps);
@@ -173,6 +175,8 @@ final class AssistantTools {
             if (s.getIpAllow() != null && !s.getIpAllow().isBlank()) r.put("allowedIps", s.getIpAllow());
             if (s.getIpDeny() != null && !s.getIpDeny().isBlank()) r.put("deniedIps", s.getIpDeny());
             r.put("firewall", firewall(s.getId()));
+            r.put("botCheck", s.getBotCheck() != null && s.getBotCheck().enabled ? s.getBotCheck().type : "off");
+            r.put("loginProtection", s.getLoginGuard() != null && s.getLoginGuard().enabled);
             TargetSystem t = targetOf(s);
             if (t != null) {
                 r.put("balancing", strategy(t)).put("connectTimeoutMs", t.connectTimeoutMillis()).put("readTimeoutSeconds", t.readTimeoutMillis() / 1000)
@@ -369,6 +373,18 @@ final class AssistantTools {
             after.put("ipDeny", list);
             if (covers(list, caller.ip())) warn("This refuses your own address (" + caller.ip() + ") on " + s.getName() + ".");
         }
+        String bot = choice(a, "bot_check", List.of("off", "puzzle", "captcha"), null);
+        if (bot != null) {
+            JsonNode now = Changes.read("source", s.getId()).path("botCheck");
+            ObjectNode c = now.isObject() ? now.deepCopy() : JSON.object();      // keeps the paths that are set
+            c.put("enabled", !"off".equals(bot));
+            if (!"off".equals(bot)) {
+                c.put("type", bot);
+                warn("Everything that isn't a browser gets 403 on " + s.getName() + ": API clients, mobile apps, webhooks and search engines. List their paths under \"Never these paths\" in the route's Bot check section.");
+                if ("captcha".equals(bot) && !com.scaleguard.server.security.BotCheck.captchaReady()) warn("No CAPTCHA keys are saved yet, so visitors get the invisible puzzle until you add them in the route's Bot check section.");
+            }
+            after.set("botCheck", c);
+        }
         String fw = choice(a, "firewall", List.of("off", "detect", "block"), null);
         if (after.isEmpty() && fw == null) throw bad("Nothing to change was given.");
         String title = "Change protection of " + s.getName();
@@ -436,7 +452,7 @@ final class AssistantTools {
             Map.entry("connectTimeoutMs", "Connect timeout (ms)"), Map.entry("readTimeoutSeconds", "Response timeout (s)"), Map.entry("retries", "Retries"),
             Map.entry("circuitBreaker", "Circuit breaker"), Map.entry("rateLimit", "Rate limit"), Map.entry("ipAllow", "Allowed IPs"),
             Map.entry("ipDeny", "Refused IPs"), Map.entry("enabled", "On"), Map.entry("mode", "Mode"), Map.entry("perMinute", "Requests per minute"),
-            Map.entry("burstSeconds", "Burst (s)"));
+            Map.entry("burstSeconds", "Burst (s)"), Map.entry("botCheck", "Bot check"));
 
     private static ObjectNode step(String op, String kind, String title, String name) {
         ObjectNode s = JSON.object().put("op", op).put("kind", kind).put("title", title).put("name", name);
@@ -503,6 +519,7 @@ final class AssistantTools {
             case "maxConns" -> none || v.asInt() == 0 ? "No limit" : v.asText();
             case "type" -> none ? "Active" : pretty(v.asText());
             case "mode" -> firewallText(v.asText());
+            case "botCheck" -> v == null || !v.path("enabled").asBoolean() ? "Off" : "captcha".equals(v.path("type").asText()) ? "CAPTCHA" : "Invisible puzzle";
             default -> v != null && v.isBoolean() ? v.asBoolean() ? "Yes" : "No" : none ? "circuitBreaker".equals(field) ? "No" : "Default" : v.asText();
         };
     }

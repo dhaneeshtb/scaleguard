@@ -192,6 +192,7 @@ final class Changes {
         return switch (field) {
             case "rateLimit", "connectTimeoutMs", "readTimeoutSeconds", "retries", "maxConns" -> JSON.toJson(-1);
             case "circuitBreaker" -> JSON.toJson(false);
+            case "botCheck" -> JSON.object().put("enabled", false);
             default -> JSON.toJson("");
         };
     }
@@ -271,7 +272,12 @@ final class Changes {
     static boolean fieldsAre(JsonNode now, JsonNode expected) {
         for (var it = expected.fields(); it.hasNext(); ) {
             var f = it.next();
-            if (!plain(now.get(f.getKey())).equals(plain(f.getValue()))) return false;
+            JsonNode want = f.getValue(), have = now.get(f.getKey());
+            if (want != null && want.isObject() && want.path("enabled").asBoolean()) {      // a settings group that is on: the fields it names count, others may have been filled in
+                if (have == null || !have.isObject() || !fieldsAre(have, want)) return false;
+                continue;
+            }
+            if (!plain(have).equals(plain(want))) return false;
         }
         return true;
     }
@@ -279,6 +285,7 @@ final class Changes {
     /** Text form in which every way of writing "not set" (null, "", -1, false) is the same. */
     private static String plain(JsonNode v) {
         if (v == null || v.isNull()) return "";
+        if (v.isObject()) return v.path("enabled").asBoolean() ? v.toString() : "";      // a settings group, such as the bot check: off is off, whatever else it holds
         if (v.isNumber() && v.asLong() < 0 || v.isBoolean() && !v.asBoolean()) return "";
         return v.asText();
     }

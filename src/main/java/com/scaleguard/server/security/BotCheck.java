@@ -114,6 +114,11 @@ public final class BotCheck implements RequestRoute {
     private static volatile long loadedAt;
 
     /** Read again now and then, so a change made on another node of the cluster arrives here too. */
+    /** Whether CAPTCHA keys are saved; without them a route that asks for a CAPTCHA shows the puzzle. */
+    public static boolean captchaReady() {
+        return keys() != null;
+    }
+
     private static Keys keys() {
         long now = System.currentTimeMillis(), last = loadedAt;
         if (now - last > REFRESH_MS) {

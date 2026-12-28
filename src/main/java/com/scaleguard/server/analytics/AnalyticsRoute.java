@@ -250,6 +250,12 @@ public class AnalyticsRoute implements RequestRoute {
                 + " GROUP BY protocol ORDER BY requests DESC", p, 10, 15).records());
         out.put("wafRules", store.query("SELECT waf_rule AS rule, count(*) AS requests FROM access_log_raw" + w
                 + " AND waf_rule IS NOT NULL GROUP BY waf_rule ORDER BY requests DESC LIMIT 8", p, 8, 15).records());
+        for (String dim : List.of("devices", "platforms", "browsers")) out.put(dim, new ArrayList<Map<String, Object>>());
+        for (Map<String, Object> r : store.query(Devices.sql(w.toString()), p, 100, 15).records()) {
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> list = (List<Map<String, Object>>) out.get(r.remove("dim") + "s");
+            list.add(r);
+        }
         out.put("status", store.status());
         return out;
     }

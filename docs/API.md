@@ -545,7 +545,7 @@ if it sent one) so a request can be found in the log. Disable with `-Dscaleguard
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/analytics/summary` | Totals, time series and top lists for the dashboard |
+| `GET` | `/analytics/summary` | Totals, time series and top lists for the dashboard, and `devices`, `platforms` (Android, iPhone, iPad, Windows, macOS, …) and `browsers`: `[{"name", "requests", "visitors"}]`, read from each request's User-Agent and counted per visitor address. Crawlers and scripts are kinds of device and have no platform or browser |
 | `GET` | `/analytics/logs` | Access log rows, newest first, with filters and paging |
 | `GET` | `/analytics/export` | The same rows as CSV or NDJSON (up to 100,000) |
 | `POST` | `/analytics/query` | Read-only SQL over the `access_log` view |

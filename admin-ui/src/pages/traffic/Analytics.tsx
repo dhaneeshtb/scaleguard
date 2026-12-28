@@ -214,6 +214,9 @@ function Overview({ s, loading, onRefresh, acl }: { s: any; loading: boolean; on
             </div>
 
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <Breakdown title="Devices" by="visitors" rows={s.devices || []} label={(r: any) => r.name} description="Visitors by kind of device, from what their browser or app says it is." />
+                <Breakdown title="Platforms" by="visitors" rows={s.platforms || []} label={(r: any) => r.name} description="People only: crawlers and scripts are left out." />
+                <Breakdown title="Browsers" by="visitors" rows={s.browsers || []} label={(r: any) => r.name} description="Visitors per browser. In an app = a mobile app calling your API." />
                 <Breakdown title="Status codes" rows={s.statuses} label={(r: any) => <Pill tone={statusTone(r.status)}>{r.status}</Pill>} />
                 <Breakdown title="Outcomes" rows={s.outcomes} label={(r: any) => OUTCOME_LABEL[r.outcome] || r.outcome} />
                 <Breakdown title="Protocols" rows={s.protocols} label={(r: any) => r.protocol} />
@@ -261,19 +264,19 @@ export function TopTable({ title, rows, cols, empty = "No data." }: { title: str
     );
 }
 
-export function Breakdown({ title, rows, label, empty = "No data." }: { title: string; rows: any[]; label: (r: any) => React.ReactNode; empty?: string }) {
-    const total = (rows || []).reduce((a, r) => a + (r.requests || 0), 0);
+export function Breakdown({ title, rows, label, empty = "No data.", by = "requests", description }: { title: string; rows: any[]; label: (r: any) => React.ReactNode; empty?: string; by?: string; description?: string }) {
+    const total = (rows || []).reduce((a, r) => a + (r[by] || 0), 0);
     return (
-        <Card title={title}>
+        <Card title={title} description={description}>
             {!rows?.length ? <p className="text-sm text-slate-500">{empty}</p> : (
                 <ul className="space-y-3">
                     {rows.map((r, i) => (
                         <li key={i}>
                             <div className="mb-1 flex items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-200">
                                 <span className="min-w-0 truncate">{label(r)}</span>
-                                <span className="shrink-0 font-mono text-xs tabular-nums">{fmt(r.requests)} <span className="text-slate-400">· {pct(r.requests, total)}</span></span>
+                                <span className="shrink-0 font-mono text-xs tabular-nums">{fmt(r[by])} <span className="text-slate-400">· {pct(r[by], total)}</span></span>
                             </div>
-                            <InlineBar value={r.requests} max={rows[0].requests} />
+                            <InlineBar value={r[by]} max={Math.max(...rows.map(x => x[by] || 0))} />
                         </li>
                     ))}
                 </ul>

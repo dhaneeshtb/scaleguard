@@ -32,7 +32,7 @@ src/main/java/com/scaleguard/server/
   db/               DBManager<T> (reflection SQL over SQLite or Postgres), *DB singletons, SystemPropertyDB (key/value settings)
   certificates/     ACME ordering/renewal          system/  hostname config     application/  security apps & clients
 src/main/java/io/netty/handler/ssl/CertificateStore.java   (lives in Netty's package on purpose; keep it there)
-admin-ui/           React 18 + CRA + Tailwind + Chakra — see admin-ui/CLAUDE.md
+admin-ui/           React 18 + Vite + Tailwind — see admin-ui/CLAUDE.md
 adminui/            built UI served by the JAR at /adminui (output of admin-ui/build.sh)
 dev-tools/          test harnesses + load tools — see dev-tools/README.md
 ```

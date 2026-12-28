@@ -44,7 +44,7 @@ flowchart LR
         T[TLS + ALPN · QUIC<br/>HTTP/1.1 · HTTP/2 · HTTP/3 · h2c] --> M[Router<br/>host · path · header · JWT]
         M --> R[Rate limiter<br/>per client · per route]
         R --> W[WAF<br/>per-route policy]
-        W --> L[Load balancer<br/>5 strategies<br/>active + passive health]
+        W --> L[Load balancer<br/>6 strategies<br/>active + passive health]
         L -.-> AN[(Analytics<br/>DuckDB)]
     end
     L --> B1[(Service A)]
@@ -66,6 +66,12 @@ Requires **Java 25+** (the installer tells you how to get it if it is missing).
 ```bash
 curl -fsSL https://raw.githubusercontent.com/dhaneeshtb/scaleguard/main/install.sh | sh
 scaleguard status        # also: start | stop | restart | logs | password
+```
+
+**Update** to the latest release; settings, login and data are kept, and the previous version comes back if the new one doesn't start:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dhaneeshtb/scaleguard/main/update.sh | sh
 ```
 
 It installs the server and the admin UI under `~/.local/share/scaleguard`, asks for (or generates) an admin password, saves
@@ -149,11 +155,12 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 ### Traffic
 | | |
 |---|---|
-| **Layer-7 load balancing** | Round-robin, least-connections, weighted, active/standby (multi-cluster disaster recovery) and **least-loaded**: power-of-two-choices on the CPU, memory and JVM pause time that servers report ([setup](docs/LOAD_REPORTING.md)). Per target |
+| **Layer-7 load balancing** | Round-robin, least-connections, weighted, session affinity (by IP address, cookie or header), active/standby (multi-cluster disaster recovery) and **least-loaded**: power-of-two-choices on the CPU, memory and JVM pause time that servers report ([setup](docs/LOAD_REPORTING.md)), with a Java agent that needs no code change. Slow start eases a returning server back in. Per target |
 | **Routing** | By host name, port, path prefix, header value or JWT claim |
 | **HTTP/2, HTTP/3 and gRPC** | ALPN `h2` on TLS, h2c on plain HTTP, and HTTP/3 over QUIC on every HTTPS port (advertised with `Alt-Svc`, same certificates, multi-core UDP listeners). Each can be switched per route, like nginx's per-server `http2` / `http3` / `grpc_pass`. gRPC unary, client-, server- and bidirectional streaming proxied message by message, trailers intact, over pooled HTTP/2 backend connections |
 | **WebSockets and TCP** | WebSocket proxying that completes the backend handshake before answering the client (so fast first frames and slow links such as tunnels work), relays frames with back-pressure and passes on the backend's refusals and sub-protocol; raw TCP routes |
-| **Caching** | Per-route response cache with TTLs |
+| **Caching** | Per-route response cache with TTLs. Can send the backend one request when many clients miss the same item at once |
+| **Static sites** | Host a finished website without a web server: upload a zip and it opens at its own address with HTTPS, or connect GitHub and every push goes live. Earlier versions are kept, so you can roll back. [Guide](docs/SITES.md) |
 | **Cloud functions** | Answer a route with a small **Groovy** program instead of a backend: pick a function as a route's target (or in Quick Mapping) and it replies to any URL pattern and HTTP method, with `method`, `path`, `headers`, `query` and the parsed `body` as ready-made variables. Auth, rate limits, WAF, IP rules, CORS, analytics and the response cache (with TTLs) apply like for any target. Runs in a sandbox: no files, processes, reflection, threads or system access, a hard time limit, bounded memory and output, and **outbound network calls off unless you enable them** per function, with an optional host allow-list and SSRF protection (private ranges, redirects, DNS rebinding). Secrets are write-only and exposed per function. Editor, test panel, run logs and examples in the admin UI. [Guide and sandbox limits](docs/CLOUD_FUNCTIONS.md) |
 | **Async delivery** | Hand requests to Kafka or an embedded durable queue, with retries and an event audit API |
 | **Traffic mirroring** | Copy live requests to a second system (a new version, a staging copy, an analytics sink) while clients only ever see the primary's answer. Per target: share of traffic (percent), methods, path regex, and which primary answers qualify (2xx, under 400, or any). **Fire and forget** or **durable**: copies queued in embedded DuckDB or Kafka and delivered in order with retries, so a secondary that is down catches up later. Modes `async` (default), `sync` and `strict` (the client's answer waits for the copy, and fails if it fails), plus an optional hash-chained ledger of every mirrored write. Like Envoy's `request_mirror_policies`, with store-and-forward |
@@ -184,19 +191,20 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 ### Edge services
 | | |
 |---|---|
-| **Automatic TLS** | Let's Encrypt certificates ordered and renewed for every route (HTTP-01 or DNS-01 challenges), picked per connection by SNI. Renewal follows the time the certificate authority asks for (ACME Renewal Information). HTTPS redirect and HSTS per route |
+| **Automatic TLS** | Let's Encrypt certificates ordered and renewed for every route (HTTP-01 or DNS-01 challenges), picked per connection by SNI. Renewal follows the time the certificate authority asks for (ACME Renewal Information). A renewal is checked by itself and retried if it fails, and the certificate in use stays until the new one is ready. HTTPS redirect and HSTS per route |
 | **Authoritative DNS** | Host your zones on the gateway itself: A, AAAA, CNAME, TXT, MX, NS, with EDNS0, TCP fallback, response rate limiting, and caching forwarders for allowed networks |
 | **SafeExpose tunnels** | Self-hosted ngrok alternative: publish a service from a laptop or private network over SSH with automatic TLS, in one command (`./safeexpose 3000`) |
 
 ### Operations
 | | |
 |---|---|
-| **Admin UI** | Live traffic, analytics, SEO & AEO, visitor map, routes, backend health and failure calendar, mirroring, record & replay, firewall, rate limits, cluster, certificates, DNS, cloud functions and backup & restore, all editable |
-| **Alerts** | An email, Slack or Discord message (or a JSON POST to any URL) when a server goes down, a certificate isn't being renewed, errors spike, an attack is being blocked, someone guesses the admin password or a cluster node disappears, and another when it is over. One message per problem, however long it lasts |
-| **Insights** | Every recommendation in one list, most urgent first: attackers to block, visitors taking all the capacity, failing servers, memory about to run out, slow routes and gaps in the setup. Checked every minute by fixed rules, so it works without AI; with a key, a small model adds the likely cause for very few tokens. You approve each change and can undo it |
+| **Admin UI** | Live traffic, insights, AI assistant, analytics, SEO & AEO, visitor map, routes, backend health and failure calendar, mirroring, record & replay, firewall, rate limits, alerts, cluster, certificates, DNS, sites, cloud functions, configuration history and backup & restore, all editable |
+| **Alerts** | An email, Slack or Discord message (or a JSON POST to any URL) when a server goes down, a certificate isn't being renewed, errors spike, a route's availability objective is at risk, an attack is being blocked, someone guesses the admin password or a cluster node disappears, and another when it is over. One message per problem, however long it lasts |
+| **Insights** | Every recommendation in one list, most urgent first: attackers to block, visitors taking all the capacity, failing servers, memory about to run out, slow routes and gaps in the setup. Checked every minute by fixed rules, so it works without AI; with a key, a small model adds the likely cause for very few tokens. You approve each change and can undo it. [What it looks for](docs/API.md#insights) |
 | **AI assistant** | Ask in plain words with your own Claude, ChatGPT or Gemini key: put a site online with HTTPS, add, drain or remove servers, change balancing, rate limits and the firewall, block an IP, or find out why a site is slow. You see the exact change first and nothing happens until you press Apply; every change is logged with who approved it and can be undone. Off until you add a key. Details in the [API reference](docs/API.md#ai-assistant) |
+| **Configuration history** | See every change, go back to an earlier state with a preview of what changes, and optionally undo a change automatically when errors rise after it. Not available with a shared PostgreSQL database. [Details](docs/API.md#configuration-history-preview-and-automatic-undo) |
 | **REST API** | Everything in the UI is scriptable. [Reference](docs/API.md) and [OpenAPI 3 spec](docs/openapi.yaml) |
-| **Request analytics** | Every request recorded in a built-in DuckDB: live dashboards (traffic, status classes, p50/p95 latency, top routes, paths, clients, blocked attacks), searchable access logs with CSV/NDJSON export, and a read-only SQL console. W3C `traceparent` support and an `X-Trace-Id` on every response. No external log stack |
+| **Request analytics** | Every request recorded in a built-in DuckDB: live dashboards (traffic, status classes, p50/p95 latency, top routes, paths, clients, blocked attacks), searchable access logs with CSV/NDJSON export, a latency waterfall that shows where each request spent its time, and a read-only SQL console. W3C `traceparent` support and an `X-Trace-Id` on every response. No external log stack |
 | **SEO & AEO analytics** | See your sites the way search engines and AI assistants do, read from the requests the gateway already serves (no tracking script): which crawlers (Googlebot, Bingbot, GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, PerplexityBot and more) fetch which pages and what they get back, visits sent by Google, Bing, ChatGPT, Perplexity, Gemini, Claude and Copilot, **leads by source** (visitors who later reach a goal such as `POST /contact`), and a **site audit** that compares the sitemap with real crawls and checks each page for status, noindex, canonical, title, description, H1, structured data, text length and speed |
 | **Visitor map & GeoIP tracking** | A world map of where requests come from: country, region and city, request counts, blocked attacks and the IPs behind each place. Block or unblock every IP of a place in one step; places with blocked IPs are ringed in red. Locations come from the GeoIP service you choose with your own key (ipgeolocation.io, ipinfo.io, ipapi.co, ip-api.com, ipstack, IP2Location.io, MaxMind GeoLite2 (free) or MaxMind GeoIP2 City). Each public IP is looked up once and kept in the analytics database; private addresses are never sent; lookups run in the background at a capped rate with a daily limit, never on the request path. Off until you add a key |
 | **Backup & restore** | Download the whole configuration as one zip: routes, targets, servers, settings, DNS, functions, apps, and certificates with their private keys and the ACME account. Restore it here or on another server, SQLite or PostgreSQL, with a preview of what's inside; it applies live on every node with no restart, and the configuration before the restore is saved first so you can go back |
@@ -399,7 +407,7 @@ WebSockets (for example a dev server's hot reload) work through it.
 ## 🗺️ Roadmap
 
 **Shipped**
-- [x] HTTP/HTTPS reverse proxy and 5 load-balancing strategies
+- [x] HTTP/HTTPS reverse proxy and 6 load-balancing strategies
 - [x] Automatic TLS (Let's Encrypt, HTTP-01 and DNS-01)
 - [x] HTTP/2, h2c and gRPC proxying (all streaming modes)
 - [x] Per-route web application firewall
@@ -416,18 +424,19 @@ WebSockets (for example a dev server's hot reload) work through it.
 - [x] HTTP/3 (QUIC)
 - [x] Insights: every recommendation in one view, with changes to approve
 - [x] AI assistant (Claude, ChatGPT, Gemini) that proposes changes for you to approve
-
-**Next**
 - [x] Alerts by email, Slack, Discord or webhook
 - [x] Least-loaded balancing: servers report how busy they are, and the ones with more room get more requests
 - [x] **Java agent**: servers report CPU, memory and garbage collection pauses with no code change ([setup](docs/LOAD_REPORTING.md))
+- [x] **Session affinity and slow start**: keep a visitor on one server; ease a returning server back in
+- [x] **Trust every change**: configuration history, going back, preview before applying, and automatic undo when errors rise
+- [x] **Quick wins of the platform plan**: latency waterfall, availability objectives with burn-rate alerts, HTTPS redirect and HSTS, ACME renewal information, tokens from any issuer, request collapsing
+- [x] Static sites from a zip or GitHub, and cloud functions
+
+**Next**
 - [ ] **Performance-aware routing, next phases**: a proxy agent for every other language, pressure alerts and profiling ([plan, looking for contributors](docs/PERFORMANCE_ROUTING.md))
 - [ ] Bot defences: proof-of-work challenge and CAPTCHA, per route
 - [ ] Backend connection pooling for HTTP/2 and HTTP/3 streams
-- [x] **Session affinity and slow start**: keep a visitor on one server; ease a returning server back in
-- [x] **Trust every change**: configuration history, going back, preview before applying, and automatic undo when errors rise
 - [ ] **Traffic engineering**: canary with automatic rollback, statistical outlier ejection, Peak-EWMA, adaptive concurrency ([designs, looking for contributors](docs/TRAFFIC_ENGINEERING.md))
-- [x] **Quick wins of the platform plan**: latency waterfall, availability objectives with burn-rate alerts, HTTPS redirect and HSTS, ACME renewal information, tokens from any issuer, request collapsing
 - [ ] **Platform**: OpenTelemetry, API keys and quotas, OpenAPI import, Docker and Kubernetes Gateway API discovery, console roles ([architecture proposal](docs/PLATFORM_ARCHITECTURE.md))
 - [ ] Helm chart, OpenID Connect sign-in, WebAssembly plugins
 
@@ -448,27 +457,12 @@ git clone https://github.com/YOUR-USERNAME/scaleguard.git && cd scaleguard
 | You have | Try |
 |---|---|
 | An hour or two | A [starter task](docs/STARTER_TASKS.md): each names the file to open and what "done" means |
-| A weekend | A new balancing strategy, a Windows start script, tests for the DNS cache |
+| A weekend | A new balancing strategy, a Windows start script, tests for passive health checks |
 | An itch to own something | The Helm chart, the bot challenge or OpenID Connect sign-in |
 | No time to code | [Report a bug](https://github.com/dhaneeshtb/scaleguard/issues/new?template=bug_report.md), [suggest a feature](https://github.com/dhaneeshtb/scaleguard/issues/new?template=feature_request.md), or tell us in [Discussions](https://github.com/dhaneeshtb/scaleguard/discussions) what confused you |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) maps the code by what you know (Java, networking, security, React, DNS, Kubernetes) and covers
-tests and pull requests.
-
----|---|
-| 🐛 Bug reports | [Open an issue](https://github.com/dhaneeshtb/scaleguard/issues/new?template=bug_report.md) with steps to reproduce |
-| 💡 Feature ideas | [Suggest one](https://github.com/dhaneeshtb/scaleguard/issues/new?template=feature_request.md) |
-| 📖 Docs | Fix, clarify, add examples |
-| 🧪 Tests & code | Pick an issue and open a PR |
-
-```bash
-git clone https://github.com/YOUR-USERNAME/scaleguard.git && cd scaleguard
-git checkout -b feat/your-feature
-mvn clean test
-```
-
-Test harnesses for the proxy, WAF, HTTP/2/gRPC and DNS are in [`dev-tools/`](dev-tools/README.md).
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+tests and pull requests. Test harnesses for the proxy, WAF, HTTP/2, gRPC and DNS are in [`dev-tools/`](dev-tools/README.md).
 
 ---
 

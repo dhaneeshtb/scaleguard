@@ -414,6 +414,7 @@ WebSockets (for example a dev server's hot reload) work through it.
 
 **Next**
 - [x] Alerts by email, Slack, Discord or webhook
+- [ ] **Performance-aware routing**: send requests to the server with the most room, from CPU, memory and Java Flight Recorder signals ([proposal, looking for contributors](docs/PERFORMANCE_ROUTING.md))
 - [ ] Bot defences: proof-of-work challenge and CAPTCHA, per route
 - [ ] Backend connection pooling for HTTP/2 and HTTP/3 streams
 - [ ] Helm chart, canary and A/B routing, OpenID Connect sign-in, WebAssembly plugins

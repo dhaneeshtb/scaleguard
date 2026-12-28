@@ -32,6 +32,13 @@ public class AcmeUtils {
         return isFileSupport ? AcmeFileUtils.getContext() : AcmeDBUtils.getContext();
     }
 
+    /** When the certificate authority wants {@code cert} renewed (RFC 9773); throws when it doesn't say. */
+    public static RenewalInfo renewalInfo(java.security.cert.X509Certificate cert) throws IOException, AcmeException {
+        RenewalInfo info = getContext().getAccount().getLogin().bindRenewalInfo(cert);
+        info.fetch();
+        return info;
+    }
+
     public static Set<String> listCertificateIds() {
         return isFileSupport ? AcmeFileUtils.listCertificateIds() : AcmeDBUtils.listCertificateIds();
 

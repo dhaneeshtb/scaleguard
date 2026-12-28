@@ -122,7 +122,13 @@ const sourceSystemSchema = {
     "seo":false,
     "ipAllow":"",
     "ipDeny":"",
-    "loginGuard":null
+    "loginGuard":null,
+    "httpsRedirect":false,
+    "hstsDays":0,
+    "sloTarget":0,
+    "tokenIssuer":"",
+    "tokenAudience":"",
+    "tokenJwksUrl":""
 }
 const targetSystemSchemaDef = {
     "scheme": {

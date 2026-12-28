@@ -22,8 +22,9 @@ const messageOf = (e: any, fallback: string) => e?.response?.data?.message || fa
 
 const RULES: { id: string; label: string; text: string; traffic?: boolean; limit?: { field: "days" | "percent" | "blocked" | "failures"; before: string; after: string; min: number; max: number } }[] = [
     { id: "server", label: "Server down", text: "A server failed its health checks or live requests for a minute." },
-    { id: "certificate", label: "Certificate expiring", text: "Renewal normally happens 30 days ahead, so this means it isn't working.", limit: { field: "days", before: "Tell me", after: "days before", min: 1, max: 60 } },
+    { id: "certificate", label: "Certificate expiring", text: "Renewal normally happens well before this, so this means it isn't working.", limit: { field: "days", before: "Tell me", after: "days before", min: 1, max: 60 } },
     { id: "errors", label: "Error spike", text: "Too many failed requests on a route, out of at least 50 in 5 minutes.", traffic: true, limit: { field: "percent", before: "From", after: "% failing", min: 1, max: 100 } },
+    { id: "slo", label: "Objective at risk", text: "A route with an availability objective (set on the route) fails so often that it will miss it.", traffic: true },
     { id: "attack", label: "Possible attack", text: "Many requests blocked by the firewall, rate limits or IP blocks in 5 minutes.", traffic: true, limit: { field: "blocked", before: "From", after: "blocked", min: 10, max: 1000000 } },
     { id: "signin", label: "Failed admin sign-ins", text: "Someone may be guessing the password of this console. Counted over 10 minutes.", limit: { field: "failures", before: "From", after: "failures", min: 1, max: 1000 } },
     { id: "node", label: "Cluster node offline", text: "Another ScaleGuard server in the cluster can't be reached for a minute." },

@@ -102,8 +102,9 @@ with the same view: `{"channels", "rules", "open", "recent", "analytics"}`.
 | Rule | Raised when | Limit (default) |
 |---|---|---|
 | `server` | A server in use fails its health check, or is taken out after failed requests, for a minute | – |
-| `certificate` | The certificate an HTTPS route serves expires soon, or has expired. Renewal starts 30 days ahead, so this means it isn't working | `days` (14) |
+| `certificate` | The certificate an HTTPS route serves expires soon, or has expired. Renewal normally starts well before this, so it means it isn't working | `days` (14) |
 | `errors` | This share of a route's requests failed in 5 minutes, out of at least 50. Needs request analytics | `percent` (10) |
+| `slo` | A route with an availability objective (`sloTarget`) uses its error budget 14.4 times too fast over both 1 hour and 5 minutes, or 6 times over both 6 hours and 30 minutes, with at least 50 requests and 5 failures. Needs request analytics | the route's `sloTarget` |
 | `attack` | This many requests were blocked in 5 minutes by the firewall, rate limits or IP blocks. Needs request analytics | `blocked` (500) |
 | `signin` | This many sign-ins to the admin console failed in 10 minutes | `failures` (5) |
 | `node` | A cluster node has been unreachable for a minute | – |
@@ -149,7 +150,11 @@ Changes take effect immediately; no restart.
 | `certificateId` | string | Use an existing certificate |
 | `async` / `asyncEngine` | boolean / string | Deliver requests through an async engine (Kafka / embedded queue) |
 | `secappid` | string | Require an OAuth 2.0 access token issued for this app (see [App security](#app-security-oauth-20)). Requests without one get `401` |
-| `oauthScopes` | string | Space-separated scopes the token must carry on this route; otherwise `403 insufficient_scope`. Blank = any token for the app |
+| `oauthScopes` | string | Space-separated scopes the token must carry on this route; otherwise `403 insufficient_scope`. Blank = any valid token |
+| `tokenIssuer`, `tokenAudience`, `tokenJwksUrl` | string | Accept access tokens of your own sign-in service on this route ([guide](OAUTH.md#tokens-from-another-issuer)). `tokenAudience` is required with `tokenIssuer`; `tokenJwksUrl` is found automatically when blank. Blank issuer = off |
+| `httpsRedirect` | boolean | HTTPS routes, default `false`. Visitors of the same host and path over plain HTTP get `308` to this route, even if an HTTP route matches too. Not for `/.well-known/`, the admin console, or requests that arrive with `X-Forwarded-Proto: https` |
+| `hstsDays` | integer | `Strict-Transport-Security: max-age` in days (0–730) on this route's HTTPS answers, unless the backend sends its own. `0` = off (default). Browsers can't be told to forget it over HTTP, so start small |
+| `sloTarget` | number | Share of requests that must succeed, in percent (90–99.99). Raises the `slo` [alert](#alerts) when it is at risk. `0` = none (default) |
 | `jwtKeylookup`, `headerLookup`, `keyLookupMap` | | Route by JWT claim or header value |
 | `tunnel` | boolean | Route served through an SSH tunnel |
 | `rateLimit` | integer | Requests/min per client for this route. Omit or `-1` = use the default, `0` = unlimited |
@@ -173,7 +178,7 @@ another host) gets `421 Misdirected Request`, which makes clients retry on a fre
 | `scheme` | `http` \| `https` \| `tcp` | Protocol to the backends. For gRPC, `https` = TLS (ALPN h2), `http` = h2c |
 | `basePath` | string | |
 | `lbStrategy` | `ROUND_ROBIN` \| `LEAST_CONNECTIONS` \| `WEIGHTED` \| `ACTIVE_STANDBY` \| `LEAST_LOADED` | Default `ROUND_ROBIN`. `LEAST_LOADED` needs [load reports](#load-reports) |
-| `enableCache`, `cachedResources` | boolean, list | Response caching (`cachedResources[].ttl` in seconds) |
+| `enableCache`, `cachedResources` | boolean, list | Response caching (`cachedResources[].ttl` in seconds). `cachedResources[].collapse: true` sends one request to the backend when many clients miss the same item at once; the others wait for its answer, 5 seconds at most, per node |
 | `includeHeaders` / `excludeHeaders` | object | Headers to add to / remove from proxied requests |
 | `connectTimeoutMs` | integer | Connect timeout per backend. `-1` = default (`scaleguard.connectTimeoutMs`, 5000). nginx `proxy_connect_timeout` |
 | `readTimeoutSeconds` | integer | How long a backend that owes a response may stay silent before the client gets `504`. `-1` = default (`scaleguard.readTimeoutSeconds`, 60). nginx `proxy_read_timeout` |
@@ -445,7 +450,11 @@ POST /analytics/query
 Only one read statement (`SELECT`, `WITH`, `FROM`, `SUMMARIZE`, `DESCRIBE`, `PIVOT`) is allowed; it runs in a
 transaction that is always rolled back, with file access disabled, a 15 s timeout and at most 1,000 rows.
 Columns: `ts` (UTC), `trace_id`, `client_ip`, `method`, `host`, `path`, `query`, `protocol`, `route_id`, `route_name`,
-`backend`, `status`, `grpc_status`, `bytes_in`, `bytes_out`, `duration_ms`, `outcome`, `waf_rule`, `user_agent`, `referer`, `tls`, `node`.
+`backend`, `status`, `grpc_status`, `bytes_in`, `bytes_out`, `duration_ms`, `outcome`, `waf_rule`, `user_agent`, `referer`, `tls`, `node`,
+and where the time went for requests a backend answered (else empty): `gateway_ms` (ScaleGuard's own checks), `connect_ms`
+(new backend connection with TLS, 0 when one was reused), `server_ms` (until the backend's answer began); the rest of
+`duration_ms` is passing the answer on. `server_gc` is the share of time (0–1) the backend's JVM was paused for garbage
+collection, from its [load report](LOAD_REPORTING.md).
 
 ## Traffic record & replay (migrations)
 

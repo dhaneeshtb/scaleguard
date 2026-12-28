@@ -64,14 +64,14 @@ public class TargetSystem {
   private Map<String, String> excludeHeaders = new HashMap<>();
 
   public boolean isEnableCache() {
-    return enableCache;
+    return Boolean.TRUE.equals(enableCache);
   }
 
   public void setEnableCache(boolean enableCache) {
     this.enableCache = enableCache;
   }
 
-  private boolean enableCache;
+  private Boolean enableCache;   // null in a partial update = keep the saved value
 
   private String lbStrategy;
 

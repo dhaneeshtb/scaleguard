@@ -291,6 +291,43 @@ public class CertificateRenewalWatcher {
                 checked, renewed, failed);
     }
 
+    /** Milliseconds before expiry at which to renew {@code id}: when its authority says, else at the usual time. */
+    private long renewBefore(String id, long expiryMs, long now) {
+        java.security.cert.X509Certificate cert = null;
+        java.time.Instant start = null, end = null;
+        try {
+            String pem = org.shredzone.acme4j.AcmeUtils.readCertificate(id).path("certificate").asText("");
+            if (!pem.isBlank()) {
+                cert = (java.security.cert.X509Certificate) java.security.cert.CertificateFactory.getInstance("X.509")
+                        .generateCertificate(new java.io.ByteArrayInputStream(pem.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                // ACME renewal information (RFC 9773): also how an authority asks for an early renewal before it revokes
+                org.shredzone.acme4j.RenewalInfo info = org.shredzone.acme4j.AcmeUtils.renewalInfo(cert);
+                start = info.getSuggestedWindowStart();
+                end = info.getSuggestedWindowEnd();
+            }
+        } catch (Exception e) {
+            LOG.debug("No renewal information for certificate {}: {}", id, e.toString());
+        }
+        long lifetime = cert == null ? Long.MAX_VALUE : cert.getNotAfter().getTime() - cert.getNotBefore().getTime();
+        return renewBefore(expiryMs, lifetime, start == null ? 0 : start.toEpochMilli(), end == null ? 0 : end.toEpochMilli(), now,
+                java.util.concurrent.ThreadLocalRandom.current().nextDouble());
+    }
+
+    /**
+     * With a renewal window from the authority: a random moment in it ({@code pick}, 0–1), which counts as reached when it
+     * comes before the next check. A sixth of the lifetime before expiry we renew whatever the window says. Without one:
+     * {@code cert.renewal.days.before} if set, else 30 days, but not before two thirds of a short-lived certificate's life.
+     */
+    static long renewBefore(long expiryMs, long lifetimeMs, long windowStart, long windowEnd, long now, double pick) {
+        if (windowStart > 0 && windowEnd > windowStart && lifetimeMs != Long.MAX_VALUE) {
+            long at = windowStart + (long) ((windowEnd - windowStart) * pick);
+            if (at <= now + CHECK_INTERVAL_MS) return Long.MAX_VALUE;
+            return lifetimeMs / 6;
+        }
+        long days = TimeUnit.DAYS.toMillis(RENEW_BEFORE_DAYS);
+        return System.getProperty("cert.renewal.days.before") != null ? days : Math.min(days, lifetimeMs / 3);
+    }
+
     /**
      * Determine if a certificate should be renewed based on its expiry time.
      */
@@ -308,8 +345,8 @@ public class CertificateRenewalWatcher {
             if (payload.has("expiryTime")) {
                 long expiryTimeMs = payload.get("expiryTime").asLong();
                 long now = System.currentTimeMillis();
-                long renewThresholdMs = TimeUnit.DAYS.toMillis(RENEW_BEFORE_DAYS);
                 long timeUntilExpiry = expiryTimeMs - now;
+                long renewThresholdMs = timeUntilExpiry <= 0 ? 0 : renewBefore(certRecord.getId(), expiryTimeMs, now);
 
                 if (timeUntilExpiry <= 0) {
                     LOG.warn("Certificate {} has ALREADY EXPIRED (expired {}ms ago)",
@@ -335,8 +372,8 @@ public class CertificateRenewalWatcher {
                             }
                         }
                     }
-                    LOG.info("Certificate {} expires in {} days (threshold: {} days) — eligible for renewal",
-                            certRecord.getId(), daysRemaining, RENEW_BEFORE_DAYS);
+                    LOG.info("Certificate {} expires in {} days (renewed at {} days left) — eligible for renewal",
+                            certRecord.getId(), daysRemaining, TimeUnit.MILLISECONDS.toDays(renewThresholdMs));
                     return true;
                 }
             }

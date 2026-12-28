@@ -164,16 +164,18 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
                 if (future.isSuccess()) {
                     ctx.channel().read();
                     if(cacheKey!=null && cachedObject!=null && statusCode>=200 && statusCode<300) {
-                        // Use per-route TTL from the first matching CachedResource if available
-                        int ttl = 300;
+                        // the matching cache rule's TTL
+                        int ttl = rt != null && rt.getCacheTtl() > 0 ? rt.getCacheTtl() : 300;
                         if (cacheInfo != null && cacheInfo.getCachedResources() != null
                                 && !cacheInfo.getCachedResources().isEmpty()) {
                             ttl = cacheInfo.getCachedResources().get(0).getTtl();
                         }
                         cacheManager.saveFresh(cacheInfo, cacheKey, cachedObject, ttl);
                     }
+                    com.scaleguard.server.http.cache.Collapse.done(cacheKey);
                     logResponseTime();
                 } else {
+                    com.scaleguard.server.http.cache.Collapse.done(cacheKey);
                     logger.debug("Could not deliver the response to the client: {}", future.cause() == null ? "closed" : future.cause().toString());
                     future.channel().close();
                 }
@@ -191,14 +193,20 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
         if (cb != null) cb.record(response.status().code() < 500);
         com.scaleguard.server.analytics.AccessRecord rec = com.scaleguard.server.analytics.AccessLog.nextResponse(ctx.channel());
         com.scaleguard.server.security.LoginGuard.response(ctx.channel(), response.status().code());
+        if (rec != null) rec.answered();
         if (rec != null && rec.capture != null) rec.capture.head(response);   // the backend's own headers, before ours
         String load = host == null ? null : response.headers().get(LoadReport.HEADER);
         if (load != null) {
             host.reportLoad(load);
+            LoadReport report = rec == null ? null : host.getLoadReport();
+            if (report != null && report.gcPause() >= 0) rec.serverGc = report.gcPause();
             // meant for us, not the client; without LEAST_LOADED it passes, as something in front may be reading it
             if (rt.getTargetSystem().isLeastLoaded()) response.headers().remove(LoadReport.HEADER);
         }
         if (rec != null && rec.traceId != null && com.scaleguard.server.analytics.TraceContext.HEADERS) response.headers().set("X-Trace-Id", rec.traceId);
+        String hsts = rt == null ? null : rt.getSourceSystem().hsts();
+        if (hsts != null && !response.headers().contains("Strict-Transport-Security")
+                && com.scaleguard.server.http.h2.ProtocolPipelines.isTls(inboundChannel)) response.headers().set("Strict-Transport-Security", hsts);
         if (response.status().code() >= 300 && response.status().code() < 400) {
             // Handle Redirect
             String location = response.headers().get(HttpHeaderNames.LOCATION);
@@ -312,6 +320,7 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
 
     @Override
     public void channelInactive(ChannelHandlerContext ctx) {
+        com.scaleguard.server.http.cache.Collapse.done(cacheKey);   // no answer will come: don't keep identical requests waiting
         if (retired) return;   // the client connection stays open
         ResponseTimeoutHandler rth = ctx.pipeline().get(ResponseTimeoutHandler.class);
         boolean owed = !timedOut && rth != null && rth.outstanding() > 0 && inboundChannel.isActive();
@@ -355,6 +364,8 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
             Throwable c = hs.cause();
             while (c != null && c.getCause() != null && c.getCause() != c) c = c.getCause();
             tlsFailure = c == null ? "unknown error" : c.getMessage();
+        } else if (evt instanceof io.netty.handler.ssl.SslHandshakeCompletionEvent) {
+            com.scaleguard.server.analytics.AccessLog.secured(ctx.channel());
         }
         if (evt != ResponseTimeoutHandler.TIMEOUT) {
             super.userEventTriggered(ctx, evt);

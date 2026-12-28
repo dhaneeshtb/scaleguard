@@ -80,6 +80,7 @@ public final class FunctionHandler {
             copy.headers().set(HttpHeaderNames.CONTENT_LENGTH, r.body.length);
             com.scaleguard.server.http.cache.CacheManagers.get().saveFresh(target, cache.getKey(), copy, cache.getResource().getTtl());
         }
+        if (cache != null) com.scaleguard.server.http.cache.Collapse.done(cache.getKey());
         FullHttpResponse resp = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.valueOf(r.status),
                 Unpooled.wrappedBuffer(head ? new byte[0] : r.body));
         r.headers.forEach((k, v) -> {

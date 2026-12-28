@@ -332,7 +332,8 @@ public class AnalyticsRoute implements RequestRoute {
     // ------------------------------------------------------------------ logs & export
 
     private static final String LOG_COLUMNS = "ts_ms AS ts, trace_id, client_ip, method, host, path, query, protocol, route_id, route_name, "
-            + "backend, status, grpc_status, bytes_in, bytes_out, round(duration_ms, 3) AS duration_ms, outcome, waf_rule, user_agent, referer, tls, node";
+            + "backend, status, grpc_status, bytes_in, bytes_out, round(duration_ms, 3) AS duration_ms, outcome, waf_rule, user_agent, referer, tls, node, "
+            + "round(gateway_ms, 3) AS gateway_ms, round(connect_ms, 3) AS connect_ms, round(server_ms, 3) AS server_ms, server_gc";
 
     /** The matching log rows (newest first, at most limit) with the client's location from the IP table, when it has one. */
     private static String logSql(String where) {

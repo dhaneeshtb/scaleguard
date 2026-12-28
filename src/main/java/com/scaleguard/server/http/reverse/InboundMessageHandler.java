@@ -245,6 +245,15 @@ public class InboundMessageHandler {
     }
   }
 
+  /** Answers from the cache; false when {@code key} isn't there. */
+  boolean serveCached(ChannelHandlerContext ctx, RouteTarget ts, String key){
+    CachedResponse hit = cacheManager.lookup(ts.getTargetSystem(), key);
+    if (hit == null || hit.getResponse() == null) return false;
+    ((List<Object>) hit.getResponse()).forEach(r -> writeInboundFlush(ctx, r));
+    RouteLogger.log(ts,true);
+    return true;
+  }
+
   public void handleAsync(ChannelHandlerContext ctx, Object msg,RouteTarget ts, Consumer<CachedResponse> consumer){
     ProxyRequest pr=toProxyRequest(ts.getTargetSystem(),msg);
     ObjectNode node = JSON.object();

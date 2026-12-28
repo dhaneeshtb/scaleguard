@@ -241,6 +241,21 @@ public class RouteTable {
     return null;
   }
 
+  /** The HTTPS route that wants http:// visitors of this host and path sent to it, or null. */
+  public SourceSystem httpsRedirect(String hostHeader, String uri){
+    for (SourceSystem s : sourceSystsems) {
+      if (!s.redirectsToHttps() || hostHeader == null || s.getHost() == null) continue;
+      if (!hostOnly(hostHeader).equalsIgnoreCase(hostOnly(s.getHost()))) continue;
+      if (s.getBasePath() == null || uri.startsWith(s.getBasePath())) return s;
+    }
+    return null;
+  }
+
+  private static String hostOnly(String h){
+    int c = h.indexOf(':');
+    return c < 0 ? h : h.substring(0, c);
+  }
+
   /** Same as comparing "host:port" strings case-insensitively (a host may carry its own ":port"), without allocating. */
   static boolean sameHostPort(String inHost, String inPort, String rHost, String rPort) {
     if (inHost == null || rHost == null) return false;

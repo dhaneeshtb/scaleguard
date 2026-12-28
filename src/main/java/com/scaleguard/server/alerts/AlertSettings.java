@@ -33,6 +33,7 @@ final class AlertSettings {
         RULES.put("server", null);
         RULES.put("certificate", new Limit("days", 14, 1, 60));
         RULES.put("errors", new Limit("percent", 10, 1, 100));
+        RULES.put("slo", null);
         RULES.put("attack", new Limit("blocked", 500, 10, 1_000_000));
         RULES.put("signin", new Limit("failures", 5, 1, 1000));
         RULES.put("node", null);

@@ -34,6 +34,7 @@ public final class AlertWatcher {
     private static final Logger LOG = LoggerFactory.getLogger(AlertWatcher.class);
     private static final long ROUND_MS = 30_000, WINDOW_MS = 300_000, SIGNIN_WINDOW_MS = 600_000, DOWN_MS = 60_000;
     private static final int MIN_REQUESTS = 50;   // fewer in 5 minutes: one failure would be a "spike"
+    private static final int MIN_FAILED = 5;      // a few failures alone are no trend
     private static final int KEEP_EVENTS = 100;
     private static final long[] RETRY_MS = {0, 15_000, 60_000};
     private static final String BLOCKED = "('waf_blocked', 'rate_limited', 'ip_blocked')";
@@ -69,7 +70,7 @@ public final class AlertWatcher {
         List<Problem> problems = new ArrayList<>();
         Set<String> unknown = new HashSet<>(), off = new HashSet<>();
         for (String rule : AlertSettings.RULES.keySet()) {
-            boolean needsTraffic = "errors".equals(rule) || "attack".equals(rule);
+            boolean needsTraffic = "errors".equals(rule) || "slo".equals(rule) || "attack".equals(rule);
             if (!AlertSettings.on(s, rule) || needsTraffic && !AccessLogStore.getInstance().isRecording()) {
                 off.add(rule);
                 continue;
@@ -144,6 +145,7 @@ public final class AlertWatcher {
             case "server" -> servers();
             case "certificate" -> certificates(AlertSettings.limit(s, rule), now);
             case "errors" -> errors(AlertSettings.limit(s, rule), now);
+            case "slo" -> objectives(now);
             case "attack" -> attack(AlertSettings.limit(s, rule), now);
             case "signin" -> {
                 int limit = AlertSettings.limit(s, rule);
@@ -194,12 +196,69 @@ public final class AlertWatcher {
         return out;
     }
 
+    /** Requests the application was asked to serve, and those that failed. */
+    private static final String SERVED = "coalesce(outcome, '') NOT IN ('waf_blocked', 'rate_limited', 'ip_blocked', 'auth_denied', 'redirected')",
+            FAILED = "(status >= 500 OR outcome IN ('error', 'timeout', 'circuit_open', 'no_backend'))";
+
+    /** A pair of windows that must both burn the error budget at least {@code rate} times too fast (Google SRE workbook, ch. 5). */
+    record Burn(int longMin, int shortMin, double rate) {}
+    static final List<Burn> BURNS = List.of(new Burn(60, 5, 14.4), new Burn(360, 30, 6));
+
+    /** How many times faster than allowed the budget is used: 1 = exactly used up at the end of the period. */
+    static double burnRate(long failed, long total, double target) {
+        return total == 0 ? 0 : (double) failed / total / (1 - target / 100);
+    }
+
+    /** Alerts for routes with an availability objective. {@code counts}: total and failed per window, in minutes. */
+    static Problem objective(String id, String name, double target, Map<Integer, long[]> counts) {
+        for (Burn b : BURNS) {
+            long[] l = counts.get(b.longMin), s = counts.get(b.shortMin);
+            if (l[0] < MIN_REQUESTS || l[1] < MIN_FAILED || s[1] == 0) continue;     // too little traffic to judge
+            double rate = burnRate(l[1], l[0], target);
+            if (rate < b.rate || burnRate(s[1], s[0], target) < b.rate) continue;
+            return new Problem("slo:" + id, name + " is missing its " + plain(target) + "% objective",
+                    l[1] + " of " + l[0] + " requests failed in " + (b.longMin == 60 ? "the last hour" : b.longMin / 60 + " hours")
+                            + ". At this pace the error budget for 30 days is gone in " + AlertTracker.duration((long) (30 * 86_400_000L / rate)) + ".", 0);
+        }
+        return null;
+    }
+
+    private static String plain(double d) {
+        return new java.math.BigDecimal(String.valueOf(d)).stripTrailingZeros().toPlainString();
+    }
+
+    private static List<Problem> objectives(long now) throws Exception {
+        Map<String, SourceSystem> routes = new java.util.HashMap<>();
+        for (SourceSystem r : RouteTable.getInstance().getSourceSystsems()) if (r.getSloTarget() != null && r.getSloTarget() > 0 && r.getSloTarget() < 100) routes.put(r.getId(), r);
+        List<Problem> out = new ArrayList<>();
+        if (routes.isEmpty()) return out;
+        List<Object> params = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("SELECT route_id");
+        for (Burn b : BURNS) for (int min : new int[]{b.longMin, b.shortMin}) {
+            sql.append(", count(*) FILTER (WHERE ts_ms >= ?) AS t").append(min).append(", count(*) FILTER (WHERE ts_ms >= ? AND ").append(FAILED).append(") AS f").append(min);
+            params.add(now - min * 60_000L);
+            params.add(now - min * 60_000L);
+        }
+        params.add(now - 360 * 60_000L);
+        params.addAll(routes.keySet());
+        sql.append(" FROM access_log_raw WHERE ts_ms >= ? AND ").append(SERVED).append(" AND route_id IN (")
+                .append(String.join(",", java.util.Collections.nCopies(routes.size(), "?"))).append(") GROUP BY route_id");
+        for (Map<String, Object> row : AccessLogStore.getInstance().query(sql.toString(), params, 10_000, 15).records()) {
+            SourceSystem r = routes.get(String.valueOf(row.get("route_id")));
+            Map<Integer, long[]> counts = new java.util.HashMap<>();
+            for (Burn b : BURNS) for (int min : new int[]{b.longMin, b.shortMin})
+                counts.put(min, new long[]{((Number) row.get("t" + min)).longValue(), ((Number) row.get("f" + min)).longValue()});
+            Problem p = objective(r.getId(), r.getName() != null ? r.getName() : r.getHost(), r.getSloTarget(), counts);
+            if (p != null) out.add(p);
+        }
+        return out;
+    }
+
     private static List<Problem> errors(int percent, long now) throws Exception {
         List<Problem> out = new ArrayList<>();
-        String served = "coalesce(outcome, '') NOT IN ('waf_blocked', 'rate_limited', 'ip_blocked', 'auth_denied')";
         for (Map<String, Object> r : AccessLogStore.getInstance().query("SELECT route_id, any_value(route_name) AS name, count(*) AS total,"
-                + " count(*) FILTER (WHERE status >= 500 OR outcome IN ('error', 'timeout', 'circuit_open', 'no_backend')) AS failed"
-                + " FROM access_log_raw WHERE ts_ms >= ? AND route_id IS NOT NULL AND " + served + " GROUP BY route_id",
+                + " count(*) FILTER (WHERE " + FAILED + ") AS failed"
+                + " FROM access_log_raw WHERE ts_ms >= ? AND route_id IS NOT NULL AND " + SERVED + " GROUP BY route_id",
                 List.of(now - WINDOW_MS), 10_000, 15).records()) {
             long total = ((Number) r.get("total")).longValue(), failed = ((Number) r.get("failed")).longValue();
             if (total < MIN_REQUESTS || failed * 100 < total * percent) continue;

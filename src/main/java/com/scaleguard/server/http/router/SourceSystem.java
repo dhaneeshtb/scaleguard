@@ -16,10 +16,11 @@ public class SourceSystem {
 
   private String host;
 
-  private boolean tunnel;
+  // null in a partial update = keep the saved value
+  private Boolean tunnel;
 
   public boolean isTunnel() {
-    return tunnel;
+    return Boolean.TRUE.equals(tunnel);
   }
 
   public void setTunnel(boolean tunnel) {
@@ -33,7 +34,7 @@ public class SourceSystem {
   private String name;
   private String groupId;
   private String target;//instance id or groupid
-  private boolean async;
+  private Boolean async;
 
   private String asyncEngine;
 
@@ -67,14 +68,14 @@ public class SourceSystem {
   public void setOauthScopes(String oauthScopes) { this.oauthScopes = oauthScopes; }
 
   public boolean isAutoProcure() {
-    return autoProcure;
+    return Boolean.TRUE.equals(autoProcure);
   }
 
   public void setAutoProcure(boolean autoProcure) {
     this.autoProcure = autoProcure;
   }
 
-  private boolean autoProcure=false;
+  private Boolean autoProcure;
 
   public String getCertificateId() {
     return certificateId;
@@ -199,6 +200,45 @@ public class SourceSystem {
   public com.scaleguard.server.security.LoginGuard.Config getLoginGuard() { return loginGuard; }
   public void setLoginGuard(com.scaleguard.server.security.LoginGuard.Config loginGuard) { this.loginGuard = loginGuard; }
 
+  /** Send visitors of http:// to this HTTPS route (308). null/false = off. */
+  private Boolean httpsRedirect;
+  public Boolean getHttpsRedirect() { return httpsRedirect; }
+  public void setHttpsRedirect(Boolean httpsRedirect) { this.httpsRedirect = httpsRedirect; }
+  public boolean redirectsToHttps() { return Boolean.TRUE.equals(httpsRedirect) && "https".equalsIgnoreCase(scheme); }
+
+  /** Strict-Transport-Security: days browsers use https only for this host. null/0 = no header. */
+  private Integer hstsDays;
+  public Integer getHstsDays() { return hstsDays; }
+  public void setHstsDays(Integer hstsDays) { this.hstsDays = hstsDays; }
+  /** The Strict-Transport-Security value, or null. */
+  public String hsts() { return hstsDays == null || hstsDays <= 0 ? null : "max-age=" + hstsDays * 86_400L; }
+
+  /** Accept access tokens of another issuer (OpenID Connect provider) on this route. Blank = none. */
+  private String tokenIssuer;
+  /** Audience such a token must carry (space or comma separated; any one of them). */
+  private String tokenAudience;
+  /** The issuer's key set; blank = found through its /.well-known/openid-configuration. */
+  private String tokenJwksUrl;
+  public String getTokenIssuer() { return tokenIssuer; }
+  public void setTokenIssuer(String tokenIssuer) { this.tokenIssuer = tokenIssuer; }
+  public String getTokenAudience() { return tokenAudience; }
+  public void setTokenAudience(String tokenAudience) { this.tokenAudience = tokenAudience; }
+  public String getTokenJwksUrl() { return tokenJwksUrl; }
+  public void setTokenJwksUrl(String tokenJwksUrl) { this.tokenJwksUrl = tokenJwksUrl; }
+  public boolean externalTokens() { return tokenIssuer != null && !tokenIssuer.isBlank(); }
+
+  /** Availability objective in percent (99.9): an alert is sent when its error budget burns too fast. null/0 = none. */
+  private Double sloTarget;
+  public Double getSloTarget() { return sloTarget; }
+  public void setSloTarget(Double sloTarget) { this.sloTarget = sloTarget; }
+
+  /** What is wrong with these settings, or null. */
+  public String problem() {
+    if (hstsDays != null && (hstsDays < -1 || hstsDays > 730)) return "Strict-Transport-Security must be 0 (off) to 730 days.";
+    if (sloTarget != null && sloTarget > 0 && (sloTarget < 90 || sloTarget > 99.99)) return "The availability objective must be between 90 and 99.99 percent.";
+    return com.scaleguard.server.security.oauth.ExternalTokens.problem(this);
+  }
+
   public Integer getRateLimit() {
     return rateLimit;
   }
@@ -264,7 +304,7 @@ public class SourceSystem {
   }
 
   public boolean isAsync() {
-    return async;
+    return Boolean.TRUE.equals(async);
   }
 
   public void setAsync(boolean async) {

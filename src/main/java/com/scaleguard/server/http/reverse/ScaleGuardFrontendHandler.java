@@ -107,6 +107,76 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     return m;
   }
 
+  /** Extra headers for answers we make ourselves (functions, sites): the trace id and Strict-Transport-Security. */
+  private static java.util.Map<String, String> extras(AccessRecord rec, RouteTarget ts, ChannelHandlerContext ctx) {
+    java.util.Map<String, String> m = withTrace(rec, java.util.Map.of());
+    String hsts = ts.getSourceSystem().hsts();
+    if (hsts == null || !com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel())) return m;
+    m = new java.util.HashMap<>(m);
+    m.put("Strict-Transport-Security", hsts);
+    return m;
+  }
+
+  /**
+   * http:// visitors of a route with "redirect to HTTPS" get a 308 (keeps method and body). Not for the gateway's own
+   * pages and certificate checks, nor behind a proxy that already spoke https with the visitor.
+   */
+  private static boolean redirectToHttps(ChannelHandlerContext ctx, Object msg, String clientIp) {
+    if (!(msg instanceof HttpRequest req)) return false;
+    String host = req.headers().get(io.netty.handler.codec.http.HttpHeaderNames.HOST), uri = req.uri();
+    com.scaleguard.server.http.router.SourceSystem to = com.scaleguard.server.http.router.RouteTable.getInstance().httpsRedirect(host, uri);
+    if (to == null || !uri.startsWith("/") || uri.startsWith("/.well-known") || uri.startsWith("/adminui") || uri.contains("?scaleguard=true")
+            || "https".equalsIgnoreCase(req.headers().get("X-Forwarded-Proto"))
+            || com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel())) return false;
+    if (ACCESS_LOG.isRecording()) {
+      AccessRecord r = fill(new AccessRecord(), ctx, req, clientIp);
+      r.routeId = to.getId();
+      r.routeName = to.getName() != null ? to.getName() : to.getHost();
+      r.finish(308, AccessRecord.REDIRECTED);
+    }
+    int colon = to.getHost().indexOf(':');
+    String name = colon < 0 ? to.getHost() : to.getHost().substring(0, colon), p = colon < 0 ? to.getPort() : to.getHost().substring(colon + 1);
+    DefaultResponseHandler.getInstance().handleResponse(ctx, new RequestRoutingResponse(308, "")
+            .header("Location", "https://" + name + (p == null || p.isBlank() || "443".equals(p) ? "" : ":" + p) + uri));
+    return true;
+  }
+
+  /** Browsers send CORS preflights without the token, so the app has to answer them itself. */
+  private static boolean isPreflight(RouteTarget ts, Object msg) {
+    return ts.getSourceSystem().externalTokens() && msg instanceof HttpRequest req
+            && io.netty.handler.codec.http.HttpMethod.OPTIONS.equals(req.method()) && req.headers().contains("Access-Control-Request-Method");
+  }
+
+  /**
+   * Runs {@code go} for a request that missed the cache, or lets it wait when its rule collapses identical requests and
+   * one is already on its way. Returns whether msg was handed on (else the caller releases it).
+   */
+  private boolean collapsed(RouteTarget ts, ChannelHandlerContext ctx, Object msg, com.scaleguard.server.http.cache.CachedResponse cr,
+                            java.util.function.BooleanSupplier go) {
+    if (cr == null || cr.getKey() == null || cr.getResource() == null || !cr.getResource().isCollapse()) return go.getAsBoolean();
+    final AccessRecord rec = current;
+    final com.scaleguard.server.security.LoginGuard.Attempt attempt = loginAttempt;
+    boolean lead = com.scaleguard.server.http.cache.Collapse.lead(ctx, cr.getKey(), () -> {
+      boolean handedOn = false;
+      try {
+        if (!ctx.channel().isActive()) return;
+        current = rec;
+        loginAttempt = attempt;
+        if (inboundHandler.serveCached(ctx, ts, cr.getKey())) return;
+        handedOn = go.getAsBoolean();
+      } catch (Exception e) {
+        logger.error("A request that waited for an identical one failed: {}", e.toString(), e);
+        DefaultResponseHandler.getInstance().handleFailure(ctx, "internal server error", HttpResponseStatus.INTERNAL_SERVER_ERROR);
+      } finally {
+        if (!handedOn) io.netty.util.ReferenceCountUtil.release(msg);
+      }
+    });
+    if (!lead) return true;
+    boolean handedOn = go.getAsBoolean();
+    if (!handedOn && !"function".equalsIgnoreCase(ts.getTargetSystem().getScheme())) com.scaleguard.server.http.cache.Collapse.done(cr.getKey());
+    return handedOn;
+  }
+
   private int port = 80;
 
   private static final InboundMessageHandler inboundHandler = new InboundMessageHandler();
@@ -166,6 +236,8 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
       // Real client IP: X-Forwarded-For is only honoured when the peer is a trusted proxy.
       String xff = msg instanceof HttpRequest ? ((HttpRequest) msg).headers().get(InboundMessageHandler.X_FORWARDED_FOR) : null;
       inAddress = ClientIpResolver.resolve(peerIp, xff);
+
+      if (redirectToHttps(ctx, msg, inAddress)) return;
 
       RouteTarget ts = inboundHandler.matchTarget(ctx, msg, portText(), peerIp, xff, inAddress);
       // Access log / analytics record for routed traffic (null when analytics is off or it's an admin request)
@@ -244,7 +316,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         }
       } else {
         com.scaleguard.server.security.oauth.OAuthGuard.Result auth = ScaleguardClientAuthHandler.check(ts);
-        if (!auth.ok()) {
+        if (!auth.ok() && !isPreflight(ts, msg)) {
           if (rec != null) rec.finish(auth.httpStatus(), AccessRecord.AUTH_DENIED);
           DefaultResponseHandler.getInstance().handleResponse(ctx,
                   new RequestRoutingResponse(auth.httpStatus(), auth.body())
@@ -256,21 +328,26 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         if ("function".equalsIgnoreCase(scheme)) {
           // cloud function target: no host group, the request is answered by sandboxed Groovy (docs/CLOUD_FUNCTIONS.md)
           // the target's response caching (rules with a TTL, same as for proxied targets) applies to function answers too
-          final java.util.Map<String, String> extra = withTrace(rec, java.util.Map.of());
+          final java.util.Map<String, String> extra = extras(rec, ts, ctx);
           final String clientAddress = inAddress;
           final AccessRecord record = rec;
           if (ts.getTargetSystem().isEnableCache() && msg instanceof FullHttpRequest) {
-            inboundHandler.handle(ctx, msg, ts, cr -> com.scaleguard.server.functions.FunctionHandler.handle(ctx, msg, ts, record, clientAddress, extra, cr));
+            final boolean[] fwd = {false};
+            inboundHandler.handle(ctx, msg, ts, cr -> fwd[0] = collapsed(ts, ctx, msg, cr, () -> {
+              com.scaleguard.server.functions.FunctionHandler.handle(ctx, msg, ts, record, clientAddress, extra, cr);
+              return false;
+            }));
+            forwarded = fwd[0];
           } else {
             com.scaleguard.server.functions.FunctionHandler.handle(ctx, msg, ts, record, clientAddress, extra, null);
           }
         } else if ("site".equalsIgnoreCase(scheme) && msg instanceof HttpRequest req) {
           // hosted site target: static files of the live deploy, no host group (docs/SITES.md)
-          com.scaleguard.server.sites.SiteHandler.handle(ctx, req, ts, rec, withTrace(rec, java.util.Map.of()));
+          com.scaleguard.server.sites.SiteHandler.handle(ctx, req, ts, rec, extras(rec, ts, ctx));
         } else if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
           if (ts.getTargetSystem().isEnableCache() || ts.getTargetSystem().serveLastGood()) {
             final boolean[] fwd = {false};
-            inboundHandler.handle(ctx, msg, ts, cr -> fwd[0] = forward(ts, ctx, msg, cr));
+            inboundHandler.handle(ctx, msg, ts, cr -> fwd[0] = collapsed(ts, ctx, msg, cr, () -> forward(ts, ctx, msg, cr)));
             forwarded = fwd[0];
           } else if (ts.getSourceSystem().isAsync()) {
             inboundHandler.handleAsync(ctx, msg, ts, null);
@@ -308,6 +385,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
    */
   private boolean forward(RouteTarget ts, ChannelHandlerContext ctx, Object msg, com.scaleguard.server.http.cache.CachedResponse cr) {
     ts.setLastGoodKey(cr == null ? null : cr.getLastGoodKey());
+    if (cr != null && cr.getResource() != null) ts.setCacheTtl(cr.getResource().getTtl());
     com.scaleguard.server.http.router.CircuitBreaker cb = com.scaleguard.server.http.router.CircuitBreaker.of(ts.getTargetSystem());
     if (cb != null && !cb.allow(ts.getTargetSystem())) {
       if (!com.scaleguard.server.http.cache.LastGood.serve(ctx.channel(), ts, "circuit-open", current)) {
@@ -439,6 +517,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     outboundKeyed = messageKey != null || ts.getLastGoodKey() != null;
     if (rec != null) {
       rec.backend = ts.getTargetHost();
+      rec.handedOn(false);
       AccessLog.expectResponse(outboundChannel, rec);   // the next response on this connection completes it
     }
     final com.scaleguard.server.security.LoginGuard.Attempt attempt = loginAttempt;
@@ -452,6 +531,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
           future.channel().closeFuture().addListener(c -> chosen.decrementConnections());
         }
         inboundChannel.config().setAutoRead(true);
+        if (rec != null) rec.connected();
         outboundChannel.writeAndFlush(msg);
       } else {
         // Use future.cause() — NOT future.get().
@@ -502,6 +582,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     inboundHandler.reset(msg, targetHost, ts.getTargetSystem().getIncludeHeaders());
     if (current != null) {
       current.backend = hg != null ? hg.getHost() + ":" + hg.getPort() : targetHost;
+      current.handedOn(true);
       AccessLog.expectResponse(outboundChannel, current);
     }
     com.scaleguard.server.security.LoginGuard.expect(outboundChannel, loginAttempt);

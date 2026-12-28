@@ -32,6 +32,12 @@ public final class AccessLog {
         return q == null ? null : q.poll();
     }
 
+    /** The TLS handshake of this new connection is done: its first request goes out now. */
+    public static void secured(Channel outbound) {
+        ArrayDeque<AccessRecord> q = outbound.attr(PENDING).get();
+        if (q != null) for (AccessRecord r : q) r.connected();
+    }
+
     /** Takes back a record that was never sent (e.g. the connect failed and the request is retried elsewhere). */
     public static void withdraw(Channel outbound, AccessRecord r) {
         ArrayDeque<AccessRecord> q = outbound == null ? null : outbound.attr(PENDING).get();

@@ -171,4 +171,17 @@ public class CertificateRenewalWatcherTest {
         cert.setPayload(payload.toString());
         return cert;
     }
+
+    @Test
+    public void renewalFollowsTheAuthoritysWindow() {
+        long day = TimeUnit.DAYS.toMillis(1), now = 1_000 * day;
+        // no window: 30 days before expiry for a 90-day certificate, two thirds through a 45-day one
+        assertEquals(30 * day, CertificateRenewalWatcher.renewBefore(now + 50 * day, 90 * day, 0, 0, now, 0.5));
+        assertEquals(15 * day, CertificateRenewalWatcher.renewBefore(now + 40 * day, 45 * day, 0, 0, now, 0.5));
+        assertEquals(30 * day, CertificateRenewalWatcher.renewBefore(now + 50 * day, Long.MAX_VALUE, 0, 0, now, 0.5));
+        // window reached (also far ahead of expiry: the authority is about to revoke)
+        assertEquals(Long.MAX_VALUE, CertificateRenewalWatcher.renewBefore(now + 80 * day, 90 * day, now - 2 * day, now - day, now, 0.5));
+        // window still to come: wait, but never into the last sixth of the lifetime
+        assertEquals(15 * day, CertificateRenewalWatcher.renewBefore(now + 28 * day, 90 * day, now + 3 * day, now + 5 * day, now, 0.0));
+    }
 }

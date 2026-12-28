@@ -10,7 +10,8 @@ public final class AccessRecord {
     public static final String PROXIED = "proxied", RATE_LIMITED = "rate_limited", WAF_BLOCKED = "waf_blocked",
             AUTH_DENIED = "auth_denied", NO_BACKEND = "no_backend", NO_ROUTE = "no_route", ERROR = "error",
             TIMEOUT = "timeout", MISDIRECTED = "misdirected", IP_BLOCKED = "ip_blocked",
-            FALLBACK = "fallback", CIRCUIT_OPEN = "circuit_open", MIRROR_FAILED = "mirror_failed";
+            FALLBACK = "fallback", CIRCUIT_OPEN = "circuit_open", MIRROR_FAILED = "mirror_failed",
+            REDIRECTED = "redirected";
 
     public long tsMillis = System.currentTimeMillis();
     public final long startNanos = System.nanoTime();
@@ -29,6 +30,37 @@ public final class AccessRecord {
     public long bytesIn;
     public long bytesOut;
     public double durationMs;
+    /*
+     * Where the time went, for requests answered by a backend (NaN = not measured). durationMs minus the three is the time
+     * it took to pass the answer on to the client.
+     */
+    public double gatewayMs = Double.NaN;   // our own checks and choice of backend
+    public double connectMs = Double.NaN;   // new backend connection incl. TLS; 0 on a kept-alive one
+    public double serverMs = Double.NaN;    // request sent until the backend's answer began
+    /** Share of its time (0–1) the backend's JVM paused for garbage collection, from its load report; NaN = not reported. */
+    public double serverGc = Double.NaN;
+    private long handedOn, connected;
+
+    /** The request is about to go to a backend ({@code open}: over a connection that is already there). */
+    public void handedOn(boolean open) {
+        long now = System.nanoTime();
+        if (handedOn == 0) {     // a retry on another backend counts as connecting
+            handedOn = now;
+            gatewayMs = (now - startNanos) / 1_000_000.0;
+        }
+        if (open) connected();
+    }
+
+    /** The backend connection is ready (called again after the TLS handshake). */
+    public void connected() {
+        connected = System.nanoTime();
+        connectMs = (connected - handedOn) / 1_000_000.0;
+    }
+
+    /** The backend's answer began. */
+    public void answered() {
+        if (connected != 0) serverMs = (System.nanoTime() - connected) / 1_000_000.0;
+    }
     public String outcome = PROXIED;
     public String wafRule;
     public String userAgent;

@@ -17,6 +17,17 @@ public class CachedResource {
 
     private boolean cached;
 
+    /** Identical requests that miss the cache together send one request to the backend (see {@link Collapse}). */
+    private boolean collapse;
+
+    public boolean isCollapse() {
+        return collapse;
+    }
+
+    public void setCollapse(boolean collapse) {
+        this.collapse = collapse;
+    }
+
     private boolean async;
 
     public boolean isAsync() {

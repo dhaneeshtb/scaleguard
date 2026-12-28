@@ -61,6 +61,7 @@ components:
         server: { type: object, properties: { on: { type: boolean, default: true } } }
         certificate: { type: object, properties: { on: { type: boolean, default: true }, days: { type: integer, default: 14 } } }
         errors: { type: object, properties: { on: { type: boolean, default: true }, percent: { type: integer, default: 10 } } }
+        slo: { type: object, properties: { on: { type: boolean, default: true } } }
         attack: { type: object, properties: { on: { type: boolean, default: true }, blocked: { type: integer, default: 500 } } }
         signin: { type: object, properties: { on: { type: boolean, default: true }, failures: { type: integer, default: 5 } } }
         node: { type: object, properties: { on: { type: boolean, default: true } } }
@@ -71,7 +72,7 @@ components:
         rules: { $ref: '#/components/schemas/AlertRules' }
         open: { type: array, items: { type: object, properties: { key: { type: string }, title: { type: string }, detail: { type: string }, since: { type: integer, format: int64 } } } }
         recent: { type: array, items: { type: object, properties: { kind: { type: string, enum: [started, ongoing, ended] }, type: { type: string }, key: { type: string }, title: { type: string }, detail: { type: string }, since: { type: integer, format: int64 }, ts: { type: integer, format: int64 } } } }
-        analytics: { type: boolean, description: Whether request analytics is on, which errors and attack need }
+        analytics: { type: boolean, description: Whether request analytics is on, which errors, slo and attack need }
     AssistantSettings:
       type: object
       properties:
@@ -130,6 +131,12 @@ components:
         asyncEngine: { type: string }
         secappid: { type: string, description: 'Require an OAuth 2.0 access token issued for this app (401 without one)' }
         oauthScopes: { type: string, description: 'Space-separated scopes the token must carry on this route (403 insufficient_scope otherwise)' }
+        tokenIssuer: { type: string, description: 'Accept access tokens of this issuer (OpenID Connect provider) too. Blank = off' }
+        tokenAudience: { type: string, description: 'Required with tokenIssuer: the audience such tokens must carry (any of several, space-separated)' }
+        tokenJwksUrl: { type: string, description: "The issuer's key set; blank = found through its discovery document" }
+        httpsRedirect: { type: boolean, default: false, description: 'HTTPS routes: send plain HTTP visitors of this host and path here (308)' }
+        hstsDays: { type: integer, minimum: 0, maximum: 730, default: 0, description: 'Strict-Transport-Security max-age in days; 0 = off' }
+        sloTarget: { type: number, default: 0, description: 'Availability objective in percent (90 to 99.99); 0 = none' }
         jwtKeylookup: { type: string }
         headerLookup: { type: string }
         keyLookupMap: { type: object, additionalProperties: { type: array, items: { type: string } } }
@@ -168,7 +175,7 @@ components:
         basePath: { type: string }
         lbStrategy: { type: string, enum: [ROUND_ROBIN, LEAST_CONNECTIONS, WEIGHTED, ACTIVE_STANDBY, LEAST_LOADED] }
         enableCache: { type: boolean }
-        cachedResources: { type: array, items: { type: object, properties: { ttl: { type: integer } } } }
+        cachedResources: { type: array, items: { type: object, properties: { pattern: { type: string }, method: { type: string }, ttl: { type: integer }, cached: { type: boolean }, keyLookupHeaders: { type: array, items: { type: string } }, collapse: { type: boolean, default: false, description: "Send identical requests that miss together to the backend once" } } } }
         includeHeaders: { type: object, additionalProperties: { type: string } }
         excludeHeaders: { type: object, additionalProperties: { type: string } }
         connectTimeoutMs: { type: integer, description: "-1 = default (5000)" }

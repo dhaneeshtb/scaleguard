@@ -224,6 +224,7 @@ function Overview({ s, loading, onRefresh, acl }: { s: any; loading: boolean; on
 }
 
 const OUTCOME_LABEL: Record<string, string> = {
+    redirected: "Redirected to HTTPS",
     proxied: "Proxied", rate_limited: "Rate limited", waf_blocked: "Blocked by WAF", auth_denied: "Auth denied",
     no_backend: "No backend", no_route: "No route", error: "Backend error", cancelled: "Cancelled by client",
 };
@@ -285,6 +286,30 @@ export function Breakdown({ title, rows, label, empty = "No data." }: { title: s
 
 /** "City, Region, Country" from the IP location table, or "" when the client isn't located. */
 const logPlace = (r: any) => [r.city, r.region !== r.city ? r.region : null, r.country || r.country_code].filter(Boolean).join(", ");
+
+/** Where a request's time went: our work, connecting, the server, and passing the answer on. */
+function Waterfall({ r }: { r: any }) {
+    if (r.gateway_ms == null || r.server_ms == null) return null;
+    const connect = r.connect_ms || 0;
+    const parts = [
+        { label: "Gateway", v: r.gateway_ms, c: "bg-slate-400" },
+        { label: connect ? "Connect" : "Connect (reused)", v: connect, c: "bg-amber-400" },
+        { label: "Server", v: r.server_ms, c: "bg-teal-500" },
+        { label: "Answer to client", v: Math.max(0, r.duration_ms - r.gateway_ms - connect - r.server_ms), c: "bg-sky-400" },
+    ];
+    const total = parts.reduce((a, p) => a + p.v, 0) || 1;
+    return (
+        <div className="mb-3 max-w-3xl text-xs">
+            <div className="flex h-2 gap-px overflow-hidden rounded-full" aria-hidden="true">
+                {parts.filter(p => p.v > 0).map(p => <span key={p.label} className={p.c} style={{ width: `${p.v / total * 100}%`, minWidth: 2 }} />)}
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-slate-500 dark:text-slate-400">
+                {parts.map(p => <span key={p.label} className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${p.c}`} />{p.label} <span className="font-mono text-slate-800 dark:text-slate-100">{ms(p.v)}</span></span>)}
+                {r.server_gc >= 0.01 && <span>The server's Java was paused for garbage collection {Math.round(r.server_gc * 100)}% of the time.</span>}
+            </div>
+        </div>
+    );
+}
 
 function Logs({ host, headers, range, route, node, acl }: { host: string; headers: any; range: Range; route: string; node: string; acl: Acl }) {
     const [f, setF] = useState({ status: "", outcome: "", ip: "", q: "", trace: "", method: "" });
@@ -376,6 +401,7 @@ function Logs({ host, headers, range, route, node, acl }: { host: string; header
                                             <tr className="bg-slate-50/70 dark:bg-white/[0.02]">
                                                 <td colSpan={8} className="px-3 py-2">
                                                     {r.client_ip && <div className="mb-2 flex items-center justify-between gap-4"><span className="text-xs text-slate-500">Client <span className="font-mono text-slate-700 dark:text-slate-200">{r.client_ip}</span></span><BlockMenu ip={r.client_ip} acl={acl} /></div>}
+                                                    <Waterfall r={r} />
                                                     <dl className="grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2 lg:grid-cols-3">
                                                         {[["Trace ID", r.trace_id], ["Host", r.host], ["Protocol", r.protocol + (r.tls ? " · TLS" : "")],
                                                         ["gRPC status", r.grpc_status >= 0 ? r.grpc_status : null], ["Bytes in / out", `${fmt(r.bytes_in)} / ${fmt(r.bytes_out)}`],
@@ -439,7 +465,7 @@ function SqlConsole({ host, headers, node }: { host: string; headers: any; node:
                     onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); run(); } }}
                     className={`${inputCls} h-auto py-2 font-mono text-xs leading-relaxed`} />
                 <div className="mt-4 flex items-center justify-between gap-4">
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{res ? `${fmt(res.rows.length)} row${res.rows.length === 1 ? "" : "s"}${res.truncated ? " (first 1,000)" : ""} · ${res.ms} ms` : "Columns: ts, trace_id, client_ip, method, host, path, query, protocol, route_id, route_name, backend, status, grpc_status, bytes_in, bytes_out, duration_ms, outcome, waf_rule, user_agent, referer, tls, node"}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{res ? `${fmt(res.rows.length)} row${res.rows.length === 1 ? "" : "s"}${res.truncated ? " (first 1,000)" : ""} · ${res.ms} ms` : "Columns: ts, trace_id, client_ip, method, host, path, query, protocol, route_id, route_name, backend, status, grpc_status, bytes_in, bytes_out, duration_ms, outcome, waf_rule, user_agent, referer, tls, node, gateway_ms, connect_ms, server_ms, server_gc"}</p>
                     <button onClick={run} disabled={busy || !sql.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-xs font-semibold text-slate-950 disabled:opacity-50"><FiPlay aria-hidden />{busy ? "Running…" : "Run"}</button>
                 </div>
                 {err && <pre className="mt-4 whitespace-pre-wrap rounded-xl border border-rose-300/50 bg-rose-50 p-4 font-mono text-xs text-rose-700 dark:border-rose-400/20 dark:bg-rose-500/10 dark:text-rose-300">{err}</pre>}

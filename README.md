@@ -167,7 +167,7 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 | **Login protection** | For apps that keep their own sign-in, per route and off by default: IPs that keep failing to sign in are slowed down (`429`) and then blocked on every route and node, IPs that keep tripping the firewall are blocked, a browser bot check and an allow/deny country rule guard the login pages, and Slack/Teams/Discord webhooks are told when it happens. Users sign in exactly as before. [Guide](docs/LOGIN_PROTECTION.md) |
 | **Admin sign-in audit** | Every sign-in to the admin console, successful or failed: who, when, from which IP and place, which browser and which node, with the reason for each failure. Filter by result or search, and block an IP that keeps failing from its row. Kept 365 days; passwords are never recorded. |
 | **Rate limiting** | Token bucket per client per route, smooth across minute boundaries, `429` + `Retry-After`. Per-route overrides; trusted-proxy aware, so spoofed `X-Forwarded-For` can't dodge it. In a cluster, one budget across all nodes (`strict` mode: never exceeded, steady per-client throughput) |
-| **OAuth 2.0 for APIs** | Built-in authorization server: client credentials and rotating refresh tokens, RS256 JWT access tokens checked at the edge, per-route required scopes, revocation, introspection, JWKS and discovery. Secrets are stored hashed and downloadable once at creation, with ready-to-run samples. [Guide](docs/OAUTH.md) |
+| **OAuth 2.0 for APIs** | Built-in authorization server: client credentials and rotating refresh tokens, RS256 JWT access tokens checked at the edge, per-route required scopes, revocation, introspection, JWKS and discovery. Or check the tokens of your own sign-in service (Google, Entra, Auth0, Okta, Keycloak, any OpenID Connect issuer) on a route. Secrets are stored hashed and downloadable once at creation, with ready-to-run samples. [Guide](docs/OAUTH.md) |
 | **Admin API safety** | Token auth, separate admin rate limit so a strict setting can't lock you out |
 
 ### Resilience
@@ -184,7 +184,7 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 ### Edge services
 | | |
 |---|---|
-| **Automatic TLS** | Let's Encrypt certificates ordered and renewed for every route (HTTP-01 or DNS-01 challenges), picked per connection by SNI |
+| **Automatic TLS** | Let's Encrypt certificates ordered and renewed for every route (HTTP-01 or DNS-01 challenges), picked per connection by SNI. Renewal follows the time the certificate authority asks for (ACME Renewal Information). HTTPS redirect and HSTS per route |
 | **Authoritative DNS** | Host your zones on the gateway itself: A, AAAA, CNAME, TXT, MX, NS, with EDNS0, TCP fallback, response rate limiting, and caching forwarders for allowed networks |
 | **SafeExpose tunnels** | Self-hosted ngrok alternative: publish a service from a laptop or private network over SSH with automatic TLS, in one command (`./safeexpose 3000`) |
 
@@ -422,7 +422,8 @@ WebSockets (for example a dev server's hot reload) work through it.
 - [ ] Bot defences: proof-of-work challenge and CAPTCHA, per route
 - [ ] Backend connection pooling for HTTP/2 and HTTP/3 streams
 - [ ] **Traffic engineering**: session affinity, canary with automatic rollback, slow start, statistical outlier ejection, Peak-EWMA, adaptive concurrency ([designs, looking for contributors](docs/TRAFFIC_ENGINEERING.md))
-- [ ] **Platform**: configuration history with automatic undo, SLO alerts, OpenTelemetry, API keys and quotas, OpenAPI import, Docker and Kubernetes Gateway API discovery, console roles ([architecture proposal](docs/PLATFORM_ARCHITECTURE.md))
+- [x] **Quick wins of the platform plan**: latency waterfall, availability objectives with burn-rate alerts, HTTPS redirect and HSTS, ACME renewal information, tokens from any issuer, request collapsing
+- [ ] **Platform**: configuration history with automatic undo, OpenTelemetry, API keys and quotas, OpenAPI import, Docker and Kubernetes Gateway API discovery, console roles ([architecture proposal](docs/PLATFORM_ARCHITECTURE.md))
 - [ ] Helm chart, OpenID Connect sign-in, WebAssembly plugins
 
 Want to help? Pick a [starter task](docs/STARTER_TASKS.md) or

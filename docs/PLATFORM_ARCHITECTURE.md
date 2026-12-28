@@ -41,7 +41,7 @@ These come first because each joins parts that already exist here, and each woul
 | **Point-in-time configuration** (event-sourced control plane) | See any past configuration, compare two moments, go back to "yesterday 14:00" | Every ledger entry holds the full row, so replaying entries up to a time rebuilds that state. Going back writes *new* entries; history is never edited | Ledger | Medium |
 | **Guarded changes** (automatic rollback on SLO burn) | A change that breaks something undoes itself | After a change, compare the affected routes' error rate and p95 with the 10 minutes before. Clearly worse, with enough requests: undo and alert | Ledger, request log, the assistant's undo, alerts | Medium |
 | **Replay-verified releases** | A new version is proven on real traffic before any user sees it | One pipeline: replay recorded requests → shadow live ones → sticky canary → full. Each step has a pass mark | Record & replay, mirroring, planned canary | Medium |
-| **Latency waterfall with cause** | "961 ms: gateway 3, connect 8, server 950, of which 400 was garbage collection" | Time stamps at each stage on every request, joined with the Java agent's report | Request log, Java agent | Small |
+| **Latency waterfall with cause** (built) | "961 ms: gateway 3, connect 8, server 950, of which 400 was garbage collection" | Time stamps at each stage on every request, joined with the Java agent's report | Request log, Java agent | Small |
 | **API inventory and drift** | Endpoints that are used but not documented, and documented but unused | Fold real paths into templates (`/orders/{id}`) and compare them with an imported OpenAPI file | Request log | Medium |
 | **ScaleGuard as an MCP server** | Any AI assistant can ask about traffic and propose changes | Publish the assistant's existing tools over the Model Context Protocol. Changes still wait for a person | Assistant tools and approvals | Small |
 
@@ -63,7 +63,7 @@ Without these, each new feature adds its own special case to the request path.
 
 | Mechanism | How it works | Size |
 |---|---|---|
-| **JWT validation for any issuer** | Read the issuer's JWKS, cache keys by `kid`, refresh in the background, check signature, issuer, audience and expiry locally | Small |
+| **JWT validation for any issuer** (built) | Read the issuer's JWKS, cache keys by `kid`, refresh in the background, check signature, issuer, audience and expiry locally | Small |
 | **Hashed API keys** | Prefix to find the key, SHA-256 to check it, shown once. Bound to a consumer with its own limits | Small |
 | **Calendar quotas** | Daily or monthly counts per consumer in the ledger's store, spent in blocks per node so the hot path stays local | Medium |
 | **Contract-first import** | An OpenAPI 3 file creates routes, limits and required scopes, shown as a diff before it applies. Requests can be checked against the schema: report first, then block | Medium |
@@ -89,8 +89,8 @@ A gateway can absorb application-level floods. It can't absorb more traffic than
 
 | Mechanism | How it works | Size |
 |---|---|---|
-| **ACME Renewal Information** ([RFC 9773](https://www.rfc-editor.org/rfc/rfc9773.html)) | Ask the CA when to renew instead of a fixed 30 days before expiry. Also renews early when a CA must revoke | Small |
-| **HTTPS redirect and HSTS** per route | One switch | Small |
+| **ACME Renewal Information** (built; [RFC 9773](https://www.rfc-editor.org/rfc/rfc9773.html)) | Ask the CA when to renew instead of a fixed 30 days before expiry. Also renews early when a CA must revoke | Small |
+| **HTTPS redirect and HSTS** per route (built) | One switch | Small |
 | **TLS policy** | Named levels ("modern", "compatible") for versions and ciphers | Small |
 | **Post-quantum key exchange** | X25519MLKEM768 is on by default in [JDK 27](https://openjdk.org/jeps/527). To check with our TLS provider | To be tested |
 
@@ -104,7 +104,7 @@ Renewing by hand stops being practical, which is a reason to switch to a gateway
 | Mechanism | How it works | Size |
 |---|---|---|
 | **OpenTelemetry export (OTLP)** | One span per request with the waterfall stages as events, sent in batches in the background, dropped under pressure rather than delayed | Medium |
-| **SLOs with multi-window burn-rate alerts** | Alert when the error budget burns 14.4× too fast over both 1 hour and 5 minutes ([Google's method](https://sre.google/workbook/alerting-on-slos/)). Fewer false alarms than a fixed threshold | Small |
+| **SLOs with multi-window burn-rate alerts** (built) | Alert when the error budget burns 14.4× too fast over both 1 hour and 5 minutes ([Google's method](https://sre.google/workbook/alerting-on-slos/)). Fewer false alarms than a fixed threshold | Small |
 | **Tail-based sampling** | Keep every slow or failed trace and a share of the rest | Medium |
 
 ### 5. Kubernetes and containers
@@ -170,7 +170,7 @@ Needs the policy chain first.
 
 | Mechanism | How it works | Size |
 |---|---|---|
-| **Request collapsing** (single-flight) | When 1,000 clients miss the same item, one request goes to the server and the rest wait for it | Small |
+| **Request collapsing** (single-flight, built) | When 1,000 clients miss the same item, one request goes to the server and the rest wait for it | Small |
 | **Stale-while-revalidate** ([RFC 5861](https://www.rfc-editor.org/rfc/rfc5861.html)) | Serve the old copy at once and refresh it in the background | Small |
 | **Obey the application's `Cache-Control`** | An opt-in mode that follows the HTTP rules instead of our own | Medium |
 | **Tag-based purge** | Responses carry tags; purging `product-42` clears every page that used it, on every node | Medium |
@@ -214,7 +214,7 @@ Roles come first (area 7). Full tenant isolation touches every table and screen,
 
 | Step | Build | Because |
 |---|---|---|
-| **1. Quick wins** | Latency waterfall · SLO burn-rate alerts · HTTPS redirect and HSTS · ACME renewal information · JWT for any issuer · request collapsing | Each is small and visible, and none needs a foundation |
+| **1. Quick wins** (built) | Latency waterfall · SLO burn-rate alerts · HTTPS redirect and HSTS · ACME renewal information · JWT for any issuer · request collapsing | Each is small and visible, and none needs a foundation |
 | **2. Trust every change** | Point-in-time configuration · plan and apply · guarded changes | Our clearest difference, and it makes the later steps safer |
 | **3. Foundations** | Snapshot swap · policy chain · streaming bodies | Everything below plugs into them |
 | **4. Meet people where they run** | Docker discovery · Gateway API controller | Teams leaving Ingress NGINX are choosing now |
@@ -222,7 +222,7 @@ Roles come first (area 7). Full tenant isolation touches every table and screen,
 | **6. People and releases** | OpenID Connect sign-in · console roles · replay-verified releases | |
 | **Later** | AI gateway · Proxy-Wasm · projects and tenants | When people ask for them |
 
-Session affinity and slow start from [Traffic engineering](TRAFFIC_ENGINEERING.md#planned) fit into step 1.
+Session affinity and slow start from [Traffic engineering](TRAFFIC_ENGINEERING.md#planned) would have fitted into step 1 and are still open.
 
 ## Rules for every module
 

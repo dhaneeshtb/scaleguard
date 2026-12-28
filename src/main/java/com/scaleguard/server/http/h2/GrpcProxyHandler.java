@@ -171,7 +171,7 @@ final class GrpcProxyHandler extends ChannelInboundHandlerAdapter {
         if (!auth.ok()) {
             if (rec != null) rec.outcome = com.scaleguard.server.analytics.AccessRecord.AUTH_DENIED;
             // gRPC: 16 UNAUTHENTICATED for a missing or bad token, 7 PERMISSION_DENIED for a missing scope
-            refuse(ctx, auth.httpStatus() == 403 ? PERMISSION_DENIED : UNAUTHENTICATED,
+            refuse(ctx, auth.httpStatus() == 403 ? PERMISSION_DENIED : auth.httpStatus() == 503 ? UNAVAILABLE : UNAUTHENTICATED,
                     auth.description() != null ? auth.description() : "missing access token");
             return;
         }
@@ -179,6 +179,8 @@ final class GrpcProxyHandler extends ChannelInboundHandlerAdapter {
         h2.remove("client_secret");
         h2.remove("x-scaleguard-client-id");
         h2.remove("x-scaleguard-scope");
+        h2.remove("x-scaleguard-subject");
+        if (auth.subject() != null) h2.set("x-scaleguard-subject", auth.subject());
         h2.set("x-scaleguard-client-id", auth.clientId() != null ? auth.clientId() : "");
         if (auth.scope() != null && !auth.scope().isEmpty()) h2.set("x-scaleguard-scope", auth.scope());
         if (auth.clientId() == null) h2.remove("x-scaleguard-client-id");

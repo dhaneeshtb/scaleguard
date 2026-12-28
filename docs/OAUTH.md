@@ -257,6 +257,31 @@ Access-token claims:
 Revocation, disabling and secret rotation take effect at the gateway immediately. A backend that verifies tokens
 offline only notices them when the token expires, so keep access tokens short-lived (the default is one hour).
 
+## Tokens from another issuer
+
+If your users already sign in with Google, Microsoft Entra, Auth0, Okta, Keycloak or any other OpenID Connect issuer,
+a route can check *those* tokens. Nothing changes for the users: ScaleGuard adds no sign-in of its own.
+
+On the route, under **App security → Tokens from your own sign-in service**, enter:
+
+| Field | |
+|---|---|
+| Issuer | Exactly the `iss` of your tokens, often with a `/` at the end. `https://` only (plain `http://` just for `localhost`) |
+| Audience | The `aud` your API's tokens carry. Required, because the issuer also makes tokens for other apps |
+| Key set address | Blank = read from the issuer's `/.well-known/openid-configuration` |
+| Required scopes | As above, checked against `scope` or `scp` |
+
+- Signature, issuer, audience and expiry are checked in ScaleGuard, with 60 seconds of clock tolerance. RS, PS and ES
+  (256, 384, 512) and EdDSA signatures are accepted; `none` and shared-secret (HS) ones never are.
+- The keys are fetched in the background every 10 minutes, and when a token carries an unknown key. If the issuer can't
+  be reached, the last keys stay in use. Until the first keys arrive, requests get `503`.
+- The backend gets the token unchanged, plus `X-ScaleGuard-Subject` (`sub`), `X-ScaleGuard-Client-Id` and
+  `X-ScaleGuard-Scope`. Values a client sends in these headers are dropped.
+- With a security app on the same route, both kinds of token are accepted.
+- CORS preflight requests (`OPTIONS`) reach the backend without a token on these routes, because browsers never send one.
+- A token stays valid until it expires, even if the issuer revokes it, so keep access tokens short-lived. Opaque tokens
+  (Google's access tokens, for example) can't be checked; send the ID token instead.
+
 ## Settings
 
 **App Security → Token settings**, or `POST /oauth/settings`:

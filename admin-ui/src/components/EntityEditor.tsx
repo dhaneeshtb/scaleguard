@@ -258,7 +258,7 @@ export function CacheRulesEditor({ id, value, onChange }: { id: string; value: a
                         className={`${inputCls} ${jsonErr ? "border-rose-400/70" : okBorder} !h-auto min-h-[160px] w-full resize-y py-2 font-mono text-xs leading-[1.55]`} />
                     {jsonErr
                         ? <p className="mt-1 text-xs text-rose-500">{jsonErr} Changes apply once it's valid.</p>
-                        : <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Fields: <code>pattern</code>, <code>method</code> (<code>*</code> = any), <code>ttl</code> (seconds), <code>cached</code>, <code>keyLookupHeaders</code>, <code>async</code>.</p>}
+                        : <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Fields: <code>pattern</code>, <code>method</code> (<code>*</code> = any), <code>ttl</code> (seconds), <code>cached</code>, <code>keyLookupHeaders</code>, <code>collapse</code>, <code>async</code>.</p>}
                 </div>
             ) : (
                 <>
@@ -266,7 +266,7 @@ export function CacheRulesEditor({ id, value, onChange }: { id: string; value: a
                     {rules.map((r, i) => {
                         const cached = r.cached === true || r.cached === "true";
                         const headers = headerList(r.keyLookupHeaders);
-                        const extra = Object.keys(r).filter(k => !["pattern", "method", "ttl", "cached", "keyLookupHeaders"].includes(k) && r[k] !== null && r[k] !== undefined && r[k] !== "" && r[k] !== false);
+                        const extra = Object.keys(r).filter(k => !["pattern", "method", "ttl", "cached", "collapse", "keyLookupHeaders"].includes(k) && r[k] !== null && r[k] !== undefined && r[k] !== "" && r[k] !== false);
                         return (
                             <div key={i} className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
                                 <div className="flex items-end gap-2">
@@ -298,6 +298,12 @@ export function CacheRulesEditor({ id, value, onChange }: { id: string; value: a
                                         <Switch id={`${id}-c${i}`} size="sm" checked={cached} onChange={e => put(i, { cached: e.target.checked })} />
                                         Cache responses
                                     </label>
+                                    {cached && (
+                                        <label className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-xs text-slate-700 dark:text-slate-200" title="When many clients miss the same item at once, one request goes to the server and the others wait for its answer (5 seconds at most).">
+                                            <Switch id={`${id}-w${i}`} size="sm" checked={r.collapse === true || r.collapse === "true"} onChange={e => put(i, { collapse: e.target.checked })} />
+                                            Send identical requests once
+                                        </label>
+                                    )}
                                 </div>
                                 <label className="mt-2 block">
                                     <span className="mb-1 block text-2xs font-semibold uppercase tracking-wide text-slate-400">Vary by headers <span className="font-normal normal-case tracking-normal">(part of the cache key)</span></span>
@@ -704,6 +710,15 @@ function validate(type: EntityType, o: any): Record<string, string> {
         }
         const badScope = asText(o.oauthScopes).split(/[\s,]+/).find(x => x && !/^[\x21\x23-\x5B\x5D-\x7E]+$/.test(x));
         if (badScope) e.oauthScopes = `“${badScope}” isn't a valid scope.`;
+        const httpsUrl = (v: any) => /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])\S+$/i.test(asText(v).trim());
+        if (asText(o.tokenIssuer).trim()) {
+            if (!httpsUrl(o.tokenIssuer)) e.tokenIssuer = "Use the issuer's https:// address.";
+            if (!asText(o.tokenAudience).trim()) e.tokenAudience = "Enter the audience, or tokens made for other apps would be accepted.";
+            if (asText(o.tokenJwksUrl).trim() && !httpsUrl(o.tokenJwksUrl)) e.tokenJwksUrl = "Use an https:// address.";
+        }
+        if (Number(o.hstsDays) > 730) e.hstsDays = "730 days at most.";
+        const slo = Number(asText(o.sloTarget) || 0);
+        if (isNaN(slo) || (slo !== 0 && (slo < 90 || slo > 99.99))) e.sloTarget = "Use 90 to 99.99, or leave it blank.";
         need("name", "Give this source a name.");
         if (scheme !== "tcp") need("host", "Enter the hostname clients will call.");
         port("port");
@@ -853,6 +868,10 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 out.oauthScopes = asText(out.oauthScopes).split(/[,\s]+/).filter(Boolean).join(" ");
                 ["http2", "http3", "grpc"].forEach(k => { out[k] = isOn(out[k]); });
                 out.seo = isTrue(out.seo);
+                out.httpsRedirect = isTrue(out.httpsRedirect);
+                out.hstsDays = Number(out.hstsDays) || 0;       // 0 turns these off; a blank would leave the saved value
+                out.sloTarget = Number(out.sloTarget) || 0;
+                ["tokenIssuer", "tokenAudience", "tokenJwksUrl"].forEach(k => { out[k] = asText(out[k]).trim(); });
                 if (out.loginGuard) {
                     const lg = loginOf(out), list = (v: any) => asText(v).split(/[,\s]+/).filter(Boolean).join(", ");
                     out.loginGuard = { ...lg, enabled: isTrue(lg.enabled), challenge: isTrue(lg.challenge), paths: list(lg.paths), failStatuses: list(lg.failStatuses).replace(/ /g, ""),
@@ -1008,6 +1027,21 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
             )}
 
             {isHttp && (
+                <Section id="sec-slo" icon={FiTrendingUp} title="Availability objective" description="Get an alert when this route fails so often that it will miss its goal. Needs an alert channel (Alerts page) and request analytics.">
+                    <Field label="Requests that must succeed" htmlFor="f-slo" span={2} error={err("sloTarget")}
+                        hint={Number(draft.sloTarget) >= 90 && Number(draft.sloTarget) < 100
+                            ? `Allows ${Math.round((100 - Number(draft.sloTarget)) * 1000)} failed requests in 100,000. You're told when they are used up at least 6 times too fast.`
+                            : "For example 99.9. Blank = no objective."}>
+                        <span className="flex items-center gap-2">
+                            <input id="f-slo" inputMode="decimal" value={Number(draft.sloTarget) === 0 ? "" : asText(draft.sloTarget)} placeholder="99.9" onChange={e => set("sloTarget", e.target.value.replace(/[^\d.]/g, ""))}
+                                className={`${inputCls} ${err("sloTarget") ? errBorder : okBorder} w-28 font-mono text-sm`} />
+                            <span className="text-xs text-slate-500">percent</span>
+                        </span>
+                    </Field>
+                </Section>
+            )}
+
+            {isHttp && (
                 <Section id="sec-seo" icon={FiTrendingUp} title="SEO & AEO" description="Search and AI visibility analysis for this route. Off by default; only routes switched on here appear on the SEO & AEO page.">
                     <Toggle id="f-seo" label="Analyse SEO & AEO" checked={isTrue(draft.seo)} onChange={v => set("seo", v)}
                         description="Classifies this route's traffic into search crawlers, AI assistants and the visits they send, and lets you audit the site (robots.txt, sitemaps, llms.txt, pages). Uses the access log already collected; no extra requests to your users." />
@@ -1028,19 +1062,43 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                             </SelectInput>
                         </Field>
                     )}
+                    {scheme === "https" && (<>
+                        <Toggle id="f-redirect" label="Redirect http:// to https://" checked={isTrue(draft.httpsRedirect)} onChange={v => set("httpsRedirect", v)}
+                            description="Visitors of this host and path over plain HTTP are sent here (308), even if an HTTP route matches too. Certificate checks keep working." />
+                        <Field label="Browsers remember to use HTTPS for" htmlFor="f-hsts" span={2} error={err("hstsDays")}
+                            hint="Strict-Transport-Security. Until it runs out, browsers refuse plain HTTP and certificate errors for this host, so start with 1 day and raise it later (180 is common). Blank = off.">
+                            <span className="flex items-center gap-2">
+                                <input id="f-hsts" inputMode="numeric" value={Number(draft.hstsDays) > 0 ? asText(draft.hstsDays) : ""} placeholder="off" onChange={e => set("hstsDays", Number(e.target.value.replace(/[^\d]/g, "")))}
+                                    className={`${inputCls} ${err("hstsDays") ? errBorder : okBorder} w-28 font-mono text-sm`} />
+                                <span className="text-xs text-slate-500">days</span>
+                            </span>
+                        </Field>
+                    </>)}
                 </Section>
             )}
 
             <Section id="sec-security" icon={FiShield} title="App security" description="Require an OAuth 2.0 access token. Requests without a valid token for the app get 401 (gRPC: UNAUTHENTICATED).">
                 <Field label="Security app" htmlFor="f-sec" span={2} hint={apps.length ? <>Clients get tokens at <span className="font-mono">/oauth2/token</span> on this route's address. Manage apps and clients on the App Security page.</> : "No security apps yet. Create one on the App Security page."}>
                     <SelectInput id="f-sec" value={draft.secappid} onChange={v => set("secappid", v)}>
-                        <option value="">None — open to everyone</option>
+                        <option value="">{asText(draft.tokenIssuer).trim() ? "None" : "None — open to everyone"}</option>
                         {apps.map((a: any) => <option key={a.id} value={a.id}>{a.name || a.id}</option>)}
                     </SelectInput>
                 </Field>
-                {draft.secappid ? (
+                <Field label="Tokens from your own sign-in service" htmlFor="f-issuer" span={2} error={err("tokenIssuer")}
+                    hint="Google, Microsoft Entra, Auth0, Okta, Keycloak or any OpenID Connect issuer, exactly as in the token's iss. ScaleGuard checks the token and passes it on; users sign in as before. Blank = off.">
+                    <TextInput id="f-issuer" value={draft.tokenIssuer} onChange={v => set("tokenIssuer", v)} placeholder="https://login.example.com/" mono error={!!err("tokenIssuer")} />
+                </Field>
+                {asText(draft.tokenIssuer).trim() ? (<>
+                    <Field label="Audience" required htmlFor="f-aud" error={err("tokenAudience")} hint="The aud your API's tokens carry. Several: separate with spaces.">
+                        <TextInput id="f-aud" value={draft.tokenAudience} onChange={v => set("tokenAudience", v)} placeholder="orders-api" mono error={!!err("tokenAudience")} />
+                    </Field>
+                    <Field label="Key set address" htmlFor="f-jwks" error={err("tokenJwksUrl")} hint="Blank = found automatically.">
+                        <TextInput id="f-jwks" value={draft.tokenJwksUrl} onChange={v => set("tokenJwksUrl", v)} placeholder="https://…/jwks.json" mono error={!!err("tokenJwksUrl")} />
+                    </Field>
+                </>) : null}
+                {draft.secappid || asText(draft.tokenIssuer).trim() ? (
                     <Field label="Required scopes" htmlFor="f-oscopes" span={2} error={err("oauthScopes")}
-                        hint="Space-separated. A token must carry all of them, otherwise 403 insufficient_scope. Blank = any token for the app.">
+                        hint="Space-separated. A token must carry all of them, otherwise 403 insufficient_scope. Blank = any valid token.">
                         <TextInput id="f-oscopes" value={draft.oauthScopes} onChange={v => set("oauthScopes", v)} placeholder="orders:read" mono error={!!err("oauthScopes")} />
                     </Field>
                 ) : null}

@@ -223,6 +223,7 @@ public final class AccessLogStore {
                 a.append(r.tls);
                 a.append(nodeCode);
                 a.append(++ownSeq);
+                for (double d : new double[]{r.gatewayMs, r.connectMs, r.serverMs, r.serverGc}) append(a, d);
                 a.endRow();
             }
             a.flush();
@@ -230,6 +231,12 @@ public final class AccessLogStore {
         originSeq.put(node, ownSeq);
         written.add(rows.size());
         GeoIp.seen(rows);   // replicated rows are located by the node that served them
+    }
+
+    /** NaN = not measured, stored as NULL. */
+    private static void append(DuckDBAppender a, double d) throws SQLException {
+        if (Double.isNaN(d)) a.append((String) null);
+        else a.append(d);
     }
 
     /** Work on the writer's DuckDB connection, serialised with access-log writes (used for the traffic_* tables). */
@@ -283,6 +290,10 @@ public final class AccessLogStore {
         // seq: per-origin sequence number (rows written by a node are numbered 1, 2, 3 … on that node), which is what
         // cluster replication uses as its cursor. Added to tables created before replication existed.
         s.execute("ALTER TABLE access_log_rows ADD COLUMN IF NOT EXISTS seq BIGINT");
+        // where the time went (AccessRecord); NULL for rows written before this existed
+        for (String c : List.of("gateway_ms", "connect_ms", "server_ms", "server_gc")) {
+            s.execute("ALTER TABLE access_log_rows ADD COLUMN IF NOT EXISTS " + c + " DOUBLE");
+        }
         s.execute(GeoIp.TABLE);
         s.execute(HealthEvents.TABLE);
         // Data written by earlier versions lived in a table called access_log_raw: keep it, under another name.
@@ -335,7 +346,7 @@ public final class AccessLogStore {
 
     static final String EXPORT_COLUMNS = "seq, ts_ms, trace_hi, trace_lo, client_ip, method, host, path, query, protocol, "
             + "route_id, route_name, backend, status, grpc_status, bytes_in, bytes_out, duration_ms, outcome, waf_rule, "
-            + "user_agent, referer, tls";
+            + "user_agent, referer, tls, gateway_ms, connect_ms, server_ms, server_gc";
 
     /** Rows this node wrote itself after {@code afterSeq}, oldest first, text columns resolved. */
     public Table exportOwnRows(long afterSeq, int limit) throws SQLException {
@@ -351,7 +362,7 @@ public final class AccessLogStore {
         if (self == null) return new Table(List.of(EXPORT_COLUMNS.split(", ")), List.of(), false, 0);
         return query("SELECT r.seq, r.ts_ms, r.trace_hi, r.trace_lo, r.client_ip, dm.value, dh.value, r.path, r.query, dp.value,"
                 + " dr.value, dn.value, db.value, r.status, r.grpc_status, r.bytes_in, r.bytes_out, r.duration_ms, dout.value,"
-                + " r.waf_rule, r.user_agent, r.referer, r.tls FROM access_log_rows r"
+                + " r.waf_rule, r.user_agent, r.referer, r.tls, r.gateway_ms, r.connect_ms, r.server_ms, r.server_gc FROM access_log_rows r"
                 + " LEFT JOIN access_log_dims dm ON dm.id = r.method LEFT JOIN access_log_dims dh ON dh.id = r.host"
                 + " LEFT JOIN access_log_dims dp ON dp.id = r.protocol LEFT JOIN access_log_dims dr ON dr.id = r.route_id"
                 + " LEFT JOIN access_log_dims dn ON dn.id = r.route_name LEFT JOIN access_log_dims db ON db.id = r.backend"
@@ -401,6 +412,8 @@ public final class AccessLogStore {
                 a.append(originCode);
                 long seq = r.get(0).asLong();
                 a.append(seq);
+                // absent when a node of an earlier version sent the row
+                for (int i = 23; i < 27; i++) append(a, r.hasNonNull(i) ? r.get(i).asDouble() : Double.NaN);
                 a.endRow();
                 max = Math.max(max, seq);
             }
@@ -446,13 +459,13 @@ public final class AccessLogStore {
                 + "  ELSE lower(lpad(to_hex(r.trace_hi), 16, '0') || lpad(to_hex(r.trace_lo), 16, '0')) END AS trace_id,"
                 + " r.client_ip, dm.value AS method, dh.value AS host, r.path, r.query, dp.value AS protocol,"
                 + " dr.value AS route_id, dn.value AS route_name, db.value AS backend, r.status, r.grpc_status, r.bytes_in,"
-                + " r.bytes_out, r.duration_ms, dout.value AS outcome, r.waf_rule, r.user_agent, r.referer, r.tls, dnode.value AS node"
+                + " r.bytes_out, r.duration_ms, dout.value AS outcome, r.waf_rule, r.user_agent, r.referer, r.tls, dnode.value AS node, r.gateway_ms, r.connect_ms, r.server_ms, r.server_gc"
                 + " FROM access_log_rows r"
                 + " LEFT JOIN access_log_dims dm ON dm.id = r.method LEFT JOIN access_log_dims dh ON dh.id = r.host"
                 + " LEFT JOIN access_log_dims dp ON dp.id = r.protocol LEFT JOIN access_log_dims dr ON dr.id = r.route_id"
                 + " LEFT JOIN access_log_dims dn ON dn.id = r.route_name LEFT JOIN access_log_dims db ON db.id = r.backend"
                 + " LEFT JOIN access_log_dims dout ON dout.id = r.outcome LEFT JOIN access_log_dims dnode ON dnode.id = r.node"
-                + (legacy ? " UNION ALL SELECT * FROM access_log_v1" : "");
+                + (legacy ? " UNION ALL SELECT *, NULL, NULL, NULL, NULL FROM access_log_v1" : "");
     }
 
     private void flushOnShutdown() {

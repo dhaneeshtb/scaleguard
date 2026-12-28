@@ -20,12 +20,18 @@ public final class OAuthGuard {
     static final String ISSUED_MS = "sg_iat_ms";
     public static final String CLIENT_HEADER = "X-ScaleGuard-Client-Id";
     public static final String SCOPE_HEADER = "X-ScaleGuard-Scope";
+    /** The user a token from another issuer belongs to ("sub"). */
+    public static final String SUBJECT_HEADER = "X-ScaleGuard-Subject";
 
     private OAuthGuard() {}
 
-    public enum Outcome { OK, NO_CREDENTIALS, INVALID_TOKEN, INSUFFICIENT_SCOPE }
+    public enum Outcome { OK, NO_CREDENTIALS, INVALID_TOKEN, INSUFFICIENT_SCOPE, UNAVAILABLE }
 
-    public record Result(Outcome outcome, String clientId, String scope, String description, String requiredScope) {
+    public record Result(Outcome outcome, String clientId, String scope, String description, String requiredScope, String subject) {
+        public Result(Outcome outcome, String clientId, String scope, String description, String requiredScope) {
+            this(outcome, clientId, scope, description, requiredScope, null);
+        }
+
         public boolean ok() { return outcome == Outcome.OK; }
 
         /** RFC 6750 §3 challenge for 401/403 responses. */
@@ -36,13 +42,14 @@ public final class OAuthGuard {
             return b.toString();
         }
 
-        public int httpStatus() { return outcome == Outcome.INSUFFICIENT_SCOPE ? 403 : 401; }
+        public int httpStatus() { return outcome == Outcome.INSUFFICIENT_SCOPE ? 403 : outcome == Outcome.UNAVAILABLE ? 503 : 401; }
 
         public String body() {
             String code = switch (outcome) {
                 case NO_CREDENTIALS -> "invalid_request";
                 case INVALID_TOKEN -> "invalid_token";
                 case INSUFFICIENT_SCOPE -> "insufficient_scope";
+                case UNAVAILABLE -> "temporarily_unavailable";
                 default -> "ok";
             };
             String d = description == null ? "" : description.replace("\\", "\\\\").replace("\"", "\\\"");
@@ -60,24 +67,29 @@ public final class OAuthGuard {
     /** Result for a request to {@code rt}; PASS when the route isn't protected. */
     public static Result check(RouteTarget rt) {
         String appId = rt.getSourceSystem().getSecappid();
-        if (appId == null || appId.isEmpty()) return PASS;
+        boolean ownApp = appId != null && !appId.isEmpty(), external = rt.getSourceSystem().externalTokens();
+        if (!ownApp && !external) return PASS;
         HttpHeaders h = rt.getHeaders();
         if (h == null) return new Result(Outcome.NO_CREDENTIALS, null, null, "missing access token", null);
         h.remove(CLIENT_HEADER);   // only the gateway sets these
         h.remove(SCOPE_HEADER);
+        h.remove(SUBJECT_HEADER);
 
         String auth = h.get("Authorization");
         Result r;
         if (auth != null && auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
-            r = checkToken(auth.substring(7).trim(), appId, rt.getSourceSystem().getOauthScopes());
-        } else if (OAuthSettings.get().legacyHeaders && h.contains("client_id")) {
+            String token = auth.substring(7).trim();
+            r = external && (!ownApp || ExternalTokens.claimsIssuer(token, rt.getSourceSystem().getTokenIssuer().trim()))
+                    ? ExternalTokens.check(token, rt.getSourceSystem()) : checkToken(token, appId, rt.getSourceSystem().getOauthScopes());
+        } else if (ownApp && OAuthSettings.get().legacyHeaders && h.contains("client_id")) {
             r = checkLegacy(h.get("client_id"), h.get("client_secret"), appId);
         } else {
             r = new Result(Outcome.NO_CREDENTIALS, null, null, "missing access token", null);
         }
         h.remove("client_secret");
         if (r.ok()) {
-            h.set(CLIENT_HEADER, r.clientId());
+            if (r.clientId() != null) h.set(CLIENT_HEADER, r.clientId());
+            if (r.subject() != null) h.set(SUBJECT_HEADER, r.subject());
             if (r.scope() != null && !r.scope().isEmpty()) h.set(SCOPE_HEADER, r.scope());
         }
         return r;
@@ -94,15 +106,20 @@ public final class OAuthGuard {
         if (c == null || !c.isUsable() || !appId.equals(c.getAppid())) return invalid("client is unknown or disabled");
         if (p.issuedMs < c.getNotBefore()) return invalid("token has been revoked");
         if (AccessTokenRevocations.isRevoked(p.jti)) return invalid("token has been revoked");
-        String scope = String.join(" ", p.scopes);
+        return scoped(p.clientId, null, p.scopes, requiredScopes);
+    }
+
+    /** OK, or 403 when a scope the route requires is missing. */
+    static Result scoped(String clientId, String subject, Set<String> scopes, String requiredScopes) {
+        String scope = String.join(" ", scopes);
         if (requiredScopes != null && !requiredScopes.isBlank()) {
             for (String need : OAuthServer.splitScopes(requiredScopes.replace(',', ' '))) {
-                if (!p.scopes.contains(need))
-                    return new Result(Outcome.INSUFFICIENT_SCOPE, p.clientId, scope, "token lacks a required scope",
+                if (!scopes.contains(need))
+                    return new Result(Outcome.INSUFFICIENT_SCOPE, clientId, scope, "token lacks a required scope",
                             requiredScopes.replace(',', ' ').trim());
             }
         }
-        return new Result(Outcome.OK, p.clientId, scope, null, null);
+        return new Result(Outcome.OK, clientId, scope, null, null, subject);
     }
 
     private static Result checkLegacy(String clientId, String secret, String appId) {
@@ -147,7 +164,7 @@ public final class OAuthGuard {
         return p;
     }
 
-    private static Result invalid(String why) {
+    static Result invalid(String why) {
         return new Result(Outcome.INVALID_TOKEN, null, null, why, null);
     }
 

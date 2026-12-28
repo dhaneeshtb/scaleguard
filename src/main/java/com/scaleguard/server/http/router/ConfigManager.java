@@ -72,6 +72,7 @@ public class ConfigManager {
                     SourceSystem ss = mapper.readValue(json, SourceSystem.class);
                     String loginProblem = ss.getLoginGuard() == null ? null : ss.getLoginGuard().problem();
                     if (loginProblem != null) throw new IllegalArgumentException(loginProblem);
+                    checkMerged(ss);
                     update(ss);
                     out = mapper.valueToTree(ss);
                 }
@@ -105,6 +106,17 @@ public class ConfigManager {
 
         }
         return out;
+    }
+
+    /** Validates a route as it will be once saved: an update may send only some fields. */
+    private static void checkMerged(SourceSystem ss) {
+        SourceSystem merged = new SourceSystem();
+        if (ss.getId() != null) RouteTable.getInstance().getSourceSystsems().stream().filter(s -> ss.getId().equalsIgnoreCase(s.getId()))
+                .findFirst().ifPresent(cur -> copy(cur, merged));
+        copy(ss, merged);
+        String problem = merged.problem();
+        if (problem != null) throw new IllegalArgumentException(problem);
+        if (merged.externalTokens()) com.scaleguard.server.security.oauth.ExternalTokens.refreshIfDue(merged);
     }
 
     public static void update(HostGroup s) {

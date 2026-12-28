@@ -32,6 +32,17 @@ public class RouteTarget {
         this.lastGoodKey = lastGoodKey;
     }
 
+    /** Lifetime in seconds of this request's cached answer (its cache rule's ttl); 0 = the default. */
+    private int cacheTtl;
+
+    public int getCacheTtl() {
+        return cacheTtl;
+    }
+
+    public void setCacheTtl(int cacheTtl) {
+        this.cacheTtl = cacheTtl;
+    }
+
     private String uri;
 
     public String getUri() {

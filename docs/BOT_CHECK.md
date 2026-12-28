@@ -10,15 +10,28 @@ Turn it on in the admin UI: **Overview → a source system → Bot check**, or t
 | **Invisible puzzle** | A page for well under a second while the browser does a small calculation | Scripts and scrapers that don't run JavaScript. Nothing leaves your site |
 | **CAPTCHA** | The widget of Cloudflare Turnstile, hCaptcha or Google reCAPTCHA v2 | Bots that drive a real browser too. The provider sees your visitors, so your privacy notice may have to say so |
 
+## Search engines always get through
+
+A site must not drop out of search results because of the check, so these pass without it:
+
+- **Search engines proved by their network:** Google, Bing, Apple, Yandex, Baidu, Yahoo, Naver, Seznam, PetalBot, Sogou and Mojeek. A request
+  that says it is one of them is checked the way each engine documents: its address must resolve to a name in the engine's domain, and that
+  name back to the address. The answer is remembered for a day. A program that only copies Googlebot's name is refused.
+- **What crawlers read to find pages:** `/robots.txt`, `/llms.txt`, `/ads.txt`, `/sitemap*.xml` and `/.well-known/`.
+
+While an address is looked up for the first time, its first requests pass (at most 50), so a real crawler is never turned away; an impostor
+gains about a second once an hour. DuckDuckGo and a few small engines publish only address lists and can't be proved this way: list the
+pages they should read under **Never these paths** if they matter to you.
+
 ## Before you turn it on
 
-**Everything that isn't a browser gets `403`:** API clients, mobile apps, webhooks, uptime monitors, and **search engines**. So
+**Every other program gets `403`:** API clients, mobile apps, webhooks, uptime monitors and AI crawlers. So
 
 - list the paths they use under **Never these paths**, such as `/api, /webhooks`, or
-- check only some paths with **Only these paths**, such as `/search, /cart`, and leave pages that should be found by Google out, or
+- check only some paths with **Only these paths**, such as `/search, /cart`, or
 - put a fixed address (your monitor, your office) on the **exempt** list of the Rate limiting page.
 
-Always let through: CORS preflights (`OPTIONS`) and `/.well-known/`. gRPC calls are not checked.
+Also let through: CORS preflights (`OPTIONS`). gRPC calls are not checked.
 
 The first page a visitor asks for is replaced by the check with status `403`, so that caches and crawlers don't take it for
 your page. A form sent, or data loaded by a page, without having passed gets `403` with a JSON message.
@@ -57,6 +70,26 @@ curl -X POST "https://admin.example.com/config/sourcesystems?scaleguard=true" -H
 | `DELETE /botcheck` | Removes them |
 
 Requests it stopped have the outcome `bot_check` in request analytics.
+
+## AI crawlers
+
+Separate from the check, a route can refuse crawlers by kind: **a source system → AI crawlers**, or `crawlers` on the source system. All are
+allowed unless you block them, and it works with the bot check on or off.
+
+| `crawlers.…` | Refuses | Examples |
+|---|---|---|
+| `aiTraining` | Crawlers that collect pages to train AI models | GPTBot, ClaudeBot, CCBot, Bytespider |
+| `aiSearch` | Crawlers that index pages so an AI assistant can cite them | OAI-SearchBot, PerplexityBot |
+| `aiAssistants` | Assistants fetching a page for a person's question | ChatGPT-User, Claude-User |
+| `seoTools` | Backlink and ranking crawlers | AhrefsBot, SemrushBot |
+
+Each is `"allow"` or `"block"`. A blocked crawler gets `403` (outcome `crawler_blocked` in request analytics) but can still read
+`/robots.txt`, and the settings page gives you the lines to add there. **Search engines and link previews have no setting and are never
+refused.** Blocking `aiSearch` or `aiAssistants` means AI answers stop citing the site. `GET /analytics/crawlers` lists every crawler
+ScaleGuard knows, with its kind and owner. The **SEO & AEO** page shows what each platform takes and gives back: data served to its
+crawlers and crawls for each visitor it sends.
+
+Crawlers are recognised by the name they send. One that hides its name is a matter for the bot check and rate limits.
 
 ## Limits
 

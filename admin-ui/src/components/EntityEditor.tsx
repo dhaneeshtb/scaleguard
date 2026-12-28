@@ -32,6 +32,13 @@ const loginOf = (d: any) => ({ ...LOGIN_DEFAULTS, ...(d?.loginGuard || {}) });
 /** A route's bot check (server: BotCheck.Config). Off by default; existing routes have none. */
 const BOT_DEFAULTS = { enabled: false, type: "puzzle", paths: "", except: "" };
 const botOf = (d: any) => ({ ...BOT_DEFAULTS, ...(d?.botCheck || {}) });
+/** Kinds of crawler a route can refuse (server: Crawlers.Policy). Search engines aren't among them. */
+const CRAWLER_KINDS = [
+    { key: "aiTraining", category: "ai_training", label: "AI training crawlers", hint: "Collect pages to train AI models and send no visitors. GPTBot, ClaudeBot, CCBot, Bytespider." },
+    { key: "aiSearch", category: "ai_search", label: "AI search crawlers", hint: "Index pages so an AI assistant can cite and link them. OAI-SearchBot, PerplexityBot." },
+    { key: "aiAssistants", category: "ai_user", label: "AI assistants fetching for a person", hint: "Read a page because someone just asked about it. ChatGPT-User, Claude-User." },
+    { key: "seoTools", category: "seo_tool", label: "SEO tools", hint: "Backlink and ranking crawlers. AhrefsBot, SemrushBot." },
+] as const;
 const NUM_LOGIN = ["maxFailures", "windowMinutes", "banAfter", "banMinutes", "wafBanAfter"] as const;
 
 const NUMERIC_DEFAULTS = ["connectTimeoutMs", "readTimeoutSeconds", "retries", "maxConns", "maxFails", "failTimeoutSeconds",
@@ -162,7 +169,7 @@ function BotCheckFields({ value, onChange, errors }: { value: any; onChange: (v:
     const put = (k: string, v: any) => onChange({ ...value, [k]: v });
     return (<>
         <Toggle id="f-bot-on" label="Check for bots" checked={isTrue(value.enabled)} onChange={v => put("enabled", v)}
-            description="Programs that aren't browsers get 403: API clients, mobile apps, webhooks and search engines too. List their paths below, or check only some paths." />
+            description="Search engines proved by their network (Google, Bing, Apple, Yandex, Baidu and others) always get through, as do robots.txt and sitemaps, so the site stays in search results. Other programs get 403: API clients, mobile apps, webhooks and AI crawlers. List their paths below, or check only some paths." />
         {isTrue(value.enabled) && (<>
             <Field label="Kind of check" htmlFor="f-bot-type" span={2} hint={value.type === "captcha" ? "Stops more bots. The provider sees your visitors." : "The browser solves it by itself in under a second. Nothing leaves your site."}>
                 <Segmented id="f-bot-type" value={value.type === "captcha" ? "captcha" : "puzzle"} onChange={v => put("type", v)} options={[{ value: "puzzle", label: "Invisible puzzle" }, { value: "captcha", label: "CAPTCHA" }]} />
@@ -171,10 +178,30 @@ function BotCheckFields({ value, onChange, errors }: { value: any; onChange: (v:
             <Field label="Only these paths" htmlFor="f-bot-paths" error={errors.paths} hint={<>Comma-separated, like <span className="font-mono">/search, /cart</span>. Blank is the whole route.</>}>
                 <TextInput id="f-bot-paths" value={value.paths} onChange={v => put("paths", v)} placeholder="Whole route" mono error={!!errors.paths} />
             </Field>
-            <Field label="Never these paths" htmlFor="f-bot-except" error={errors.except} hint={<>For APIs, webhooks and pages search engines should find. <span className="font-mono">*</span> matches anything.</>}>
+            <Field label="Never these paths" htmlFor="f-bot-except" error={errors.except} hint={<>For APIs, webhooks and pages AI crawlers should read. <span className="font-mono">*</span> matches anything.</>}>
                 <TextInput id="f-bot-except" value={value.except} onChange={v => put("except", v)} placeholder="/api, /webhooks" mono error={!!errors.except} />
             </Field>
         </>)}
+    </>);
+}
+
+/** Allow or block per kind of crawler, and the robots.txt lines that say the same. Blocking is enforced with 403 whatever robots.txt says. */
+function CrawlerFields({ value, onChange, host, token }: { value: any; onChange: (v: any) => void; host: string; token: string }) {
+    const [known, setKnown] = useState<{ name: string; category: string }[]>([]);
+    useEffect(() => { axios.get(`${host}/analytics/crawlers?scaleguard=true`, { headers: { Authorization: token } }).then(r => setKnown(r.data?.crawlers || [])).catch(() => undefined); }, [host, token]);
+    const blocked = CRAWLER_KINDS.filter(k => value?.[k.key] === "block");
+    const robots = blocked.flatMap(k => known.filter(c => c.category === k.category).map(c => `User-agent: ${c.name}`)).concat(blocked.length ? ["Disallow: /"] : []).join("\n");
+    return (<>
+        <p className="col-span-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Search engines such as Google and Bing have no switch here: they are never blocked, so the site keeps its place in search results.</p>
+        {CRAWLER_KINDS.map(k => (
+            <Field key={k.key} label={k.label} htmlFor={`f-crawl-${k.key}`} span={2} hint={k.hint}>
+                <Segmented id={`f-crawl-${k.key}`} value={value?.[k.key] === "block" ? "block" : "allow"} onChange={v => onChange({ aiTraining: "allow", aiSearch: "allow", aiAssistants: "allow", seoTools: "allow", ...(value || {}), [k.key]: v })}
+                    options={[{ value: "allow", label: "Allow" }, { value: "block", label: "Block" }]} />
+            </Field>))}
+        {blocked.length > 0 && known.length > 0 && <Field label="Also say it in robots.txt" htmlFor="f-crawl-robots" span={2}
+            hint={<>Blocked crawlers get 403 from ScaleGuard either way. Adding these lines to your site's <span className="font-mono">robots.txt</span> tells the well-behaved ones not to try.{value?.aiSearch === "block" || value?.aiAssistants === "block" ? " Blocking AI search or assistants means AI answers stop citing this site." : ""}</>}>
+            <textarea id="f-crawl-robots" readOnly rows={Math.min(8, robots.split("\n").length)} value={robots} onFocus={e => e.currentTarget.select()} className={`${inputCls} ${okBorder} !h-auto py-2 font-mono text-xs`} />
+        </Field>}
     </>);
 }
 
@@ -1263,6 +1290,13 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 <Section id="sec-bot" icon={FiCpu} title="Bot check" collapsible defaultOpen={isTrue(botOf(draft).enabled)}
                     description="Visitors prove they use a real browser before they reach this route, then go straight through for 12 hours. Off by default.">
                     <BotCheckFields value={botOf(draft)} onChange={v => set("botCheck", v)} errors={{ paths: err("bot.paths"), except: err("bot.except") }} />
+                </Section>
+            )}
+
+            {isHttp && (
+                <Section id="sec-crawlers" icon={FiCpu} title="AI crawlers" collapsible defaultOpen={CRAWLER_KINDS.some(k => draft.crawlers?.[k.key] === "block")}
+                    description="Choose which kinds of crawler may read this route. All allowed by default.">
+                    <CrawlerFields value={draft.crawlers} onChange={v => set("crawlers", v)} host={auth.data.host} token={auth.data.token} />
                 </Section>
             )}
 

@@ -46,7 +46,7 @@ final class SystemCheck {
     private static final int TIMEOUT_S = 60, MAX_VISITORS = 20, MAX_FACTS = 60;
     /** What is left over at the busiest time once enough servers run. */
     private static final double COMFORTABLE = 0.6, BUSY = 0.75;
-    private static final String REFUSED = "('waf_blocked', 'rate_limited', 'ip_blocked', 'login_guard', 'bot_check')";
+    private static final String REFUSED = "('waf_blocked', 'rate_limited', 'ip_blocked', 'login_guard', 'bot_check', 'crawler_blocked')";
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("d MMM HH:mm 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC);
 
     static final String INSTRUCTIONS = """
@@ -152,7 +152,7 @@ final class SystemCheck {
         for (Map<String, Object> r : rows("SELECT route_id, count(*) FILTER (WHERE waf_rule IS NOT NULL) AS attacks, count(*) FILTER (WHERE outcome = 'waf_blocked') AS blocked,"
                 + " approx_count_distinct(client_ip) FILTER (WHERE waf_rule IS NOT NULL) AS attackers,"
                 + " count(*) FILTER (WHERE outcome = 'rate_limited') AS limited, approx_count_distinct(client_ip) FILTER (WHERE outcome = 'rate_limited') AS limited_ips,"
-                + " count(*) FILTER (WHERE outcome IN ('ip_blocked', 'login_guard', 'bot_check')) AS stopped,"
+                + " count(*) FILTER (WHERE outcome IN ('ip_blocked', 'login_guard', 'bot_check', 'crawler_blocked')) AS stopped,"
                 + " count(*) FILTER (WHERE outcome = 'auth_denied' OR status IN (401, 403) AND coalesce(outcome, '') NOT IN " + REFUSED + ") AS denied,"
                 + " approx_count_distinct(client_ip) FILTER (WHERE outcome = 'auth_denied' OR status IN (401, 403) AND coalesce(outcome, '') NOT IN " + REFUSED + ") AS denied_ips,"
                 + " count(*) FILTER (WHERE " + GUESS + ") AS guesses, approx_count_distinct(client_ip) FILTER (WHERE " + GUESS + ") AS guessers"

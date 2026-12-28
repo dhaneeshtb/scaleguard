@@ -153,6 +153,7 @@ public class AnalyticsRoute implements RequestRoute {
             case "blocked" -> RequestRoutingResponse.later(() -> ok(blocked(store, range, q)));
             case "logs" -> RequestRoutingResponse.later(() -> ok(logs(store, range, q, Math.min(500, Math.max(1, intParam(q, "limit", 100))))));
             case "export" -> RequestRoutingResponse.later(() -> export(store, range, q));
+            case "crawlers" -> ok(Map.of("crawlers", Crawlers.list()));
             case "seo" -> notBlank(q.get("platform")) && !SeoAnalytics.PLATFORMS.contains(q.get("platform").trim())
                     ? error("Unknown platform: " + q.get("platform"))
                     : seoOff(q.get("route")) != null ? error(seoOff(q.get("route")))

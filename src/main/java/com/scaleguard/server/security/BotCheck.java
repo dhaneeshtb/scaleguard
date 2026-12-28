@@ -72,6 +72,8 @@ public final class BotCheck implements RequestRoute {
                 compiledSrc = src;
             }
             if (path.startsWith("/.well-known/")) return false;      // certificates, app links: only ever read by programs
+            if (path.equals("/robots.txt") || path.equals("/llms.txt") || path.equals("/llms-full.txt") || path.equals("/ads.txt") || path.startsWith("/sitemap") && path.endsWith(".xml"))
+                return false;      // what crawlers read to find the pages
             for (Pattern p : off) if (p.matcher(path).matches()) return false;
             if (on.isEmpty()) return true;
             for (Pattern p : on) if (p.matcher(path).matches()) return true;
@@ -146,7 +148,8 @@ public final class BotCheck implements RequestRoute {
     public static RequestRoutingResponse check(SourceSystem ss, String ip, HttpRequest req) {
         Config c = ss.getBotCheck();
         if (c == null || !c.enabled || HttpMethod.OPTIONS.equals(req.method())      // CORS preflights carry no cookies
-                || !c.covers(LoginGuard.pathOf(req.uri())) || AccessLists.get().isExempt(ip)) return null;
+                || !c.covers(LoginGuard.pathOf(req.uri())) || AccessLists.get().isExempt(ip)
+                || com.scaleguard.server.analytics.Crawlers.verifiedSearchEngine(ip, req.headers().get(HttpHeaderNames.USER_AGENT))) return null;      // a site must not leave search results because of this check
         Keys k = "captcha".equals(c.type) ? keys() : null;
         if (k == null ? LoginGuard.passed(ss, ip, req) : passed(ss, ip, req)) return null;
         boolean secure = "https".equalsIgnoreCase(ss.getScheme());

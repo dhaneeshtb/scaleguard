@@ -30,7 +30,7 @@ public class SeoAnalyticsTest {
     @Test
     public void classifiesCrawlersAndVisitsFromSearchAndAi() throws Exception {
         try (Connection db = DriverManager.getConnection("jdbc:duckdb:")) {
-            db.createStatement().execute("CREATE TABLE access_log_raw (ts_ms BIGINT, client_ip VARCHAR, path VARCHAR, status INTEGER, duration_ms DOUBLE,"
+            db.createStatement().execute("CREATE TABLE access_log_raw (bytes_out BIGINT, ts_ms BIGINT, client_ip VARCHAR, path VARCHAR, status INTEGER, duration_ms DOUBLE,"
                     + " user_agent VARCHAR, referer VARCHAR, query VARCHAR, route_id VARCHAR, node VARCHAR, host VARCHAR DEFAULT 'Example.com', method VARCHAR DEFAULT 'GET')");
             long t = 1_000_000;
             row(db, t, "66.249.66.1", "/docs", 200, "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", null, null);

@@ -162,6 +162,14 @@ components:
         ipDeny: { type: string, description: "IPs/CIDRs refused on this route (comma-separated)" }
         grpc: { type: boolean, default: true, description: "Proxy gRPC calls end to end over HTTP/2; off = UNIMPLEMENTED" }
         loginGuard: { $ref: "#/components/schemas/LoginGuard" }
+        crawlers:
+          type: object
+          description: "AI and SEO-tool crawlers the route refuses (docs/BOT_CHECK.md). Search engines are never refused."
+          properties:
+            aiTraining: { type: string, enum: [allow, block], default: allow }
+            aiSearch: { type: string, enum: [allow, block], default: allow }
+            aiAssistants: { type: string, enum: [allow, block], default: allow }
+            seoTools: { type: string, enum: [allow, block], default: allow }
         botCheck:
           type: object
           description: "Browser check for the route (docs/BOT_CHECK.md). Off unless enabled."

@@ -290,6 +290,16 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         return;
       }
 
+      // AI and SEO-tool crawlers the route refuses (off unless the route sets it; search engines are never refused here)
+      if (ts != null && ts.getSourceSystem() != null && ts.getSourceSystem().getCrawlers() != null && msg instanceof HttpRequest creq) {
+        String crawler = com.scaleguard.server.analytics.Crawlers.refused(ts.getSourceSystem().getCrawlers(), creq);
+        if (crawler != null) {
+          if (rec != null) rec.finish(403, com.scaleguard.server.analytics.Crawlers.OUTCOME);
+          DefaultResponseHandler.getInstance().handleFailure(ctx, crawler + " isn't allowed on this site", HttpResponseStatus.FORBIDDEN, withTrace(rec, java.util.Map.of()));
+          return;
+        }
+      }
+
       // Bot check (per route; off unless the route turns it on)
       if (ts != null && ts.getSourceSystem() != null && ts.getSourceSystem().getBotCheck() != null && msg instanceof HttpRequest req) {
         RequestRoutingResponse refusal = com.scaleguard.server.security.BotCheck.check(ts.getSourceSystem(), inAddress, req);

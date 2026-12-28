@@ -124,6 +124,7 @@ const sourceSystemSchema = {
     "ipDeny":"",
     "loginGuard":null,
     "botCheck":null,
+    "crawlers":null,
     "httpsRedirect":false,
     "hstsDays":0,
     "sloTarget":0,

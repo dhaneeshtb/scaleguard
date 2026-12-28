@@ -226,7 +226,7 @@ public final class AlertWatcher {
     }
 
     /** Requests the application was asked to serve, and those that failed. */
-    public static final String SERVED = "coalesce(outcome, '') NOT IN ('waf_blocked', 'rate_limited', 'ip_blocked', 'auth_denied', 'redirected', 'bot_check')",
+    public static final String SERVED = "coalesce(outcome, '') NOT IN ('waf_blocked', 'rate_limited', 'ip_blocked', 'auth_denied', 'redirected', 'bot_check', 'crawler_blocked')",
             FAILED = "(status >= 500 OR outcome IN ('error', 'timeout', 'circuit_open', 'no_backend'))";
 
     /** A pair of windows that must both burn the error budget at least {@code rate} times too fast (Google SRE workbook, ch. 5). */

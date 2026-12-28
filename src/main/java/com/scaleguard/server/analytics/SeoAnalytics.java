@@ -175,13 +175,13 @@ final class SeoAnalytics {
     static String classified(String where, long from, String platform) {
         List<String[]> bots = BOTS.stream().map(x -> new String[]{x.name(), x.category(), x.owner()}).toList();
         List<String[]> srcs = SOURCES.stream().map(s -> new String[]{s.name(), s.kind(), s.owner()}).toList();
-        return "WITH r AS (SELECT ts_ms, client_ip, method, host, path, status, duration_ms, " + botCase() + " AS bot, " + sourceCase() + " AS src"
-                + " FROM (SELECT ts_ms, client_ip, upper(coalesce(method, 'GET')) AS method, lower(coalesce(host, '')) AS host, path, status, duration_ms, lower(coalesce(user_agent, '')) AS ua,"
+        return "WITH r AS (SELECT ts_ms, client_ip, method, host, path, status, duration_ms, sent, " + botCase() + " AS bot, " + sourceCase() + " AS src"
+                + " FROM (SELECT ts_ms, client_ip, upper(coalesce(method, 'GET')) AS method, lower(coalesce(host, '')) AS host, path, status, duration_ms, coalesce(bytes_out, 0) AS sent, lower(coalesce(user_agent, '')) AS ua,"
                 + " regexp_extract(lower(coalesce(referer, '')), '^[a-z][a-z0-9+.-]*://([^/:?#]+)', 1) AS rh, lower(coalesce(query, '')) AS lq"
                 + " FROM access_log_raw" + where + ")),"
                 + " k(bot, category, owner) AS (VALUES " + values(bots) + "),"
                 + " s(src, kind, sowner) AS (VALUES " + values(srcs) + "),"
-                + " a AS (SELECT * FROM (SELECT r.ts_ms, r.client_ip, r.method, r.host, r.path, r.status, r.duration_ms, r.bot, k.category,"
+                + " a AS (SELECT * FROM (SELECT r.ts_ms, r.client_ip, r.method, r.host, r.path, r.status, r.duration_ms, r.sent, r.bot, k.category,"
                 + " CASE WHEN r.bot IS NULL THEN r.src END AS source, CASE WHEN r.bot IS NULL THEN s.kind END AS kind,"
                 + " CASE WHEN r.bot IS NULL THEN s.sowner ELSE k.owner END AS owner"
                 + " FROM r LEFT JOIN k ON k.bot = r.bot LEFT JOIN s ON s.src = r.src)"
@@ -216,7 +216,7 @@ final class SeoAnalytics {
                        count_if(category = 'search') AS searchCrawls, count_if(category IN ('ai_search', 'ai_training')) AS aiCrawls,
                        count_if(category = 'ai_user') AS aiLive, count_if(kind = 'search') AS searchVisits, count_if(kind = 'ai') AS aiVisits,
                        count(DISTINCT client_ip) FILTER (WHERE kind IS NOT NULL) AS visitors,
-                       count_if(bot IS NOT NULL AND status >= 400) AS crawlErrors,
+                       count_if(bot IS NOT NULL AND status >= 400) AS crawlErrors, coalesce(sum(sent) FILTER (WHERE bot IS NOT NULL), 0) AS crawlBytes,
                        max(ts_ms) FILTER (WHERE category = 'search') AS lastSearchCrawl,
                        max(ts_ms) FILTER (WHERE category IN ('ai_search', 'ai_training', 'ai_user')) AS lastAiCrawl
                   FROM c WHERE %3$s GROUP BY ALL),
@@ -225,7 +225,7 @@ final class SeoAnalytics {
                 SELECT %2$s, coalesce(pages, 0) AS pages, coalesce(searchCrawls, 0) AS searchCrawls, coalesce(aiCrawls, 0) AS aiCrawls,
                        coalesce(aiLive, 0) AS aiLive, coalesce(searchVisits, 0) AS searchVisits, coalesce(aiVisits, 0) AS aiVisits,
                        coalesce(visitors, 0) AS visitors, coalesce(crawlErrors, 0) AS crawlErrors, lastSearchCrawl, lastAiCrawl,
-                       coalesce(prevVisits, 0) AS prevVisits, coalesce(prevCrawls, 0) AS prevCrawls
+                       coalesce(prevVisits, 0) AS prevVisits, coalesce(prevCrawls, 0) AS prevCrawls, coalesce(crawlBytes, 0) AS crawlBytes
                 FROM cur FULL JOIN prev USING (%2$s)
                 ORDER BY 5 * (coalesce(searchVisits, 0) + coalesce(aiVisits, 0)) + 3 * coalesce(aiLive, 0)
                          + coalesce(searchCrawls, 0) + coalesce(aiCrawls, 0) + coalesce(prevVisits, 0) DESC, %2$s

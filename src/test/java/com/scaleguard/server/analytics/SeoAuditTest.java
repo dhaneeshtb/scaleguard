@@ -26,13 +26,13 @@ public class SeoAuditTest {
 
     private static Connection db() throws Exception {
         Connection db = DriverManager.getConnection("jdbc:duckdb:");
-        db.createStatement().execute("CREATE TABLE access_log_raw (ts_ms BIGINT, client_ip VARCHAR, method VARCHAR, host VARCHAR, path VARCHAR,"
+        db.createStatement().execute("CREATE TABLE access_log_raw (bytes_out BIGINT, ts_ms BIGINT, client_ip VARCHAR, method VARCHAR, host VARCHAR, path VARCHAR,"
                 + " status INTEGER, duration_ms DOUBLE, user_agent VARCHAR, referer VARCHAR, query VARCHAR, route_id VARCHAR, node VARCHAR)");
         return db;
     }
 
     private static void row(Connection db, long ts, String ip, String method, String path, String ua, String ref) throws Exception {
-        try (PreparedStatement ps = db.prepareStatement("INSERT INTO access_log_raw VALUES (?, ?, ?, 'site.test', ?, 200, 5.0, ?, ?, NULL, 'r1', 'n1')")) {
+        try (PreparedStatement ps = db.prepareStatement("INSERT INTO access_log_raw VALUES (0, ?, ?, ?, 'site.test', ?, 200, 5.0, ?, ?, NULL, 'r1', 'n1')")) {
             ps.setLong(1, ts); ps.setString(2, ip); ps.setString(3, method); ps.setString(4, path); ps.setString(5, ua); ps.setString(6, ref);
             ps.executeUpdate();
         }

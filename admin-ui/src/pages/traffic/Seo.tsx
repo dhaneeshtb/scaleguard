@@ -327,6 +327,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
     );
 }
 
+const bytes = (v: number) => v >= 1e9 ? `${(v / 1e9).toFixed(1)} GB` : v >= 1e6 ? `${(v / 1e6).toFixed(1)} MB` : v >= 1e3 ? `${(v / 1e3).toFixed(1)} kB` : `${v} B`;
 function Num({ children, warn, bad }: { children: React.ReactNode; warn?: boolean; bad?: boolean }) {
     const c = bad ? "text-rose-600 dark:text-rose-300" : warn ? "text-amber-600 dark:text-amber-300" : "text-slate-700 dark:text-slate-200";
     return <td className={`py-2 pl-3 text-right font-mono text-xs tabular-nums ${c}`}>{children}</td>;
@@ -407,14 +408,14 @@ function Focus({ rows, range }: { rows: any[]; range: Range }) {
 
 function Platforms({ rows, range, onPick }: { rows: any[]; range: Range; onPick: (p: string) => void }) {
     return (
-        <Card icon={FiGlobe} title="By platform" description={`Each company's crawlers and the visitors its search engine or assistant sends you (Google = Googlebot + Google search + Gemini; OpenAI = GPTBot, OAI-SearchBot, ChatGPT-User + ChatGPT). Click one for its own report.`}>
+        <Card icon={FiGlobe} title="By platform" description={`Each company's crawlers and the visitors its search engine or assistant sends you (Google = Googlebot + Google search + Gemini; OpenAI = GPTBot, OAI-SearchBot, ChatGPT-User + ChatGPT). "Crawls per visit" is what a platform takes for each visitor it sends; block the ones that only take under AI crawlers in a route's settings. Click one for its own report.`}>
             {!rows.length ? <p className="text-sm text-slate-500">No search or AI platform reached your sites in this time range.</p> : (
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
                                 <th className="pb-2 font-medium">Platform</th>
-                                {["Search crawls", "AI crawls", "AI live fetches", "Visits", `vs previous ${range}`, "Visitors", "Pages", "Crawl errors"].map(h => <th key={h} className="pb-2 pl-3 text-right font-medium">{h}</th>)}
+                                {["Search crawls", "AI crawls", "AI live fetches", "Data to crawlers", "Visits", "Crawls per visit", `vs previous ${range}`, "Visitors", "Pages", "Crawl errors"].map(h => <th key={h} className="pb-2 pl-3 text-right font-medium">{h}</th>)}
                             </tr>
                         </thead>
                         <tbody>
@@ -424,7 +425,9 @@ function Platforms({ rows, range, onPick }: { rows: any[]; range: Range; onPick:
                                     <Num>{fmt(r.searchCrawls)}</Num>
                                     <Num>{fmt(r.aiCrawls)}</Num>
                                     <Num>{fmt(r.aiLive)}</Num>
+                                    <Num>{bytes(r.crawlBytes || 0)}</Num>
                                     <Num>{fmt(visits(r))}</Num>
+                                    <Num warn={!visits(r) && crawls(r) >= 100}>{visits(r) ? fmt(Math.round(crawls(r) / visits(r))) : crawls(r) ? "no visits" : "–"}</Num>
                                     <Num><Trend cur={visits(r)} prev={r.prevVisits} /></Num>
                                     <Num>{fmt(r.visitors)}</Num>
                                     <Num>{fmt(r.pages)}</Num>

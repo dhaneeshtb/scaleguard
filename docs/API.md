@@ -224,6 +224,7 @@ Changes take effect immediately; no restart.
 | `ipAllow` | string | Comma-separated IPs/CIDRs. When set, only these clients may use the route; others get `403` (nginx `allow …; deny all`) |
 | `ipDeny` | string | Comma-separated IPs/CIDRs refused on this route (client or connecting peer), in addition to the gateway blocklist (nginx `deny`) |
 | `loginGuard` | object | Login protection for apps with their own sign-in: brute-force slow-down, automatic blocks, bot check, country rule and webhook alerts on the login paths. Off unless `loginGuard.enabled` is `true`. Fields and behaviour: [LOGIN_PROTECTION.md](LOGIN_PROTECTION.md) |
+| `crawlers` | object | AI and SEO-tool crawlers this route refuses: `{"aiTraining", "aiSearch", "aiAssistants", "seoTools"}`, each `allow` (default) or `block`. Search engines are never refused. See [BOT_CHECK.md](BOT_CHECK.md#ai-crawlers) |
 | `botCheck` | object | Browser check (invisible puzzle or CAPTCHA) for the route or some of its paths. Off unless `botCheck.enabled` is `true`. Fields, and the CAPTCHA keys at `/botcheck`: [BOT_CHECK.md](BOT_CHECK.md) |
 | `grpc` | boolean | Default `true` (needs HTTP/2). Proxy `application/grpc` calls end to end over HTTP/2. When off, gRPC calls get status `12 UNIMPLEMENTED`. nginx `grpc_pass` |
 

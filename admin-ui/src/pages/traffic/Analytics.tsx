@@ -225,7 +225,7 @@ function Overview({ s, loading, onRefresh, acl }: { s: any; loading: boolean; on
 
 const OUTCOME_LABEL: Record<string, string> = {
     redirected: "Redirected to HTTPS",
-    proxied: "Proxied", rate_limited: "Rate limited", waf_blocked: "Blocked by WAF", auth_denied: "Auth denied", bot_check: "Bot check", login_guard: "Login protection",
+    proxied: "Proxied", rate_limited: "Rate limited", waf_blocked: "Blocked by WAF", auth_denied: "Auth denied", bot_check: "Bot check", crawler_blocked: "Crawler blocked", login_guard: "Login protection",
     no_backend: "No backend", no_route: "No route", error: "Backend error", cancelled: "Cancelled by client",
 };
 

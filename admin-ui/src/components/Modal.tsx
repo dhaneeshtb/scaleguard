@@ -87,7 +87,7 @@ const Modal = () => {
               <div className="border-0 rounded-lg shadow-lg relative flex flex-col w-full bg-white outline-none focus:outline-none max-h-[800px] overflow-auto">
                 <div className="flex items-start justify-between p-4 border-b border-solid border-gray-300 rounded-t  ">
                   <h3 className="text-xl font=semibold">General Info</h3>
-                  <IconButton onClick={() => setShowModal(false)} icon={<FaWindowClose ></FaWindowClose>} aria-label="" className="rounded-full">
+                  <IconButton onClick={() => setShowModal(false)} icon={<FaWindowClose ></FaWindowClose>} aria-label="Close" className="rounded-full">
                     
                   </IconButton>
                 </div>

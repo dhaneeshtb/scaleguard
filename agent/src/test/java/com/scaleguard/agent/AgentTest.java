@@ -83,6 +83,14 @@ public class AgentTest {
     }
 
     @Test
+    public void countsOnlyCollectorsThatStopTheApplication() {
+        for (String name : List.of("G1 Young Generation", "PS MarkSweep", "Copy", "ZGC Pauses", "ZGC Major Pauses", "Shenandoah Pauses"))
+            assertTrue(name, Sampler.pauses(name));
+        for (String name : List.of("G1 Concurrent GC", "ConcurrentMarkSweep", "ZGC", "ZGC Cycles", "ZGC Minor Cycles", "Shenandoah Cycles"))
+            assertFalse(name, Sampler.pauses(name));
+    }
+
+    @Test
     public void leavesOtherClassesAndUnknownServletApisAlone() {
         assertNull(new ServletHeader().transform(null, "com/example/HttpServlet", null, null, new byte[]{1}));
         assertNull(new ServletHeader().transform(null, "jakarta/servlet/http/HttpServlet", null, null, new byte[]{1}));

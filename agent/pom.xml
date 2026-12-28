@@ -9,7 +9,8 @@
   <version>1.0-SNAPSHOT</version>
 
   <properties>
-    <maven.compiler.release>17</maven.compiler.release>
+    <maven.compiler.release>8</maven.compiler.release>
+    <maven.compiler.testRelease>17</maven.compiler.testRelease>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
 
@@ -42,6 +43,24 @@
   <build>
     <finalName>scaleguard-agent</finalName>
     <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.14.1</version>
+        <executions>
+          <execution>
+            <id>default-compile</id>
+            <configuration><excludes><exclude>**/JvmEvents.java</exclude></excludes></configuration>
+          </execution>
+          <!-- Flight Recorder's event streaming came with Java 14; only used there (see Sampler) -->
+          <execution>
+            <id>flight-recorder</id>
+            <phase>compile</phase>
+            <goals><goal>compile</goal></goals>
+            <configuration><release>14</release><includes><include>**/JvmEvents.java</include></includes></configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>

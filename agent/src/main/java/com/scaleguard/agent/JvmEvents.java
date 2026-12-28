@@ -5,17 +5,17 @@ import jdk.jfr.consumer.RecordingStream;
 
 import java.time.Duration;
 
-/** What Java Flight Recorder tells about the JVM, summed up about once a second. */
-final class JvmEvents {
-
-    static volatile double memory = -1, gcPause, lockWait;
+/**
+ * What Java Flight Recorder tells about the JVM, summed up about once a second. Compiled for Java 14, which brought the
+ * streaming of events; the rest of the agent is for Java 8. So nothing but the name of this class may be used there.
+ */
+public final class JvmEvents implements Runnable {
 
     // only used on the stream's own thread
     private static long paused, waited, since = System.nanoTime();
 
-    private JvmEvents() { }
-
-    static void start() {
+    @Override
+    public void run() {
         RecordingStream events = new RecordingStream();
         events.enable("jdk.GCPhasePause");
         events.enable("jdk.GCHeapSummary");
@@ -28,19 +28,20 @@ final class JvmEvents {
         events.onEvent("jdk.GCHeapSummary", JvmEvents::heap);
         events.onFlush(JvmEvents::sumUp);
         events.startAsync();
+        Sampler.events = true;
     }
 
     private static void heap(RecordedEvent e) {
         if ("After GC".equals(e.getString("when")))
-            memory = Math.min(1, (double) e.getLong("heapUsed") / Runtime.getRuntime().maxMemory());
+            Sampler.memory = Math.min(1, (double) e.getLong("heapUsed") / Runtime.getRuntime().maxMemory());
     }
 
     private static void sumUp() {
         long now = System.nanoTime();
         double elapsed = now - since;
         if (elapsed < 900_000_000) return;      // flushes can come in quick bursts: keep adding up
-        gcPause = Math.min(1, paused / elapsed);
-        lockWait = waited / elapsed;
+        Sampler.gcPause = Math.min(1, paused / elapsed);
+        Sampler.lockWait = waited / elapsed;
         paused = waited = 0;
         since = now;
     }

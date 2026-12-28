@@ -88,7 +88,7 @@ endpoint-load-metrics: TEXT cpu_utilization=0.42, mem_utilization=0.61, named_me
 
 | Agent | For | How |
 |---|---|---|
-| **Java agent** ([`agent/`](../agent)) | Servlet applications (Tomcat, Jetty, Undertow, Spring MVC), Java 17 or newer | `java -javaagent:scaleguard-agent.jar -jar app.jar`. Reads JFR in-process with [event streaming](https://openjdk.org/jeps/349) and adds the header to responses |
+| **Java agent** ([`agent/`](../agent)) | Servlet applications (Tomcat, Jetty, Undertow, Spring MVC), Java 8 or newer | `java -javaagent:scaleguard-agent.jar -jar app.jar`. Reads JFR in-process with [event streaming](https://openjdk.org/jeps/349) and adds the header to responses |
 | **Proxy agent** *(planned)* | Node, Python, Go, PHP, anything else | A small process beside the application. ScaleGuard sends requests to it, it passes them on and adds the header, with CPU and memory from the operating system or the container's own limits |
 
 What the Java agent watches:
@@ -100,6 +100,8 @@ What the Java agent watches:
 | Time spent paused | `jdk.GCPhasePause` | Whether requests are being stalled |
 | Lock contention | `jdk.JavaMonitorEnter` | A server that is slow with an idle CPU |
 | Pinned virtual threads | `jdk.VirtualThreadPinned` (Java 21 or newer) | The same, for virtual threads |
+
+Before Java 14 there is no event streaming: memory and pauses come from the management beans instead, and lock figures are missing.
 
 CPU and pauses together make the load that routing uses. Lock contention is shown but doesn't change routing yet: it is a number of
 waiting threads, and nobody has measured yet what number means "full".

@@ -43,9 +43,9 @@ curl -X POST "http://localhost/config/hostgroups?scaleguard=true" -H "Authorizat
 
 Do this on every server in the group.
 
-<details open><summary><b>Java agent</b>: no code change (Java 17 or newer, Spring MVC or any other servlet application)</summary>
+<details open><summary><b>Java agent</b>: no code change (Java 8 or newer, Spring MVC or any other servlet application)</summary>
 
-Build it from this repository, then copy `agent/target/scaleguard-agent.jar` (140 KB) to the server:
+Build it from this repository (the build itself needs Java 17 or newer), then copy `agent/target/scaleguard-agent.jar` (140 KB) to the server:
 
 ```bash
 mvn -f agent/pom.xml package
@@ -62,10 +62,12 @@ java -javaagent:/opt/scaleguard-agent.jar -jar app.jar
 - **It worked when** the application's log says `ScaleGuard agent: reporting load on HTTP responses`. The line comes when the
   servlet classes load, for some servers only with the first request.
 - **It reports** the CPU of the machine, or of the container against its limit; heap still in use after a garbage collection; time paused
-  for garbage collection; and threads waiting for locks. CPU and pauses together make the load used for routing. Locks are only
+  for garbage collection; and, on Java 14 or newer, threads waiting for locks. CPU and pauses together make the load used for routing. Locks are only
   shown in Backend health.
 - **It opens no port or connection.** If something in it fails, it says so in the log and the application runs on without it.
-- **Read-only containers:** Java Flight Recorder needs a writable temporary folder. Without one, only CPU is reported.
+- **Java 8 to 13:** everything but the lock figures, which come from Java Flight Recorder's event streaming. In a container with a CPU limit,
+  older Java updates may measure the whole machine instead of the limit. If a busy container shows a low CPU, update Java.
+- **Read-only containers:** Flight Recorder needs a writable temporary folder. Without one, the lock figures are missing.
 - **What it costs**, measured with a Spring Boot 4.1 application on Java 25: about 1 µs of CPU per request (41 → 42 µs), about
   8 MB of memory, 0.4% of one core when idle, and no measurable change in start time. One laptop and a tiny application, so
   measure yours.

@@ -322,6 +322,7 @@ public class AppServer implements Server{
             } catch (Exception e) {
                 logger.error("Failed to start certificate renewal watcher", e);
             }
+            com.scaleguard.server.alerts.AlertWatcher.start();
             String httpPort=String.valueOf(HTTP_PORT);
             String httpsPort=String.valueOf(HTTPS_PORT);
             if(!ports.contains(httpPort)){

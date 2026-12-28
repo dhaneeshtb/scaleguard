@@ -177,7 +177,7 @@ public final class AssistantSettings {
 
     // ------------------------------------------------------------------ encryption
 
-    static String encrypt(String plain) throws Exception {
+    public static String encrypt(String plain) throws Exception {
         byte[] salt = new byte[16], iv = new byte[12];
         SecureRandom rng = new SecureRandom();
         rng.nextBytes(salt);
@@ -186,7 +186,7 @@ public final class AssistantSettings {
         return Base64.getEncoder().encodeToString(ByteBuffer.allocate(28 + sealed.length).put(salt).put(iv).put(sealed).array());
     }
 
-    static String decrypt(String stored) throws Exception {
+    public static String decrypt(String stored) throws Exception {
         String known = DECRYPTED.get(stored);
         if (known != null) return known;
         ByteBuffer b = ByteBuffer.wrap(Base64.getDecoder().decode(stored));

@@ -191,6 +191,7 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 | | |
 |---|---|
 | **Admin UI** | Live traffic, analytics, SEO & AEO, visitor map, routes, backend health and failure calendar, mirroring, record & replay, firewall, rate limits, cluster, certificates, DNS, cloud functions and backup & restore, all editable |
+| **Alerts** | An email, Slack or Discord message (or a JSON POST to any URL) when a server goes down, a certificate isn't being renewed, errors spike, an attack is being blocked, someone guesses the admin password or a cluster node disappears, and another when it is over. One message per problem, however long it lasts |
 | **AI assistant** | Ask in plain words with your own Claude, ChatGPT or Gemini key: put a site online with HTTPS, add, drain or remove servers, change balancing, rate limits and the firewall, block an IP, or find out why a site is slow. You see the exact change first and nothing happens until you press Apply; every change is logged with who approved it and can be undone. Off until you add a key. Details in the [API reference](docs/API.md#ai-assistant) |
 | **REST API** | Everything in the UI is scriptable. [Reference](docs/API.md) and [OpenAPI 3 spec](docs/openapi.yaml) |
 | **Request analytics** | Every request recorded in a built-in DuckDB: live dashboards (traffic, status classes, p50/p95 latency, top routes, paths, clients, blocked attacks), searchable access logs with CSV/NDJSON export, and a read-only SQL console. W3C `traceparent` support and an `X-Trace-Id` on every response. No external log stack |
@@ -412,6 +413,7 @@ WebSockets (for example a dev server's hot reload) work through it.
 - [x] AI assistant (Claude, ChatGPT, Gemini) that proposes changes for you to approve
 
 **Next**
+- [x] Alerts by email, Slack, Discord or webhook
 - [ ] Bot defences: proof-of-work challenge and CAPTCHA, per route
 - [ ] Backend connection pooling for HTTP/2 and HTTP/3 streams
 - [ ] Helm chart, canary and A/B routing, OpenID Connect sign-in, WebAssembly plugins

@@ -161,6 +161,19 @@ public class AdminAudit implements RequestRoute {
         return out;
     }
 
+    /** Failed sign-ins since {@code ts}; on SQLite, those on this node. */
+    public static long failuresSince(long ts) throws Exception {
+        try (Connection c = ConnectionUtil.getConnection()) {
+            ensureTable(c);
+            try (PreparedStatement ps = c.prepareStatement("SELECT count(*) FROM admin_audit WHERE ts >= ? AND ok = 0")) {
+                ps.setLong(1, ts);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? rs.getLong(1) : 0;
+                }
+            }
+        }
+    }
+
     private static void bind(PreparedStatement ps, List<Object> p) throws Exception {
         for (int i = 0; i < p.size(); i++) ps.setObject(i + 1, p.get(i));
     }

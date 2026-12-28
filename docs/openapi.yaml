@@ -55,6 +55,23 @@ components:
     TooMany:
       description: Admin rate limit exceeded (see Retry-After)
   schemas:
+    AlertRules:
+      type: object
+      properties:
+        server: { type: object, properties: { on: { type: boolean, default: true } } }
+        certificate: { type: object, properties: { on: { type: boolean, default: true }, days: { type: integer, default: 14 } } }
+        errors: { type: object, properties: { on: { type: boolean, default: true }, percent: { type: integer, default: 10 } } }
+        attack: { type: object, properties: { on: { type: boolean, default: true }, blocked: { type: integer, default: 500 } } }
+        signin: { type: object, properties: { on: { type: boolean, default: true }, failures: { type: integer, default: 5 } } }
+        node: { type: object, properties: { on: { type: boolean, default: true } } }
+    Alerts:
+      type: object
+      properties:
+        channels: { type: array, items: { type: object } }
+        rules: { $ref: '#/components/schemas/AlertRules' }
+        open: { type: array, items: { type: object, properties: { key: { type: string }, title: { type: string }, detail: { type: string }, since: { type: integer, format: int64 } } } }
+        recent: { type: array, items: { type: object, properties: { kind: { type: string, enum: [started, ongoing, ended] }, type: { type: string }, key: { type: string }, title: { type: string }, detail: { type: string }, since: { type: integer, format: int64 }, ts: { type: integer, format: int64 } } } }
+        analytics: { type: boolean, description: Whether request analytics is on, which errors and attack need }
     AssistantSettings:
       type: object
       properties:
@@ -428,6 +445,67 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: 'Changes, newest first', content: { application/json: { schema: { type: array, items: { type: object } } } } }
+        '400': { description: 'Refused; message says why' }
+  /alerts:
+    get:
+      tags: [Alerts]
+      summary: Channels (without their secrets), rules, open problems and recent alerts
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Alerts' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /alerts/rules:
+    post:
+      tags: [Alerts]
+      summary: Change rules; only what is given changes
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AlertRules' } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Alerts' } } } }
+        '400': { description: 'Refused; message says why' }
+  /alerts/channels:
+    post:
+      tags: [Alerts]
+      summary: Add or replace a channel; saved only if a test message goes through
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, name]
+              properties:
+                id: { type: string, description: Replaces this channel }
+                type: { type: string, enum: [webhook, email] }
+                name: { type: string, maxLength: 60 }
+                secret: { type: string, writeOnly: true, description: Webhook address or mail password; left out it stays as saved }
+                host: { type: string }
+                port: { type: integer, default: 587 }
+                security: { type: string, enum: [starttls, ssl, none], default: starttls }
+                user: { type: string }
+                from: { type: string }
+                to: { type: string, description: 1 to 20 addresses separated by commas }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Alerts' } } } }
+        '400': { description: 'Refused; message says why' }
+  /alerts/channels/{id}:
+    delete:
+      tags: [Alerts]
+      summary: Remove a channel
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }, { name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Alerts' } } } }
+        '400': { description: 'Refused; message says why' }
+  /alerts/channels/{id}/test:
+    post:
+      tags: [Alerts]
+      summary: Send a test message
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }, { name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Alerts' } } } }
         '400': { description: 'Refused; message says why' }
   /audit:
     get:

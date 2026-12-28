@@ -86,6 +86,37 @@ look things up by itself; a change runs only through `…/apply`, which an admin
 - **Outgoing connections** go to `api.anthropic.com`, `api.openai.com` or `generativelanguage.googleapis.com`.
   `-Dscaleguard.assistant.baseUrl=…` sends them to a gateway of your own instead.
 
+## Alerts
+
+Messages when something goes wrong and when it is over. Off until a channel is added. All calls need a token and answer
+with the same view: `{"channels", "rules", "open", "recent", "analytics"}`.
+
+| Call | What it does |
+|---|---|
+| `GET /alerts` | Channels with how their last message went (`delivery`: `{"ts", "error"}`), rules, open problems and the last 100 alerts |
+| `POST /alerts/channels` | `{"type": "webhook", "name", "secret": "https://…"}` or `{"type": "email", "name", "host", "port": 587, "security": "starttls"\|"ssl"\|"none", "user"?, "secret"?, "from", "to": "a@x.com, b@x.com"}`. Sends a test message and saves the channel only if that worked. With the `id` of a channel it is replaced; leave `secret` out to keep the saved one. At most 10 |
+| `POST /alerts/channels/{id}/test` | Sends a test message; 400 says why it failed |
+| `DELETE /alerts/channels/{id}` | Removes it |
+| `POST /alerts/rules` | Changes only what is given, for example `{"certificate": {"on": true, "days": 14}, "node": {"on": false}}` |
+
+| Rule | Raised when | Limit (default) |
+|---|---|---|
+| `server` | A server in use fails its health check, or is taken out after failed requests, for a minute | – |
+| `certificate` | The certificate an HTTPS route serves expires soon, or has expired. Renewal starts 30 days ahead, so this means it isn't working | `days` (14) |
+| `errors` | This share of a route's requests failed in 5 minutes, out of at least 50. Needs request analytics | `percent` (10) |
+| `attack` | This many requests were blocked in 5 minutes by the firewall, rate limits or IP blocks. Needs request analytics | `blocked` (500) |
+| `signin` | This many sign-ins to the admin console failed in 10 minutes | `failures` (5) |
+| `node` | A cluster node has been unreachable for a minute | – |
+
+- **Messages.** Checked every 30 seconds; everything that changed in a round is one message. A problem counts as over once it
+  has been gone for 2 minutes, and is repeated once a day while it lasts. A failed delivery is retried after 15 seconds and a minute.
+- **Webhook body:** `{"text", "content", "node", "time", "events": [{"kind": "started"|"ongoing"|"ended", "type", "key", "title", "detail", "since", "ts"}]}`.
+  Slack shows `text`, Discord shows `content`.
+- **Secrets** (webhook addresses, mail passwords) are encrypted with a key derived from the admin credentials and never returned.
+  After changing the admin password, edit each channel and enter its secret again; until then it shows as not delivering.
+- **Clusters.** The master checks and sends. Without Postgres, `signin` counts the sign-ins on the master only.
+- **What it can't tell you:** that ScaleGuard itself is down when it is the only node. Watch `/healthz` from outside for that.
+
 ## Routing configuration
 
 A request is matched to a **source system** (host + port + base path), which points at a **target system**

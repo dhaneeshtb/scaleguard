@@ -68,6 +68,7 @@ look things up by itself; a change runs only through `…/apply`, which an admin
 |---|---|
 | `GET /assistant/settings` | `{"configured", "provider", "model", "dailyTokenLimit", "usedToday", "providers": {"anthropic": {"label", "defaultModel", "keyHint"}, …}}`. Only the end of a saved key is ever returned |
 | `POST /assistant/settings` | `{"provider": "anthropic"\|"openai"\|"gemini", "model"?, "apiKey"?, "dailyTokenLimit"?}`. A new key or model is tried with one small request before it is saved. `{"removeKey": "openai"}` deletes a key |
+| `POST /assistant/code` | `{"instruction", "code", "runs"?}` → `{"code"?, "summary", "error"?, "model"}`: a cloud function's code rewritten as asked, for the function editor. Saves nothing. No `code` when it only answered a question or declined; `error` when its code still doesn't compile |
 | `POST /assistant/chat` | `{"message", "conversationId"?, "context"?}` (`context`: one line saying what the admin has open, at most 300 characters) → the conversation, with `"running": true` while it is being answered |
 | `GET /assistant/conversations/{id}` | `{"id", "running", "provider", "model", "items": [{"type": "user"\|"assistant"\|"step"\|"error", "text"} or {"type": "change", "change": {"n", "status", "steps", "warnings", "error", "logId"}}]}`. Poll it about once a second while `running` |
 | `POST /assistant/conversations/{id}/stop` | Stops after the step in progress |

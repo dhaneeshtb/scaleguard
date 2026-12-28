@@ -16,12 +16,12 @@ if (req.method == 'POST') {
 return [path: req.path, q: req.param('q'), region: config.region]
 ```
 
-**With the assistant.** With an AI key saved (Assistant page), **Ask the assistant** on the Cloud functions page writes a function from a
-description, or changes the one you have open: "return 400 when the body has no email", "answer only GET", "why did its last runs fail?". It can
-also send an existing route to a function. You see the complete new code and every changed setting before anything is saved, approve it with
-Apply, and can undo it. The code is compiled first, so what it proposes has passed the sandbox's allowlist. It can turn on the outbound network
-and tick existing secrets, each with a warning on the proposal. It can't run or delete a function, see or set secret values, or allow private
-networks.
+**With the assistant.** With an AI key saved (Assistant page), the function editor has an **Assistant** chat beside the code. Say what the
+function should do or what to change ("return 400 when the body has no email", "answer only GET"), and the code in the editor is rewritten
+in place. Nothing is saved until you press Save, and each change has an Undo. It also answers questions ("explain this code", "why did the
+last runs fail?"). It gets the code in the editor and the errors of the last failed runs, nothing else, and what it writes is compiled first,
+with one more try if the sandbox refuses it. On the Assistant page you can also have functions created, changed and put on a route by asking;
+there every change is a proposal you approve. Neither can run or delete a function, see or set secret values, or allow private networks.
 
 ## Tutorial
 

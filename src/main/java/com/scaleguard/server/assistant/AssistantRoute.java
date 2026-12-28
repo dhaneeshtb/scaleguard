@@ -13,6 +13,7 @@ import java.util.concurrent.Callable;
  * <pre>
  * GET  /assistant/settings       provider, model, daily limit, usage; which keys exist (never the keys)
  * POST /assistant/settings       {"provider":"anthropic|openai|gemini","model"?,"apiKey"?,"dailyTokenLimit"?} or {"removeKey":"openai"}
+ * POST /assistant/code           {"instruction","code"} → {"code"?,"summary","error"?}: a cloud function's code rewritten for the editor; saves nothing
  * POST /assistant/chat           {"message","conversationId"?,"context"?} → the conversation, answered in the background
  * GET  /assistant/conversations/{id}                       messages, progress and proposed changes; poll while "running"
  * POST /assistant/conversations/{id}/stop
@@ -48,6 +49,7 @@ public class AssistantRoute implements RequestRoute {
                 a.ask(in.path("message").asText(""), in.path("context").asText(null), caller);
                 yield a.view();
             }
+            case "code" -> get ? null : FunctionCoder.rewrite(json(body));
             case "conversations" -> {
                 if (p.length < 3) yield null;
                 Assistant a = Assistant.open(p[2], caller);

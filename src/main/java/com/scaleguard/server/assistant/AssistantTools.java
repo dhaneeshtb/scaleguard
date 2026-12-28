@@ -90,7 +90,8 @@ final class AssistantTools {
                 b -> b.addStringProperty("code").required("code"), AssistantTools::checkFunction);
 
         tool("save_function", "Prepared a cloud function", """
-                Proposes creating a cloud function, or changing one (give function). Only what is given changes. The code is Groovy and is compiled first; a compile error comes back so you can fix it.                 Ready-made variables: method, path, headers (lower-case keys), query (Map), body (JSON as Map/List, form as Map, else text, null when empty), rawBody.                 Return a Map or List to answer with JSON, or use res: res.status(201).json([id: 1]), res.header(k, v), res.text(s), res.html(s), res.redirect(url).                 Also: config.KEY, ctx.secret(name), ctx.uuid(), ctx.now(), ctx.sha256(s), ctx.hmacSha256(key, s), ctx.parseJson(s), log.info(msg), and http.get/post(url, headers) only with the network on.                 Not allowed: classes, annotations, static imports, threads, files, and new of anything but plain collections.""",
+                Proposes creating a cloud function, or changing one (give function). Only what is given changes. The code is Groovy and is compiled first; a compile error comes back so you can fix it.
+                """ + FunctionCoder.API,
                 b -> b.addStringProperty("function", "Id or name of the function to change; leave out to create one")
                         .addStringProperty("name", "Required for a new function").addStringProperty("description").addStringProperty("code", "The whole Groovy source")
                         .addBooleanProperty("enabled").addProperty("methods", strings("HTTP methods it answers, others get 405. Empty list = any method"))

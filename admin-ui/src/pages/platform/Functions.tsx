@@ -5,7 +5,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import { FiAlertTriangle, FiCheckCircle, FiCode, FiLink, FiLock, FiPlay, FiPlus, FiShield, FiTrash2, FiZap } from "react-icons/fi";
 import { HiSparkles } from "react-icons/hi2";
 import { useAuth } from "../../contexts/AuthContext";
-import { AssistantChat, useAssistantApi } from "../Assistant";
 import { Card, Field, PageHeader, Pill, SaveBar, Stat, ToggleRow, ago, fmt, inputCls } from "../../components/ui/controls";
 import { useToast } from "../../components/ui/kit";
 
@@ -128,18 +127,6 @@ export default function Functions() {
         setSaved("");
     };
 
-    // the assistant works on the saved function: after it changed something, show that, unless edits here would be lost
-    const assistantChanged = async () => {
-        const o = await loadOverview().catch(() => null);
-        if (!id) {
-            const made = o?.functions.filter(f => !overview?.functions.some(x => x.id === f.id)) || [];
-            if (made.length === 1) setParams({ id: made[0].id });
-            return;
-        }
-        if (dirty) { toast({ title: "The saved function changed", description: "Your unsaved edits are still here. Saving them would replace the assistant's change.", status: "warning", duration: 9000 }); return; }
-        api("get", `/${id}`).then(r => open(r.data)).catch(() => setParams({}));
-    };
-
     const remove = async () => {
         if (!current?.id || !window.confirm(`Delete function "${current.name}"?`)) return;
         try { await api("delete", `/${current.id}`); setParams({}); setDef(null); loadOverview(); }
@@ -236,8 +223,6 @@ export default function Functions() {
                 </Card>
             )}
 
-            {(!current || current.id) && <FunctionAssistant fn={current} dirty={dirty} onChanged={assistantChanged} />}
-
             {current && (
                 <div className="space-y-4">
                     <Card title="Function" icon={FiCode} right={current.id && <button type="button" onClick={remove} className="inline-flex items-center gap-2 text-xs font-semibold text-rose-600"><FiTrash2 /> Delete</button>}>
@@ -247,6 +232,8 @@ export default function Functions() {
                         </div>
                         <div className="mt-4"><ToggleRow id="fn-enabled" label="Enabled" description="A disabled function answers 503 on every route that uses it." checked={current.enabled} onChange={v => set({ enabled: v })} /></div>
                         <div className="mt-4">
+                            <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                                <div className="min-w-0">
                             <Field label="Code (Groovy)" hint={<>Ready-made variables: <code>method</code>, <code>path</code>, <code>headers</code>, <code>query</code>, <code>body</code> (JSON/form parsed), <code>rawBody</code>; plus <code>req</code>, <code>res</code>, <code>ctx</code>, <code>log</code>, <code>http</code>, <code>config</code>. Return a Map/List (JSON) or text, or use <code>res.status(201).json(…)</code>. Imports, classes, annotations, reflection, files, threads and System are not allowed.</>}>
                                 <div className="overflow-hidden rounded-xl border border-slate-200 text-sm dark:border-white/10">
                                     <CodeMirror value={current.code} height="320px" theme={isDark() ? "dark" : "light"} onChange={v => set({ code: v })} />
@@ -259,6 +246,9 @@ export default function Functions() {
                                 </select>
                                 <button type="button" onClick={runCheck} className="h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold dark:border-white/10">Check code</button>
                                 {check && (check.ok ? <Pill tone="good"><FiCheckCircle /> compiles</Pill> : <span className="text-xs text-rose-600">{check.error}</span>)}
+                            </div>
+                                </div>
+                                <CodeChat code={current.code} onCode={code => { set({ code }); setCheck(null); }} runs={runs} host={host} headers={headers} />
                             </div>
                         </div>
                     </Card>
@@ -418,26 +408,67 @@ export default function Functions() {
 }
 
 
-/** The assistant, asked from the editor: it knows which function is open, and proposes changes the admin approves in place. */
-function FunctionAssistant({ fn, dirty, onChanged }: { fn: Def | null; dirty: boolean; onChanged: () => void }) {
-    const api = useAssistantApi();
-    const [shown, setShown] = useState(false);
-    const [ready, setReady] = useState<boolean | null>(null);
-    useEffect(() => { if (shown && ready === null) api.get("settings").then(s => setReady(!!s.configured)).catch(() => setReady(false)); }, [shown, ready, api]);
-    const context = fn ? `The admin has the cloud function "${fn.name}" (id ${fn.id}) open in the function editor.${dirty ? " It has unsaved edits there that you can't see." : ""}`
-        : "The admin is on the Cloud functions page with no function open.";
+interface ChatItem { who: "you" | "ai"; text: string; error?: string; before?: string; after?: string; undone?: boolean }
+
+/** The assistant beside the code: what it writes goes into the editor, unsaved, and each change can be taken back. It sees only the code and the failed runs. */
+function CodeChat({ code, onCode, runs, host, headers }: { code: string; onCode: (code: string) => void; runs: Run[]; host: string; headers: Record<string, string> }) {
+    const [items, setItems] = useState<ChatItem[]>([]);
+    const [text, setText] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [noKey, setNoKey] = useState(false);
+    const failed = runs.filter(r => r.error || r.status >= 500).slice(0, 3);
+    const examples = ["Return 400 when the body has no email", "Answer only GET and POST", "Explain this code", ...(failed.length ? ["Why did the last runs fail?"] : [])];
+
+    const send = async (message: string) => {
+        if (!message.trim() || busy) return;
+        setBusy(true);
+        setText("");
+        setItems(l => [...l, { who: "you", text: message.trim() }]);
+        try {
+            const r = await axios.post(`${host}/assistant/code?scaleguard=true`, {
+                instruction: message.trim(), code,
+                runs: failed.map(f => `${f.method} ${f.path} → ${f.status}: ${f.error || ""} ${f.detail || ""}\n${(f.logs || []).join("\n")}`).join("\n\n"),
+            }, { headers });
+            const made: string | undefined = r.data.code;
+            if (made !== undefined && made !== code) onCode(made);
+            setItems(l => [...l, { who: "ai", text: r.data.summary, error: r.data.error, ...(made !== undefined && made !== code ? { before: code, after: made } : {}) }]);
+        } catch (e: any) {
+            const m = e?.response?.data?.message || (e?.response ? "The assistant couldn't answer." : "Can't reach ScaleGuard.");
+            setNoKey(/API key/i.test(m));
+            setItems(l => [...l, { who: "ai", text: "", error: m }]);
+        } finally { setBusy(false); }
+    };
+    const undo = (i: number) => { onCode(items[i].before!); setItems(l => l.map((x, n) => n === i ? { ...x, undone: true } : x)); };
+    const last = items.reduce((n, x, i) => x.after !== undefined ? i : n, -1);
+
     return (
-        <Card className="mb-4" icon={HiSparkles} title="Ask the assistant" description={fn ? "Describe what this function should do or what to change. You see the new code before anything is saved." : "Describe a function and it writes one. You see the code before anything is saved."}
-            right={<button type="button" aria-expanded={shown} onClick={() => setShown(!shown)} className="h-8 shrink-0 rounded-xl border border-slate-200 px-3 text-xs font-semibold dark:border-white/10">{shown ? "Hide" : "Open"}</button>}>
-            {shown && (ready === null ? <p className="text-sm text-slate-500">Loading…</p>
-                : !ready ? <p className="text-sm text-slate-600 dark:text-slate-300">The assistant needs an AI key first. <Link className="underline" to="/assistant">Add one on the Assistant page</Link>.</p>
-                    : <>
-                        {dirty && <p className="mb-3 flex gap-2 text-xs text-amber-700 dark:text-amber-300"><FiAlertTriangle className="mt-0.5 shrink-0" aria-hidden />You have unsaved edits. The assistant sees and changes the saved function, so save first.</p>}
-                        <AssistantChat api={api} context={context} storageKey={`sg.assistant.fn.${fn?.id || "new"}`} sizeCls="h-[440px]" onChanged={onChanged}
-                            heading={fn ? `Change ${fn.name}` : "Create a function"} intro="Nothing is saved until you press Apply, and you can undo it."
-                            examples={fn ? ["Explain what this function does", "Why did its last runs fail?", "Answer only GET and POST", "Return 400 when the body has no email"]
-                                : ["A function that returns the caller's IP as JSON", "A health check that answers ok", "Verify a webhook signature with a secret", "Redirect old paths to new ones"]} />
-                    </>)}
-        </Card>
+        <section aria-label="Assistant" className="flex h-[420px] min-w-0 flex-col rounded-xl border border-slate-200 dark:border-white/10 lg:h-auto lg:min-h-[420px]">
+            <h3 className="flex items-center gap-2 border-b border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 dark:border-white/10 dark:text-slate-200"><HiSparkles className="text-teal-500" aria-hidden />Assistant</h3>
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
+                {!items.length && <>
+                    <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">Say what the function should do. The code on the left is rewritten, and nothing is saved until you press Save.</p>
+                    <div className="grid gap-2">{examples.map(x => <button key={x} type="button" disabled={busy} onClick={() => send(x)}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-left text-xs text-slate-700 hover:border-teal-400/60 dark:border-white/10 dark:text-slate-200">{x}</button>)}</div>
+                </>}
+                {items.map((it, i) => it.who === "you"
+                    ? <div key={i} className="flex justify-end"><p className="max-w-[90%] whitespace-pre-wrap break-words rounded-lg bg-slate-100 px-3 py-1.5 text-xs text-slate-900 dark:bg-white/[0.07] dark:text-white">{it.text}</p></div>
+                    : <div key={i} className="space-y-1.5 text-xs">
+                        {it.text && <p className="whitespace-pre-wrap break-words leading-relaxed text-slate-800 dark:text-slate-100">{it.text}</p>}
+                        {it.after !== undefined && <p className="flex flex-wrap items-center gap-2 text-slate-500 dark:text-slate-400">
+                            {it.undone ? "Taken back." : <><FiCheckCircle className="text-emerald-500" aria-hidden />In the editor, not saved yet.</>}
+                            {!it.undone && i === last && code === it.after && <button type="button" onClick={() => undo(i)} className="font-semibold underline">Undo</button>}
+                        </p>}
+                        {it.error && <p role="alert" className="break-words text-rose-600 dark:text-rose-300">{it.after !== undefined ? "It doesn't compile yet: " : ""}{it.error}</p>}
+                        {noKey && it.error && i === items.length - 1 && <Link className="underline" to="/assistant">Add an AI key on the Assistant page</Link>}
+                    </div>)}
+                {busy && <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400"><span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-300 border-t-teal-500 motion-reduce:animate-none" />Writing…</p>}
+            </div>
+            <form onSubmit={e => { e.preventDefault(); send(text); }} className="flex items-end gap-2 border-t border-slate-200 p-2 dark:border-white/10">
+                <textarea aria-label="Ask the assistant about this code" rows={Math.min(4, text.split("\n").length)} maxLength={2000} value={text} onChange={e => setText(e.target.value)}
+                    onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }}
+                    placeholder="Describe a change, or ask" className={`${inputCls} !h-auto min-h-[36px] resize-none !px-3 !py-2 text-xs`} />
+                <button type="submit" disabled={busy || !text.trim()} aria-label="Send" className="h-9 shrink-0 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-3 text-xs font-semibold text-slate-950 disabled:opacity-60">Send</button>
+            </form>
+        </section>
     );
 }

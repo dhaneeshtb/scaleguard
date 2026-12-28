@@ -171,6 +171,16 @@ public class ChangesTest {
     }
 
     @Test
+    public void theEditorGetsTheLastCodeBlockAndASummary() {
+        String[] r = FunctionCoder.parse("It now answers only GET.\n```groovy\nold line\n```\nand then\n```groovy\nreturn [a: 1]\n\n```");
+        assertEquals("return [a: 1]\n", r[1]);
+        assertTrue(r[0], r[0].startsWith("It now answers only GET."));
+        assertNull("declined: nothing to put in the editor", FunctionCoder.parse("A function can't send email.")[1]);
+        assertEquals("A function can't send email.", FunctionCoder.parse("A function can't send email.")[0]);
+        assertEquals("The code was changed.", FunctionCoder.parse("```\nreturn 1\n```")[0]);
+    }
+
+    @Test
     public void thePageContextIsOneLine() {
         assertEquals("", Assistant.where(" "));
         assertEquals("[open: a  b c]\n", Assistant.where("open: a[]b\nc"));

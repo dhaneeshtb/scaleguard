@@ -409,6 +409,18 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantSettings' } } } }
         '400': { description: 'Refused; message says why' }
+  /assistant/code:
+    post:
+      tags: [Assistant]
+      summary: Rewrite a cloud function's code as asked, for the function editor; saves nothing
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [instruction, code], properties: { instruction: { type: string, maxLength: 2000 }, code: { type: string }, runs: { type: string, description: "Errors and log lines of recent failed runs" } } } } }
+      responses:
+        '200': { description: 'The new code, or only an answer', content: { application/json: { schema: { type: object, properties: { code: { type: string }, summary: { type: string }, error: { type: string, description: "Compile error of the returned code" }, model: { type: string } } } } } }
+        '400': { description: 'Refused; message says why' }
   /assistant/chat:
     post:
       tags: [Assistant]

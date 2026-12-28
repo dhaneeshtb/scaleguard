@@ -15,7 +15,7 @@ public class SystemCheckTest {
     private static ObjectNode report() {
         ObjectNode r = JSON.object().put("range", "7d").put("requests", 900);
         r.withArrayProperty("facts").addObject().put("kind", "attack").put("routeId", "id-1").put("route", "Shop").put("client", "203.0.113.9").put("alias", "Visitor 1")
-                .put("text", "203.0.113.9 sent 24 requests").put("aiText", "Visitor 1 sent 24 requests");
+                .put("text", "203.0.113.9 sent 24 requests").put("aiText", "Visitor 1 sent 24 requests").put("action", "Block for 24 hours");
         r.withArrayProperty("facts").addObject().put("kind", "access").put("text", "6 failed").put("aiText", "6 failed");
         return r;
     }
@@ -24,7 +24,7 @@ public class SystemCheckTest {
     public void theAiGetsNoAddresses() {
         String q = SystemCheck.question(report());
         assertFalse(q, q.contains("203.0.113.9"));
-        assertTrue(q, q.contains("R1 Shop") && q.contains("1. [R1, attack] Visitor 1 sent 24 requests") && q.contains("2. [system, access]"));
+        assertTrue(q, q.contains("R1 Shop") && q.contains("1. [R1, attack] Visitor 1 sent 24 requests Offered button: Block for 24 hours.") && q.contains("2. [system, access]"));
     }
 
     @Test

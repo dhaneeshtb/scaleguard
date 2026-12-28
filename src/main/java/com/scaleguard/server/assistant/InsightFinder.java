@@ -472,14 +472,14 @@ final class InsightFinder {
         return RouteTable.getInstance().getSourceSystsems().stream().filter(s -> id.equals(s.getId())).findFirst().orElse(null);
     }
 
-    private static HostGroup server(String route, String address) {
+    static HostGroup server(String route, String address) {
         SourceSystem s = source(route);
         if (s == null) return null;
         TargetSystem t = AssistantTools.targetOf(s);
         return t == null ? null : AssistantTools.serversOf(t).stream().filter(h -> address.equals(h.getHost() + ":" + h.getPort())).findFirst().orElse(null);
     }
 
-    private static long othersFine(HostGroup h) {
+    static long othersFine(HostGroup h) {
         return RouteTable.getInstance().getHostGroups().stream().filter(o -> o != h && h.getGroupId().equals(o.getGroupId()) && o.isActive() && !AlertWatcher.bad(o)).count();
     }
 }

@@ -159,7 +159,8 @@ export default function Insights() {
                     <h2 className="break-words text-base font-semibold text-slate-900 dark:text-white">{plan.title}</h2>
                     <p className="mb-3 mt-1 text-sm text-slate-600 dark:text-slate-300">This is what changes when you press Apply:</p>
                     <Steps steps={plan.steps} />
-                    {plan.steps.some(s => s.title.startsWith("Block")) && <p className={`mt-3 ${muted}`}>An office or mobile network can share one address, so everyone behind it is blocked too.</p>}
+                    {plan.title.startsWith("Block attacks on") && <p className={`mt-3 ${muted}`}>Requests the firewall takes for attacks get 403 from now on. If real visitors are refused, undo it under Applied from here.</p>}
+                    {plan.steps.some(s => s.title.startsWith("Block ")) && !plan.title.startsWith("Block attacks on") && <p className={`mt-3 ${muted}`}>An office or mobile network can share one address, so everyone behind it is blocked too.</p>}
                     {plan.warnings.map(w => <p key={w} className="mt-3 flex gap-2 text-xs text-amber-700 dark:text-amber-300"><FiAlertTriangle className="mt-0.5 shrink-0" aria-hidden />{w}</p>)}
                     {planError && <p role="alert" className="mt-3 text-sm text-rose-600 dark:text-rose-300">{planError}</p>}
                     <div className="mt-5 flex justify-end gap-2">
@@ -180,12 +181,19 @@ const share = (v?: number) => v == null ? "–" : `${Math.round(v * 100)}%`;
 function Report({ c, aiOn, busy, preview }: { c: Check; aiOn: boolean; busy: boolean; preview: (f: { key: string; title: string }) => void }) {
     const facts = c.facts || [], items = c.items || [];
     const used = new Set(items.flatMap(i => i.facts)), rest = facts.filter((_, i) => !used.has(i + 1));
-    const evidence = (list: Fact[]) => <ul className="mt-2 space-y-2">{list.map(f => (
+    const evidence = (list: Fact[], buttons = true) => <ul className="mt-2 space-y-2">{list.map(f => (
         <li key={f.key} className="border-l-2 border-slate-200 pl-3 text-xs text-slate-600 dark:border-white/10 dark:text-slate-300">
             <p className="break-words">{f.route && <span className="font-medium text-slate-800 dark:text-slate-100">{f.route}: </span>}{f.text}</p>
-            {f.action && <Button size="sm" variant="outline" className="mt-1.5" isDisabled={busy} aria-label={f.title} onClick={() => preview({ key: f.key, title: f.title! })}>{f.action}…</Button>}
+            {buttons && f.action && <Button size="sm" variant="outline" className="mt-1.5" isDisabled={busy} onClick={() => preview({ key: f.key, title: f.title! })}>{f.title}…</Button>}
         </li>))}</ul>;
-    const link = (kind?: string) => kind && FACT_PAGE[kind] ? <Link to={FACT_PAGE[kind][0]} className="mt-2 inline-block text-xs font-medium text-teal-700 underline-offset-2 hover:underline dark:text-teal-300">Open {FACT_PAGE[kind][1]}</Link> : null;
+    const linkCls = "self-center px-1 text-xs font-medium text-teal-700 underline-offset-2 hover:underline dark:text-teal-300";
+    /** The fixes an admin can approve for a point, then where to do by hand what ScaleGuard can't. */
+    const fixes = (list: Fact[]) => <div className="mt-2 flex flex-wrap gap-2">
+        {list.filter(f => f.action).map(f => <Button key={f.key} size="sm" tone="teal" isDisabled={busy} onClick={() => preview({ key: f.key, title: f.title! })}>{f.title}…</Button>)}
+        {list.some(f => f.kind === "scaling") && <Link to="/managehost/hostgroups/new" className={linkCls}>Add a server</Link>}
+        {list.some(f => f.text.includes("admin console")) && <Link to="/audit" className={linkCls}>Open Admin sign-ins</Link>}
+        {list[0] && FACT_PAGE[list[0].kind] && <Link to={FACT_PAGE[list[0].kind][0]} className={linkCls}>Open {FACT_PAGE[list[0].kind][1]}</Link>}
+    </div>;
     return (
         <Card className="min-w-0" title={aiOn ? "AI report" : "Report"} icon={HiSparkles} description={c.at ? `Last ${RANGE[c.range!]}, ${fmt(c.requests || 0)} requests. Run ${ago(c.at)}.` : undefined}>
             <div aria-live="polite">{c.running && <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">Going through the logs and servers. This can take a minute or two.</p>}</div>
@@ -203,8 +211,8 @@ function Report({ c, aiOn, busy, preview }: { c: Check; aiOn: boolean; busy: boo
                         <h3 className="mt-1.5 break-words text-sm font-semibold text-slate-900 dark:text-white">{i.title}</h3>
                         <p className="mt-0.5 break-words text-sm text-slate-600 dark:text-slate-300">{i.what}</p>
                         {i.fix && <p className="mt-1 break-words text-sm text-slate-800 dark:text-slate-100"><span className="font-medium">What to do:</span> {i.fix}</p>}
-                        {evidence(i.facts.map(x => facts[x - 1]).filter(Boolean))}
-                        {link(facts[i.facts[0] - 1]?.kind)}
+                        {fixes(i.facts.map(x => facts[x - 1]).filter(Boolean))}
+                        {evidence(i.facts.map(x => facts[x - 1]).filter(Boolean), false)}
                     </li>))}</ul>}
                 {rest.length > 0 && <div className={items.length ? "mt-4" : ""}>
                     {items.length > 0 && <h3 className="text-xs font-medium text-slate-700 dark:text-slate-300">Also counted</h3>}

@@ -124,6 +124,9 @@ last 24 hours, 7 days or 30 days, whenever you ask. `"dailyCheck": true` also ru
 | Failures | Failed requests per route with their kind and worst hour; the server behind most of them; servers that went down or were taken out |
 | Servers to add | Processor and memory of a route's servers (needs [load reports](LOAD_REPORTING.md)), answers that get slower in busy hours, traffic growth, routes with one server. `add` is how many more bring the busiest resource to 60%; `-1` = the servers don't report |
 
+- **Fixes you can approve.** A figure with `action` has a button on the page (`POST /insights/plan` with its `key`, then `apply`), undone under
+  "Applied from here": block an attacking address for 24 hours, switch a firewall that only logs to blocking, take a failing server out while
+  others are left. Fixed rules offer these, never the AI. Adding servers and anything about admin sign-ins is linked to its page instead.
 - **ScaleGuard counts, the AI judges.** Each of the AI's points lists the counted figures it rests on, and one that names none is dropped.
   Without an AI key the report has the figures only.
 - **What the AI gets:** the figures with route names, server addresses and firewall rule names. Visitors are "Visitor 1"; their addresses,

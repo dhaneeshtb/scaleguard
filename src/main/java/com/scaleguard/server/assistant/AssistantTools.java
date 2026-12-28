@@ -25,10 +25,12 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -76,6 +78,31 @@ final class AssistantTools {
                 "The global rate limit, the blocked and exempt IP lists, and the clients refused most in the last hour.", b -> {}, AssistantTools::protection);
         tool("get_certificates", "Checked certificates",
                 "HTTPS certificate state for every HTTPS route: issued with its expiry date, still being issued, or failed and why.", b -> {}, AssistantTools::certificates);
+
+        tool("list_functions", "Looked at cloud functions",
+                "Lists the cloud functions (small Groovy programs that answer a route themselves instead of a backend) with their ids, whether they are on, their methods, how many routes use them and their run counters, and the names of the gateway secrets that exist.",
+                b -> {}, AssistantTools::listFunctions);
+        tool("get_function", "Read a cloud function",
+                "One cloud function in full: its code, limits, network permission, config values, the routes that use it and its last runs with errors and log lines.",
+                b -> b.addStringProperty("function", "Function id or name").required("function"), AssistantTools::getFunction);
+        tool("check_function_code", "Checked function code",
+                "Compiles Groovy code for a cloud function without saving or running it, and returns the error if it isn't allowed.",
+                b -> b.addStringProperty("code").required("code"), AssistantTools::checkFunction);
+
+        tool("save_function", "Prepared a cloud function", """
+                Proposes creating a cloud function, or changing one (give function). Only what is given changes. The code is Groovy and is compiled first; a compile error comes back so you can fix it.                 Ready-made variables: method, path, headers (lower-case keys), query (Map), body (JSON as Map/List, form as Map, else text, null when empty), rawBody.                 Return a Map or List to answer with JSON, or use res: res.status(201).json([id: 1]), res.header(k, v), res.text(s), res.html(s), res.redirect(url).                 Also: config.KEY, ctx.secret(name), ctx.uuid(), ctx.now(), ctx.sha256(s), ctx.hmacSha256(key, s), ctx.parseJson(s), log.info(msg), and http.get/post(url, headers) only with the network on.                 Not allowed: classes, annotations, static imports, threads, files, and new of anything but plain collections.""",
+                b -> b.addStringProperty("function", "Id or name of the function to change; leave out to create one")
+                        .addStringProperty("name", "Required for a new function").addStringProperty("description").addStringProperty("code", "The whole Groovy source")
+                        .addBooleanProperty("enabled").addProperty("methods", strings("HTTP methods it answers, others get 405. Empty list = any method"))
+                        .addIntegerProperty("timeout_ms", "Time limit of a run, 10-60000; default 5000").addIntegerProperty("max_concurrent", "Runs at a time, 1-1000; default 10")
+                        .addStringProperty("config", "Plain non-secret values the code reads as config.KEY, as lines of KEY=value. Replaces the whole list")
+                        .addBooleanProperty("network_enabled", "Lets the code call other servers with http. Off by default")
+                        .addProperty("allowed_hosts", strings("Hosts it may call, e.g. api.example.com or *.example.com. Empty list = any public host"))
+                        .addProperty("secrets", strings("Names of existing gateway secrets it may read with ctx.secret; the complete list"))
+                        .addStringProperty("route", "New function only: id or name of an existing route that should be answered by it from now on"),
+                AssistantTools::saveFunction);
+        tool("attach_function", "Prepared a route change", "Proposes that an existing route is answered by an existing cloud function instead of its current target. Rate limits, firewall and sign-in checks of the route stay as they are.",
+                b -> b.addStringProperty("function", "Function id or name").addStringProperty("route", "Route id or name").required("function", "route"), AssistantTools::attachFunction);
 
         tool("publish_site", "Prepared a new site",
                 "Proposes a new route: visitors of a host name are sent to one or more existing servers. With https, a free certificate is requested automatically; the host name's DNS must point to this ScaleGuard server.",
@@ -197,6 +224,133 @@ final class AssistantTools {
         ObjectNode out = JSON.object().put("matching", total);
         out.set("routes", routes);
         return out;
+    }
+
+    private Object listFunctions(JsonNode a) throws Exception {
+        ObjectNode all = (ObjectNode) Changes.call("GET", "functions", null);
+        all.remove(List.of("defaults", "limits"));
+        return all;
+    }
+
+    /** The function's definition as the admin API gives it; by id, or by name when exactly that one exists. */
+    private static ObjectNode function(JsonNode a) throws Exception {
+        String q = text(a, "function", "");
+        ObjectNode f = Changes.read("function", q);
+        if (f == null) {
+            JsonNode named = Changes.functionNamed(q);
+            if (named != null) f = Changes.read("function", named.path("id").asText());
+        }
+        if (f == null) throw bad("There is no cloud function \"" + q + "\". Use list_functions.");
+        return f;
+    }
+
+    private Object getFunction(JsonNode a) throws Exception {
+        String id = function(a).path("id").asText();
+        ObjectNode f = (ObjectNode) Changes.call("GET", "functions/" + id, null);
+        ArrayNode runs = f.putArray("lastRuns");
+        for (JsonNode r : Changes.call("GET", "functions/" + id + "/runs", null).path("runs")) if (runs.size() < 5) runs.add(r);
+        return f;
+    }
+
+    private static String compileError(String code) throws Exception {
+        JsonNode r = Changes.call("POST", "functions/check", JSON.object().put("code", code));
+        return r.path("ok").asBoolean() ? null : r.path("error").asText("It doesn't compile.");
+    }
+
+    private Object checkFunction(JsonNode a) throws Exception {
+        String e = compileError(text(a, "code", ""));
+        return e == null ? "It compiles and uses only what functions may use. It was not run or saved." : "Error: " + e;
+    }
+
+    private static ArrayNode texts(JsonNode a, String field) {
+        ArrayNode out = JSON.array();
+        for (JsonNode v : a.path(field)) if (!v.asText().isBlank()) out.add(v.asText().trim());
+        return out;
+    }
+
+    private Object saveFunction(JsonNode a) throws Exception {
+        ObjectNode f = JSON.object();
+        for (String s : List.of("name", "description")) if (a.hasNonNull(s)) f.put(s, a.get(s).asText().trim());
+        if (a.hasNonNull("code")) {
+            String code = a.get("code").asText(), e = compileError(code);
+            if (e != null) throw bad("The code doesn't compile: " + e);
+            f.put("code", code);
+        }
+        if (a.hasNonNull("enabled")) f.put("enabled", a.get("enabled").asBoolean());
+        if (a.has("methods")) {
+            ArrayNode m = f.putArray("methods");
+            for (JsonNode v : texts(a, "methods")) {
+                if (!v.asText().matches("(?i)GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS")) throw bad(v.asText() + " isn't an HTTP method a function can answer.");
+                m.add(v.asText().toUpperCase(Locale.ROOT));
+            }
+        }
+        put(f, "timeoutMs", number(a, "timeout_ms", 10, 60_000));
+        put(f, "maxConcurrent", number(a, "max_concurrent", 1, 1000));
+        if (a.hasNonNull("config")) {
+            ObjectNode c = f.putObject("config");
+            for (String line : a.get("config").asText().split("\\R")) {
+                if (line.isBlank()) continue;
+                int eq = line.indexOf('=');
+                if (eq < 1) throw bad("Config is lines of KEY=value; this one isn't: " + cut(line, 60));
+                c.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
+            }
+        }
+        if (a.hasNonNull("network_enabled")) f.put("networkEnabled", a.get("network_enabled").asBoolean());
+        if (a.has("allowed_hosts")) f.set("allowedHosts", texts(a, "allowed_hosts"));
+        if (a.has("secrets")) {
+            ArrayNode names = texts(a, "secrets");
+            Set<String> known = new HashSet<>();
+            Changes.call("GET", "functions", null).path("secrets").forEach(s -> known.add(s.asText()));
+            for (JsonNode n : names) if (!known.contains(n.asText())) throw bad("There is no secret named " + n.asText() + ". An admin creates secrets on the Cloud functions page; you can't see or set their values.");
+            f.set("secrets", names);
+        }
+        if (f.isEmpty()) throw bad("Nothing to create or change was given.");
+
+        boolean edit = a.hasNonNull("function");
+        ObjectNode now = edit ? function(a) : null;
+        JsonNode after = edit ? ((ObjectNode) now.deepCopy()).setAll(f) : f;
+        if (after.path("networkEnabled").asBoolean() && (f.has("networkEnabled") || f.has("allowedHosts") || f.has("code")))
+            warn("With the network on, this function can send what it sees to " + (after.path("allowedHosts").isEmpty() ? "any public server" : "these servers: " + shown(after.get("allowedHosts"))) + ".");
+        if (f.has("secrets") && !f.get("secrets").isEmpty()) warn("It can read the secrets " + shown(f.get("secrets")) + ". With the network on, it could send them to a server it may call.");
+        if (f.has("code")) warn("Read the code before you apply: it runs inside ScaleGuard, on real requests.");
+        if (edit) {
+            if (a.hasNonNull("route")) throw bad("Use attach_function to send a route to a function that exists.");
+            String id = now.path("id").asText(), name = now.path("name").asText();
+            edit("function", id, "Change function " + name, name, f);
+            for (JsonNode s : steps) if (id.equals(s.path("id").asText()) && s.path("after").has("code")) ((ObjectNode) s).put("code", s.at("/after/code").asText());
+            return PENDING;
+        }
+        String name = f.path("name").asText("");
+        if (name.isEmpty() || !f.has("code")) throw bad("A new function needs a name and code.");
+        if (Changes.functionNamed(name) != null) throw bad("There is a function named " + name + " already. Give function to change it, or choose another name.");
+        ObjectNode step = step("create", "function", "Create function " + name, name).put("code", f.get("code").asText());
+        step.set("record", f);
+        for (var it = f.fields(); it.hasNext(); ) {
+            var e = it.next();
+            if (!List.of("name", "code").contains(e.getKey())) row(step, LABELS.getOrDefault(e.getKey(), e.getKey()), null, show(e.getKey(), e.getValue()));
+        }
+        if (a.hasNonNull("route")) {
+            SourceSystem s = route(a);
+            step.put("route", s.getId());
+            row(step, "Answers route", null, s.getName() + " (" + url(s) + "), instead of " + show("target", JSON.toJson(String.valueOf(s.getTarget()))));
+        } else row(step, "Answers route", null, "None yet: it runs once a route is sent to it");
+        return added(step);
+    }
+
+    private Object attachFunction(JsonNode a) throws Exception {
+        ObjectNode f = function(a);
+        SourceSystem s = route(a);
+        String id = f.path("id").asText();
+        String target = RouteTable.getInstance().getTargetSystems().values().stream().filter(t -> "function".equalsIgnoreCase(t.getScheme()) && id.equals(t.getHost()))
+                .map(TargetSystem::getGroupId).findFirst().orElse("fn-" + id);
+        if (!f.path("enabled").asBoolean()) warn("The function " + f.path("name").asText() + " is switched off, so the route would answer with an error until it is on.");
+        return edit("source", s.getId(), "Answer " + s.getName() + " with function " + f.path("name").asText(), s.getName(), JSON.object().put("target", target));
+    }
+
+    private static String shown(JsonNode list) {
+        List<String> out = new ArrayList<>();
+        list.forEach(v -> out.add(v.asText()));
+        return String.join(", ", out);
     }
 
     private Object traffic(JsonNode a) throws Exception {
@@ -452,7 +606,10 @@ final class AssistantTools {
             Map.entry("connectTimeoutMs", "Connect timeout (ms)"), Map.entry("readTimeoutSeconds", "Response timeout (s)"), Map.entry("retries", "Retries"),
             Map.entry("circuitBreaker", "Circuit breaker"), Map.entry("rateLimit", "Rate limit"), Map.entry("ipAllow", "Allowed IPs"),
             Map.entry("ipDeny", "Refused IPs"), Map.entry("enabled", "On"), Map.entry("mode", "Mode"), Map.entry("perMinute", "Requests per minute"),
-            Map.entry("burstSeconds", "Burst (s)"), Map.entry("botCheck", "Bot check"));
+            Map.entry("burstSeconds", "Burst (s)"), Map.entry("botCheck", "Bot check"),
+            Map.entry("target", "Answered by"), Map.entry("name", "Name"), Map.entry("description", "Description"), Map.entry("code", "Code"), Map.entry("methods", "Methods"),
+            Map.entry("timeoutMs", "Time limit (ms)"), Map.entry("maxConcurrent", "Runs at a time"), Map.entry("config", "Config"), Map.entry("networkEnabled", "Outbound network"),
+            Map.entry("allowedHosts", "Servers it may call"), Map.entry("secrets", "Secrets it can read"));
 
     private static ObjectNode step(String op, String kind, String title, String name) {
         ObjectNode s = JSON.object().put("op", op).put("kind", kind).put("title", title).put("name", name);
@@ -510,7 +667,7 @@ final class AssistantTools {
     }
 
     private static String show(String field, JsonNode v) {
-        boolean none = v == null || v.isNull() || v.asText().isEmpty() || v.isNumber() && v.asLong() < 0;
+        boolean none = v == null || v.isNull() || v.isValueNode() && v.asText().isEmpty() || v.isNumber() && v.asLong() < 0;      // lists and groups say for themselves when they are empty
         return switch (field) {
             case "lbStrategy" -> pretty(none ? "ROUND_ROBIN" : v.asText());
             case "rateLimit" -> none ? "Global limit" : limitText(v.asInt());
@@ -519,6 +676,22 @@ final class AssistantTools {
             case "maxConns" -> none || v.asInt() == 0 ? "No limit" : v.asText();
             case "type" -> none ? "Active" : pretty(v.asText());
             case "mode" -> firewallText(v.asText());
+            case "code" -> none ? "None" : v.asText().split("\\R").length == 1 ? "1 line, shown below" : v.asText().split("\\R").length + " lines, shown below";
+            case "methods" -> none || v.isEmpty() ? "Any" : shown(v);
+            case "allowedHosts" -> none || v.isEmpty() ? "Any public server" : shown(v);
+            case "secrets" -> none || v.isEmpty() ? "None" : shown(v);
+            case "config" -> {
+                List<String> pairs = new ArrayList<>();
+                if (v != null) v.fields().forEachRemaining(e -> pairs.add(e.getKey() + "=" + e.getValue().asText()));
+                yield pairs.isEmpty() ? "None" : String.join(", ", pairs);
+            }
+            case "target" -> {
+                TargetSystem t = none ? null : RouteTable.getInstance().getTargetSystems().get(v.asText());
+                if (t == null) yield none ? "Nothing" : v.asText().startsWith("fn-") ? "This function" : v.asText();
+                if (!"function".equalsIgnoreCase(t.getScheme())) yield "Servers of " + t.getName();
+                ObjectNode fn = Changes.read("function", String.valueOf(t.getHost()));
+                yield "Function " + (fn == null ? t.getHost() : fn.path("name").asText());
+            }
             case "botCheck" -> v == null || !v.path("enabled").asBoolean() ? "Off" : "captcha".equals(v.path("type").asText()) ? "CAPTCHA" : "Invisible puzzle";
             default -> v != null && v.isBoolean() ? v.asBoolean() ? "Yes" : "No" : none ? "circuitBreaker".equals(field) ? "No" : "Default" : v.asText();
         };

@@ -61,14 +61,14 @@ Stored in the configuration database (shared by every node on Postgres; per node
 
 ## AI assistant
 
-Answers questions about this gateway and proposes changes, using your own Claude, ChatGPT or Gemini key. The model can
+Answers questions about this gateway and proposes changes, including writing and changing [cloud functions](CLOUD_FUNCTIONS.md), using your own Claude, ChatGPT or Gemini key. The model can
 look things up by itself; a change runs only through `…/apply`, which an admin calls. All calls need a token.
 
 | Call | What it does |
 |---|---|
 | `GET /assistant/settings` | `{"configured", "provider", "model", "dailyTokenLimit", "usedToday", "providers": {"anthropic": {"label", "defaultModel", "keyHint"}, …}}`. Only the end of a saved key is ever returned |
 | `POST /assistant/settings` | `{"provider": "anthropic"\|"openai"\|"gemini", "model"?, "apiKey"?, "dailyTokenLimit"?}`. A new key or model is tried with one small request before it is saved. `{"removeKey": "openai"}` deletes a key |
-| `POST /assistant/chat` | `{"message", "conversationId"?}` → the conversation, with `"running": true` while it is being answered |
+| `POST /assistant/chat` | `{"message", "conversationId"?, "context"?}` (`context`: one line saying what the admin has open, at most 300 characters) → the conversation, with `"running": true` while it is being answered |
 | `GET /assistant/conversations/{id}` | `{"id", "running", "provider", "model", "items": [{"type": "user"\|"assistant"\|"step"\|"error", "text"} or {"type": "change", "change": {"n", "status", "steps", "warnings", "error", "logId"}}]}`. Poll it about once a second while `running` |
 | `POST /assistant/conversations/{id}/stop` | Stops after the step in progress |
 | `POST /assistant/conversations/{id}/changes/{n}/apply` | Runs a proposed change: all of it or nothing. 409 when the configuration changed since it was proposed, or a step failed (the ones before are taken back) |

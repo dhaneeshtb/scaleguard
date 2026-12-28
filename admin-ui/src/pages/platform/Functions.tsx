@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import CodeMirror from "@uiw/react-codemirror";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { FiAlertTriangle, FiCheckCircle, FiCode, FiLink, FiLock, FiPlay, FiPlus, FiShield, FiTrash2, FiZap } from "react-icons/fi";
+import { HiSparkles } from "react-icons/hi2";
 import { useAuth } from "../../contexts/AuthContext";
+import { AssistantChat, useAssistantApi } from "../Assistant";
 import { Card, Field, PageHeader, Pill, SaveBar, Stat, ToggleRow, ago, fmt, inputCls } from "../../components/ui/controls";
 import { useToast } from "../../components/ui/kit";
 
@@ -126,6 +128,18 @@ export default function Functions() {
         setSaved("");
     };
 
+    // the assistant works on the saved function: after it changed something, show that, unless edits here would be lost
+    const assistantChanged = async () => {
+        const o = await loadOverview().catch(() => null);
+        if (!id) {
+            const made = o?.functions.filter(f => !overview?.functions.some(x => x.id === f.id)) || [];
+            if (made.length === 1) setParams({ id: made[0].id });
+            return;
+        }
+        if (dirty) { toast({ title: "The saved function changed", description: "Your unsaved edits are still here. Saving them would replace the assistant's change.", status: "warning", duration: 9000 }); return; }
+        api("get", `/${id}`).then(r => open(r.data)).catch(() => setParams({}));
+    };
+
     const remove = async () => {
         if (!current?.id || !window.confirm(`Delete function "${current.name}"?`)) return;
         try { await api("delete", `/${current.id}`); setParams({}); setDef(null); loadOverview(); }
@@ -221,6 +235,8 @@ export default function Functions() {
                     </div>
                 </Card>
             )}
+
+            {(!current || current.id) && <FunctionAssistant fn={current} dirty={dirty} onChanged={assistantChanged} />}
 
             {current && (
                 <div className="space-y-4">
@@ -398,5 +414,30 @@ export default function Functions() {
             )}
             <SaveBar dirty={dirty || (!!current && !current.id)} saving={saving} onSave={save} onDiscard={() => { if (id) { api("get", `/${id}`).then(r => open(r.data)); } else { setDef(null); } }} label={current?.id ? "Save changes" : "Create function"} />
         </div>
+    );
+}
+
+
+/** The assistant, asked from the editor: it knows which function is open, and proposes changes the admin approves in place. */
+function FunctionAssistant({ fn, dirty, onChanged }: { fn: Def | null; dirty: boolean; onChanged: () => void }) {
+    const api = useAssistantApi();
+    const [shown, setShown] = useState(false);
+    const [ready, setReady] = useState<boolean | null>(null);
+    useEffect(() => { if (shown && ready === null) api.get("settings").then(s => setReady(!!s.configured)).catch(() => setReady(false)); }, [shown, ready, api]);
+    const context = fn ? `The admin has the cloud function "${fn.name}" (id ${fn.id}) open in the function editor.${dirty ? " It has unsaved edits there that you can't see." : ""}`
+        : "The admin is on the Cloud functions page with no function open.";
+    return (
+        <Card className="mb-4" icon={HiSparkles} title="Ask the assistant" description={fn ? "Describe what this function should do or what to change. You see the new code before anything is saved." : "Describe a function and it writes one. You see the code before anything is saved."}
+            right={<button type="button" aria-expanded={shown} onClick={() => setShown(!shown)} className="h-8 shrink-0 rounded-xl border border-slate-200 px-3 text-xs font-semibold dark:border-white/10">{shown ? "Hide" : "Open"}</button>}>
+            {shown && (ready === null ? <p className="text-sm text-slate-500">Loading…</p>
+                : !ready ? <p className="text-sm text-slate-600 dark:text-slate-300">The assistant needs an AI key first. <Link className="underline" to="/assistant">Add one on the Assistant page</Link>.</p>
+                    : <>
+                        {dirty && <p className="mb-3 flex gap-2 text-xs text-amber-700 dark:text-amber-300"><FiAlertTriangle className="mt-0.5 shrink-0" aria-hidden />You have unsaved edits. The assistant sees and changes the saved function, so save first.</p>}
+                        <AssistantChat api={api} context={context} storageKey={`sg.assistant.fn.${fn?.id || "new"}`} sizeCls="h-[440px]" onChanged={onChanged}
+                            heading={fn ? `Change ${fn.name}` : "Create a function"} intro="Nothing is saved until you press Apply, and you can undo it."
+                            examples={fn ? ["Explain what this function does", "Why did its last runs fail?", "Answer only GET and POST", "Return 400 when the body has no email"]
+                                : ["A function that returns the caller's IP as JSON", "A health check that answers ok", "Verify a webhook signature with a secret", "Redirect old paths to new ones"]} />
+                    </>)}
+        </Card>
     );
 }

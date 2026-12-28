@@ -1,6 +1,7 @@
 package com.scaleguard.server.assistant;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.scaleguard.server.http.reverse.RequestRoute.Caller;
 import com.scaleguard.server.http.router.HostGroup;
 import com.scaleguard.server.http.router.RouteTable;
@@ -113,6 +114,67 @@ public class ChangesTest {
         refused("update_route_protection", "{\"route\":\"" + route().getName() + "\",\"bot_check\":\"captcha\"}");
         Changes.undo(log, ADMIN);
         assertFalse(route().getBotCheck() != null && route().getBotCheck().enabled);
+    }
+
+    @Test
+    public void functionsAreCreatedAttachedEditedAndTakenBack() throws Exception {
+        publish();
+        String fn = name + "-fn", oldTarget = route().getTarget();
+        assertTrue(refused("save_function", "{\"name\":\"" + fn + "\",\"code\":\"return [a: }\"}").contains("compile"));
+        assertTrue(refused("save_function", "{\"name\":\"" + fn + "\",\"code\":\"return new File('/etc/passwd').text\"}").contains("compile"));
+        refused("save_function", "{\"name\":\"" + fn + "\",\"code\":\"return 1\",\"secrets\":[\"NOPE\"]}");
+        AssistantTools t = propose("save_function", "{\"name\":\"" + fn + "\",\"code\":\"return [hello: query.name]\",\"methods\":[\"get\"],\"config\":\"region=eu\",\"route\":\"" + route().getName() + "\"}");
+        assertEquals("the admin sees the code", "return [hello: query.name]", t.steps.at("/0/code").asText());
+        assertEquals("lists and groups are shown as what they hold", "[\"GET\",\"region=eu\"]", t.steps.at("/0/rows").findValuesAsText("to").subList(0, 2).toString().replace(", ", "\",\"").replace("[", "[\"").replace("]", "\"]"));
+        assertNull("nothing changes before approval", Changes.functionNamed(fn));
+        String made = Changes.apply(t.steps, ADMIN, "test");
+        String id = Changes.functionNamed(fn).path("id").asText();
+        assertEquals("fn-" + id, route().getTarget());
+        assertEquals("function", target().getScheme());
+        assertEquals("eu", Changes.read("function", id).at("/config/region").asText());
+        assertEquals("[\"GET\"]", Changes.read("function", id).path("methods").toString());
+        refused("save_function", "{\"name\":\"" + fn + "\",\"code\":\"return 1\"}");
+
+        refused("save_function", "{\"function\":\"" + fn + "\",\"methods\":[\"GET\"]}");
+        AssistantTools e = propose("save_function", "{\"function\":\"" + fn + "\",\"code\":\"return [hi: 1]\",\"timeout_ms\":2000,\"network_enabled\":true,\"allowed_hosts\":[\"api.example.com\"]}");
+        assertEquals("one step with the new code", "return [hi: 1]", e.steps.at("/0/code").asText());
+        assertEquals("network and code", 2, e.warnings.size());
+        assertTrue(e.steps.at("/0/rows").toString(), e.steps.at("/0/rows").toString().contains("\"from\":\"Any public server\",\"to\":\"api.example.com\"") && e.steps.at("/0/rows").toString().contains("1 line, shown below"));
+        String edited = Changes.apply(e.steps, ADMIN, "test");
+        ObjectNode now = Changes.read("function", id);
+        assertEquals(2000, now.path("timeoutMs").asInt());
+        assertTrue(now.path("networkEnabled").asBoolean());
+        assertEquals("what wasn't named is kept", "eu", now.at("/config/region").asText());
+        assertThrows("the function changed since it was made", IllegalArgumentException.class, () -> Changes.undo(made, ADMIN));
+        Changes.undo(edited, ADMIN);
+        assertEquals("return [hello: query.name]", Changes.read("function", id).path("code").asText());
+        assertFalse(Changes.read("function", id).path("networkEnabled").asBoolean());
+        Changes.undo(made, ADMIN);
+        assertNull(Changes.functionNamed(fn));
+        assertEquals("the route answers from its servers again", oldTarget, route().getTarget());
+    }
+
+    @Test
+    public void anExistingFunctionIsAttachedToARoute() throws Exception {
+        publish();
+        String fn = name + "-fn2", oldTarget = route().getTarget();
+        Changes.apply(propose("save_function", "{\"name\":\"" + fn + "\",\"code\":\"return 'ok'\"}").steps, ADMIN, "test");
+        String id = Changes.functionNamed(fn).path("id").asText();
+        assertTrue(new AssistantTools(ADMIN).run("list_functions", "{}").contains(fn));
+        assertTrue(new AssistantTools(ADMIN).run("get_function", "{\"function\":\"" + fn + "\"}").contains("return 'ok'"));
+        AssistantTools t = propose("attach_function", "{\"function\":\"" + fn + "\",\"route\":\"" + route().getName() + "\"}");
+        assertEquals("Function " + fn, t.steps.at("/0/rows/0/to").asText().replace("This function", "Function " + fn));
+        String log = Changes.apply(t.steps, ADMIN, "test");
+        assertEquals("fn-" + id, route().getTarget());
+        Changes.undo(log, ADMIN);
+        assertEquals(oldTarget, route().getTarget());
+    }
+
+    @Test
+    public void thePageContextIsOneLine() {
+        assertEquals("", Assistant.where(" "));
+        assertEquals("[open: a  b c]\n", Assistant.where("open: a[]b\nc"));
+        assertEquals(303, Assistant.where("x".repeat(900)).length());
     }
 
     @Test

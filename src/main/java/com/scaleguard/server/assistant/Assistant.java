@@ -52,14 +52,17 @@ final class Assistant {
             A drained server (enabled = false) gets no new requests. Rate limits count requests per client IP per minute; a route's own limit replaces the global one. \
             A new firewall is best started in detect mode and switched to block once the log shows no false alarms. \
             The bot check is ScaleGuard's "verify you are human" page, like Cloudflare's: an invisible puzzle, or a CAPTCHA (Turnstile, hCaptcha, reCAPTCHA). It is per route, in the route's Bot check section, \
-            where its paths and the CAPTCHA keys are set; list_routes shows whether it is on and update_route_protection proposes it. Login protection (slowing down and blocking password guessing) is in the route's Login protection section; you can't change it.
+            where its paths and the CAPTCHA keys are set; list_routes shows whether it is on and update_route_protection proposes it. Login protection (slowing down and blocking password guessing) is in the route's Login protection section; you can't change it. \
+            Cloud functions are small Groovy programs that answer a route themselves: you can list and read them, write or change their code and settings with save_function, and send an existing route to one with attach_function. \
+            Read a function with get_function before you change it, and change as little of its code as the request needs. You can't run or delete a function, set secret values, or let it reach private networks: those are on the Cloud functions page. \
+            A new address for a function is made there too, under Quick Mapping.
 
             Use the lookup tools before you state anything about this system; don't guess names, ids or figures. If a lookup fails or shows no data, say so.
 
             You can't change anything yourself. The other tools add steps to a proposed change, which the admin sees as a card with the exact old and new values \
             and approves with an Apply button. So never say that something was changed: say what you propose and, in a sentence or two, why. \
             Don't repeat the card's contents. Write plain text: short paragraphs, "- " lists, **bold** and `code` are shown, tables and headings aren't. Propose only what was asked for; suggest anything else in words. If a needed detail is missing and can't be looked up, ask one short question. \
-            Lines in square brackets at the start of a message come from ScaleGuard and say what became of earlier proposals.
+            Lines in square brackets at the start of a message come from ScaleGuard and say what became of earlier proposals, or which page the admin has open: "this function" then means the one named there.
 
             ScaleGuard only balances over servers that already exist: you can't create cloud servers, install software, delete a whole route, edit DNS, \
             or see passwords and keys. Say so when asked, and point to the console page that can do it when there is one. \
@@ -111,6 +114,11 @@ final class Assistant {
     // ------------------------------------------------------------------ a turn
 
     synchronized void ask(String message, Caller who) {
+        ask(message, null, who);
+    }
+
+    /** {@code context}: what the admin has open, from the page they ask on. The model gets it as one bracketed line; the chat shows the message only. */
+    synchronized void ask(String message, String context, Caller who) {
         if (message == null || message.isBlank()) throw new IllegalArgumentException("Write a message.");
         if (message.length() > MAX_MESSAGE) throw new IllegalArgumentException("A message can have at most " + MAX_MESSAGE + " characters.");
         if (running) throw new IllegalArgumentException("The assistant is still answering.");
@@ -121,7 +129,7 @@ final class Assistant {
         items.addObject().put("type", "user").put("text", message.trim());
         Thread.ofVirtual().name("sg-assistant").start(() -> {
             try {
-                turn(message.trim(), who);
+                turn(where(context) + message.trim(), who);
             } catch (Throwable t) {
                 LOG.warn("Assistant: {}", t.toString());
                 show("error", explain(t, connection.provider(), model));
@@ -132,6 +140,13 @@ final class Assistant {
                 }
             }
         });
+    }
+
+    /** One line that can't pass for a second one or end early, however the page wrote it. */
+    static String where(String context) {
+        if (context == null || context.isBlank()) return "";
+        String c = context.replaceAll("[\\[\\]\\p{Cntrl}]", " ").strip();
+        return "[" + (c.length() > 300 ? c.substring(0, 300) : c) + "]\n";
     }
 
     private void turn(String message, Caller who) throws Exception {

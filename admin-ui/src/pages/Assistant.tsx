@@ -7,7 +7,7 @@ import { Card, Field, PageHeader, Pill, Segmented, ago, fmt, inputCls } from "..
 /* The AI assistant (/assistant/*): ask in plain words, approve the changes it proposes, undo them from History. */
 
 type Row = { label: string; from: string | null; to: string };
-type Step = { title: string; rows?: Row[] };
+type Step = { title: string; rows?: Row[]; code?: string };
 type Change = { n: number; status: string; steps: Step[]; warnings?: string[]; error?: string | null; logId?: string | null };
 type Item = { type: "user" | "assistant" | "step" | "error" | "change"; text?: string; change?: Change };
 type Chat = { id: string; running: boolean; model: string; provider: string; items: Item[] };
@@ -71,6 +71,7 @@ export function Steps({ steps }: { steps: Step[] }) {
                             </div>
                         ))}
                     </dl>}
+                    {s.code && <pre tabIndex={0} aria-label={`Code of: ${s.title}`} className="mt-2 max-h-72 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-800 dark:border-white/10 dark:bg-black/30 dark:text-slate-200">{s.code}</pre>}
                 </li>
             ))}
         </ul>
@@ -97,7 +98,11 @@ function ChangeCard({ change, busy, onAct }: { change: Change; busy: boolean; on
     );
 }
 
-function ChatView({ api, onSettings, usage }: { api: Api; onSettings: () => void; usage: () => void }) {
+/** The chat itself. Other pages embed it with what the admin has open there ({@code context}) and a key of their own for the chat they resume. */
+export function AssistantChat({ api, onSettings, usage, context, storageKey = CHAT_KEY, examples = EXAMPLES, heading = "What do you need?",
+    intro = "Ask about your servers and traffic, or describe a change. You see every change before it is made.", sizeCls = "h-[calc(100vh-150px)] min-h-[420px]", onChanged }: {
+    api: Api; onSettings?: () => void; usage?: () => void; context?: string; storageKey?: string; examples?: string[]; heading?: string; intro?: string; sizeCls?: string; onChanged?: () => void;
+}) {
     const [chat, setChat] = useState<Chat | null>(null);
     const [text, setText] = useState("");
     const [busy, setBusy] = useState(false);
@@ -106,13 +111,14 @@ function ChatView({ api, onSettings, usage }: { api: Api; onSettings: () => void
     const running = !!chat?.running;
 
     useEffect(() => {   // back to the chat after visiting another page
-        const id = sessionStorage.getItem(CHAT_KEY);
-        if (id) api.get(`conversations/${id}`).then(setChat).catch(() => sessionStorage.removeItem(CHAT_KEY));
-    }, [api]);
+        setChat(null);
+        const id = sessionStorage.getItem(storageKey);
+        if (id) api.get(`conversations/${id}`).then(setChat).catch(() => sessionStorage.removeItem(storageKey));
+    }, [api, storageKey]);
 
     useEffect(() => {
         if (!running || !chat) return;
-        const t = setTimeout(() => api.get(`conversations/${chat.id}`).then(c => { setChat(c); setError(""); if (!c.running) usage(); })
+        const t = setTimeout(() => api.get(`conversations/${chat.id}`).then(c => { setChat(c); setError(""); if (!c.running) usage?.(); })
             .catch(e => {
                 setError(messageOf(e, "Couldn't load the answer."));
                 setChat({ ...chat, running: !e?.response });   // keep trying while ScaleGuard can't be reached
@@ -127,8 +133,8 @@ function ChatView({ api, onSettings, usage }: { api: Api; onSettings: () => void
         if (!message.trim() || busy || running) return;
         setBusy(true);
         setError("");
-        api.post("chat", { message, conversationId: chat?.id })
-            .then(c => { setChat(c); setText(""); sessionStorage.setItem(CHAT_KEY, c.id); })
+        api.post("chat", { message, conversationId: chat?.id, context })
+            .then(c => { setChat(c); setText(""); sessionStorage.setItem(storageKey, c.id); })
             .catch(e => setError(messageOf(e, "Couldn't send the message.")))
             .finally(() => setBusy(false));
     };
@@ -143,18 +149,19 @@ function ChatView({ api, onSettings, usage }: { api: Api; onSettings: () => void
             if (what === "undo" || !(e as any)?.response) setError(messageOf(e, "That didn't work."));   // a failed apply is shown on its card
         }
         await api.get(`conversations/${chat.id}`).then(setChat).catch(() => undefined);
+        if (what !== "cancel") onChanged?.();
         setBusy(false);
     };
-    const fresh = () => { sessionStorage.removeItem(CHAT_KEY); setChat(null); setError(""); };
+    const fresh = () => { sessionStorage.removeItem(storageKey); setChat(null); setError(""); };
 
     return (
-        <div className="sg-card flex h-[calc(100vh-150px)] min-h-[420px] flex-col">
+        <div className={`sg-card flex flex-col ${sizeCls}`}>
             <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5" aria-live="polite">
                 {!count && <div className="mx-auto max-w-xl pt-6">
-                    <h2 className="text-base font-semibold text-slate-900 dark:text-white">What do you need?</h2>
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Ask about your servers and traffic, or describe a change. You see every change before it is made.</p>
+                    <h2 className="text-base font-semibold text-slate-900 dark:text-white">{heading}</h2>
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{intro}</p>
                     <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                        {EXAMPLES.map(x => <button key={x} type="button" onClick={() => send(x)} disabled={busy}
+                        {examples.map(x => <button key={x} type="button" onClick={() => send(x)} disabled={busy}
                             className="rounded-xl border border-slate-200 bg-white/60 px-3 py-2 text-left text-sm text-slate-700 hover:border-teal-400/60 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-200">{x}</button>)}
                     </div>
                 </div>}
@@ -177,7 +184,7 @@ function ChatView({ api, onSettings, usage }: { api: Api; onSettings: () => void
                     {running ? <button type="button" onClick={() => chat && api.post(`conversations/${chat.id}/stop`, {}).catch(() => undefined)} aria-label="Stop" title="Stop" className={`${quiet} !px-2.5`}><FiSquare aria-hidden /></button>
                         : <button type="submit" disabled={busy || !text.trim()} aria-label="Send" title="Send" className={`${primary} !px-2.5`}><FiArrowUp aria-hidden /></button>}
                 </div>
-                {chat && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Answered by {chat.model}, which can be wrong. <button type="button" onClick={onSettings} className="underline">Settings</button></p>}
+                {chat && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Answered by {chat.model}, which can be wrong.{onSettings && <> <button type="button" onClick={onSettings} className="underline">Settings</button></>}</p>}
             </form>
         </div>
     );
@@ -274,16 +281,20 @@ function SettingsView({ api, settings, onSaved }: { api: Api; settings: Settings
 
 type Api = { get: (path: string) => Promise<any>; post: (path: string, body: object) => Promise<any> };
 
-export default function Assistant() {
+export function useAssistantApi(): Api {
     const { auth } = useAuth() as any;
     const { host, token } = auth.data;
-    const api = useMemo<Api>(() => {
+    return useMemo<Api>(() => {
         const headers = { Authorization: token };
         return {
             get: path => axios.get(`${host}/assistant/${path}?scaleguard=true`, { headers }).then(r => r.data),
             post: (path, body) => axios.post(`${host}/assistant/${path}?scaleguard=true`, body, { headers }).then(r => r.data),
         };
     }, [host, token]);
+}
+
+export default function Assistant() {
+    const api = useAssistantApi();
     const [view, setView] = useState<View>("chat");
     const [settings, setSettings] = useState<Settings | null>(null);
     const [error, setError] = useState("");
@@ -300,7 +311,7 @@ export default function Assistant() {
             {!settings ? !error && <p className="text-sm text-slate-500">Loading…</p>
                 : shown === "history" ? <History api={api} />
                     : shown === "settings" ? <SettingsView api={api} settings={settings} onSaved={(s, first) => { setSettings(s); if (first && s.configured) setView("chat"); }} />
-                        : <ChatView api={api} onSettings={() => setView("settings")} usage={load} />}
+                        : <AssistantChat api={api} onSettings={() => setView("settings")} usage={load} />}
         </div>
     );
 }

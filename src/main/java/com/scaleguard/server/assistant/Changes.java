@@ -123,6 +123,12 @@ final class Changes {
             case "site" -> create ? RouteTable.getInstance().getSourceSystsems().stream().noneMatch(r -> s.at("/body/name").asText().equalsIgnoreCase(r.getName()))
                     : equal(s.get("created"), site(s.get("created")));
             case "block" -> create == (blocked(s.at("/record/value").asText()) == null);
+            case "function" -> {
+                if (create) yield functionNamed(s.at("/record/name").asText()) == null && (!s.hasNonNull("route") || read("source", s.get("route").asText()) != null);
+                ObjectNode now = read(kind, s.path("id").asText());
+                if ("edit".equals(op)) yield now != null && fieldsAre(now, s.get("before"));
+                yield now != null && now.path("code").asText().equals(s.at("/record/code").asText());      // taking a new function back: only as it was made
+            }
             case "host" -> {
                 if (create) yield RouteTable.getInstance().getTargetSystems().values().stream().anyMatch(t -> s.at("/record/groupId").asText().equals(t.getHostGroupId()));
                 ObjectNode now = read(kind, s.path("id").asText());
@@ -148,6 +154,25 @@ final class Changes {
             } else call("DELETE", "config/hostgroups/" + s.path("id").asText(), null);
         } else if ("block".equals(kind)) {
             block(s.get("record"), create);
+        } else if ("function".equals(kind)) {
+            String route = s.path("route").asText("");
+            if (create) {
+                String id = call("POST", "functions", s.get("record")).path("id").asText();
+                s.put("id", id);
+                if (route.isEmpty()) return;
+                try {
+                    s.put("oldTarget", read("source", route).path("target").asText(""));
+                    edit("source", route, JSON.object().put("target", "fn-" + id));
+                } catch (Exception e) {
+                    call("DELETE", "functions/" + id, null);
+                    throw e;
+                }
+            } else {
+                String id = s.path("id").asText();
+                ObjectNode source = route.isEmpty() ? null : read("source", route);
+                if (source != null && ("fn-" + id).equals(source.path("target").asText())) edit("source", route, JSON.object().put("target", s.path("oldTarget").asText()));
+                call("DELETE", "functions/" + id, null);      // refused while another route still uses it
+            }
         } else if (create) {
             JsonNode made = call("POST", "config/quickmapping", s.get("body"));
             ObjectNode created = JSON.object();
@@ -175,7 +200,10 @@ final class Changes {
         if (full == null) throw new IllegalStateException("It no longer exists.");
         after.fields().forEachRemaining(f -> full.set(f.getKey(), f.getValue().isNull() ? unset(kind, f.getKey()) : f.getValue()));
         switch (kind) {
+            case "function" -> call("POST", "functions/" + id, full);
             case "source" -> {
+                String target = after.path("target").asText("");      // a function's target is made the first time a route is sent to it
+                if (target.startsWith("fn-") && !RouteTable.getInstance().getTargetSystems().containsKey(target)) call("POST", "functions/" + target.substring(3) + "/target", JSON.object());
                 call("POST", "config/sourcesystems", full);
                 if (after.path("autoProcure").asBoolean()) call("POST", "certificates/" + full.path("host").asText() + "/issue", JSON.object());
             }
@@ -229,6 +257,15 @@ final class Changes {
                 ObjectNode h = tree(rt.getHostGroups().stream().filter(g -> id.equals(g.getId())).findFirst().orElse((HostGroup) null), "");
                 yield h == null ? null : hostRecord(h).put("id", id);
             }
+            case "function" -> {
+                try {
+                    ObjectNode f = (ObjectNode) call("GET", "functions/" + id, null);
+                    f.remove(List.of("routes", "stats", "cache", "updated"));
+                    yield f;
+                } catch (Exception e) {
+                    yield null;
+                }
+            }
             case "waf" -> rt.getSourceSystsems().stream().noneMatch(s -> id.equals(s.getId())) ? null : tree(WafEngine.getInstance().policy(id), "");
             case "ratelimit" -> {
                 var s = com.scaleguard.server.http.router.RateLimitManager.getInstance().getSettings();
@@ -264,6 +301,16 @@ final class Changes {
         return out;
     }
 
+    /** The function with this name, any case, as the list shows it; null when there is none. */
+    static JsonNode functionNamed(String name) {
+        try {
+            for (JsonNode f : call("GET", "functions", null).path("functions")) if (name.equalsIgnoreCase(f.path("name").asText())) return f;
+        } catch (Exception e) {
+            throw new IllegalStateException(e.getMessage());
+        }
+        return null;
+    }
+
     static JsonNode blocked(String value) {
         for (JsonNode e : JSON.toJson(AccessLists.get().view()).path(AccessLists.BLOCKED)) if (value.equals(e.path("value").asText())) return e;
         return null;
@@ -285,7 +332,8 @@ final class Changes {
     /** Text form in which every way of writing "not set" (null, "", -1, false) is the same. */
     private static String plain(JsonNode v) {
         if (v == null || v.isNull()) return "";
-        if (v.isObject()) return v.path("enabled").asBoolean() ? v.toString() : "";      // a settings group, such as the bot check: off is off, whatever else it holds
+        if (v.isObject()) return (v.has("enabled") ? v.path("enabled").asBoolean() : !v.isEmpty()) ? v.toString() : "";      // a settings group, such as the bot check: off is off, whatever else it holds
+        if (v.isArray()) return v.isEmpty() ? "" : v.toString();
         if (v.isNumber() && v.asLong() < 0 || v.isBoolean() && !v.asBoolean()) return "";
         return v.asText();
     }

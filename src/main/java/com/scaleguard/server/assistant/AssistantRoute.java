@@ -13,7 +13,7 @@ import java.util.concurrent.Callable;
  * <pre>
  * GET  /assistant/settings       provider, model, daily limit, usage; which keys exist (never the keys)
  * POST /assistant/settings       {"provider":"anthropic|openai|gemini","model"?,"apiKey"?,"dailyTokenLimit"?} or {"removeKey":"openai"}
- * POST /assistant/chat           {"message","conversationId"?} → the conversation, answered in the background
+ * POST /assistant/chat           {"message","conversationId"?,"context"?} → the conversation, answered in the background
  * GET  /assistant/conversations/{id}                       messages, progress and proposed changes; poll while "running"
  * POST /assistant/conversations/{id}/stop
  * POST /assistant/conversations/{id}/changes/{n}/apply     run a proposed change · …/cancel to decline it
@@ -45,7 +45,7 @@ public class AssistantRoute implements RequestRoute {
                 if (get) yield null;
                 JsonNode in = json(body);
                 Assistant a = Assistant.open(in.path("conversationId").asText(null), caller);
-                a.ask(in.path("message").asText(""), caller);
+                a.ask(in.path("message").asText(""), in.path("context").asText(null), caller);
                 yield a.view();
             }
             case "conversations" -> {

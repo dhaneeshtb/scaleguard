@@ -417,7 +417,7 @@ paths:
         - { $ref: '#/components/parameters/scaleguard' }
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [message], properties: { message: { type: string, maxLength: 8000 }, conversationId: { type: string } } } } }
+        content: { application/json: { schema: { type: object, required: [message], properties: { message: { type: string, maxLength: 8000 }, conversationId: { type: string }, context: { type: string, maxLength: 300, description: "What the admin has open, as one line" } } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssistantConversation' } } } }
         '400': { description: 'Refused; message says why' }

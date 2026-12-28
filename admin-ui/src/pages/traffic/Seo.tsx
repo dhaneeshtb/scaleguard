@@ -4,6 +4,8 @@ import { FiAlertTriangle, FiArrowLeft, FiCheckCircle, FiCompass, FiCpu, FiFileTe
 import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, PageHeader, Pill, Segmented, ago, fmt, inputCls } from "../../components/ui/controls";
+import { Button, Switch } from "../../components/ui/kit";
+import { updateSource } from "../../components/sourceupdate";
 import { Bucket, SeriesDef, StackedBars, fillBuckets } from "../../components/charts/TimeCharts";
 import { Breakdown, ErrorCard, Kpi, Skeleton, TopTable, humanBucket, ms, pct, statusTone } from "./Analytics";
 
@@ -85,6 +87,8 @@ export default function Seo() {
                 </button>
             </div>
 
+            <RoutePicker auth={auth} onChange={load} />
+
             {platform && (
                 <div className="mb-4 flex items-center gap-4 rounded-xl border border-violet-500/20 bg-violet-500/[0.06] px-4 py-2 text-sm text-slate-700 dark:text-slate-200">
                     <button onClick={() => setPlatform("")} className="flex items-center gap-1 font-medium text-violet-700 hover:underline dark:text-violet-300"><FiArrowLeft /> All platforms</button>
@@ -97,6 +101,63 @@ export default function Seo() {
     );
 }
 
+interface Source { id: string; name?: string; host?: string; basePath?: string; scheme?: string; seo?: boolean | string }
+
+/** Every web route with its SEO & AEO switch, so routes can be chosen here instead of one by one in their settings. Open while none is on. */
+function RoutePicker({ auth, onChange }: { auth: any; onChange: () => void }) {
+    const [all, setAll] = useState<Source[] | null>(null);
+    const [open, setOpen] = useState<boolean | null>(null);      // decided when the routes arrive, then only by the button
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const { host, token } = auth.data;
+    const read = useCallback(() => axios.get(`${host}/config/sourcesystems?scaleguard=true`, { headers: { Authorization: token } })
+        .then(r => {
+            const list: Source[] = (r.data?.sourcesystems || []).filter((s: Source) => s.scheme === "http" || s.scheme === "https");
+            setAll(list);
+            setOpen(o => o ?? !list.some(s => s.seo === true || s.seo === "true"));
+        })
+        .catch(e => setError(e?.response?.data?.message || "Couldn't load the routes.")), [host, token]);
+    useEffect(() => { read(); }, [read]);
+    const isOn = (s: Source) => s.seo === true || s.seo === "true";
+    const change = async (list: Source[], on: boolean) => {
+        setBusy(true);
+        setError("");
+        try {
+            for (const s of list) await updateSource({ ...s, seo: on }, "sourcesystems", auth);
+        } catch (e: any) {
+            setError(e?.response?.data?.message || "Couldn't save the route.");
+        } finally {
+            await read();
+            setBusy(false);
+            onChange();
+        }
+    };
+    if (!all) return error ? <p role="alert" className="mb-4 text-sm text-rose-600 dark:text-rose-300">{error}</p> : null;
+    const on = all.filter(isOn), off = all.filter(s => !isOn(s));
+    const shown = !!open;
+    return (
+        <Card className="mb-4" title="Routes analysed" icon={FiLayers}
+            description={all.length ? `${on.length} of ${all.length} web routes. Search and AI visibility in one switch per route; it reads the access log already collected.` : undefined}
+            right={all.length ? <Button size="sm" variant="outline" aria-expanded={shown} onClick={() => setOpen(!shown)}>{shown ? "Hide" : "Choose routes"}</Button> : undefined}>
+            {error && <p role="alert" className="mb-3 text-sm text-rose-600 dark:text-rose-300">{error}</p>}
+            {!all.length ? <p className="text-sm text-slate-600 dark:text-slate-300">There are no web routes yet. <Link className="underline" to="/managehost/sourcesystems/new">Add one</Link>, then switch it on here.</p> : shown && <>
+                <ul className="max-h-80 divide-y divide-slate-200 overflow-y-auto dark:divide-white/[0.06]">{all.map(s => (
+                    <li key={s.id} className="flex items-center justify-between gap-4 py-2">
+                        <label htmlFor={`seo-${s.id}`} className="min-w-0 cursor-pointer">
+                            <span className="block break-words text-sm font-medium text-slate-800 dark:text-slate-100">{s.name || s.host}</span>
+                            <span className="block break-all font-mono text-xs text-slate-500 dark:text-slate-400">{s.scheme}://{s.host}{s.basePath && s.basePath !== "/" ? s.basePath : ""}</span>
+                        </label>
+                        <Switch id={`seo-${s.id}`} aria-label={`Analyse SEO & AEO for ${s.name || s.host}`} checked={isOn(s)} disabled={busy} onChange={e => change([s], e.target.checked)} />
+                    </li>))}</ul>
+                {all.length > 1 && <div className="mt-3 flex flex-wrap gap-2">
+                    {off.length > 0 && <Button size="sm" tone="teal" isDisabled={busy} isLoading={busy} onClick={() => change(off, true)}>Turn on for all {all.length}</Button>}
+                    {on.length > 0 && <Button size="sm" variant="outline" isDisabled={busy} onClick={() => change(on, false)}>Turn off for all</Button>}
+                </div>}
+            </>}
+        </Card>
+    );
+}
+
 /** No source has SEO & AEO switched on: nothing is analysed until one is. */
 function Off() {
     return (
@@ -104,9 +165,8 @@ function Off() {
             <FiTrendingUp className="mx-auto text-xl text-slate-400" />
             <h3 className="mt-4 text-base font-semibold text-slate-800 dark:text-slate-100">SEO &amp; AEO is off for every source</h3>
             <p className="mx-auto mt-1 max-w-lg text-sm text-slate-500">
-                It only runs for source routes you switch on. Open a source, turn on <b>Analyse SEO &amp; AEO</b> in its SEO &amp; AEO section, and its crawlers, AI assistants and search visits show up here.
+                It only runs for the routes you switch on. Switch one on above, and its crawlers, AI assistants and search visits show up here.
             </p>
-            <Link to="/home" className="mt-4 inline-block rounded-lg bg-teal-500/10 px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-500/20 dark:text-teal-300">Go to source systems</Link>
         </Card>
     );
 }

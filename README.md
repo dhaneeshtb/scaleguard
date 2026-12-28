@@ -320,7 +320,7 @@ curl -X POST "http://localhost/config/sourcesystems?scaleguard=true" -H "Authori
 | Round robin | `ROUND_ROBIN` | Even spread across healthy backends (default) |
 | Least connections | `LEAST_CONNECTIONS` | Backend with the fewest in-flight connections |
 | Weighted | `WEIGHTED` | Proportional to each backend's `weight` |
-| Least loaded | `LEAST_LOADED` | Server with the most room, from the CPU and memory it reports ([how](docs/PERFORMANCE_ROUTING.md)) |
+| Least loaded | `LEAST_LOADED` | Server with the most room, from the CPU and memory it reports ([set up your servers](docs/LOAD_REPORTING.md)) |
 | Active / standby | `ACTIVE_STANDBY` | Primary cluster first; standby takes over only when every active backend is down |
 
 📘 **Full API reference: [docs/API.md](docs/API.md)** · OpenAPI spec: [docs/openapi.yaml](docs/openapi.yaml)

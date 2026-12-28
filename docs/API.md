@@ -265,6 +265,8 @@ and `settings`. `POST /backends/circuits/{targetId}/reset` closes a circuit now.
 
 ### Load reports
 
+How to set up your servers: [LOAD_REPORTING.md](LOAD_REPORTING.md).
+
 A backend can say how busy it is in a response header, the text form of ORCA that Envoy and Google Cloud also use:
 
 ```

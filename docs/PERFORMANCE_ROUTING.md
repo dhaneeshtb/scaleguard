@@ -7,7 +7,8 @@ with "Performance routing" in the title. Each phase below is useful on its own a
 ## Use it now
 
 1. In the admin console, open a target and set **Load balancing** to **Least loaded**, or send `"lbStrategy": "LEAST_LOADED"`.
-2. Have each server add this header to its responses, with its own numbers from 0 to 1:
+2. Have each server add this header to its responses, with its own numbers from 0 to 1
+   ([setup guide with code for Java, Node.js and Python](LOAD_REPORTING.md)):
    `endpoint-load-metrics: TEXT cpu_utilization=0.42, mem_utilization=0.61`
 3. **Backend health** shows how busy each server says it is.
 

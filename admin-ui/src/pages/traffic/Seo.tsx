@@ -212,7 +212,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                 <Kpi label="AI share of referrals" value={pct(t.aiVisits, referred)} sub="of search + AI visits" />
             </div>
 
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                 <Card icon={FiCpu} title="Crawler activity" description={`Search and AI crawler requests per ${humanBucket(d.bucketMs)}`}>
                     <StackedBars buckets={buckets} series={CRAWL_SERIES} bucketMs={d.bucketMs} />
                 </Card>
@@ -597,19 +597,22 @@ function SiteAudit({ sites, audit }: { sites: string[]; audit: (site: string) =>
     const issues = (r?.health || []).filter((h: any) => h.issues?.length)
         .sort((a: any, b: any) => errors(b) - errors(a) || (b.search + b.ai + 5 * b.visits) - (a.search + a.ai + 5 * a.visits));
     const clean = (r?.health || []).length - issues.length;
+    // beside the title on wide screens, under it on a phone, where there is no room for both
+    const controls = (layout: string, width: string) => (
+        <div className={`${layout} items-center gap-2`}>
+            <select aria-label="Site" value={chosen} onChange={e => { setSite(e.target.value); setR(null); }} title={chosen} className={`${inputCls} h-8 ${width}`}>
+                {!sites.length && <option value="">No routed sites</option>}
+                {sites.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <button onClick={run} disabled={!chosen || busy} className="flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-violet-600 px-3 text-xs font-medium text-white disabled:opacity-40">
+                <FiRefreshCw className={busy ? "animate-spin" : ""} />{busy ? "Auditing…" : r ? "Run again" : "Run audit"}
+            </button>
+        </div>);
     return (
         <Card icon={FiMap} title="Site audit"
             description="Reads the site's robots.txt and sitemaps, compares them with the last 30 days of crawls, and fetches its main pages the way a crawler does to find what keeps them out of search results and AI answers."
-            right={
-                <div className="flex shrink-0 items-center gap-2">
-                    <select aria-label="Site" value={chosen} onChange={e => { setSite(e.target.value); setR(null); }} title={chosen} className={`${inputCls} h-8 !w-56`}>
-                        {!sites.length && <option value="">No routed sites</option>}
-                        {sites.map(s => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                    <button onClick={run} disabled={!chosen || busy} className="flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-violet-600 px-3 text-xs font-medium text-white disabled:opacity-40">
-                        <FiRefreshCw className={busy ? "animate-spin" : ""} />{busy ? "Auditing…" : r ? "Run again" : "Run audit"}
-                    </button>
-                </div>}>
+            right={controls("hidden shrink-0 sm:flex", "!w-56")}>
+            {controls("mb-4 flex sm:hidden", "min-w-0 flex-1")}
             {err && <p className="mb-4 text-sm text-rose-600 dark:text-rose-300">{err}</p>}
             {r?.error ? <p className="text-sm text-rose-600 [overflow-wrap:anywhere] dark:text-rose-300">{r.error}</p> : !r ? <p className="text-sm text-slate-500">{busy ? `Fetching ${chosen}'s sitemaps and pages; this can take up to a minute.` : "Pick a site and run the audit. It fetches up to 40 pages, so it runs only when you ask."}</p> : (
                 <div className="space-y-4">

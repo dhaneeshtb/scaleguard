@@ -194,7 +194,7 @@ public class DefaultResponseHandler {
                       return false;
                     }catch (Exception e){
                         if (signIn) auditSignIn(ctx, request, body, e);
-                        handleFailure(ctx,e.getMessage());
+                        handleFailure(ctx, e.getMessage(), failureStatus(e));
                         return false;
                     }
                 }
@@ -227,6 +227,11 @@ public class DefaultResponseHandler {
         java.net.InetSocketAddress peer = com.scaleguard.server.http.h3.Http3Listener.peer(ctx.channel());
         return ClientIpResolver.resolve(peer != null && peer.getAddress() != null ? peer.getAddress().getHostAddress() : "unknown",
                 request.headers().get("X-Forwarded-For"));
+    }
+
+    /** A wrong user name or password is the caller's mistake: 401. Any other failure of an admin route is a 500. */
+    static HttpResponseStatus failureStatus(Exception e) {
+        return e instanceof AuthUtils.InvalidCredentialsException ? HttpResponseStatus.UNAUTHORIZED : HttpResponseStatus.INTERNAL_SERVER_ERROR;
     }
 
     /** Records an admin console sign-in attempt (never the password) in the audit history. */

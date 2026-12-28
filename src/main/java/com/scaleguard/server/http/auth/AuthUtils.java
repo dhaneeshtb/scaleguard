@@ -88,12 +88,19 @@ public class AuthUtils{
     return adminUser.equals(userName);
   }
 
+  /** A wrong user name or password at sign-in. */
+  public static class InvalidCredentialsException extends RuntimeException {
+    public InvalidCredentialsException() {
+      super("invalid user name or password");
+    }
+  }
+
   public static String login(String userName,String password) {
     if(adminUser.equals(userName) && adminPassword.equals(password)){
       // Was 24*60*60*1000*365 in int arithmetic, which overflowed to ~17 days. Now explicit and configurable.
       return createJWT(TOKEN_TTL_HOURS * 3_600_000L);
     }else{
-      throw new RuntimeException("invalid user name or password");
+      throw new InvalidCredentialsException();
     }
 
   }

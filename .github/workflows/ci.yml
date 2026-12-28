@@ -21,6 +21,11 @@ jobs:
       env:
         CI: 'false'   # warnings don't fail the build, same as a local build
       run: npm ci --no-audit --no-fund && npm run build
+    - name: Run the admin UI tests
+      working-directory: admin-ui
+      env:
+        CI: 'true'
+      run: npm test
 
   build:
     runs-on: ubuntu-latest

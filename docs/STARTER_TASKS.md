@@ -30,4 +30,3 @@ Open an issue to agree on the shape first.
 | **[Traffic engineering](TRAFFIC_ENGINEERING.md)** | Java | Statistical outlier ejection and Peak-EWMA balancing are designed and each mostly touches one tested class |
 | **[Platform](PLATFORM_ARCHITECTURE.md)** | Java | Many small pieces with a clear edge: DNS discovery, OpenTelemetry export, OpenAPI import |
 | **Helm chart** | Kubernetes | Makes ScaleGuard installable on a cluster. [`docs/CLUSTER.md`](CLUSTER.md) explains how nodes find each other |
-| **OpenID Connect sign-in** for protected routes | Java, OAuth | The [OAuth 2.0 server](OAUTH.md) issues tokens to apps; people can't sign in through it yet |

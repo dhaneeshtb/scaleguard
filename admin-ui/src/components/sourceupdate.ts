@@ -125,6 +125,7 @@ const sourceSystemSchema = {
     "loginGuard":null,
     "botCheck":null,
     "crawlers":null,
+    "signIn":null,
     "httpsRedirect":false,
     "hstsDays":0,
     "sloTarget":0,

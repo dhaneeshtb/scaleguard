@@ -205,6 +205,11 @@ public class SourceSystem {
   public com.scaleguard.server.security.BotCheck.Config getBotCheck() { return botCheck; }
   public void setBotCheck(com.scaleguard.server.security.BotCheck.Config botCheck) { this.botCheck = botCheck; }
 
+  /** Sign-in with an OpenID Connect provider in front of this route (docs/SIGN_IN.md). Null or disabled = no sign-in. */
+  private com.scaleguard.server.security.SignIn.Config signIn;
+  public com.scaleguard.server.security.SignIn.Config getSignIn() { return signIn; }
+  public void setSignIn(com.scaleguard.server.security.SignIn.Config signIn) { this.signIn = signIn; }
+
   /** AI and SEO-tool crawlers this route refuses, by kind (docs/BOT_CHECK.md). Null = all allowed. */
   private com.scaleguard.server.analytics.Crawlers.Policy crawlers;
   public com.scaleguard.server.analytics.Crawlers.Policy getCrawlers() { return crawlers; }
@@ -246,6 +251,7 @@ public class SourceSystem {
   public String problem() {
     if (botCheck != null && botCheck.problem() != null) return botCheck.problem();
     if (crawlers != null && crawlers.problem() != null) return crawlers.problem();
+    if (signIn != null && signIn.problem() != null) return signIn.problem();
     if (hstsDays != null && (hstsDays < -1 || hstsDays > 730)) return "Strict-Transport-Security must be 0 (off) to 730 days.";
     if (sloTarget != null && sloTarget > 0 && (sloTarget < 90 || sloTarget > 99.99)) return "The availability objective must be between 90 and 99.99 percent.";
     return com.scaleguard.server.security.oauth.ExternalTokens.problem(this);

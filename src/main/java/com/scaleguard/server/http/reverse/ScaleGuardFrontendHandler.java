@@ -311,6 +311,17 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         }
       }
 
+      // Sign-in in front of the route (off unless the route turns it on)
+      if (ts != null && ts.getSourceSystem() != null && ts.getSourceSystem().getSignIn() != null && msg instanceof HttpRequest sreq) {
+        RequestRoutingResponse answer = com.scaleguard.server.security.SignIn.check(ts.getSourceSystem(), sreq);
+        if (answer != null) {
+          if (rec != null) rec.finish(answer.getStatus(), com.scaleguard.server.security.SignIn.OUTCOME);
+          withTrace(rec, java.util.Map.of()).forEach(answer::header);
+          DefaultResponseHandler.getInstance().handleResponse(ctx, answer);
+          return;
+        }
+      }
+
       // Web application firewall (per-route policy; a no-op when the route has it switched off)
       if (ts != null && msg instanceof FullHttpRequest && ts.getSourceSystem() != null) {
         WafEngine.Verdict verdict = WafEngine.getInstance().inspect(ts.getSourceSystem().getId(),

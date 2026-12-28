@@ -133,7 +133,7 @@ A full service mesh is not the aim. Consul and Kubernetes do that; we should rea
 
 | Mechanism | How it works | Size |
 |---|---|---|
-| **OpenID Connect sign-in per route** | Off by default. Authorization code flow with PKCE, encrypted session cookie, then the user's name and groups in signed headers to the app | Medium |
+| **OpenID Connect sign-in per route: built** ([guide](SIGN_IN.md)) | Still open: the user's groups in the headers, and rules by group | Small |
 | **Expiring share links** | A signed URL opens one tunnel or path for a set time | Small |
 | **Roles for the console** | Viewer, operator, admin, checked on the server for every endpoint | Medium |
 

@@ -162,7 +162,7 @@ public final class ConfigGuard {
         Map<String, Object> r = AccessLogStore.getInstance().query("SELECT count(*) AS total, count(*) FILTER (WHERE status >= 500"
                 + " OR outcome IN ('error', 'timeout', 'circuit_open', 'no_backend')) AS failed, coalesce(quantile_cont(duration_ms, 0.95), 0) AS p95"
                 + " FROM access_log_raw WHERE route_id = ? AND ts_ms >= ? AND ts_ms < ?"
-                + " AND coalesce(outcome, '') NOT IN ('waf_blocked', 'rate_limited', 'ip_blocked', 'auth_denied', 'redirected', 'bot_check', 'crawler_blocked')",
+                + " AND coalesce(outcome, '') NOT IN ('waf_blocked', 'rate_limited', 'ip_blocked', 'auth_denied', 'redirected', 'bot_check', 'crawler_blocked', 'sign_in')",
                 List.of(route, from, to), 1, 15).records().get(0);
         return new Traffic(((Number) r.get("total")).longValue(), ((Number) r.get("failed")).longValue(), ((Number) r.get("p95")).doubleValue());
     }

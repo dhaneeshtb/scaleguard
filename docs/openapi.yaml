@@ -162,6 +162,18 @@ components:
         ipDeny: { type: string, description: "IPs/CIDRs refused on this route (comma-separated)" }
         grpc: { type: boolean, default: true, description: "Proxy gRPC calls end to end over HTTP/2; off = UNIMPLEMENTED" }
         loginGuard: { $ref: "#/components/schemas/LoginGuard" }
+        signIn:
+          type: object
+          description: "Sign-in with an OpenID Connect provider in front of the route (docs/SIGN_IN.md). Off unless enabled."
+          properties:
+            enabled: { type: boolean, default: false }
+            issuer: { type: string }
+            clientId: { type: string }
+            clientSecret: { type: string, description: "Write-only: stored encrypted and returned as enc:…; omit to keep the saved one" }
+            allow: { type: string, description: "E-mail addresses and @domains, comma-separated; blank = anyone the provider signs in" }
+            paths: { type: string }
+            except: { type: string }
+            sessionHours: { type: integer, minimum: 1, maximum: 720, default: 12 }
         crawlers:
           type: object
           description: "AI and SEO-tool crawlers the route refuses (docs/BOT_CHECK.md). Search engines are never refused."

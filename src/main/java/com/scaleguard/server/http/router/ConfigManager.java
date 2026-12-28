@@ -72,6 +72,7 @@ public class ConfigManager {
                     SourceSystem ss = mapper.readValue(json, SourceSystem.class);
                     String loginProblem = ss.getLoginGuard() == null ? null : ss.getLoginGuard().problem();
                     if (loginProblem != null) throw new IllegalArgumentException(loginProblem);
+                    com.scaleguard.server.security.SignIn.seal(ss);
                     checkMerged(ss);
                     update(ss);
                     out = mapper.valueToTree(ss);

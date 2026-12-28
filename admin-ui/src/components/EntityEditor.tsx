@@ -32,6 +32,9 @@ const loginOf = (d: any) => ({ ...LOGIN_DEFAULTS, ...(d?.loginGuard || {}) });
 /** A route's bot check (server: BotCheck.Config). Off by default; existing routes have none. */
 const BOT_DEFAULTS = { enabled: false, type: "puzzle", paths: "", except: "" };
 const botOf = (d: any) => ({ ...BOT_DEFAULTS, ...(d?.botCheck || {}) });
+/** Sign-in in front of a route (server: SignIn.Config). Off by default; existing routes have none. */
+const SIGNIN_DEFAULTS = { enabled: false, issuer: "", clientId: "", clientSecret: "", allow: "", paths: "", except: "", sessionHours: 12 };
+const signInOf = (d: any) => ({ ...SIGNIN_DEFAULTS, ...(d?.signIn || {}) });
 /** Kinds of crawler a route can refuse (server: Crawlers.Policy). Search engines aren't among them. */
 const CRAWLER_KINDS = [
     { key: "aiTraining", category: "ai_training", label: "AI training crawlers", hint: "Collect pages to train AI models and send no visitors. GPTBot, ClaudeBot, CCBot, Bytespider." },
@@ -180,6 +183,39 @@ function BotCheckFields({ value, onChange, errors }: { value: any; onChange: (v:
             </Field>
             <Field label="Never these paths" htmlFor="f-bot-except" error={errors.except} hint={<>For APIs, webhooks and pages AI crawlers should read. <span className="font-mono">*</span> matches anything.</>}>
                 <TextInput id="f-bot-except" value={value.except} onChange={v => put("except", v)} placeholder="/api, /webhooks" mono error={!!errors.except} />
+            </Field>
+        </>)}
+    </>);
+}
+
+/** Sign-in with an OpenID Connect provider before visitors reach the route. The secret is write-only: a saved one shows as "Saved". */
+function SignInFields({ value, onChange, callback }: { value: any; onChange: (v: any) => void; callback: string }) {
+    const put = (k: string, v: any) => onChange({ ...value, [k]: v });
+    const saved = asText(value.clientSecret).startsWith("enc:");
+    return (<>
+        <Toggle id="f-signin-on" label="Ask visitors to sign in" checked={isTrue(value.enabled)} onChange={v => put("enabled", v)}
+            description="Visitors sign in with your provider (Google, Microsoft Entra, Okta, Keycloak or any OpenID Connect provider) before they reach the application. The application needs no change and gets who it is in the headers X-Forwarded-Email and X-Forwarded-User." />
+        {isTrue(value.enabled) && (<>
+            <Field label="Address to register at the provider" htmlFor="f-signin-callback" span={2} hint="Add this as an allowed redirect URI where you create the client ID.">
+                <input id="f-signin-callback" readOnly value={callback} onFocus={e => e.currentTarget.select()} className={`${inputCls} ${okBorder} font-mono text-sm`} />
+            </Field>
+            <Field label="Provider's issuer URL" htmlFor="f-signin-issuer" span={2} hint={<>Google: <span className="font-mono">https://accounts.google.com</span>. Microsoft: <span className="font-mono">https://login.microsoftonline.com/TENANT/v2.0</span>.</>}>
+                <TextInput id="f-signin-issuer" value={value.issuer} onChange={v => put("issuer", v)} placeholder="https://accounts.google.com" mono />
+            </Field>
+            <Field label="Client ID" htmlFor="f-signin-id"><TextInput id="f-signin-id" value={value.clientId} onChange={v => put("clientId", v)} mono /></Field>
+            <Field label="Client secret" htmlFor="f-signin-secret" hint="Stored encrypted and never shown again.">
+                <input id="f-signin-secret" type="password" autoComplete="off" value={saved ? "" : asText(value.clientSecret)} placeholder={saved ? "Saved. Type to replace it" : ""} onChange={e => put("clientSecret", e.target.value)} className={`${inputCls} ${okBorder} font-mono text-sm`} />
+            </Field>
+            <Field label="Who may come in" htmlFor="f-signin-allow" span={2} hint={<>E-mail addresses and domains, comma-separated, like <span className="font-mono">ann@example.com, @example.com</span>. Blank lets in anyone the provider signs in, which for Google is anyone with a Google account.</>}>
+                <TextInput id="f-signin-allow" value={value.allow} onChange={v => put("allow", v)} placeholder="@example.com" mono />
+            </Field>
+            <Field label="Only these paths" htmlFor="f-signin-paths" hint="Blank is the whole route."><TextInput id="f-signin-paths" value={value.paths} onChange={v => put("paths", v)} placeholder="Whole route" mono /></Field>
+            <Field label="Never these paths" htmlFor="f-signin-except" hint="For webhooks, health checks and APIs with their own keys."><TextInput id="f-signin-except" value={value.except} onChange={v => put("except", v)} placeholder="/health, /webhooks" mono /></Field>
+            <Field label="Stay signed in for" htmlFor="f-signin-hours" hint={<>Signing out: <span className="font-mono">/.scaleguard/signin/logout</span>.</>}>
+                <span className="flex items-center gap-2">
+                    <input id="f-signin-hours" inputMode="numeric" value={asText(value.sessionHours)} onChange={e => put("sessionHours", Number(e.target.value.replace(/[^\d]/g, "")) || 0)} className={`${inputCls} ${okBorder} w-24 font-mono text-sm`} />
+                    <span className="text-xs text-slate-500">hours</span>
+                </span>
             </Field>
         </>)}
     </>);
@@ -966,6 +1002,10 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 out.hstsDays = Number(out.hstsDays) || 0;       // 0 turns these off; a blank would leave the saved value
                 out.sloTarget = Number(out.sloTarget) || 0;
                 ["tokenIssuer", "tokenAudience", "tokenJwksUrl"].forEach(k => { out[k] = asText(out[k]).trim(); });
+                if (out.signIn) {
+                    const si = signInOf(out), list = (v: any) => asText(v).split(/[,\s]+/).filter(Boolean).join(", ");
+                    out.signIn = { ...si, enabled: isTrue(si.enabled), issuer: asText(si.issuer).trim(), clientId: asText(si.clientId).trim(), allow: list(si.allow), paths: list(si.paths), except: list(si.except), sessionHours: Number(si.sessionHours) || 12 };
+                }
                 if (out.botCheck) {
                     const bot = botOf(out), list = (v: any) => asText(v).split(/[,\s]+/).filter(Boolean).join(", ");
                     out.botCheck = { enabled: isTrue(bot.enabled), type: bot.type, paths: list(bot.paths), except: list(bot.except) };
@@ -1290,6 +1330,14 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 <Section id="sec-bot" icon={FiCpu} title="Bot check" collapsible defaultOpen={isTrue(botOf(draft).enabled)}
                     description="Visitors prove they use a real browser before they reach this route, then go straight through for 12 hours. Off by default.">
                     <BotCheckFields value={botOf(draft)} onChange={v => set("botCheck", v)} errors={{ paths: err("bot.paths"), except: err("bot.except") }} />
+                </Section>
+            )}
+
+            {isHttp && (
+                <Section id="sec-signin" icon={FiLock} title="Sign-in" collapsible defaultOpen={isTrue(signInOf(draft).enabled)}
+                    description="Put a sign-in in front of this route, for applications that have none of their own. Off by default.">
+                    <SignInFields value={signInOf(draft)} onChange={v => set("signIn", v)}
+                        callback={`${scheme}://${asText(draft.host).split(":")[0] || "your-host"}${asText(draft.port) && asText(draft.port) !== (scheme === "https" ? "443" : "80") ? `:${asText(draft.port)}` : ""}/.scaleguard/signin/callback`} />
                 </Section>
             )}
 

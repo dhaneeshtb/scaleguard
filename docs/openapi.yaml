@@ -262,6 +262,8 @@ components:
         load: { type: integer, nullable: true, description: "Percent busy, from the server's own reports; null without a recent one" }
         cpu: { type: integer, nullable: true }
         memory: { type: integer, nullable: true }
+        gcPause: { type: integer, nullable: true, description: "Percent of the time a JVM paused for garbage collection (Java agent)" }
+        lockWait: { type: number, nullable: true, description: "Threads waiting for a lock, on average (Java agent)" }
     BackendsView:
       type: object
       properties:

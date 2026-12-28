@@ -80,9 +80,13 @@ public class BestHostSelectorTest {
         long t = 1_000_000_000L;
         for (String bad : new String[]{null, "", "TEXT", "cpu_utilization", "cpu_utilization=NaN", "cpu_utilization=-1", "cpu_utilization=85",
                 "cpu_utilization=x", "rps=5", "cpu_utilization=0.5," + "x".repeat(2000)}) assertNull(bad, LoadReport.parse(bad, null, t));
-        LoadReport a = LoadReport.parse("TEXT cpu_utilization=0.4, mem_utilization=0.61, named_metrics.gc=0.03", null, t);
+        LoadReport a = LoadReport.parse("TEXT cpu_utilization=0.4, mem_utilization=0.61, named_metrics.gc_pause=0.03", null, t);
         assertEquals(0.4, a.load(), 1e-9);
         assertEquals(0.61, a.memory(), 1e-9);
+        assertEquals(0.03, a.gcPause(), 1e-9);
+        assertEquals(-1, a.lockWait(), 0);
+        assertEquals("a count, not a share", 12.5, LoadReport.parse("cpu=0.1, named_metrics.lock_wait=12.5", null, t).lockWait(), 1e-9);
+        assertNull(LoadReport.parse("named_metrics.lock_wait=2", null, t));
         assertEquals(0.95, LoadReport.parse("cpu=0.1,mem=0.95", null, t).load(), 1e-9);
         assertEquals(0.3, LoadReport.parse("cpu_utilization=0.9,application_utilization=0.3", null, t).load(), 1e-9);
         assertEquals(1, LoadReport.parse("cpu_utilization=1.4", null, t).load(), 1e-9);

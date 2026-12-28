@@ -134,6 +134,8 @@ public class BackendHealthRoute implements RequestRoute {
             h.put("load", load == null ? null : percent(load.load()));
             h.put("cpu", load == null ? null : percent(load.cpu()));
             h.put("memory", load == null ? null : percent(load.memory()));
+            h.put("gcPause", load == null ? null : percent(load.gcPause()));
+            h.put("lockWait", load == null || load.lockWait() < 0 ? null : Math.round(load.lockWait() * 10) / 10d);
             h.put("enabled", hg.isActive());            // false = nginx "down": takes no traffic
             h.put("backup", hg.isBackup());
             h.put("maxConns", hg.getMaxConns() != null && hg.getMaxConns() > 0 ? hg.getMaxConns() : null);

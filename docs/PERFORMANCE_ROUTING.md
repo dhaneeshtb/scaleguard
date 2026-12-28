@@ -1,14 +1,14 @@
 # Performance-aware routing
 
-**Status: phase 1 is built** (the `LEAST_LOADED` strategy, which reads load reports). **Phases 2 to 4, the agents and profiling,
-are proposals.** Comments and contributors are welcome: [open an issue](https://github.com/dhaneeshtb/scaleguard/issues/new)
+**Status: phases 1 and 2 are built** (the `LEAST_LOADED` strategy, which reads load reports, and the Java agent, which sends them
+with no code change). **Phases 3 and 4, the proxy agent and profiling, are proposals.** Comments and contributors are welcome: [open an issue](https://github.com/dhaneeshtb/scaleguard/issues/new)
 with "Performance routing" in the title. Each phase below is useful on its own and can be picked up separately.
 
 ## Use it now
 
 1. In the admin console, open a target and set **Load balancing** to **Least loaded**, or send `"lbStrategy": "LEAST_LOADED"`.
-2. Have each server add this header to its responses, with its own numbers from 0 to 1
-   ([setup guide with code for Java, Node.js and Python](LOAD_REPORTING.md)):
+2. Java servers: start them with `-javaagent:scaleguard-agent.jar`. Others: have each add this header to its responses, with its
+   own numbers from 0 to 1 ([setup guide for the agent, Java, Node.js and Python](LOAD_REPORTING.md)):
    `endpoint-load-metrics: TEXT cpu_utilization=0.42, mem_utilization=0.61`
 3. **Backend health** shows how busy each server says it is.
 
@@ -48,9 +48,9 @@ most room, and ease off one that is struggling before it fails.**
 | Envoy | [Weighted round robin](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/load_balancing_policies/client_side_weighted_round_robin/v3/client_side_weighted_round_robin.proto) from load that backends report in the ORCA format | Making every application send the reports |
 | Google Cloud | [Custom metrics](https://docs.cloud.google.com/load-balancing/docs/https/applb-custom-metrics) in the same kind of response header | The same, and it is a cloud service |
 
-So balancing on reported load is proven. What we would add:
+So balancing on reported load is proven. What ScaleGuard adds:
 
-1. **An agent that needs no code change**, so applications report without being rewritten.
+1. **An agent that needs no code change** (Java today), so applications report without being rewritten.
 2. **JVM signals from Java Flight Recorder**: garbage collection, lock contention and pinned virtual threads. CPU alone misses these.
 3. **One place to see it**: routing, the reason for it, alerts and profiling in the same console.
 
@@ -76,7 +76,7 @@ flowchart LR
 Load travels as a response header, in the ORCA text form Envoy and Google Cloud also read:
 
 ```
-endpoint-load-metrics: TEXT cpu_utilization=0.42, mem_utilization=0.61, named_metrics.gc=0.03
+endpoint-load-metrics: TEXT cpu_utilization=0.42, mem_utilization=0.61, named_metrics.gc_pause=0.03
 ```
 
 - No extra port, connection or firewall rule, and any language can send it. **An application can take part without an agent.**
@@ -88,18 +88,21 @@ endpoint-load-metrics: TEXT cpu_utilization=0.42, mem_utilization=0.61, named_me
 
 | Agent | For | How |
 |---|---|---|
-| **Java agent** | JVM applications, Java 17 or newer | `java -javaagent:scaleguard-agent.jar -jar app.jar`. Reads JFR in-process with [event streaming](https://openjdk.org/jeps/349) and adds the header to responses |
-| **Proxy agent** | Node, Python, Go, PHP, anything else | A small process beside the application. ScaleGuard sends requests to it, it passes them on and adds the header, with CPU and memory from the operating system or the container's own limits |
+| **Java agent** ([`agent/`](../agent)) | Servlet applications (Tomcat, Jetty, Undertow, Spring MVC), Java 17 or newer | `java -javaagent:scaleguard-agent.jar -jar app.jar`. Reads JFR in-process with [event streaming](https://openjdk.org/jeps/349) and adds the header to responses |
+| **Proxy agent** *(planned)* | Node, Python, Go, PHP, anything else | A small process beside the application. ScaleGuard sends requests to it, it passes them on and adds the header, with CPU and memory from the operating system or the container's own limits |
 
-What the Java agent would watch:
+What the Java agent watches:
 
-| Signal | JFR event | Tells us |
+| Signal | Source | Tells us |
 |---|---|---|
-| CPU of the process and the machine | `jdk.CPULoad` | How much room is left |
+| CPU | `OperatingSystemMXBean`, which knows container limits. `jdk.CPULoad` measures against the whole machine | How much room is left |
 | Memory left after a collection | `jdk.GCHeapSummary` | Real memory pressure. Used heap alone always looks high just before a collection |
 | Time spent paused | `jdk.GCPhasePause` | Whether requests are being stalled |
 | Lock contention | `jdk.JavaMonitorEnter` | A server that is slow with an idle CPU |
 | Pinned virtual threads | `jdk.VirtualThreadPinned` (Java 21 or newer) | The same, for virtual threads |
+
+CPU and pauses together make the load that routing uses. Lock contention is shown but doesn't change routing yet: it is a number of
+waiting threads, and nobody has measured yet what number means "full".
 
 ### 3. Choosing a server
 
@@ -126,7 +129,8 @@ Rules that hold whatever is reported:
 
 ### 4. Seeing it
 
-- **Backend health** shows how busy each server is, with its CPU and memory. Pauses follow with the Java agent.
+- **Backend health** shows how busy each server is, with its CPU and memory. For servers with the Java agent also
+  garbage collection pauses and threads waiting for locks.
 - **[Alerts](API.md#alerts)** *(phase 4)* gain "server under pressure", for example 90% CPU for 5 minutes.
 - **Profile now** *(phase 4)*: record 60 seconds of JFR on one server from the console and download it. A recording can contain
   class names, file paths, SQL text and command-line secrets, so it is off by default, allowed per server by whoever runs
@@ -137,11 +141,11 @@ Rules that hold whatever is reported:
 | Phase | What | Skills | Done when |
 |---|---|---|---|
 | **1. Header and strategy: done** | Read and strip the header, `LEAST_LOADED`, load on the Backend health page. Works with any app that sends the header | Java, a little React | With one of three servers slowed down, it gets clearly less traffic and p95 latency beats `ROUND_ROBIN` and `LEAST_CONNECTIONS` in a benchmark anyone can rerun |
-| **2. Java agent** | A separate small jar with no dependencies the application could clash with | Java, JFR, bytecode | A Spring Boot app and a plain servlet app report with no code change. Added CPU and latency are measured and published |
+| **2. Java agent: done** for servlet applications | A separate small jar with no dependencies the application could clash with. Next: WebFlux and plain Netty | Java, JFR, bytecode | A Spring Boot app and a plain servlet app report with no code change, and [its cost is measured](LOAD_REPORTING.md#2-report-the-load-from-the-application) |
 | **3. Proxy agent** | One small binary for every other language | Go or Rust, or Java native image | A Node and a Python app report from inside a container with a CPU limit |
 | **4. Profiling and alerts** | Pressure alerts, "Profile now" | Java, security, React | The permission, logging and size limits above are tested |
 
-Phase 1 came first to find out whether routing on load beats `LEAST_CONNECTIONS` at all. It does, so the agents are worth building.
+Phase 1 came first to find out whether routing on load beats `LEAST_CONNECTIONS` at all. It does.
 
 ## Not part of this
 
@@ -150,10 +154,10 @@ Phase 1 came first to find out whether routing on load beats `LEAST_CONNECTIONS`
 
 ## Open questions
 
-1. Which frameworks should the Java agent support first? Servlet containers and Netty cover most of them.
+1. Which framework should the Java agent support next? It covers servlet applications; WebFlux, Vert.x and Micronaut run on Netty.
 2. Should a server be able to ask for a complete stop (`drain`) while it shuts down, as in HAProxy?
 3. Is JFR's cost acceptable at your traffic? [Red Hat](https://docs.redhat.com/en/documentation/red_hat_build_of_openjdk/17/html/using_jdk_flight_recorder_with_red_hat_build_of_openjdk/openjdk-flight-recorded-overview)
-   gives typically under 1% for its default profile. That isn't a measurement of this agent, which phase 2 must provide.
+   gives typically under 1% for its default profile. The agent records only four kinds of event; numbers from real traffic are welcome.
 4. gRPC libraries report load in binary trailers (`endpoint-load-metrics-bin`). Only the text form is read today, also for gRPC.
 
 ## Where to start in the code
@@ -163,6 +167,7 @@ Phase 1 came first to find out whether routing on load beats `LEAST_CONNECTIONS`
 | Choosing a server | [`http/router/BestHostSelector.java`](../src/main/java/com/scaleguard/server/http/router/BestHostSelector.java) |
 | What is known about a server | [`http/router/HostGroup.java`](../src/main/java/com/scaleguard/server/http/router/HostGroup.java) |
 | Where a backend's response headers arrive | `onHead` in [`http/reverse/ScaleGuardBackendHandler.java`](../src/main/java/com/scaleguard/server/http/reverse/ScaleGuardBackendHandler.java), and [`http/h2/GrpcProxyHandler.java`](../src/main/java/com/scaleguard/server/http/h2/GrpcProxyHandler.java) for gRPC |
+| The Java agent | [`agent/`](../agent), with its own build: `mvn -f agent/pom.xml package` |
 | Backend health API and page | [`http/router/BackendHealthRoute.java`](../src/main/java/com/scaleguard/server/http/router/BackendHealthRoute.java), [`admin-ui/src/pages/traffic/BackendHealth.tsx`](../admin-ui/src/pages/traffic/BackendHealth.tsx) |
 
 Set up with `./dev.sh`; see [CONTRIBUTING](../CONTRIBUTING.md).

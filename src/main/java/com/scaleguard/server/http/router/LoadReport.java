@@ -7,9 +7,11 @@ package com.scaleguard.server.http.router;
  * @param load   0 (idle) to 1 (full), smoothed; what {@code LEAST_LOADED} balances on
  * @param cpu    last reported CPU, or -1
  * @param memory last reported memory, or -1
+ * @param gcPause  share of the time a JVM stood still for garbage collection, or -1 (sent by our Java agent, as is lockWait)
+ * @param lockWait threads waiting for a lock on average, or -1
  * @param nanos  when it arrived ({@link System#nanoTime()})
  */
-public record LoadReport(double load, double cpu, double memory, long nanos) {
+public record LoadReport(double load, double cpu, double memory, double gcPause, double lockWait, long nanos) {
 
     public static final String HEADER = "endpoint-load-metrics";
     /** After this long without a report the load is unknown: the server may have stopped reporting. */
@@ -25,16 +27,21 @@ public record LoadReport(double load, double cpu, double memory, long nanos) {
         if (header == null || header.length() > MAX_LENGTH) return null;
         String text = header.strip();
         if (text.regionMatches(true, 0, "TEXT ", 0, 5)) text = text.substring(5);
-        double app = -1, cpu = -1, memory = -1;
+        double app = -1, cpu = -1, memory = -1, gcPause = -1, lockWait = -1;
         for (String metric : text.split(",")) {
             int eq = metric.indexOf('=');
             if (eq < 0) continue;
-            double value = number(metric.substring(eq + 1).strip());
+            String name = metric.substring(0, eq).strip();
+            boolean count = name.equals("named_metrics.lock_wait");
+            double value = number(metric.substring(eq + 1).strip(), count ? 100_000 : 10);
             if (value < 0) continue;
-            switch (metric.substring(0, eq).strip()) {
+            if (!count) value = Math.min(value, 1);     // ORCA goes a little over 1 above a CPU limit
+            switch (name) {
                 case "application_utilization" -> app = value;
                 case "cpu_utilization", "cpu" -> cpu = value;
                 case "mem_utilization", "mem" -> memory = value;
+                case "named_metrics.gc_pause" -> gcPause = value;
+                case "named_metrics.lock_wait" -> lockWait = value;
                 default -> { }
             }
         }
@@ -46,18 +53,18 @@ public record LoadReport(double load, double cpu, double memory, long nanos) {
             double keep = Math.exp(-Math.max(0, now - previous.nanos) / SMOOTHING_NANOS);
             load = previous.load * keep + load * (1 - keep);
         }
-        return new LoadReport(load, cpu, memory, now);
+        return new LoadReport(load, cpu, memory, gcPause, lockWait, now);
     }
 
     boolean isFresh(long now) {
         return now - nanos < STALE_NANOS;
     }
 
-    /** 0..1, or -1 for anything that isn't a sensible share. A little over 1 is allowed: ORCA reports above a CPU limit so. */
-    private static double number(String s) {
+    /** The value, or -1 for anything that isn't a number from 0 to max. */
+    private static double number(String s, double max) {
         try {
             double v = Double.parseDouble(s);
-            return v >= 0 && v <= 10 ? Math.min(v, 1) : -1;
+            return v >= 0 && v <= max ? v : -1;
         } catch (NumberFormatException e) {
             return -1;
         }

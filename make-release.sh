@@ -2,7 +2,8 @@
 # Builds what the installer downloads, with the admin UI built into the jar:
 #   dist/scaleguard.jar          the whole server and admin UI in one file:  java -jar scaleguard.jar
 #                                (install.sh / update.sh download this same file)
-#   dist/scaleguard.jar.sha256
+#   dist/scaleguard-agent.jar    the Java agent for application servers (agent/, docs/LOAD_REPORTING.md)
+#   dist/*.sha256                their checksums
 # Usage: ./make-release.sh [--no-ui] [TAG]
 #   --no-ui   build the server without the admin UI (it then serves /adminui from an adminui/ folder, if there is one)
 # With GH_TOKEN set it then uploads them to that GitHub release (publish-release.sh), which is what
@@ -21,8 +22,11 @@ else
   mvn -q -DskipTests -Dui.dir=none clean package
 fi
 
+mvn -q -f agent/pom.xml clean package
+
 rm -rf dist; mkdir -p dist
 cp target/scaleguard-*-SNAPSHOT.jar dist/scaleguard.jar
-(cd dist && { shasum -a 256 scaleguard.jar 2>/dev/null || sha256sum scaleguard.jar; } > scaleguard.jar.sha256)
+cp agent/target/scaleguard-agent.jar dist/
+(cd dist && for f in scaleguard.jar scaleguard-agent.jar; do { shasum -a 256 $f 2>/dev/null || sha256sum $f; } > $f.sha256; done)
 ls -l dist; cat dist/*.sha256
 if [ -n "${GH_TOKEN:-}" ]; then ./publish-release.sh "$@"; else echo "GH_TOKEN not set: built only. To publish: export GH_TOKEN=... && ./publish-release.sh"; fi

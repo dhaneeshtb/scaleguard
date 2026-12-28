@@ -258,7 +258,9 @@ POST /backends/settings
 `activeCheck` (`none` | `passing` | `failing`), `ejectedForSeconds`, `ejections`, `totalEjections`,
 `consecutiveFailures`, `requests`, `failures`, `lastFailure`, `lastFailureAt` (epoch ms) and `activeConnections`.
 `probing` means the ejection has ended and the host is back in rotation, but one more failure ejects it again.
-`load`, `cpu` and `memory` are percentages from the server's own [load reports](#load-reports), or `null` without a recent one.
+`load`, `cpu`, `memory` and `gcPause` (time paused for garbage collection) are percentages from the server's own
+[load reports](#load-reports), and `lockWait` is the number of threads waiting for locks. Each is `null` without a recent report.
+The [Java agent](LOAD_REPORTING.md) sends the last two.
 `circuits` lists targets with a circuit breaker: `targetId`, `name`, `state` (`closed` | `open` | `half_open`),
 `requests`, `failures`, `errorPercent` (current window), `retryInSeconds`, `opens`, `shortCircuited`, `serveLastGood`
 and `settings`. `POST /backends/circuits/{targetId}/reset` closes a circuit now.
@@ -274,7 +276,8 @@ endpoint-load-metrics: TEXT cpu_utilization=0.42, mem_utilization=0.61
 ```
 
 - Values are shares from 0 to 1. `cpu` and `mem` are accepted as short names. `application_utilization`, when sent, is used
-  instead of CPU. Memory only counts from 0.9 up. Anything else in the header is ignored.
+  instead of CPU. Memory only counts from 0.9 up. `named_metrics.gc_pause` (a share) and
+  `named_metrics.lock_wait` (waiting threads) are shown but not used for routing. Anything else is ignored.
 - Targets with `"lbStrategy": "LEAST_LOADED"` send more requests to servers with more room. A server's report counts for
   10 seconds; when either of the two servers compared has none, open connections decide.
 - With `LEAST_LOADED`, a client connection that is kept open can move to a less busy server between two requests, so don't use

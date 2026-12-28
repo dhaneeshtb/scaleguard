@@ -19,7 +19,7 @@ interface Host {
     state: "healthy" | "probing" | "ejected" | "down"; activeCheck: "none" | "passing" | "failing";
     ejectedForSeconds: number; ejections: number; totalEjections: number; consecutiveFailures: number;
     requests: number; failures: number; lastFailure: string | null; lastFailureAt: number | null; activeConnections: number;
-    load?: number | null; cpu?: number | null; memory?: number | null;
+    load?: number | null; cpu?: number | null; memory?: number | null; gcPause?: number | null; lockWait?: number | null;
 }
 interface Circuit {
     targetId: string; name: string; state: "closed" | "open" | "half_open"; requests: number; failures: number; errorPercent: number;
@@ -45,6 +45,14 @@ const STATE: Record<Host["state"], { tone: "good" | "bad" | "warn" | "info"; lab
     ejected: { tone: "warn", label: "Ejected", help: "Out of rotation after failing real requests" },
     down: { tone: "bad", label: "Down", help: "Failing its health-check URL" },
 };
+
+/** What the server's own load report says, leaving out what it didn't send and what is fine. */
+const loadParts = (h: Host) => [
+    h.cpu != null && `CPU ${h.cpu}%`,
+    h.memory != null && `memory ${h.memory}%`,
+    !!h.gcPause && `garbage collection pauses ${h.gcPause}%`,
+    !!h.lockWait && `${h.lockWait} thread${h.lockWait === 1 ? "" : "s"} waiting for locks`,
+].filter(Boolean).join(", ");
 
 export default function BackendHealth() {
     const { auth } = useAuth() as any;
@@ -185,7 +193,7 @@ export default function BackendHealth() {
                                                 {h.load != null && (
                                                     <span title="Reported by the server itself, averaged over about a second. Used by the least-loaded strategy."
                                                         className={h.load >= 90 ? "font-semibold text-rose-600 dark:text-rose-300" : h.load >= 75 ? "text-amber-600 dark:text-amber-300" : ""}>
-                                                        {h.load}% busy{h.cpu != null || h.memory != null ? ` (${[h.cpu != null && `CPU ${h.cpu}%`, h.memory != null && `memory ${h.memory}%`].filter(Boolean).join(", ")})` : ""}
+                                                        {h.load}% busy{loadParts(h) && ` (${loadParts(h)})`}
                                                     </span>
                                                 )}
                                                 {h.lastFailure && <span className="min-w-0 truncate">Last failure {h.lastFailureAt ? ago(h.lastFailureAt) : ""}: <span className="font-mono">{h.lastFailure}</span></span>}

@@ -30,7 +30,7 @@ Open an issue to agree on the shape first.
 
 | Project | Skills | Why it matters |
 |---|---|---|
-| **[Performance-aware routing](PERFORMANCE_ROUTING.md)** | Java, JFR, Netty; Go or Rust for the proxy agent | Routing by reported load works. Next are the agents that report CPU, memory and JVM signals with no code change, each a separate phase |
+| **[Performance-aware routing](PERFORMANCE_ROUTING.md)** | Go or Rust for the proxy agent; Java and bytecode for the Java agent | Routing by reported load and the Java agent work. Next: a proxy agent for Node.js, Python and other languages, and the Java agent for WebFlux and Netty |
 | **Helm chart** | Kubernetes | Makes ScaleGuard installable on a cluster. [`docs/CLUSTER.md`](CLUSTER.md) explains how nodes find each other |
 | **Bot challenge** (proof of work, per route) | Java, security, a little JavaScript | Stops scrapers without a third-party CAPTCHA |
 | **OpenID Connect sign-in** for protected routes | Java, OAuth | The [OAuth 2.0 server](OAUTH.md) issues tokens to apps; people can't sign in through it yet |

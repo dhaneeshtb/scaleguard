@@ -3,8 +3,8 @@
 How to set up an application on another machine so that ScaleGuard knows how busy it is and sends more requests to the
 servers with more room.
 
-**There is no agent to install yet.** Today the application reports its load itself, with one of the small pieces of code
-below. The [agents](#the-agents-planned) that will do this without code are planned.
+**Java applications need no code change:** add the [Java agent](#2-report-the-load-from-the-application) to the start command.
+Other languages report with one of the small pieces of code below, until the [proxy agent](#planned-the-proxy-agent) exists.
 
 ## How the two talk
 
@@ -43,7 +43,37 @@ curl -X POST "http://localhost/config/hostgroups?scaleguard=true" -H "Authorizat
 
 Do this on every server in the group.
 
-<details open><summary><b>Java</b> (Spring Boot 3, Tomcat 10 or newer, Jetty 11 or newer)</summary>
+<details open><summary><b>Java agent</b>: no code change (Java 17 or newer, Spring MVC or any other servlet application)</summary>
+
+Build it from this repository, then copy `agent/target/scaleguard-agent.jar` (140 KB) to the server:
+
+```bash
+mvn -f agent/pom.xml package
+```
+
+Add it to the start command, **before** `-jar`:
+
+```bash
+java -javaagent:/opt/scaleguard-agent.jar -jar app.jar
+```
+
+- **Can't change the command** (Docker, Kubernetes, Tomcat's own scripts): set the environment variable
+  `JAVA_TOOL_OPTIONS=-javaagent:/opt/scaleguard-agent.jar`. It applies to every Java program started with that variable.
+- **It worked when** the application's log says `ScaleGuard agent: reporting load on HTTP responses`. The line comes when the
+  servlet classes load, for some servers only with the first request.
+- **It reports** the CPU of the machine, or of the container against its limit; heap still in use after a garbage collection; time paused
+  for garbage collection; and threads waiting for locks. CPU and pauses together make the load used for routing. Locks are only
+  shown in Backend health.
+- **It opens no port or connection.** If something in it fails, it says so in the log and the application runs on without it.
+- **Read-only containers:** Java Flight Recorder needs a writable temporary folder. Without one, only CPU is reported.
+- **What it costs**, measured with a Spring Boot 4.1 application on Java 25: about 1 µs of CPU per request (41 → 42 µs), about
+  8 MB of memory, 0.4% of one core when idle, and no measurable change in start time. One laptop and a tiny application, so
+  measure yours.
+- **Not covered:** Spring WebFlux and other applications without servlets, and responses a filter sends itself before
+  a servlet is reached, such as a login rejection.
+</details>
+
+<details><summary><b>Java without the agent</b> (Spring Boot 3, Tomcat 10 or newer, Jetty 11 or newer)</summary>
 
 ```java
 import com.sun.management.OperatingSystemMXBean;
@@ -179,14 +209,8 @@ You can do steps 2 and 3 in any order, one server at a time. Until both servers 
 | Clients see the header | The target isn't on **Least loaded**. Other strategies pass it on |
 | Everything goes to a broken server | A server that fails quickly looks idle. Set a health URL, and keep passive health checks on ([Backend health](API.md#backend-health)) |
 
-## The agents (planned)
+## Planned: the proxy agent
 
-**None of this exists yet.** It is the design from [Performance-aware routing](PERFORMANCE_ROUTING.md), and may change:
-
-- **Java agent:** `java -javaagent:scaleguard-agent.jar -jar app.jar`. No code change, and it also reports garbage collection
-  pauses and lock delays from Java Flight Recorder.
-- **Proxy agent:** a small process next to an app in any language. In ScaleGuard you would enter the proxy agent's port
-  instead of the app's.
-
-Both would use the same header, so the ScaleGuard side of this guide stays the same.
-[Help build them](PERFORMANCE_ROUTING.md#phases).
+**This doesn't exist yet.** A small process next to an app in any language, which adds the header without code. In ScaleGuard you
+would enter the proxy agent's port instead of the app's. It would use the same header, so the ScaleGuard side of this guide
+stays the same. [Help build it](PERFORMANCE_ROUTING.md#phases).

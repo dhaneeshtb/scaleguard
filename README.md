@@ -416,7 +416,8 @@ WebSockets (for example a dev server's hot reload) work through it.
 **Next**
 - [x] Alerts by email, Slack, Discord or webhook
 - [x] Least-loaded balancing: servers report how busy they are, and the ones with more room get more requests
-- [ ] **Performance-aware routing, next phases**: agents that report CPU, memory and Java Flight Recorder signals with no code change ([plan, looking for contributors](docs/PERFORMANCE_ROUTING.md))
+- [x] **Java agent**: servers report CPU, memory and garbage collection pauses with no code change ([setup](docs/LOAD_REPORTING.md))
+- [ ] **Performance-aware routing, next phases**: a proxy agent for every other language, pressure alerts and profiling ([plan, looking for contributors](docs/PERFORMANCE_ROUTING.md))
 - [ ] Bot defences: proof-of-work challenge and CAPTCHA, per route
 - [ ] Backend connection pooling for HTTP/2 and HTTP/3 streams
 - [ ] Helm chart, canary and A/B routing, OpenID Connect sign-in, WebAssembly plugins

@@ -39,6 +39,9 @@ jobs:
     - name: Build and test
       run: mvn clean install -B   # runs the unit tests too
 
+    - name: Build and test the Java agent
+      run: mvn -f agent/pom.xml clean package -B
+
     - name: Upload JAR artifact
       if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
       uses: actions/upload-artifact@v4

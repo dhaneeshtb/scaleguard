@@ -12,8 +12,9 @@ import java.util.Map;
  * Admin API for insights. Every call but {@code plan} answers with the same view.
  * <pre>
  * GET  /insights            what was found, the AI's explanation, what was applied, AI settings and use
- * POST /insights/settings   {"ai"?,"model"?,"everyMinutes"?,"dailyTokens"?}
+ * POST /insights/settings   {"ai"?,"model"?,"everyMinutes"?,"dailyTokens"?,"dailyCheck"?}
  * POST /insights/explain    ask the AI now
+ * POST /insights/check      {"range": "24h"|"7d"|"30d"}: look through the logs and servers now; {@code check} in the view has the report
  * POST /insights/plan       {"key"} → the exact change behind a finding's button: {"plan","steps","warnings"}
  * POST /insights/apply      {"plan"}
  * POST /insights/undo       {"id"} of an applied change
@@ -41,6 +42,7 @@ public class InsightsRoute implements RequestRoute {
                     case "GET insights" -> { }
                     case "POST insights/settings" -> Insights.saveSettings(json(body));
                     case "POST insights/explain" -> Insights.explainNow();
+                    case "POST insights/check" -> Insights.checkNow(json(body).path("range").asText());
                     case "POST insights/plan" -> { return RequestRoutingResponse.succes(Insights.plan(json(body).path("key").asText(), caller).toString()); }
                     case "POST insights/apply" -> Insights.apply(json(body).path("plan").asText(), caller);
                     case "POST insights/undo" -> Insights.undo(json(body).path("id").asText(), caller);

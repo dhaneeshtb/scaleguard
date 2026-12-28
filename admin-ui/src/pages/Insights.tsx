@@ -2,18 +2,27 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 import { FiAlertTriangle, FiCheckCircle, FiClock, FiCpu, FiEyeOff, FiRotateCcw, FiZap } from "react-icons/fi";
+import { HiSparkles } from "react-icons/hi2";
 import { useAuth } from "../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, Segmented, ToggleRow, ago, fmt, inputCls } from "../components/ui/controls";
 import { Button, Modal, useToast } from "../components/ui/kit";
 import { Steps } from "./Assistant";
 
-/* Insights (/insights): every recommendation in one place. What the fixed rules found, the AI's short explanation, and changes an admin can approve. */
+/* Platform Insights (/insights): the AI's report on attacks, failures and capacity, run on demand or daily, and what the fixed rules find right now. Changes run when an admin approves them. */
 
 export interface Finding { key: string; kind: string; severity: 1 | 2 | 3; title: string; detail: string; action?: string; since: number; cause?: string; advice?: string; order?: number }
+interface Fact { key: string; kind: string; severity: 1 | 2 | 3; text: string; route?: string; client?: string; action?: string; title?: string }
+interface Check {
+    running: boolean; daily: boolean; at?: number; range?: string; requests?: number; logFrom?: number; skipped?: string[]; more?: number; error?: string;
+    facts?: Fact[]; summary?: string; model?: string; aiError?: string; quiet?: string[];
+    items?: { severity: 1 | 2 | 3; title: string; what: string; fix: string; route?: string; facts: number[] }[];
+    capacity?: { route: string; servers: number; perHour: number; cpu?: number; memory?: number; add: number }[];
+}
 interface View {
     recording: boolean; checkedAt: number; findings: Finding[]; hidden: Finding[];
     ended: { title: string; kind: string; since: number; until: number }[];
     applied: { id: string; ts: number; user: string; title: string; reason: string; undone?: boolean }[];
+    check: Check;
     ai: { configured: boolean; on: boolean; provider: string; model: string; everyMinutes: number; dailyTokens: number; usedToday: number; busy: boolean; error?: string; summary?: string; summaryAt?: number; summaryModel?: string };
 }
 interface Plan { key: string; title: string; plan: string; steps: { title: string; rows?: any[] }[]; warnings: string[] }
@@ -44,7 +53,8 @@ export default function Insights() {
     const [filter, setFilter] = useState<string>("all");
 
     const load = useCallback(() => axios.get(`${host}/insights?scaleguard=true`, { headers }).then(r => { setView(r.data); setError(""); }).catch(e => setError(msg(e, "Couldn't load the insights."))), [host, headers]);
-    const aiBusy = !!view?.ai.busy;
+    const [range, setRange] = useState("7d");
+    const aiBusy = !!view?.ai.busy || !!view?.check.running;
     useEffect(() => { load(); const t = setInterval(load, aiBusy ? 2_000 : 30_000); return () => clearInterval(t); }, [load, aiBusy]);
 
     const post = async (path: string, body: object) => (await axios.post(`${host}/insights/${path}?scaleguard=true`, body, { headers })).data;
@@ -57,7 +67,7 @@ export default function Insights() {
             toast({ title: "That didn't work", description: msg(e, "The control plane refused it."), status: "error", duration: 6000, position: "top-right" });
         } finally { setBusy(false); }
     };
-    const preview = async (f: Finding) => {
+    const preview = async (f: { key: string; title: string }) => {
         setBusy(true);
         setPlanError("");
         try { setPlan({ key: f.key, title: f.title, ...(await post("plan", { key: f.key })) }); }
@@ -79,17 +89,22 @@ export default function Insights() {
 
     return (
         <div className="pb-4">
-            <PageHeader icon={FiZap} eyebrow="AI" title="Insights" description="Every recommendation in one place, most urgent first: attacks, load, servers, failure risks and setup. Nothing changes until you approve it." />
+            <PageHeader icon={HiSparkles} eyebrow="AI" title="Platform Insights" description="Attacks, refused access, failures and servers to add, from your logs and systems. Nothing changes until you approve it."
+                actions={view && <div className="flex flex-wrap items-center gap-2">
+                    <Segmented id="check-range" size="sm" value={range} onChange={setRange} options={[{ value: "24h", label: "24 hours" }, { value: "7d", label: "7 days" }, { value: "30d", label: "30 days" }]} />
+                    <Button size="sm" tone="teal" leftIcon={<HiSparkles />} isLoading={view.check.running} isDisabled={busy || view.check.running} onClick={() => act("check", { range })}>{view.check.running ? "Checking…" : ai?.configured ? "Run AI insights" : "Run the check"}</Button>
+                </div>} />
             {error && <p role="alert" className="mb-3 text-sm text-rose-600 dark:text-rose-300">{error}</p>}
             {!view || !ai ? !error && <p className="text-sm text-slate-500">Loading…</p> : <div className="grid gap-4 lg:grid-cols-3">
                 <div className="grid min-w-0 content-start gap-4 lg:col-span-2">
+                    <Report c={view.check} aiOn={ai.configured} busy={busy} preview={preview} />
                     <dl className="grid grid-cols-3 gap-3">{([1, 2, 3] as const).map(s => <div key={s} className="sg-card px-4 py-3">
                         <dt><Pill tone={SEVERITY[s].tone}>{SEVERITY[s].label}</Pill></dt>
                         <dd className="mt-1 text-xl font-semibold tabular-nums text-slate-900 dark:text-white">{all.filter(f => f.severity === s).length}</dd>
                     </div>)}</dl>
                     {!view.recording && <p className="flex gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200"><FiAlertTriangle className="mt-0.5 shrink-0" aria-hidden />
                         <span>Request analytics is off, so only servers, load reports, certificates and admin sign-ins are checked. <Link className="underline" to="/analytics">Turn it on</Link></span></p>}
-                    <Card title="Recommendations" icon={FiZap} description={view.checkedAt ? `Checked ${ago(view.checkedAt)}.` : "The first check runs within a minute of starting."}
+                    <Card title="Right now" icon={FiZap} description={view.checkedAt ? `Checked ${ago(view.checkedAt)}.` : "The first check runs within a minute of starting."}
                         right={ai.configured && all.some(f => f.kind !== "setup") ? <Button size="sm" variant="outline" isLoading={ai.busy} isDisabled={busy || ai.busy} onClick={() => act("explain", {})}>{ai.busy ? "Explaining…" : "Explain now"}</Button> : undefined}>
                         {all.length > 0 && <div className="mb-4 overflow-x-auto"><Segmented id="insights-kind" size="sm" value={filter} onChange={setFilter}
                             options={FILTERS.filter(([k]) => k === "all" || k === filter || all.some(f => f.kind === k)).map(([value, label]) => ({ value: value as string, label: `${label} ${value === "all" ? all.length : all.filter(f => f.kind === value).length}` }))} /></div>}
@@ -126,6 +141,10 @@ export default function Insights() {
                     </Card>}
                 </div>
                 <div className="grid min-w-0 content-start gap-4">
+                    <Card title="Daily report" icon={FiClock}>
+                        <ToggleRow id="insights-daily" label="Run once a day" checked={view.check.daily} disabled={busy} onChange={on => act("settings", { dailyCheck: on }, "Saved")}
+                            description="Looks at the last 7 days, so slow attacks show too." />
+                    </Card>
                     <AiSettings ai={ai} busy={busy} save={b => act("settings", b, "Saved")} />
                     {view.applied.length > 0 && <Card title="Applied from here" icon={FiRotateCcw}>
                         <ul className="space-y-3">{view.applied.map(a => <li key={a.id} className="flex items-start justify-between gap-3">
@@ -150,6 +169,61 @@ export default function Insights() {
                 </div>
             </Modal>}
         </div>
+    );
+}
+
+const FACT_PAGE: Record<string, [string, string]> = { attack: ["/analytics", "Analytics"], access: ["/analytics", "Analytics"], failure: ["/analytics", "Analytics"], server: ["/backends", "Backend health"], scaling: ["/backends", "Backend health"] };
+const RANGE: Record<string, string> = { "24h": "24 hours", "7d": "7 days", "30d": "30 days" };
+const share = (v?: number) => v == null ? "–" : `${Math.round(v * 100)}%`;
+
+/** The last report: the AI's reading of it, each with the counted figures it rests on, then what it left out, and each route's capacity. */
+function Report({ c, aiOn, busy, preview }: { c: Check; aiOn: boolean; busy: boolean; preview: (f: { key: string; title: string }) => void }) {
+    const facts = c.facts || [], items = c.items || [];
+    const used = new Set(items.flatMap(i => i.facts)), rest = facts.filter((_, i) => !used.has(i + 1));
+    const evidence = (list: Fact[]) => <ul className="mt-2 space-y-2">{list.map(f => (
+        <li key={f.key} className="border-l-2 border-slate-200 pl-3 text-xs text-slate-600 dark:border-white/10 dark:text-slate-300">
+            <p className="break-words">{f.route && <span className="font-medium text-slate-800 dark:text-slate-100">{f.route}: </span>}{f.text}</p>
+            {f.action && <Button size="sm" variant="outline" className="mt-1.5" isDisabled={busy} aria-label={f.title} onClick={() => preview({ key: f.key, title: f.title! })}>{f.action}…</Button>}
+        </li>))}</ul>;
+    const link = (kind?: string) => kind && FACT_PAGE[kind] ? <Link to={FACT_PAGE[kind][0]} className="mt-2 inline-block text-xs font-medium text-teal-700 underline-offset-2 hover:underline dark:text-teal-300">Open {FACT_PAGE[kind][1]}</Link> : null;
+    return (
+        <Card className="min-w-0" title={aiOn ? "AI report" : "Report"} icon={HiSparkles} description={c.at ? `Last ${RANGE[c.range!]}, ${fmt(c.requests || 0)} requests. Run ${ago(c.at)}.` : undefined}>
+            <div aria-live="polite">{c.running && <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">Going through the logs and servers. This can take a minute or two.</p>}</div>
+            {!c.at ? !c.running && <p className="text-sm text-slate-600 dark:text-slate-300">Choose a period and run it to see attacks, refused access, failing routes and servers, and where to add servers.</p> : <>
+                {c.error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-300">{c.error}</p>}
+                {c.summary && <div className="mb-4 rounded-xl border border-teal-500/25 bg-teal-500/[0.07] px-4 py-3"><p className="break-words text-sm text-slate-800 dark:text-slate-100">{c.summary}</p><p className={`mt-1 ${muted}`}>{c.model}. AI can be wrong; the figures under each point are counted by ScaleGuard.</p></div>}
+                {c.aiError && <p role="alert" className="mb-3 text-xs text-amber-700 dark:text-amber-300">AI: {c.aiError}</p>}
+                {!aiOn && facts.length > 0 && <p className={`mb-3 ${muted}`}>These are the figures only. <Link className="underline" to="/assistant">Add an AI key</Link> to have them explained.</p>}
+                {c.logFrom && <p className={`mb-3 ${muted}`}>The request log only goes back to {new Date(c.logFrom).toLocaleString()}.</p>}
+                {!!c.skipped?.length && <p className="mb-3 text-xs text-amber-700 dark:text-amber-300">Couldn't be checked: {c.skipped.join(", ")}.</p>}
+                {!c.error && !facts.length && <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300"><FiCheckCircle className="shrink-0 text-emerald-500" aria-hidden />{c.skipped?.length ? "Nothing found in what could be checked." : "No attacks, failures or overloaded servers found."}</p>}
+                {items.length > 0 && <ul className="divide-y divide-slate-200 dark:divide-white/[0.06]">{items.map((i, n) => (
+                    <li key={n} className="py-3 first:pt-0 last:pb-0">
+                        <div className="flex flex-wrap items-center gap-2"><Pill tone={SEVERITY[i.severity].tone}>{SEVERITY[i.severity].label}</Pill><span className={muted}>{i.route || "Whole system"}</span></div>
+                        <h3 className="mt-1.5 break-words text-sm font-semibold text-slate-900 dark:text-white">{i.title}</h3>
+                        <p className="mt-0.5 break-words text-sm text-slate-600 dark:text-slate-300">{i.what}</p>
+                        {i.fix && <p className="mt-1 break-words text-sm text-slate-800 dark:text-slate-100"><span className="font-medium">What to do:</span> {i.fix}</p>}
+                        {evidence(i.facts.map(x => facts[x - 1]).filter(Boolean))}
+                        {link(facts[i.facts[0] - 1]?.kind)}
+                    </li>))}</ul>}
+                {rest.length > 0 && <div className={items.length ? "mt-4" : ""}>
+                    {items.length > 0 && <h3 className="text-xs font-medium text-slate-700 dark:text-slate-300">Also counted</h3>}
+                    {evidence(rest)}
+                </div>}
+                {!!c.more && <p className={`mt-3 ${muted}`}>{c.more} less urgent figures aren't shown.</p>}
+                {!!c.capacity?.length && <div className="mt-5">
+                    <h3 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">Servers per route</h3>
+                    <div className="overflow-x-auto"><table className="w-full text-left text-xs tabular-nums text-slate-600 dark:text-slate-300">
+                        <thead className="text-slate-500 dark:text-slate-400"><tr>{["Route", "Servers", "Busiest hour", "CPU", "Memory", "Advice"].map(h => <th key={h} scope="col" className="whitespace-nowrap py-1.5 pr-4 font-medium">{h}</th>)}</tr></thead>
+                        <tbody>{c.capacity.map((x, n) => <tr key={n} className="border-t border-slate-200 dark:border-white/[0.06]">
+                            <td className="max-w-[12rem] break-words py-1.5 pr-4 text-slate-900 dark:text-white">{x.route}</td><td className="py-1.5 pr-4">{x.servers}</td><td className="whitespace-nowrap py-1.5 pr-4">{fmt(x.perHour)} requests</td><td className="py-1.5 pr-4">{share(x.cpu)}</td><td className="py-1.5 pr-4">{share(x.memory)}</td>
+                            <td className="whitespace-nowrap py-1.5">{x.add > 0 ? <Pill tone="warn">Add {x.add}</Pill> : x.add === 0 ? "Enough" : "Unknown"}</td></tr>)}</tbody>
+                    </table></div>
+                    <p className={`mt-2 ${muted}`}>CPU and memory are the last hour's average. {c.capacity.some(x => x.cpu == null) && <>Servers without figures need the <a className="underline" href="https://github.com/dhaneeshtb/scaleguard/blob/main/docs/LOAD_REPORTING.md" target="_blank" rel="noreferrer">load agent</a>.</>}</p>
+                </div>}
+                {!!c.quiet?.length && <p className={`mt-4 break-words ${muted}`}>Nothing unusual on: {c.quiet.join(", ")}.</p>}
+            </>}
+        </Card>
     );
 }
 

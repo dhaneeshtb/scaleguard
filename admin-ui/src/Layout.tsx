@@ -7,6 +7,7 @@ import {
     FiActivity, FiBarChart2, FiHeart, FiChevronsLeft, FiChevronsRight, FiCommand, FiGlobe, FiLock, FiLogOut,
     FiMenu, FiMoon, FiSearch, FiShield, FiSun, FiX, FiZap, FiChevronDown, FiSliders, FiKey, FiServer, FiRepeat, FiCopy, FiTrendingUp, FiSlash, FiArchive, FiBell, FiClock, FiUserCheck, FiLayout, FiCpu,
 } from "react-icons/fi";
+import { HiSparkles } from "react-icons/hi2";
 import type { IconType } from "react-icons";
 import { useAuth } from "./contexts/AuthContext";
 import useThemeContext from "./contexts/Themeprovider";
@@ -27,7 +28,7 @@ const navSections: { title: string; links: NavLink[] }[] = [
         links: [
             { to: "/home", label: "Overview", icon: FiActivity, match: ["/home", "/managehost", "/hostgroups"] },
             { to: "/assistant", label: "Assistant", icon: FiCpu },
-            { to: "/insights", label: "Insights", icon: FiZap },
+            { to: "/insights", label: "Platform Insights", icon: HiSparkles },
             { to: "/analytics", label: "Analytics", icon: FiBarChart2 },
             { to: "/seo", label: "SEO & AEO", icon: FiTrendingUp },
             { to: "/backends", label: "Backend health", icon: FiHeart },

@@ -161,6 +161,26 @@ public class AdminAudit implements RequestRoute {
         return out;
     }
 
+    /** Sign-ins from one address: failures, when they began and ended, and the last success (0 = none). */
+    public record Address(String ip, long failed, long firstFailed, long lastFailed, long lastOk) {}
+
+    /** Addresses with at least {@code least} failed sign-ins since {@code ts}, most first; on SQLite, those on this node. */
+    public static List<Address> failing(long ts, int least) throws Exception {
+        List<Address> out = new ArrayList<>();
+        try (Connection c = ConnectionUtil.getConnection()) {
+            ensureTable(c);
+            try (PreparedStatement ps = c.prepareStatement("SELECT ip, SUM(1 - ok), MIN(CASE WHEN ok = 0 THEN ts END), MAX(CASE WHEN ok = 0 THEN ts END), MAX(CASE WHEN ok = 1 THEN ts END)"
+                    + " FROM admin_audit WHERE ts >= ? GROUP BY ip HAVING SUM(1 - ok) >= ? ORDER BY 2 DESC LIMIT 10")) {
+                ps.setLong(1, ts);
+                ps.setInt(2, least);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) out.add(new Address(rs.getString(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5)));
+                }
+            }
+        }
+        return out;
+    }
+
     /** Failed sign-ins since {@code ts}; on SQLite, those on this node. */
     public static long failuresSince(long ts) throws Exception {
         try (Connection c = ConnectionUtil.getConnection()) {

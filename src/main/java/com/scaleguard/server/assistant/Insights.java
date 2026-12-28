@@ -37,10 +37,10 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class Insights {
 
     private static final Logger LOG = LoggerFactory.getLogger(Insights.class);
-    static final String SETTINGS = "insights.settings", STATE = "insights.state";
+    static final String SETTINGS = "insights.settings", STATE = "insights.state", CHECK = "insights.check";
     private static final long ROUND_MS = Math.max(1, Long.getLong("scaleguard.insights.seconds", 60)) * 1000;
-    private static final long GONE_MS = 5 * ROUND_MS, SAVE_MS = 300_000, KEEP_MS = 86_400_000, PLAN_MS = 900_000;
-    private static final int MAX_FINDINGS = 50, MAX_EXPLAINED = 15, MAX_ENDED = 30, MAX_APPLIED = 10, MAX_OUTPUT = 4_000;
+    private static final long GONE_MS = 5 * ROUND_MS, SAVE_MS = 300_000, KEEP_MS = 86_400_000, PLAN_MS = 900_000, CHECK_MS = 600_000;
+    private static final int MAX_FINDINGS = 50, MAX_EXPLAINED = 15, MAX_ENDED = 30, MAX_APPLIED = 10, MAX_OUTPUT = 4_000, CHECK_OUTPUT = 12_000;
     /** Explaining a dozen short facts needs no large model. Other providers use the assistant's model unless one is entered. */
     private static final String SMALL_CLAUDE = "claude-haiku-5-5";
 
@@ -56,7 +56,7 @@ public final class Insights {
     private static final Map<String, Plan> PLANS = new ConcurrentHashMap<>();
     private static ObjectNode state;        // null while another node is the master
     private static long savedAt;
-    private static boolean explaining;
+    private static boolean explaining, checking;
 
     private record Plan(String key, String title, ArrayNode steps, ArrayNode warnings, long ts) {}
 
@@ -94,6 +94,7 @@ public final class Insights {
             state.put("checkedAt", now);
             if (changed || now - savedAt > SAVE_MS) save(now);
         }
+        checkIfDue(settings, now);
         explainIfDue(settings, now);
     }
 
@@ -214,6 +215,83 @@ public final class Insights {
         });
     }
 
+    // ------------------------------------------------------------------ the system check
+
+    /** Looks through the logs and servers on request; the master does it, at once or in its next round. */
+    static void checkNow(String range) throws Exception {
+        if (!SystemCheck.RANGES.containsKey(range)) throw new IllegalArgumentException("Choose 24h, 7d or 30d.");
+        edit(s -> s.put("checkAt", System.currentTimeMillis()).put("checkRange", range));
+        checkIfDue(read(SETTINGS), System.currentTimeMillis());
+    }
+
+    /** When an admin asked, or a day after the last one if that is switched on. The daily one covers a week, so slow attacks show. */
+    static String checkDue(JsonNode settings, JsonNode last, long now) {
+        if (settings.path("checkAt").asLong() > last.path("at").asLong() && now - settings.path("checkAt").asLong() < CHECK_MS) return settings.path("checkRange").asText("24h");
+        return settings.path("dailyCheck").asBoolean() && now - last.path("at").asLong() >= KEEP_MS ? "7d" : null;
+    }
+
+    private static void checkIfDue(JsonNode settings, long now) throws Exception {
+        String range;
+        synchronized (Insights.class) {
+            if (checking || state == null) return;
+            range = checkDue(settings, read(CHECK), now);
+            if (range == null) return;
+            checking = true;
+        }
+        VirtualThreads.submit("system-check", () -> {
+            try {
+                ObjectNode report = new SystemCheck(FINDER, System.currentTimeMillis(), SystemCheck.RANGES.get(range)).run().report(range);
+                explain(report);
+                write(CHECK, report);
+            } catch (Throwable t) {
+                LOG.warn("The system check failed: {}", t.toString());
+                try {       // a report that says so, or the next round would start over
+                    write(CHECK, JSON.object().put("range", range).put("at", System.currentTimeMillis()).put("error", "The check failed. The reason is in ScaleGuard's log."));
+                } catch (Exception e) {
+                    LOG.warn("Couldn't save the system check: {}", e.toString());
+                }
+            } finally {
+                synchronized (Insights.class) {
+                    checking = false;
+                }
+            }
+        });
+    }
+
+    /** Has the AI judge the figures. Without a key, tokens or a usable answer, the report has the figures only and says why. */
+    private static void explain(ObjectNode report) throws Exception {
+        JsonNode assistant = AssistantSettings.read(), settings = read(SETTINGS);
+        if (!AssistantSettings.configured(assistant) || report.path("facts").isEmpty()) return;
+        AssistantSettings.Provider provider = AssistantSettings.provider(assistant);
+        String model = model(settings, assistant);
+        long used;
+        synchronized (Insights.class) {
+            used = state != null && today().equals(state.path("day").asText()) ? state.path("tokens").asLong() : 0;
+        }
+        if (used >= dailyTokens(settings) || AssistantLog.tokensToday() >= AssistantSettings.dailyTokens(assistant)) {
+            report.put("aiError", "Today's token limit is used up. It starts again at midnight UTC.");
+            return;
+        }
+        try {
+            ChatResponse r = AssistantSettings.replay(provider, null).model(model, AssistantSettings.key(assistant, provider), CHECK_OUTPUT)
+                    .chat(ChatRequest.builder().messages(SystemMessage.from(SystemCheck.INSTRUCTIONS), UserMessage.from(SystemCheck.question(report))).build());
+            long tokens = Assistant.billed(r.tokenUsage());
+            AssistantLog.addTokens(tokens);
+            synchronized (Insights.class) {
+                if (state != null) {
+                    if (!today().equals(state.path("day").asText())) state.put("day", today()).put("tokens", 0);
+                    state.put("tokens", state.path("tokens").asLong() + tokens);
+                    save(System.currentTimeMillis());
+                }
+            }
+            if (SystemCheck.explain(report, r.aiMessage().text())) report.put("model", model);
+            else report.put("aiError", provider.label + "'s answer couldn't be used. Run the check again.");
+        } catch (Throwable t) {
+            report.put("aiError", Assistant.explain(t, provider, model));
+            LOG.warn("Explaining the system check: {}", report.path("aiError").asText());
+        }
+    }
+
     /** What the AI is told: numbers and our own names, never a visitor's address or anything a visitor wrote. */
     static String question(JsonNode findings) {
         Map<String, String> names = new HashMap<>();
@@ -231,13 +309,7 @@ public final class Insights {
 
     /** The answer when it has the agreed form, or null. Models may wrap it in a code block. */
     static JsonNode answer(String text, int findings) {
-        if (text == null || text.indexOf('{') < 0 || text.lastIndexOf('}') < text.indexOf('{')) return null;
-        JsonNode n;
-        try {
-            n = JSON.parse(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1));
-        } catch (RuntimeException e) {
-            return null;
-        }
+        JsonNode n = object(text);
         if (n == null || !n.path("summary").isTextual() || !n.path("findings").isArray()) return null;
         ObjectNode out = JSON.object().put("summary", cut(n.get("summary").asText(), 600));
         ArrayNode list = out.putArray("findings");
@@ -248,6 +320,16 @@ public final class Insights {
             list.addObject().put("id", id).put("cause", cut(f.path("cause").asText(""), 400)).put("advice", cut(f.path("advice").asText(""), 400));
         }
         return out;
+    }
+
+    /** The JSON object in an answer, or null. */
+    static JsonNode object(String text) {
+        if (text == null || text.indexOf('{') < 0 || text.lastIndexOf('}') < text.indexOf('{')) return null;
+        try {
+            return JSON.parse(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1));
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private static void remember(ObjectNode state, JsonNode findings, JsonNode answer, String model, long now) {
@@ -265,7 +347,7 @@ public final class Insights {
         state.put("summary", answer.path("summary").asText()).put("summaryAt", now).put("summaryModel", model);
     }
 
-    private static String cut(String s, int max) {
+    static String cut(String s, int max) {
         return s.length() > max ? s.substring(0, max) + "…" : s;
     }
 
@@ -301,8 +383,16 @@ public final class Insights {
                 .put("usedToday", today().equals(s.path("day").asText()) ? s.path("tokens").asLong() : 0)
                 .put("busy", busy || configured && !s.path("findings").isEmpty() && settings.path("explainAt").asLong() > s.path("askedAt").asLong() && now - settings.path("explainAt").asLong() < 3 * ROUND_MS);
         if (!s.path("aiError").asText("").isEmpty() && !s.path("aiError").isNull()) ai.put("error", s.path("aiError").asText());
+        ObjectNode check = read(CHECK);
+        for (JsonNode f : check.path("facts")) ((ObjectNode) f).remove(List.of("aiText", "alias", "tool", "args", "routeId"));
+        out.set("check", check.put("daily", settings.path("dailyCheck").asBoolean())
+                .put("running", checkRunning(settings, check, now)));
         if (!findings.isEmpty() && s.hasNonNull("summary")) ai.put("summary", s.path("summary").asText()).put("summaryAt", s.path("summaryAt").asLong()).put("summaryModel", s.path("summaryModel").asText());
         return out;
+    }
+
+    private static synchronized boolean checkRunning(JsonNode settings, JsonNode last, long now) {
+        return checking || settings.path("checkAt").asLong() > last.path("at").asLong() && now - settings.path("checkAt").asLong() < 3 * ROUND_MS;     // the master hasn't begun yet
     }
 
     // ------------------------------------------------------------------ what an admin does
@@ -317,10 +407,11 @@ public final class Insights {
         write(SETTINGS, s);
     }
 
-    /** {@code {"ai"?, "model"?, "everyMinutes"?, "dailyTokens"?}}: only what is given changes. An empty model means the default. */
+    /** {@code {"ai"?, "model"?, "everyMinutes"?, "dailyTokens"?, "dailyCheck"?}}: only what is given changes. An empty model means the default. */
     static void saveSettings(JsonNode in) throws Exception {
         JsonNode assistant = AssistantSettings.read();
         edit(s -> {
+            if (in.has("dailyCheck")) s.put("dailyCheck", in.get("dailyCheck").asBoolean());
             if (in.has("ai")) s.put("ai", in.get("ai").asBoolean());
             if (in.has("everyMinutes")) s.put("everyMinutes", within(in, "everyMinutes", 15, 1440, "The AI can be asked every 15 to 1,440 minutes."));
             if (in.has("dailyTokens")) s.put("dailyTokens", within(in, "dailyTokens", 5_000, 100_000_000, "The daily limit must be 5,000 to 100,000,000 tokens."));
@@ -372,7 +463,7 @@ public final class Insights {
         synchronized (Insights.class) {
             s = state != null ? state.deepCopy() : read(STATE);
         }
-        for (JsonNode f : s.path("findings")) if (f.path("key").asText().equals(key)) return f;
+        for (JsonNode f : (key.startsWith("check:") ? read(CHECK).path("facts") : s.path("findings"))) if (f.path("key").asText().equals(key)) return f;
         throw new IllegalArgumentException("This is over by now.");
     }
 

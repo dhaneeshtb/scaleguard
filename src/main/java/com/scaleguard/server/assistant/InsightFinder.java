@@ -33,7 +33,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Finds attacks, unusual load and likely failures with fixed rules, without any AI. Used by one thread ({@link Insights}).
+ * Finds attacks, unusual load and likely failures with fixed rules, without any AI. Used by one thread ({@link Insights}), but for {@link #lastHour}.
  * Text a visitor controls (paths, user agents) never becomes part of a finding, because findings are shown to an AI.
  */
 final class InsightFinder {
@@ -281,7 +281,7 @@ final class InsightFinder {
     }
 
     /** Memory and CPU, from the load reports of the ScaleGuard agent or the application. */
-    private void load(List<Finding> out, long now) {
+    private synchronized void load(List<Finding> out, long now) {
         Set<String> known = new HashSet<>();
         double minute = now / 60_000.0;
         for (HostGroup h : List.copyOf(RouteTable.getInstance().getHostGroups())) {
@@ -303,6 +303,12 @@ final class InsightFinder {
         }
         memory.keySet().retainAll(known);
         cpu.keySet().retainAll(known);
+    }
+
+    /** A server's average processor or memory use in the last hour, or -1 when it doesn't report. */
+    synchronized double lastHour(String server, boolean processor) {
+        ArrayDeque<double[]> d = (processor ? cpu : memory).get(server);
+        return d == null ? -1 : average(d, d.size());
     }
 
     private static ArrayDeque<double[]> sample(Map<String, ArrayDeque<double[]>> all, String id, double minute, double value) {
@@ -419,7 +425,7 @@ final class InsightFinder {
         return out;
     }
 
-    private static String label(SourceSystem s) {
+    static String label(SourceSystem s) {
         return s.getName() != null && !s.getName().isBlank() ? s.getName() : s.getHost();
     }
 
@@ -434,11 +440,11 @@ final class InsightFinder {
         return AccessLogStore.getInstance().query(sql, List.of(since), 10_000, TIMEOUT_S).records();
     }
 
-    private static long num(Map<String, Object> r, String field) {
+    static long num(Map<String, Object> r, String field) {
         return r.get(field) instanceof Number n ? n.longValue() : 0;
     }
 
-    private static String name(Map<String, Object> r) {
+    static String name(Map<String, Object> r) {
         return String.valueOf(r.get("name") == null ? r.get("route_id") : r.get("name"));
     }
 
@@ -451,14 +457,14 @@ final class InsightFinder {
     }
 
     /** What is blocked or exempt already: nothing to suggest there. */
-    private static Set<String> listed() {
+    static Set<String> listed() {
         Set<String> out = new HashSet<>();
         JsonNode v = JSON.toJson(AccessLists.get().view());
         for (String list : List.of(AccessLists.BLOCKED, AccessLists.EXEMPT)) for (JsonNode e : v.path(list)) out.add(e.path("value").asText());
         return out;
     }
 
-    private static boolean inAny(Set<String> ranges, String ip) {
+    static boolean inAny(Set<String> ranges, String ip) {
         return !ranges.isEmpty() && CidrSet.parse(String.join(",", ranges)).contains(ip);
     }
 

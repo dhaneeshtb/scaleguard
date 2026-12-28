@@ -87,7 +87,7 @@ look things up by itself; a change runs only through `…/apply`, which an admin
 - **Outgoing connections** go to `api.anthropic.com`, `api.openai.com` or `generativelanguage.googleapis.com`.
   `-Dscaleguard.assistant.baseUrl=…` sends them to a gateway of your own instead.
 
-## Insights
+## Platform Insights
 
 Every recommendation in one list, most urgent first. Fixed rules look for problems every minute, without AI and at no
 cost. When an AI key is saved, a small model adds a likely cause. Nothing changes until an admin applies it. All calls need a token.
@@ -95,11 +95,12 @@ cost. When an AI key is saved, a small model adds a likely cause. Nothing change
 | Call | What it does |
 |---|---|
 | `GET /insights` | `{"checkedAt", "findings": [{"key", "kind": "attack"\|"traffic"\|"server"\|"risk"\|"setup", "severity": 1–3, "title", "detail", "action", "cause", …}], "earlier", "applied", "ai", …}`. Severity 1 is the most urgent. `action` is the button's text; without it there is nothing to apply |
+| `POST /insights/check` | `{"range": "24h"\|"7d"\|"30d"}` starts the [AI report](#the-ai-report); poll `GET /insights` until `check.running` is false |
 | `POST /insights/plan` | `{"key"}` → the exact change with its warnings and a `plan` id. Changes nothing |
 | `POST /insights/apply` | `{"plan"}` runs it: all of it or nothing. 409 when the configuration changed since |
 | `POST /insights/undo` | `{"id"}` of an applied change puts the old values back |
 | `POST /insights/dismiss` | `{"key"}` hides a finding for a day, setup advice for 30 days. `"hide": false` shows it again |
-| `POST /insights/settings` | Changes only what is given: `{"ai", "model", "everyMinutes", "dailyTokens"}` |
+| `POST /insights/settings` | Changes only what is given: `{"ai", "model", "everyMinutes", "dailyTokens", "dailyCheck"}` |
 | `POST /insights/explain` | Asks the AI now; the daily limit still applies |
 
 | Found | When (in the last 10 minutes unless stated) |
@@ -109,6 +110,27 @@ cost. When an AI key is saved, a small model adds a likely cause. Nothing change
 | Servers | Down, going up and down, or failing requests while the others on the route are fine |
 | Failure risks | Memory growing until full, memory or CPU nearly full (both need [load reports](LOAD_REPORTING.md)), routes failing or getting slower, objectives at risk, certificates not renewed |
 | Setup | Routes without a firewall, certificate, health check or second server; no global rate limit, alerts or analytics; pages that fail for Google or Bing |
+
+### The AI report
+
+**Run AI insights** on the page (`POST /insights/check`) goes through the stored request log, admin sign-ins, health history and server load of the
+last 24 hours, 7 days or 30 days, whenever you ask. `"dailyCheck": true` also runs it once a day over 7 days. The result is `check` in the view:
+`{"at", "range", "requests", "summary", "items": [{"severity", "route", "title", "what", "fix", "facts": [1, 4]}], "facts": [{"key", "kind", "severity", "route", "text", "action"}], "capacity": [{"route", "servers", "perHour", "cpu", "memory", "add"}], "quiet", "skipped", "aiError"}`.
+
+| It looks for | Counted over the whole period |
+|---|---|
+| Attacks | Firewall hits per route and whether they were blocked; addresses that attack, guess passwords or scan slowly over days; sign-in guessing spread over many addresses |
+| Refused access | 401 and 403 answers, rate limits, blocks; failed admin sign-ins per address, and whether one got in afterwards |
+| Failures | Failed requests per route with their kind and worst hour; the server behind most of them; servers that went down or were taken out |
+| Servers to add | Processor and memory of a route's servers (needs [load reports](LOAD_REPORTING.md)), answers that get slower in busy hours, traffic growth, routes with one server. `add` is how many more bring the busiest resource to 60%; `-1` = the servers don't report |
+
+- **ScaleGuard counts, the AI judges.** Each of the AI's points lists the counted figures it rests on, and one that names none is dropped.
+  Without an AI key the report has the figures only.
+- **What the AI gets:** the figures with route names, server addresses and firewall rule names. Visitors are "Visitor 1"; their addresses,
+  requested paths and browsers are never sent. It has no tools. A block it leads to is the fixed rule's, previewed and applied by an admin.
+- **Cost.** One request to the AI per report, about 1,500 to 4,000 tokens, within the daily limit. On one core of an Apple M2 Pro, 30 days
+  with 3 million requests took 3 seconds. ScaleGuard can't start servers: it says how many to add, you add them on the Traffic page.
+- **Limits.** It sees what the request log kept (the analytics retention), and only the last hour of processor and memory.
 
 - **Effect on speed.** Measured on one core of an Apple M2 Pro with 10 routes: a check took 0.13 s of processor time at 50 requests a second and 0.34 s at 300,
   so 0.2% and 0.6% of one core. Requests don't wait for it, nor for the AI, which runs at its provider.

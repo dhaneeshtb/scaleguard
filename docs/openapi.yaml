@@ -491,6 +491,17 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /insights/check:
+    post:
+      tags: [Insights]
+      summary: Start the AI report on attacks, refused access, failures and servers to add; the result is `check` in GET /insights
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [range], properties: { range: { type: string, enum: [24h, 7d, 30d] } } } } }
+      responses:
+        '200': { description: 'The view, with check.running true', content: { application/json: { schema: { type: object } } } }
+        '400': { description: 'Refused; message says why' }
   /insights/plan:
     post:
       tags: [Insights]
@@ -543,7 +554,7 @@ paths:
       parameters: [{ $ref: '#/components/parameters/scaleguard' }]
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, properties: { ai: { type: boolean }, model: { type: string }, everyMinutes: { type: integer }, dailyTokens: { type: integer } } } } }
+        content: { application/json: { schema: { type: object, properties: { ai: { type: boolean }, model: { type: string }, everyMinutes: { type: integer }, dailyTokens: { type: integer }, dailyCheck: { type: boolean, description: "Run the AI report once a day" } } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object } } } }
         '400': { description: 'Refused; message says why' }

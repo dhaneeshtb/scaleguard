@@ -201,7 +201,7 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 |---|---|
 | **Admin UI** | Live traffic, insights, AI assistant, analytics, SEO & AEO, visitor map, routes, backend health and failure calendar, mirroring, record & replay, firewall, rate limits, alerts, cluster, certificates, DNS, sites, cloud functions, configuration history and backup & restore, all editable |
 | **Alerts** | An email, Slack or Discord message (or a JSON POST to any URL) when a server goes down or is nearly full, a certificate isn't being renewed, errors spike, a route's availability objective is at risk, an attack is being blocked, someone guesses the admin password or a cluster node disappears, and another when it is over. One message per problem, however long it lasts |
-| **Insights** | Every recommendation in one list, most urgent first: attackers to block, visitors taking all the capacity, failing servers, memory about to run out, slow routes and gaps in the setup. Checked every minute by fixed rules, so it works without AI; with a key, a small model adds the likely cause for very few tokens. You approve each change and can undo it. [What it looks for](docs/API.md#insights) |
+| **Platform Insights** | An AI report you can run any time over the last 24 hours, 7 days or 30 days: attacks (also slow ones spread over days), refused access, failing routes and servers, and how many servers to add, each point with the counted figures behind it. Plus every recommendation in one list, most urgent first: attackers to block, visitors taking all the capacity, failing servers, memory about to run out, slow routes and gaps in the setup. Checked every minute by fixed rules, so it works without AI; with a key, a small model adds the likely cause for very few tokens. You approve each change and can undo it. [What it looks for](docs/API.md#platform-insights) |
 | **AI assistant** | Ask in plain words with your own Claude, ChatGPT or Gemini key: put a site online with HTTPS, add, drain or remove servers, change balancing, rate limits and the firewall, block an IP, or find out why a site is slow. You see the exact change first and nothing happens until you press Apply; every change is logged with who approved it and can be undone. Off until you add a key. Details in the [API reference](docs/API.md#ai-assistant) |
 | **Configuration history** | See every change, go back to an earlier state with a preview of what changes, and optionally undo a change automatically when errors rise after it. Not available with a shared PostgreSQL database. [Details](docs/API.md#configuration-history-preview-and-automatic-undo) |
 | **REST API** | Everything in the UI is scriptable. [Reference](docs/API.md) and [OpenAPI 3 spec](docs/openapi.yaml) |
@@ -423,7 +423,7 @@ WebSockets (for example a dev server's hot reload) work through it.
 - [x] OWASP Core Rule Set import and anomaly scoring
 - [x] High availability: multi-node clusters with shared config and cluster-wide rate limits
 - [x] HTTP/3 (QUIC)
-- [x] Insights: every recommendation in one view, with changes to approve
+- [x] Platform Insights: every recommendation in one view, with changes to approve, and an AI report on attacks, failures and servers to add
 - [x] AI assistant (Claude, ChatGPT, Gemini) that proposes changes for you to approve
 - [x] Alerts by email, Slack, Discord or webhook
 - [x] Least-loaded balancing: servers report how busy they are, and the ones with more room get more requests

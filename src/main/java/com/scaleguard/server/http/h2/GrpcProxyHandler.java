@@ -115,7 +115,7 @@ final class GrpcProxyHandler extends ChannelInboundHandlerAdapter {
             return;
         }
         RouteTarget rt = INBOUND.matchTarget(ctx, req, port);
-        String peer = ((InetSocketAddress) ctx.channel().remoteAddress()).getAddress().getHostAddress();
+        String peer = com.scaleguard.server.http.h3.Http3Listener.peer(ctx.channel()).getAddress().getHostAddress();
         String clientIp = rt != null && rt.getClientIp() != null ? rt.getClientIp() : peer;
         if (com.scaleguard.server.analytics.AccessLogStore.getInstance().isRecording()) {
             rec = new com.scaleguard.server.analytics.AccessRecord();

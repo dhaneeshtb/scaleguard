@@ -431,6 +431,7 @@ WebSockets (for example a dev server's hot reload) work through it.
 - [x] **Java agent**: servers report CPU, memory and garbage collection pauses with no code change ([setup](docs/LOAD_REPORTING.md))
 - [x] **Load agent for every other language**, alerts for servers under pressure, and Java profiles recorded from the console ([setup](docs/LOAD_REPORTING.md))
 - [x] **Bot check on any route**: an invisible puzzle or a CAPTCHA ([guide](docs/BOT_CHECK.md))
+- [x] PROXY protocol v1 and v2, to keep visitors' addresses behind a layer-4 load balancer
 - [x] **Routes from Docker labels**: label a container with its host name and it is online ([guide](docs/DOCKER.md))
 - [x] Backlinks, and visitors by device, platform and browser
 - [x] **AI crawler control**: verified search engines never blocked, AI and SEO-tool crawlers allowed or refused per route, and what each platform takes against the visitors it sends ([guide](docs/BOT_CHECK.md#ai-crawlers))

@@ -54,6 +54,7 @@ public class SSLServerInitializer extends ChannelInitializer<Channel> {
                 return "";   // no ALPN: plain HTTP/1.1
             });
         }
+        ProxyProtocol.addTo(ch.pipeline());
         ch.pipeline().addLast("tls", new SslHandler(engine));
         if (h2) {
             ch.pipeline().addLast("alpn", new AlpnHandler(port));

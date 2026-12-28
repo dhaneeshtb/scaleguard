@@ -19,6 +19,7 @@ public class ServerInitializer extends ChannelInitializer<Channel> {
 
     @Override
     protected void initChannel(Channel ch) {
+        ProxyProtocol.addTo(ch.pipeline());
         if (ProtocolPipelines.http2Enabled()) {
             ch.pipeline().addLast("detect", new CleartextProtocolDetector(port));
         } else {

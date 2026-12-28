@@ -205,6 +205,8 @@ public final class Http3Listener {
         if (ch instanceof QuicStreamChannel s && s.parent() != null && s.parent().remoteSocketAddress() instanceof InetSocketAddress a) {
             return a;
         }
+        InetSocketAddress behindBalancer = com.scaleguard.server.http.reverse.ProxyProtocol.client(ch);
+        if (behindBalancer != null) return behindBalancer;
         return ch.remoteAddress() instanceof InetSocketAddress a ? a : null;
     }
 

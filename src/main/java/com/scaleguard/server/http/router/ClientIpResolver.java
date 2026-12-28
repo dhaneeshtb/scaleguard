@@ -30,6 +30,11 @@ public final class ClientIpResolver {
         return CidrSet.parse(v);
     }
 
+    /** Whether a peer is one of the proxies in front of us, whose word about the visitor's address counts. */
+    public static boolean isTrusted(String ip) {
+        return trusted.contains(ip);
+    }
+
     /** For tests and runtime reconfiguration. */
     public static void setTrustedProxies(String csv) {
         trusted = CidrSet.parse(csv);

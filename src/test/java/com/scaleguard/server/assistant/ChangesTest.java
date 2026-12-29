@@ -117,6 +117,37 @@ public class ChangesTest {
     }
 
     @Test
+    public void crawlerPolicyIsProposedAppliedAndUndone() throws Exception {
+        publish();
+        String update = "{\"route\":\"" + route().getName() + "\",", list = "{\"search\":\"" + name + "\"}";
+        assertTrue(new AssistantTools(ADMIN).run("list_routes", list).contains("\"crawlers\":\"All allowed\""));
+        refused("update_route_protection", update + "\"ai_training\":\"allow\"}");
+        refused("update_route_protection", update + "\"ai_training\":\"maybe\"}");
+        AssistantTools t = propose("update_route_protection", update + "\"ai_training\":\"block\",\"seo_tools\":\"block\",\"ai_search\":\"allow\"}");
+        assertEquals("AI crawlers", t.steps.at("/0/rows/0/label").asText());
+        assertEquals("All allowed", t.steps.at("/0/rows/0/from").asText());
+        assertEquals("Blocked: AI training, SEO tools", t.steps.at("/0/rows/0/to").asText());
+        assertTrue(t.warnings.isEmpty());
+        assertNull("nothing changes before approval", route().getCrawlers());
+        String first = Changes.apply(t.steps, ADMIN, "test");
+        assertEquals("block", route().getCrawlers().aiTraining);
+        assertEquals("everything else is kept", Integer.valueOf(120), route().getRateLimit());
+        assertTrue(new AssistantTools(ADMIN).run("list_routes", list).contains("\"crawlers\":\"Blocked: AI training, SEO tools\""));
+        refused("update_route_protection", update + "\"ai_training\":\"block\"}");
+
+        t = propose("update_route_protection", update + "\"ai_training\":\"allow\",\"ai_search\":\"block\"}");
+        assertEquals("Blocked: AI training, SEO tools", t.steps.at("/0/rows/0/from").asText());
+        assertEquals("a kind that isn't mentioned stays as it is", "Blocked: AI search, SEO tools", t.steps.at("/0/rows/0/to").asText());
+        assertEquals("AI answers stop citing the site", 1, t.warnings.size());
+        String second = Changes.apply(t.steps, ADMIN, "test");
+        Changes.undo(second, ADMIN);
+        assertEquals("block", route().getCrawlers().aiTraining);
+        assertEquals("allow", route().getCrawlers().aiSearch);
+        Changes.undo(first, ADMIN);
+        assertTrue(new AssistantTools(ADMIN).run("list_routes", list).contains("\"crawlers\":\"All allowed\""));
+    }
+
+    @Test
     public void functionsAreCreatedAttachedEditedAndTakenBack() throws Exception {
         publish();
         String fn = name + "-fn", oldTarget = route().getTarget();

@@ -74,7 +74,7 @@ Requests it stopped have the outcome `bot_check` in request analytics.
 ## AI crawlers
 
 Separate from the check, a route can refuse crawlers by kind: **a source system → AI crawlers**, or `crawlers` on the source system. All are
-allowed unless you block them, and it works with the bot check on or off.
+allowed unless you block them, and it works with the bot check on or off. The AI assistant can also propose it ("block AI training on shop").
 
 | `crawlers.…` | Refuses | Examples |
 |---|---|---|

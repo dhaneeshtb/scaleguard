@@ -126,7 +126,8 @@ function KeyForm({ api, shares, rights, created }: { api: Api; shares: Share[]; 
 }
 
 /** The other ways a partner may sign in besides the S3 key: SFTP/SCP and a ScaleGuard OAuth client. */
-function KeyAccess({ api, k, clients, sftpOn, saved }: { api: Api; k: PartnerKey; clients: Clients; sftpOn: boolean; saved: (o: Overview) => void }) {
+function KeyAccess({ api, k, clients, sftpOn, saved, shares, rights }: { api: Api; k: PartnerKey; clients: Clients; sftpOn: boolean; saved: (o: Overview) => void; shares: Share[]; rights: string[] }) {
+    const [grants, setGrants] = useState<Record<string, string[]>>(k.grants || {});
     const [sftp, setSftp] = useState(k.sftp);
     const [sshKeys, setSshKeys] = useState((k.sshKeys || []).join("\n"));
     const [oauthClient, setOauthClient] = useState(k.oauthClient || "");
@@ -134,11 +135,22 @@ function KeyAccess({ api, k, clients, sftpOn, saved }: { api: Api; k: PartnerKey
     const toast = useToast();
     const save = async () => {
         setBusy(true);
-        try { saved(await api("post", `/keys/${k.id}`, { sftp, sshKeys: sshKeys.split("\n").map(l => l.trim()).filter(Boolean), oauthClient })); toast({ title: "Saved", status: "success" }); }
+        try { saved(await api("post", `/keys/${k.id}`, { grants, sftp, sshKeys: sshKeys.split("\n").map(l => l.trim()).filter(Boolean), oauthClient })); toast({ title: "Saved", status: "success" }); }
         catch (e) { toast({ title: errText(e, "Couldn't save"), status: "error", duration: 9000, isClosable: true }); } finally { setBusy(false); }
     };
     return (
         <div className="mb-3 w-full space-y-3 rounded-xl border border-slate-200 p-4 dark:border-white/10">
+            <div>
+                <div className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-300">Storage systems this key can reach</div>
+                <div className="space-y-1.5">
+                    {shares.map(s => (
+                        <div key={s.name} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                            <span className={`${mono} w-40 truncate`}>{s.name}</span>
+                            <Rights id={`${k.label} ${s.name}`} all={rights} value={grants[s.name] || []} onChange={r => setGrants({ ...grants, [s.name]: r })} />
+                        </div>
+                    ))}
+                </div>
+            </div>
             <label className="flex items-center gap-3 text-sm text-slate-800 dark:text-slate-200">
                 <Switch aria-label="SFTP and SCP" checked={sftp} onChange={() => setSftp(!sftp)} /> May use SFTP and SCP
                 {sftp && !sftpOn && <span className={empty}>(the SFTP listener is off: set its port above)</span>}
@@ -399,7 +411,7 @@ function AddStorage({ api, data, onChange, onClose }: { api: Api; data: Overview
 
                 {step === 2 && (
                     <div className="mt-5 space-y-3">
-                        <p className={empty}>Decide who may use <b>{name}</b> and what they may do. Each person or system gets its own access key, which you can switch off at any time without touching the storage itself.</p>
+                        <p className={empty}>Decide who may use <b>{name}</b> and what they may do. Create a new access key, or share a key you already have with this storage system too. A key can be switched off at any time without touching the storage itself.</p>
                         <label className={choice(accessMode === "new")}><input type="radio" className="mt-1" checked={accessMode === "new"} onChange={() => setAccessMode("new")} />
                             <span className="flex-1"><b>Create an access key</b>
                                 {accessMode === "new" && <span className="mt-2 block space-y-3">
@@ -408,7 +420,7 @@ function AddStorage({ api, data, onChange, onClose }: { api: Api; data: Overview
                                     <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200"><input type="checkbox" checked={withOAuth} onChange={e => setWithOAuth(e.target.checked)} /> Also create OAuth credentials (for apps that sign in with tokens)</label>
                                 </span>}</span></label>
                         {data.keys.length > 0 && <label className={choice(accessMode === "existing")}><input type="radio" className="mt-1" checked={accessMode === "existing"} onChange={() => setAccessMode("existing")} />
-                            <span className="flex-1"><b>Give access to someone who already has a key</b>
+                            <span className="flex-1"><b>Share an existing access key with this storage system</b>
                                 {accessMode === "existing" && <span className="mt-2 block space-y-3">
                                     <select aria-label="Existing key" className={`${inputCls} max-w-md`} value={existingKey} onChange={e => setExistingKey(e.target.value)}>
                                         <option value="">Choose</option>{data.keys.map(k => <option key={k.id} value={k.id}>{k.label} ({k.id})</option>)}</select>
@@ -511,7 +523,7 @@ function StorageDetail({ api, data, share, onChange, back, ask, go }: { api: Api
                 </div>
             </Card>
 
-            <Card title="Who has access" icon={FiKey} description="Each person or system has its own access key. Untick everything to take this storage system away from a key."
+            <Card title="Who has access" icon={FiKey} description="The keys that can reach this storage system. A key can be shared with other storage systems too. Untick everything to take this one away from a key."
                 right={<button className={small} onClick={() => go("access")}>All access keys <FiChevronRight /></button>}>
                 {made && <div className="mb-4"><Credentials m={made} sftpPort={data.sftp?.running ? data.sftp.port : 0} /></div>}
                 {users.length === 0 ? <p className={empty}>Nobody yet.</p> : (
@@ -521,7 +533,7 @@ function StorageDetail({ api, data, share, onChange, back, ask, go }: { api: Api
                                 <td className={td}>{k.label}</td><td className={`${td} ${mono}`}>{k.id}</td>
                                 <td className={td}><Rights id={k.label} all={data.rights} value={k.grants[share.name]} onChange={r => setRightsOf(k, r)} /></td>
                                 <td className={td}>{k.expires > 0 && k.expires < Date.now() ? <Pill tone="bad">Expired</Pill> : k.enabled ? <Pill tone="good">On</Pill> : <Pill tone="muted">Off</Pill>}</td>
-                                <td className={`${td} text-right`}><button className={small} onClick={() => go("access", k.id)}>Sign-in options, OAuth <FiChevronRight /></button></td>
+                                <td className={`${td} text-right`}><button className={small} onClick={() => go("access", k.id)}>Edit access, sign-in, OAuth <FiChevronRight /></button></td>
                             </tr>))}</tbody></table>
                 )}
                 <div className="mt-4 grid gap-3 border-t border-slate-200/70 pt-4 dark:border-white/5 sm:grid-cols-[1fr_auto]">
@@ -617,7 +629,7 @@ export default function DataSharing() {
                         <ol className="mx-auto mt-4 max-w-sm space-y-2 text-left text-sm text-slate-700 dark:text-slate-200">
                             <li><b>1. Where the files are.</b> An S3 bucket, an SFTP or FTP server, or a folder on this server.</li>
                             <li><b>2. The address.</b> A web address of yours that leads to it.</li>
-                            <li><b>3. Who gets in.</b> An access key or OAuth credentials for each person or system.</li>
+                            <li><b>3. Who gets in.</b> An access key or OAuth credentials: a new one, or one you already use elsewhere.</li>
                         </ol>
                         <button className={`${primary} mt-5`} onClick={() => setAdding(true)}><FiPlus /> Add storage system</button>
                     </div>
@@ -653,7 +665,7 @@ export default function DataSharing() {
             ))}
 
             {tab === "access" && (
-                <Card title="Access keys" icon={FiKey} description="One key per person or system. A key can reach one or more storage systems, each with its own rights. Switch a key off or delete it to end that access at once.">
+                <Card title="Access keys" icon={FiKey} description="Keys can be shared: one key can reach several storage systems, each with its own rights, and a storage system can have several keys. Switch a key off or delete it to end its access everywhere at once.">
                     {fresh?.key && <NewKey o={fresh} endpoint={endpoint} onClose={() => setFresh(null)} />}
                     {data.oauth && <NewOAuth o={data.oauth} endpoint={endpoint} share={data.endpoints[0]?.share ? "" : (data.shares[0]?.name || "share") + "/"} onClose={() => setData({ ...data, oauth: undefined })} />}
                     {data.keys.length === 0 && <p className={empty}>No key yet. {data.shares.length === 0 ? "Add a storage system first." : "Create one below."}</p>}
@@ -671,11 +683,11 @@ export default function DataSharing() {
                                     <div className={empty}>Signs in with: key and secret{k.sftp ? ` · SFTP/SCP${k.sshKeys?.length ? ` (${k.sshKeys.length} SSH key${k.sshKeys.length > 1 ? "s" : ""})` : ""}` : ""}{k.oauthClient ? <> · OAuth client <Link className="underline" to="/security">{k.oauthClient}</Link></> : ""}</div>
                                 </div>
                                 <div className="flex items-center gap-4">
-                                    {data.sftp && <button className={small} onClick={() => setEditing(editing === k.id ? "" : k.id)}><FiSliders /> Sign-in options</button>}
+                                    {data.sftp && <button className={small} onClick={() => setEditing(editing === k.id ? "" : k.id)}><FiSliders /> Edit access</button>}
                                     <Switch aria-label={`${k.label} on`} checked={k.enabled} onChange={() => switchKey(k)} />
                                     <button className={small} onClick={() => remove(`the key of ${k.label}`, `/keys/${k.id}`, <>{k.label} can no longer sign in with it. This can't be undone.</>)}><FiTrash2 /> Delete</button>
                                 </div>
-                                {editing === k.id && data.sftp && <KeyAccess api={api} k={k} clients={data.oauthClients || []} sftpOn={data.sftp.running} saved={setData} />}
+                                {editing === k.id && data.sftp && <KeyAccess api={api} k={k} clients={data.oauthClients || []} sftpOn={data.sftp.running} saved={setData} shares={data.shares} rights={data.rights} />}
                             </div>
                         );
                     })}

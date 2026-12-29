@@ -38,7 +38,7 @@ describe('DataSharing', () => {
         expect(screen.getByText(/real-bucket/)).toBeTruthy();
         fireEvent.click(screen.getByRole('tab', { name: /Access keys/ }));
         expect(screen.getAllByText('Acme').length).toBeGreaterThan(0);
-        expect(screen.queryByText(/Sign-in options/)).toBeNull();
+        expect(screen.queryByText(/Edit access/)).toBeNull();
         fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
         expect(screen.queryByText('SFTP and SCP')).toBeNull();
     });
@@ -46,7 +46,8 @@ describe('DataSharing', () => {
     it('shows SFTP and sign-in options when the server has them', async () => {
         await show({ ...older, sftp: { port: 2022, running: true, fingerprint: 'SHA256:abc' }, oauthClients: [] });
         fireEvent.click(screen.getByRole('tab', { name: /Access keys/ }));
-        expect(screen.getByText('Sign-in options')).toBeTruthy();
+        expect(screen.getByText('Edit access')).toBeTruthy();
+        expect(screen.getByText(/Keys can be shared/)).toBeTruthy();
         fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
         expect(screen.getByText('SFTP and SCP')).toBeTruthy();
         expect(screen.getByText(/SHA256:abc/)).toBeTruthy();

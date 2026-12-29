@@ -42,7 +42,7 @@ it without anything extra: certificate, rate limit, firewall, IP allow and deny 
 ## Signing in, the convenient way
 
 Each partner entry has its access key and secret from the start (S3 tools, `curl -u key:secret`, SFTP). For OAuth, open
-the partner's **Sign-in options** and press **Create OAuth credentials**: that one step makes an OAuth client for the
+the partner's **Edit access** and press **Create OAuth credentials**: that one step makes an OAuth client for the
 partner, links it, and sets the storage routes to accept its tokens (a route that already asks for another app's tokens
 is left alone and named). The client id and secret are shown once, with the two `curl` lines to get a token and use it.
 Pressing it again gives a new secret; the old secret and the tokens issued with it stop working at once.
@@ -55,8 +55,10 @@ Pressing it again gives a new secret; the old secret and the tokens issued with 
    S3-compatible stores); or an SFTP or FTP server (see below). Give this login only the rights partners should ever have.
 3. **Share**: the bucket name partners see, and the folder of the real bucket behind it. **Test** lists one name with the
    saved credentials.
-4. **Partner key**: one per partner, with the shares it may use and what it may do in each (read, write, list, delete),
-   optionally with an end date. The secret is shown once.
+4. **Access key**: with the storage systems it may use and what it may do in each (read, write, list, delete),
+   optionally with an end date. The secret is shown once. Keys can be shared: one key can reach several storage systems
+   (add them under the key's **Edit access**, or under "Who has access" on a storage system), and a storage system can
+   have several keys. Give separate keys where you want to be able to end one party's access without affecting another.
 
 To end a partner's access, switch the key off or delete it; it takes effect on the next request.
 
@@ -126,13 +128,13 @@ The S3 API (AWS CLI, SDKs) works on shares in S3 buckets only; SFTP and SCP towa
 
 ## Other ways to sign in
 
-The S3 key is one way in. A partner entry can have two more, both off until you switch them on under **Sign-in options**.
+The S3 key is one way in. A partner entry can have two more, both off until you switch them on under **Edit access**.
 The shares and rights are the same whichever way the partner comes in.
 
 ### ScaleGuard OAuth tokens (for scripts and apps that speak plain HTTPS)
 
-Press **Create OAuth credentials** in the partner's Sign-in options (above), or do it by hand: create an app and a client
-under **App Security**, choose the client in the partner's Sign-in options, and require that app's tokens under Sign-in on
+Press **Create OAuth credentials** in the partner's Edit access panel (above), or do it by hand: create an app and a client
+under **App Security**, choose the client in the key's Edit access panel, and require that app's tokens under Sign-in on
 the route. The partner then gets a token and uses it:
 
 ```
@@ -158,7 +160,7 @@ scp  -P 2022 report.csv SGXXXXXXXXXXXXXXXXXX@files.yourcompany.com:/acme-inbox/2
 
 A partner signs in with one of:
 
-- **an SSH key** you paste into the partner's Sign-in options (ECDSA or RSA; Ed25519 is not supported yet), with the access
+- **an SSH key** you paste into the key's Edit access panel (ECDSA or RSA; Ed25519 is not supported yet), with the access
   key id as user name. This is the safest: no secret travels at all.
 - **the access key id and its secret** as user name and password.
 - **a ScaleGuard OAuth client's id and secret** as user name and password, when that client is set for the partner.

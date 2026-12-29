@@ -1,0 +1,54 @@
+import React from 'react';
+import { render, screen, act } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
+import axios from 'axios';
+import { authContext } from '../../contexts/AuthContext';
+import DataSharing from './DataSharing';
+
+vi.mock('axios', () => {
+    const call: any = vi.fn();
+    call.get = vi.fn();
+    call.post = vi.fn();
+    return { default: call };
+});
+const call = axios as unknown as ReturnType<typeof vi.fn> & { get: ReturnType<typeof vi.fn> };
+
+const auth = { data: { host: 'http://cp.test', token: 'tok' } };
+const key = { id: 'SGTESTKEY', label: 'Acme', grants: { inbox: ['read'] }, expires: 0, enabled: true, created: 1 };
+// what the first server version with data sharing answers: no "sftp", no "oauthClients", no storage "type"
+const older = {
+    connections: [{ id: 'c1', name: 'main', endpoint: '', region: 'us-east-1', bucket: 'real-bucket', accessKey: 'AK' }],
+    shares: [{ name: 'inbox', connection: 'c1', prefix: 'partners/acme' }], keys: [key], rights: ['read', 'write', 'list', 'delete'], endpoints: [],
+};
+
+async function show(overview: any) {
+    call.mockResolvedValue({ data: overview });
+    call.get.mockResolvedValue({ data: { columns: [], rows: [] } });
+    render(<authContext.Provider value={{ auth } as any}><MemoryRouter><DataSharing /></MemoryRouter></authContext.Provider>);
+    await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
+}
+
+describe('DataSharing', () => {
+    beforeEach(() => { call.mockReset(); call.get.mockReset(); });
+
+    it('works with a server that does not know SFTP or sign-in options yet', async () => {
+        await show(older);
+        expect(screen.getAllByText('Acme').length).toBeGreaterThan(0);       // the key's row and the activity filter
+        expect(screen.getByText(/real-bucket/)).toBeTruthy();
+        expect(screen.queryByText('SFTP and SCP')).toBeNull();
+        expect(screen.queryByText('Sign-in options')).toBeNull();
+    });
+
+    it('shows SFTP and sign-in options when the server has them', async () => {
+        await show({ ...older, sftp: { port: 2022, running: true, fingerprint: 'SHA256:abc' }, oauthClients: [] });
+        expect(screen.getByText('SFTP and SCP')).toBeTruthy();
+        expect(screen.getByText('Sign-in options')).toBeTruthy();
+        expect(screen.getByText(/SHA256:abc/)).toBeTruthy();
+    });
+
+    it('does not fail on an answer with nothing in it', async () => {
+        await show({});
+        expect(screen.getByText('Data sharing')).toBeTruthy();
+    });
+});

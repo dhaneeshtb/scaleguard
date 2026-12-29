@@ -12,7 +12,9 @@ const where = (c: Connection) => c.type === "sftp" ? `SFTP ${c.user}@${c.host}:$
 interface Share { name: string; connection: string; prefix: string }
 interface PartnerKey { id: string; label: string; grants: Record<string, string[]>; expires: number; enabled: boolean; created: number; oauthClient: string; sftp: boolean; sshKeys: string[] }
 interface Overview { connections: Connection[]; shares: Share[]; keys: PartnerKey[]; rights: string[]; endpoints: { sourceId: string; name: string; url: string }[]; key?: PartnerKey; secret?: string;
-    sftp: { port: number; running: boolean; fingerprint: string | null }; oauthClients: { clientid: string; name: string }[] }
+    sftp?: { port: number; running: boolean; fingerprint: string | null }; oauthClients?: { clientid: string; name: string }[] }
+type Sftp = NonNullable<Overview["sftp"]>;
+type Clients = NonNullable<Overview["oauthClients"]>;
 interface Activity { columns: string[]; rows: any[][] }
 type Api = (method: "get" | "post" | "delete", path: string, body?: any) => Promise<any>;
 
@@ -149,7 +151,7 @@ function KeyForm({ api, shares, rights, created }: { api: Api; shares: Share[]; 
 }
 
 /** The other ways a partner may sign in besides the S3 key: SFTP/SCP and a ScaleGuard OAuth client. */
-function KeyAccess({ api, k, clients, sftpOn, saved }: { api: Api; k: PartnerKey; clients: Overview["oauthClients"]; sftpOn: boolean; saved: (o: Overview) => void }) {
+function KeyAccess({ api, k, clients, sftpOn, saved }: { api: Api; k: PartnerKey; clients: Clients; sftpOn: boolean; saved: (o: Overview) => void }) {
     const [sftp, setSftp] = useState(k.sftp);
     const [sshKeys, setSshKeys] = useState((k.sshKeys || []).join("\n"));
     const [oauthClient, setOauthClient] = useState(k.oauthClient || "");
@@ -182,7 +184,7 @@ function KeyAccess({ api, k, clients, sftpOn, saved }: { api: Api; k: PartnerKey
     );
 }
 
-function SftpCard({ api, sftp, saved }: { api: Api; sftp: Overview["sftp"]; saved: (o: Overview) => void }) {
+function SftpCard({ api, sftp, saved }: { api: Api; sftp: Sftp; saved: (o: Overview) => void }) {
     const [port, setPort] = useState(sftp.port ? String(sftp.port) : "");
     const [busy, setBusy] = useState(false);
     const toast = useToast();
@@ -246,6 +248,7 @@ export default function DataSharing() {
     useEffect(() => { loadActivity(); }, [loadActivity]);
 
     if (!data) return null;
+    data.connections ||= []; data.shares ||= []; data.keys ||= []; data.endpoints ||= []; data.rights ||= ["read", "write", "list", "delete"];
     const endpoint = data.endpoints[0]?.url || "https://files.example.com";
     const connection = (id: string) => data.connections.find(c => c.id === id);
     const remove = (what: string, path: string, body: React.ReactNode) => setAsk({
@@ -284,7 +287,8 @@ export default function DataSharing() {
                     </div>
                 </Card>
 
-                <SftpCard api={api} sftp={data.sftp} saved={setData} />
+                {/* a server older than this page doesn't know SFTP or sign-in options: leave them out rather than fail */}
+                {data.sftp && <SftpCard api={api} sftp={data.sftp} saved={setData} />}
 
                 <Card title="Storages" icon={FiDatabase} description="Where the files really are: S3 buckets, SFTP servers and FTP servers, with the login ScaleGuard uses for each. Give that login only the rights partners should ever have.">
                     {data.connections.length === 0 && <p className={empty}>No storage yet.</p>}
@@ -333,15 +337,15 @@ export default function DataSharing() {
                                             {expired ? <Pill tone="bad">Expired</Pill> : !k.enabled ? <Pill tone="muted">Off</Pill> : k.expires > 0 ? <Pill tone="info">Until {new Date(k.expires).toLocaleDateString()}</Pill> : null}
                                         </div>
                                         <div className={mono}>{k.id}</div>
-                                        <div className={empty}>{Object.entries(k.grants).map(([s, r]) => `${s}: ${r.join(", ")}`).join(" · ") || "no access"}</div>
+                                        <div className={empty}>{Object.entries(k.grants || {}).map(([s, r]) => `${s}: ${r.join(", ")}`).join(" · ") || "no access"}</div>
                                         <div className={empty}>Signs in with: S3 key{k.sftp ? ` · SFTP/SCP${k.sshKeys?.length ? ` (${k.sshKeys.length} SSH key${k.sshKeys.length > 1 ? "s" : ""})` : ""}` : ""}{k.oauthClient ? ` · OAuth client ${k.oauthClient}` : ""}</div>
                                     </div>
                                     <div className="flex items-center gap-4">
-                                        <button className={small} onClick={() => setEditing(editing === k.id ? "" : k.id)}><FiSliders /> Sign-in options</button>
+                                        {data.sftp && <button className={small} onClick={() => setEditing(editing === k.id ? "" : k.id)}><FiSliders /> Sign-in options</button>}
                                         <Switch aria-label={`${k.label} on`} checked={k.enabled} onChange={() => switchKey(k)} />
                                         <button className={small} onClick={() => remove(`the key of ${k.label}`, `/keys/${k.id}`, <>{k.label} can no longer sign in with it. This can't be undone.</>)}><FiTrash2 /> Delete</button>
                                     </div>
-                                    {editing === k.id && <KeyAccess api={api} k={k} clients={data.oauthClients} sftpOn={data.sftp.running} saved={setData} />}
+                                    {editing === k.id && data.sftp && <KeyAccess api={api} k={k} clients={data.oauthClients || []} sftpOn={data.sftp.running} saved={setData} />}
                                 </div>
                             );
                         })}

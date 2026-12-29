@@ -11,7 +11,7 @@ for guarding an existing sign-in page.
 1. At your provider, create an OAuth / OpenID Connect client of type **web application**:
    [Google](https://console.cloud.google.com/apis/credentials), [Microsoft Entra](https://entra.microsoft.com/), Okta, Auth0, Keycloak, or
    any other OpenID Connect provider.
-2. In ScaleGuard open the route, **Sign-in**, and turn on **Ask visitors to sign in**. Copy the **address to register at the provider**
+2. In ScaleGuard open the route, **Sign-in**, and choose **No, it has none. Add a sign-in in front**. (The same section offers to protect a login page the application already has; a route uses one or the other.) Copy the **address to register at the provider**
    (`https://your-host/.scaleguard/signin/callback`) into the client's allowed redirect URIs.
 3. Enter the provider's **issuer URL**, the **client ID** and the **client secret**.
 4. Under **Who may come in**, list e-mail addresses and domains: `ann@example.com, @example.com`. Left blank, anyone the provider signs in

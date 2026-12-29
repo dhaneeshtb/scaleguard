@@ -34,6 +34,15 @@ const BOT_DEFAULTS = { enabled: false, type: "puzzle", paths: "", except: "" };
 const botOf = (d: any) => ({ ...BOT_DEFAULTS, ...(d?.botCheck || {}) });
 /** Sign-in in front of a route (server: SignIn.Config). Off by default; existing routes have none. */
 const SIGNIN_DEFAULTS = { enabled: false, issuer: "", clientId: "", clientSecret: "", allow: "", paths: "", except: "", sessionHours: 12 };
+/** The one question of the Sign-in section: what each answer does and when to pick it. */
+const SIGNIN_CHOICES = [
+    { value: "none", label: "Leave it as it is", what: "ScaleGuard does nothing about sign-in on this route.",
+      when: "the route is public, is an API with its own tokens, or you are not sure yet." },
+    { value: "protect", label: "Yes, it has its own login page. Protect it", what: "Users sign in exactly as before. ScaleGuard watches the login pages and slows down or blocks password guessing, bots and unwanted countries.",
+      when: "the application already asks for a user name and password (a shop, a dashboard, WordPress, your own app)." },
+    { value: "add", label: "No, it has none. Add a sign-in in front", what: "Visitors sign in with your provider (Google, Microsoft Entra, Okta, Keycloak or any OpenID Connect provider) before they reach the application. It needs no change and gets who signed in in the headers X-Forwarded-Email and X-Forwarded-User.",
+      when: "the application is open to anyone who has the address (an internal tool, a staging site, a dashboard without accounts)." },
+];
 const signInOf = (d: any) => ({ ...SIGNIN_DEFAULTS, ...(d?.signIn || {}) });
 /** Kinds of crawler a route can refuse (server: Crawlers.Policy). Search engines aren't among them. */
 const CRAWLER_KINDS = [
@@ -193,8 +202,6 @@ function SignInFields({ value, onChange, callback }: { value: any; onChange: (v:
     const put = (k: string, v: any) => onChange({ ...value, [k]: v });
     const saved = asText(value.clientSecret).startsWith("enc:");
     return (<>
-        <Toggle id="f-signin-on" label="Ask visitors to sign in" checked={isTrue(value.enabled)} onChange={v => put("enabled", v)}
-            description="Visitors sign in with your provider (Google, Microsoft Entra, Okta, Keycloak or any OpenID Connect provider) before they reach the application. The application needs no change and gets who it is in the headers X-Forwarded-Email and X-Forwarded-User." />
         {isTrue(value.enabled) && (<>
             <Field label="Address to register at the provider" htmlFor="f-signin-callback" span={2} hint="Add this as an allowed redirect URI where you create the client ID.">
                 <input id="f-signin-callback" readOnly value={callback} onFocus={e => e.currentTarget.select()} className={`${inputCls} ${okBorder} font-mono text-sm`} />
@@ -1278,6 +1285,10 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
 
             {isHttp && (() => {
                 const lg = loginOf(draft), setLg = (k: string, v: any) => set("loginGuard", { ...lg, [k]: v });
+                const si = signInOf(draft);
+                const signInMode = isTrue(si.enabled) ? "add" : isTrue(lg.enabled) ? "protect" : "none";
+                // one choice at a time: an application either has a login page or it has none. The other one's settings are kept, only switched off.
+                const setSignInMode = (m: string) => setDraft((d: any) => ({ ...d, loginGuard: { ...loginOf(d), enabled: m === "protect" }, signIn: { ...signInOf(d), enabled: m === "add" } }));
                 const num = (k: string, label: string, hint: string, unit?: string) => (
                     <Field label={label} htmlFor={`f-lg-${k}`} error={err(`login.${k}`)} hint={hint}>
                         <span className="flex items-center gap-2">
@@ -1288,11 +1299,32 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                     </Field>
                 );
                 return (
-                    <Section id="sec-login" icon={FiLock} title="Login protection" collapsible defaultOpen={isTrue(lg.enabled)}
-                        description="For apps that keep their own sign-in: ScaleGuard watches the login pages and stops password guessing, bots and unwanted countries. Users sign in exactly as before. Off by default.">
-                        <Toggle id="f-lg-on" label="Protect this route's login" checked={isTrue(lg.enabled)} onChange={v => setLg("enabled", v)}
-                            description="Nothing changes for this route until this is on." />
-                        {isTrue(lg.enabled) && (<>
+                    <Section id="sec-login" icon={FiLock} title="Sign-in" collapsible defaultOpen={signInMode !== "none"}
+                        badge={<Tag>{signInMode === "add" ? "Added by ScaleGuard" : signInMode === "protect" ? "Protecting the app's own login" : "Off"}</Tag>}
+                        description="Either protect the login page your application already has, or add a sign-in in front of an application that has none. Off by default.">
+                        <fieldset className="grid gap-2 sm:col-span-2">
+                            <legend className="mb-2 text-sm font-medium text-slate-800 dark:text-slate-100">Does this application have its own login page?</legend>
+                            {SIGNIN_CHOICES.map(c => (
+                                <label key={c.value} htmlFor={`f-signin-${c.value}`} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${signInMode === c.value ? "border-teal-400/70 bg-teal-500/5" : "border-slate-200 bg-white/60 hover:border-teal-400/40 dark:border-white/10 dark:bg-white/[0.02]"}`}>
+                                    <input type="radio" id={`f-signin-${c.value}`} name="f-signin-mode" className="mt-1 accent-teal-500" checked={signInMode === c.value} onChange={() => setSignInMode(c.value)} />
+                                    <span className="min-w-0">
+                                        <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">{c.label}</span>
+                                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{c.what}</span>
+                                        <span className="mt-1 block text-xs leading-relaxed text-slate-500 dark:text-slate-400"><span className="font-medium text-slate-700 dark:text-slate-300">Use it when:</span> {c.when}</span>
+                                    </span>
+                                </label>
+                            ))}
+                        </fieldset>
+                        {isTrue(lg.enabled) && isTrue(si.enabled) && (
+                            <p className="rounded-lg border border-amber-400/40 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300 sm:col-span-2">
+                                This route has both on: login protection is also running. It stays that way until you pick an option above, which keeps only that one.
+                            </p>
+                        )}
+                        {signInMode === "add" && (
+                            <SignInFields value={si} onChange={v => set("signIn", v)}
+                                callback={`${scheme}://${asText(draft.host).split(":")[0] || "your-host"}${asText(draft.port) && asText(draft.port) !== (scheme === "https" ? "443" : "80") ? `:${asText(draft.port)}` : ""}/.scaleguard/signin/callback`} />
+                        )}
+                        {signInMode === "protect" && (<>
                             <Field label="Login paths" htmlFor="f-lg-paths" span={2} error={err("login.paths")}
                                 hint={<>Comma-separated. <span className="font-mono">/login</span> also covers <span className="font-mono">/login/…</span>; <span className="font-mono">*</span> matches anything (<span className="font-mono">/api/*/auth</span>). The rules below apply to these paths only.</>}>
                                 <TextInput id="f-lg-paths" value={lg.paths} onChange={v => setLg("paths", v)} placeholder="/login, /api/auth/token" mono error={!!err("login.paths")} />
@@ -1330,14 +1362,6 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                 <Section id="sec-bot" icon={FiCpu} title="Bot check" collapsible defaultOpen={isTrue(botOf(draft).enabled)}
                     description="Visitors prove they use a real browser before they reach this route, then go straight through for 12 hours. Off by default.">
                     <BotCheckFields value={botOf(draft)} onChange={v => set("botCheck", v)} errors={{ paths: err("bot.paths"), except: err("bot.except") }} />
-                </Section>
-            )}
-
-            {isHttp && (
-                <Section id="sec-signin" icon={FiLock} title="Sign-in" collapsible defaultOpen={isTrue(signInOf(draft).enabled)}
-                    description="Put a sign-in in front of this route, for applications that have none of their own. Off by default.">
-                    <SignInFields value={signInOf(draft)} onChange={v => set("signIn", v)}
-                        callback={`${scheme}://${asText(draft.host).split(":")[0] || "your-host"}${asText(draft.port) && asText(draft.port) !== (scheme === "https" ? "443" : "80") ? `:${asText(draft.port)}` : ""}/.scaleguard/signin/callback`} />
                 </Section>
             )}
 

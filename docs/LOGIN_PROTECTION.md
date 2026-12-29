@@ -6,7 +6,7 @@ before.
 
 It is set **per route** and is **off by default**. A route without it behaves as it always has.
 
-Turn it on in the admin UI: **Overview → a source system → Login protection**, or through the API (below).
+Turn it on in the admin UI: **Overview → a source system → Sign-in**, and choose **Yes, it has its own login page. Protect it**, or through the API (below).
 
 ## What it does
 

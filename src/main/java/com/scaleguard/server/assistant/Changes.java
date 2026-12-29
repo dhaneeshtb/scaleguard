@@ -221,6 +221,7 @@ final class Changes {
             case "rateLimit", "connectTimeoutMs", "readTimeoutSeconds", "retries", "maxConns" -> JSON.toJson(-1);
             case "circuitBreaker" -> JSON.toJson(false);
             case "botCheck" -> JSON.object().put("enabled", false);
+            case "crawlers" -> JSON.object();
             default -> JSON.toJson("");
         };
     }
@@ -332,7 +333,7 @@ final class Changes {
     /** Text form in which every way of writing "not set" (null, "", -1, false) is the same. */
     private static String plain(JsonNode v) {
         if (v == null || v.isNull()) return "";
-        if (v.isObject()) return (v.has("enabled") ? v.path("enabled").asBoolean() : !v.isEmpty()) ? v.toString() : "";      // a settings group, such as the bot check: off is off, whatever else it holds
+        if (v.isObject()) return (v.has("enabled") ? v.path("enabled").asBoolean() : v.valueStream().anyMatch(f -> !f.isNull())) ? v.toString() : "";      // a settings group, such as the bot check: off is off, whatever else it holds
         if (v.isArray()) return v.isEmpty() ? "" : v.toString();
         if (v.isNumber() && v.asLong() < 0 || v.isBoolean() && !v.asBoolean()) return "";
         return v.asText();

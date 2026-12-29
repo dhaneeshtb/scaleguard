@@ -32,6 +32,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * Everything the model can do. Lookups answer at once, from a fixed list of fields: no keys, certificates, headers or
@@ -42,6 +43,7 @@ final class AssistantTools {
     static final int MAX_RESULT = 40_000;
     private static final List<String> RANGES = List.of("15m", "1h", "6h", "24h", "7d", "30d");
     private static final List<String> STRATEGIES = List.of("ROUND_ROBIN", "LEAST_CONNECTIONS", "WEIGHTED", "ACTIVE_STANDBY", "LEAST_LOADED", "SESSION_AFFINITY");
+    private static final List<String> CRAWLER_RULES = List.of("allow", "block");
 
     private interface Tool {
         Object run(AssistantTools t, JsonNode args) throws Exception;
@@ -133,13 +135,17 @@ final class AssistantTools {
                         .addIntegerProperty("retries", "Connection attempts on another server, 0-10")
                         .addBooleanProperty("circuit_breaker", "Stop sending requests for a while when most of them fail").required("route"),
                 AssistantTools::updateBalancing);
-        tool("update_route_protection", "Prepared a protection change", "Proposes changing a route's own rate limit, IP rules, firewall or bot check.",
+        tool("update_route_protection", "Prepared a protection change", "Proposes changing a route's own rate limit, IP rules, firewall, bot check or AI crawler policy.",
                 b -> b.addStringProperty("route", "Route id or name")
                         .addIntegerProperty("rate_limit_per_minute", "Per client IP; 0 = unlimited, -1 = follow the global limit")
                         .addProperty("allowed_ips", strings("The complete list of IPs/CIDRs allowed in; everyone else is refused. Empty list = no restriction"))
                         .addProperty("denied_ips", strings("The complete list of IPs/CIDRs refused on this route. Empty list = none"))
                         .addEnumProperty("firewall", List.of("off", "detect", "block"), "detect only logs attacks")
                         .addEnumProperty("bot_check", List.of("off", "puzzle", "captcha"), "A \"verify you are human\" page before visitors reach the route: puzzle is invisible and takes under a second, captcha shows the widget of Turnstile, hCaptcha or reCAPTCHA. Everything that isn't a browser then gets 403")
+                        .addEnumProperty("ai_training", CRAWLER_RULES, "Crawlers that collect pages to train AI models")
+                        .addEnumProperty("ai_search", CRAWLER_RULES, "Crawlers that index pages so an AI assistant can cite them")
+                        .addEnumProperty("ai_assistants", CRAWLER_RULES, "AI assistants fetching a page for a person's question")
+                        .addEnumProperty("seo_tools", CRAWLER_RULES, "Backlink and ranking crawlers. Search engines are never refused")
                         .required("route"),
                 AssistantTools::updateProtection);
         tool("enable_https", "Prepared a certificate request", "Proposes requesting a free certificate for an existing HTTPS route that has none, or retrying one that failed. For a site that is only on http, use publish_site with https.",
@@ -204,6 +210,7 @@ final class AssistantTools {
             if (s.getIpDeny() != null && !s.getIpDeny().isBlank()) r.put("deniedIps", s.getIpDeny());
             r.put("firewall", firewall(s.getId()));
             r.put("botCheck", s.getBotCheck() != null && s.getBotCheck().enabled ? s.getBotCheck().type : "off");
+            r.put("crawlers", crawlerPolicy(JSON.toJson(s.getCrawlers())));
             r.put("loginProtection", s.getLoginGuard() != null && s.getLoginGuard().enabled);
             TargetSystem t = targetOf(s);
             if (t != null) {
@@ -540,12 +547,41 @@ final class AssistantTools {
             }
             after.set("botCheck", c);
         }
+        JsonNode crawlers = Changes.read("source", s.getId()).path("crawlers");
+        ObjectNode policy = JSON.object();      // every kind, so that undo finds what was saved
+        CRAWLERS.forEach((field, kind) -> policy.put(field, choice(a, kind.argument(), CRAWLER_RULES, crawlerRule(crawlers, field))));
+        if (CRAWLERS.keySet().stream().anyMatch(f -> !policy.path(f).asText().equals(crawlerRule(crawlers, f)))) {
+            after.set("crawlers", policy);
+            if (List.of("aiSearch", "aiAssistants").stream().anyMatch(f -> crawlerRule(policy, f).equals("block") && crawlerRule(crawlers, f).equals("allow")))
+                warn("AI answers stop citing " + s.getName() + " when AI search or AI assistants are blocked.");
+        }
         String fw = choice(a, "firewall", List.of("off", "detect", "block"), null);
         if (after.isEmpty() && fw == null) throw bad("Nothing to change was given.");
         String title = "Change protection of " + s.getName();
         if (!after.isEmpty()) edit("source", s.getId(), title, s.getName(), after);
         if (fw != null) edit("waf", s.getId(), title, s.getName(), wafFields(fw));
         return PENDING;
+    }
+
+    private record CrawlerKind(String argument, String label) {}
+
+    /** The fields of {@code Crawlers.Policy}, in the order they are shown. */
+    private static final Map<String, CrawlerKind> CRAWLERS = new LinkedHashMap<>();
+    static {
+        CRAWLERS.put("aiTraining", new CrawlerKind("ai_training", "AI training"));
+        CRAWLERS.put("aiSearch", new CrawlerKind("ai_search", "AI search"));
+        CRAWLERS.put("aiAssistants", new CrawlerKind("ai_assistants", "AI assistants"));
+        CRAWLERS.put("seoTools", new CrawlerKind("seo_tools", "SEO tools"));
+    }
+
+    private static String crawlerRule(JsonNode policy, String field) {
+        return policy != null && "block".equals(policy.path(field).asText()) ? "block" : "allow";
+    }
+
+    private static String crawlerPolicy(JsonNode policy) {
+        String blocked = CRAWLERS.entrySet().stream().filter(e -> crawlerRule(policy, e.getKey()).equals("block"))
+                .map(e -> e.getValue().label()).collect(Collectors.joining(", "));
+        return blocked.isEmpty() ? "All allowed" : "Blocked: " + blocked;
     }
 
     private Object enableHttps(JsonNode a) {
@@ -607,7 +643,7 @@ final class AssistantTools {
             Map.entry("connectTimeoutMs", "Connect timeout (ms)"), Map.entry("readTimeoutSeconds", "Response timeout (s)"), Map.entry("retries", "Retries"),
             Map.entry("circuitBreaker", "Circuit breaker"), Map.entry("rateLimit", "Rate limit"), Map.entry("ipAllow", "Allowed IPs"),
             Map.entry("ipDeny", "Refused IPs"), Map.entry("enabled", "On"), Map.entry("mode", "Mode"), Map.entry("perMinute", "Requests per minute"),
-            Map.entry("burstSeconds", "Burst (s)"), Map.entry("botCheck", "Bot check"),
+            Map.entry("burstSeconds", "Burst (s)"), Map.entry("botCheck", "Bot check"), Map.entry("crawlers", "AI crawlers"),
             Map.entry("target", "Answered by"), Map.entry("name", "Name"), Map.entry("description", "Description"), Map.entry("code", "Code"), Map.entry("methods", "Methods"),
             Map.entry("timeoutMs", "Time limit (ms)"), Map.entry("maxConcurrent", "Runs at a time"), Map.entry("config", "Config"), Map.entry("networkEnabled", "Outbound network"),
             Map.entry("allowedHosts", "Servers it may call"), Map.entry("secrets", "Secrets it can read"));
@@ -694,6 +730,7 @@ final class AssistantTools {
                 yield "Function " + (fn == null ? t.getHost() : fn.path("name").asText());
             }
             case "botCheck" -> v == null || !v.path("enabled").asBoolean() ? "Off" : "captcha".equals(v.path("type").asText()) ? "CAPTCHA" : "Invisible puzzle";
+            case "crawlers" -> crawlerPolicy(v);
             default -> v != null && v.isBoolean() ? v.asBoolean() ? "Yes" : "No" : none ? "circuitBreaker".equals(field) ? "No" : "Default" : v.asText();
         };
     }

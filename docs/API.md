@@ -938,7 +938,8 @@ Guide: [S3_PROXY.md](S3_PROXY.md). No answer holds a bucket's secret; a partner 
 | `DELETE` | `/s3proxy/shares/{name}` | Also takes the share out of every key |
 | `POST` | `/s3proxy/shares/{name}/test` | Lists one name in the real bucket; 400 with what the storage answered |
 | `POST` | `/s3proxy/keys` | `{"label", "grants": {"<share>": ["read","write","list","delete"]}, "expires"?}` → the overview plus `"key"` and `"secret"` (shown once) |
-| `POST` | `/s3proxy/keys/{id}` | Any of `label`, `grants`, `expires` (epoch ms, 0 = never), `enabled`, `oauthClient` |
+| `POST` | `/s3proxy/keys/{id}` | Any of `label`, `grants`, `expires` (epoch ms, 0 = never), `enabled`, `oauthClient`, `sftp` (may use SFTP and SCP), `sshKeys` (authorized_keys lines, ECDSA or RSA) |
+| `POST` | `/s3proxy/settings` | `{"sftpPort"}`: port of the SFTP and SCP listener, 0 = off. The overview's `sftp` is `{"port", "running", "fingerprint"}` |
 | `DELETE` | `/s3proxy/keys/{id}` | |
 | `GET` | `/s3proxy/activity` | Latest 200 partner requests from the access log. Filters: `?key=`, `?share=` |
 

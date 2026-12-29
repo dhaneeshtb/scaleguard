@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
-import { FiActivity, FiCheckCircle, FiCopy, FiDatabase, FiFolder, FiKey, FiLink, FiPlus, FiRefreshCw, FiShare2, FiTrash2 } from "react-icons/fi";
+import { FiActivity, FiCheckCircle, FiCopy, FiDatabase, FiFolder, FiKey, FiLink, FiPlus, FiRefreshCw, FiShare2, FiSliders, FiTerminal, FiTrash2 } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, ago, inputCls } from "../../components/ui/controls";
 import { Ask, Confirm } from "../protection/blocking";
@@ -9,8 +9,9 @@ import { Switch, useToast } from "../../components/ui/kit";
 
 interface Connection { id: string; name: string; endpoint: string; region: string; bucket: string; accessKey: string }
 interface Share { name: string; connection: string; prefix: string }
-interface PartnerKey { id: string; label: string; grants: Record<string, string[]>; expires: number; enabled: boolean; created: number }
-interface Overview { connections: Connection[]; shares: Share[]; keys: PartnerKey[]; rights: string[]; endpoints: { sourceId: string; name: string; url: string }[]; key?: PartnerKey; secret?: string }
+interface PartnerKey { id: string; label: string; grants: Record<string, string[]>; expires: number; enabled: boolean; created: number; oauthClient: string; sftp: boolean; sshKeys: string[] }
+interface Overview { connections: Connection[]; shares: Share[]; keys: PartnerKey[]; rights: string[]; endpoints: { sourceId: string; name: string; url: string }[]; key?: PartnerKey; secret?: string;
+    sftp: { port: number; running: boolean; fingerprint: string | null }; oauthClients: { clientid: string; name: string }[] }
 interface Activity { columns: string[]; rows: any[][] }
 type Api = (method: "get" | "post" | "delete", path: string, body?: any) => Promise<any>;
 
@@ -111,6 +112,64 @@ function KeyForm({ api, shares, rights, created }: { api: Api; shares: Share[]; 
     );
 }
 
+/** The other ways a partner may sign in besides the S3 key: SFTP/SCP and a ScaleGuard OAuth client. */
+function KeyAccess({ api, k, clients, sftpOn, saved }: { api: Api; k: PartnerKey; clients: Overview["oauthClients"]; sftpOn: boolean; saved: (o: Overview) => void }) {
+    const [sftp, setSftp] = useState(k.sftp);
+    const [sshKeys, setSshKeys] = useState((k.sshKeys || []).join("\n"));
+    const [oauthClient, setOauthClient] = useState(k.oauthClient || "");
+    const [busy, setBusy] = useState(false);
+    const toast = useToast();
+    const save = async () => {
+        setBusy(true);
+        try { saved(await api("post", `/keys/${k.id}`, { sftp, sshKeys: sshKeys.split("\n").map(l => l.trim()).filter(Boolean), oauthClient })); toast({ title: "Saved", status: "success" }); }
+        catch (e) { toast({ title: errText(e, "Couldn't save"), status: "error", duration: 9000, isClosable: true }); } finally { setBusy(false); }
+    };
+    return (
+        <div className="mb-3 w-full space-y-3 rounded-xl border border-slate-200 p-4 dark:border-white/10">
+            <label className="flex items-center gap-3 text-sm text-slate-800 dark:text-slate-200">
+                <Switch aria-label="SFTP and SCP" checked={sftp} onChange={() => setSftp(!sftp)} /> May use SFTP and SCP
+                {sftp && !sftpOn && <span className={empty}>(the SFTP listener is off: set its port above)</span>}
+            </label>
+            {sftp && (
+                <Field label="SSH public keys" htmlFor={`ssh-${k.id}`} hint={<>One per line (ECDSA or RSA). Without a key the partner signs in with user name <b>{k.id}</b> and the secret key as password.</>}>
+                    <textarea id={`ssh-${k.id}`} className={`${inputCls} h-20 py-2 font-mono text-xs`} value={sshKeys} onChange={e => setSshKeys(e.target.value)} placeholder="ecdsa-sha2-nistp256 AAAA… partner@laptop" />
+                </Field>
+            )}
+            <Field label="OAuth client" htmlFor={`oc-${k.id}`} hint="Lets that ScaleGuard OAuth client use this access with a token (and, with SFTP on, with its client id and secret). The address's route must ask for the client's app under Sign-in.">
+                <select id={`oc-${k.id}`} className={`${inputCls} max-w-sm`} value={oauthClient} onChange={e => setOauthClient(e.target.value)}>
+                    <option value="">None</option>
+                    {clients.map(c => <option key={c.clientid} value={c.clientid}>{c.name} ({c.clientid})</option>)}
+                </select>
+            </Field>
+            <button className={primary} disabled={busy} onClick={save}>Save</button>
+        </div>
+    );
+}
+
+function SftpCard({ api, sftp, saved }: { api: Api; sftp: Overview["sftp"]; saved: (o: Overview) => void }) {
+    const [port, setPort] = useState(sftp.port ? String(sftp.port) : "");
+    const [busy, setBusy] = useState(false);
+    const toast = useToast();
+    const save = async (value: number) => {
+        setBusy(true);
+        try { saved(await api("post", "/settings", { sftpPort: value })); if (!value) setPort(""); }
+        catch (e) { toast({ title: errText(e, "Couldn't save"), status: "error" }); } finally { setBusy(false); }
+    };
+    return (
+        <Card title="SFTP and SCP" icon={FiTerminal} description="Optional. Partners you allow below reach the same shares as folders with any SFTP or SCP program. File transfer only: no shell, no commands, no port forwarding."
+            right={sftp.port ? <Pill tone={sftp.running ? "good" : "bad"}>{sftp.running ? `On, port ${sftp.port}` : "Could not start"}</Pill> : <Pill tone="muted">Off</Pill>}>
+            <div className="flex flex-wrap items-end gap-3">
+                <Field label="Port" htmlFor="ds-sftp-port"><input id="ds-sftp-port" className={`${inputCls} w-32`} inputMode="numeric" value={port} onChange={e => setPort(e.target.value.replace(/\D/g, ""))} placeholder="2022" /></Field>
+                <button className={primary} disabled={busy || !port} onClick={() => save(Number(port))}>{sftp.port ? "Change port" : "Switch on"}</button>
+                {sftp.port > 0 && <button className={small} disabled={busy} onClick={() => save(0)}>Switch off</button>}
+            </div>
+            {sftp.port > 0 && !sftp.running && <p className="mt-3 text-xs text-rose-500">The port could not be opened. Another program may be using it (2222 is ScaleGuard's tunnel port).</p>}
+            {sftp.fingerprint && <p className={`${empty} mt-3`}>Host key, for partners to compare on first connect: <span className={mono}>{sftp.fingerprint}</span></p>}
+            <p className={`${empty} mt-2`}>Open this port in your firewall for the partners' addresses only. After 5 wrong passwords an address is refused for 15 minutes.</p>
+        </Card>
+    );
+}
+
 /** Shown once, right after a key is created: the secret can't be read again. */
 function NewKey({ o, endpoint, onClose }: { o: Overview; endpoint: string; onClose: () => void }) {
     const toast = useToast();
@@ -139,6 +198,7 @@ export default function DataSharing() {
     const [address, setAddress] = useState("");
     const [activity, setActivity] = useState<Activity | null>(null);
     const [filter, setFilter] = useState("");
+    const [editing, setEditing] = useState("");
 
     const api: Api = useCallback(async (method, path, body) =>
         (await axios({ method, url: `${host}/s3proxy${path}?scaleguard=true`, data: body, headers })).data, [host, headers]);
@@ -188,6 +248,8 @@ export default function DataSharing() {
                     </div>
                 </Card>
 
+                <SftpCard api={api} sftp={data.sftp} saved={setData} />
+
                 <Card title="Real buckets" icon={FiDatabase} description="The buckets you share from, with the credentials ScaleGuard uses for them. Give these credentials only the rights partners should ever have.">
                     {data.connections.length === 0 && <p className={empty}>No bucket yet.</p>}
                     {data.connections.map(c => (
@@ -235,11 +297,14 @@ export default function DataSharing() {
                                         </div>
                                         <div className={mono}>{k.id}</div>
                                         <div className={empty}>{Object.entries(k.grants).map(([s, r]) => `${s}: ${r.join(", ")}`).join(" · ") || "no access"}</div>
+                                        <div className={empty}>Signs in with: S3 key{k.sftp ? ` · SFTP/SCP${k.sshKeys?.length ? ` (${k.sshKeys.length} SSH key${k.sshKeys.length > 1 ? "s" : ""})` : ""}` : ""}{k.oauthClient ? ` · OAuth client ${k.oauthClient}` : ""}</div>
                                     </div>
                                     <div className="flex items-center gap-4">
+                                        <button className={small} onClick={() => setEditing(editing === k.id ? "" : k.id)}><FiSliders /> Sign-in options</button>
                                         <Switch aria-label={`${k.label} on`} checked={k.enabled} onChange={() => switchKey(k)} />
                                         <button className={small} onClick={() => remove(`the key of ${k.label}`, `/keys/${k.id}`, <>{k.label} can no longer sign in with it. This can't be undone.</>)}><FiTrash2 /> Delete</button>
                                     </div>
+                                    {editing === k.id && <KeyAccess api={api} k={k} clients={data.oauthClients} sftpOn={data.sftp.running} saved={setData} />}
                                 </div>
                             );
                         })}

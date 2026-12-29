@@ -1446,13 +1446,20 @@ paths:
       tags: [Data sharing]
       summary: Change a key's label, grants, end date or switch it on or off
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { label: { type: string }, grants: { type: object }, expires: { type: integer }, enabled: { type: boolean }, oauthClient: { type: string } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { label: { type: string }, grants: { type: object }, expires: { type: integer }, enabled: { type: boolean }, oauthClient: { type: string }, sftp: { type: boolean, description: 'may sign in over SFTP and SCP' }, sshKeys: { type: array, items: { type: string }, description: 'authorized_keys lines (ECDSA or RSA)' } } } } } }
       responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
     delete:
       tags: [Data sharing]
       summary: Delete a key
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
       responses: { '200': { description: OK }, '400': { description: Not found } }
+  /s3proxy/settings:
+    post:
+      tags: [Data sharing]
+      summary: Set the port of the SFTP and SCP listener (0 = off)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [sftpPort], properties: { sftpPort: { type: integer } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
   /s3proxy/activity:
     get:
       tags: [Data sharing]

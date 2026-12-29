@@ -83,4 +83,45 @@ public class S3ProxyTest {
                 + "<CommonPrefixes><Prefix>in/</Prefix></CommonPrefixes></ListBucketResult>", S3ProxyHandler.rewriteList(xml, "inbox", "partners/acme/"));
         assertTrue(S3ProxyHandler.rewriteList(xml, "inbox", "").contains("<Key>partners/acme/in/"));
     }
+
+    @Test
+    public void wrongPasswordsLockAnAddressOutForAWhile() {
+        String ip = "203.0.113.77";
+        long now = 1_000_000;
+        for (int i = 0; i < SftpGate.MAX_FAILURES - 1; i++) SftpGate.failed(ip, now + i);
+        assertFalse(SftpGate.locked(ip, now + 10));
+        SftpGate.failed(ip, now + 10);
+        assertTrue(SftpGate.locked(ip, now + 11));
+        assertFalse("another address is not affected", SftpGate.locked("203.0.113.78", now + 11));
+        assertFalse(SftpGate.locked(ip, now + 11 + SftpGate.LOCK_MS));
+        SftpGate.failed(ip, now + 20 + SftpGate.LOCK_MS);       // an old streak doesn't count against a new one
+        assertFalse(SftpGate.locked(ip, now + 21 + SftpGate.LOCK_MS));
+    }
+
+    @Test
+    public void readsBucketListsAndRefusesEntities() throws Exception {
+        ShareFiles.Page p = ShareFiles.parseList(("<ListBucketResult><Contents><Key>a/b &amp; c.txt</Key><LastModified>2026-01-01T00:00:00.000Z</LastModified><Size>12</Size></Contents>"
+                + "<CommonPrefixes><Prefix>a/dir/</Prefix></CommonPrefixes><NextContinuationToken>tok</NextContinuationToken></ListBucketResult>").getBytes(StandardCharsets.UTF_8));
+        assertEquals("a/b & c.txt", p.files().get(0).key());
+        assertEquals(12, p.files().get(0).size());
+        assertEquals(1767225600000L, p.files().get(0).modified());
+        assertEquals(java.util.List.of("a/dir/"), p.folders());
+        assertEquals("tok", p.next());
+        try {
+            ShareFiles.parseList("<!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]><ListBucketResult><Contents><Key>&e;</Key></Contents></ListBucketResult>".getBytes(StandardCharsets.UTF_8));
+            fail("a list with a document type must be refused");
+        } catch (java.io.IOException expected) {
+        }
+    }
+
+    @Test
+    public void acceptsOnlyRealSshPublicKeys() {
+        for (String bad : new String[]{"not a key", "ssh-rsa", "ssh-rsa AAAA", "ecdsa-sha2-nistp256 AAAA\nssh-rsa BBBB"}) {
+            try {
+                SftpGate.publicKey(bad);
+                fail(bad);
+            } catch (IllegalArgumentException expected) {
+            }
+        }
+    }
 }

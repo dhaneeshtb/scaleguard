@@ -25,6 +25,7 @@ import java.util.Map;
  * POST   /s3proxy/shares/{name}/test    lists one name in the real bucket with the saved credentials
  * POST   /s3proxy/keys                  create → {"key", "secret"}
  * POST   /s3proxy/keys/{id}             change label, grants, expires, enabled     DELETE /s3proxy/keys/{id}
+ * POST   /s3proxy/settings               {"sftpPort"}: the SFTP and SCP listener; 0 = off
  * GET    /s3proxy/activity?key=&share=  the latest requests of partners (from the access log)
  * </pre>
  * The address itself is a route whose target has the scheme s3: POST /config/quickmapping {"sourceURL", "name", "s3proxy": true}.
@@ -95,6 +96,10 @@ public class S3ProxyRoute implements RequestRoute {
                 else return err(404, "not found");
                 return ok(overview(store));
             }
+            if (a.equals("settings") && post) {
+                store.saveSettings(in);
+                return ok(overview(store));
+            }
             if (a.equals("activity") && get) {
                 String key = param(uri, "key"), share = param(uri, "share");
                 // the handler writes "s3:{share} {key id}" as the backend of each request
@@ -123,6 +128,15 @@ public class S3ProxyRoute implements RequestRoute {
         o.put("shares", s.shares);
         o.put("keys", s.keys);
         o.put("rights", S3ProxyStore.RIGHTS);
+        // the SSH classes stay unloaded on servers that never switched SFTP on
+        Map<String, Object> sftp = new LinkedHashMap<>();
+        sftp.put("port", s.sftpPort);
+        sftp.put("running", s.sftpPort > 0 && SftpGate.port() == s.sftpPort);
+        sftp.put("fingerprint", s.sftpPort > 0 ? SftpGate.fingerprint() : null);
+        o.put("sftp", sftp);
+        List<Map<String, String>> clients = new ArrayList<>();
+        com.scaleguard.server.application.ClientInfo.get().values().forEach(c -> clients.add(Map.of("clientid", String.valueOf(c.getClientid()), "name", String.valueOf(c.getName()))));
+        o.put("oauthClients", clients);
         List<Map<String, String>> endpoints = new ArrayList<>();
         for (SourceSystem src : RouteTable.getInstance().getSourceSystsems()) {
             TargetSystem t = src.getTarget() == null ? null : RouteTable.getInstance().getTargetSystems().get(src.getTarget());

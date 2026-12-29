@@ -289,6 +289,17 @@
       <artifactId>sshd-core</artifactId>
       <version>2.20.1</version>
     </dependency>
+    <!-- SFTP and SCP for data sharing (docs/S3_PROXY.md); same release as sshd-core -->
+    <dependency>
+      <groupId>org.apache.sshd</groupId>
+      <artifactId>sshd-sftp</artifactId>
+      <version>2.20.1</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.sshd</groupId>
+      <artifactId>sshd-scp</artifactId>
+      <version>2.20.1</version>
+    </dependency>
     <!-- https://mvnrepository.com/artifact/com.squareup.okhttp3/okhttp -->
     <dependency>
       <groupId>com.squareup.okhttp3</groupId>

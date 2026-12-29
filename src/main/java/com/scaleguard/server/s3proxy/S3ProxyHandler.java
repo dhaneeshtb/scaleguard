@@ -135,11 +135,31 @@ public final class S3ProxyHandler {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 
+    /** One signed request to the real bucket. {@code key} is the real object name, empty for the bucket itself. */
+    static HttpResponse<InputStream> send(S3Client.Config c, String method, String key, List<String[]> query, TreeMap<String, String> headers, byte[] body) throws IOException, InterruptedException {
+        return send(c, method, key, query, headers, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(body),
+                body == null ? S3Client.EMPTY : S3Client.sha256(body), Duration.ofMinutes(5));
+    }
+
+    /** As above, with the body given as a publisher and its SHA-256. {@code headers} gains the signing headers. */
+    static HttpResponse<InputStream> send(S3Client.Config c, String method, String key, List<String[]> query, TreeMap<String, String> headers, HttpRequest.BodyPublisher body,
+                                          String hash, Duration timeout) throws IOException, InterruptedException {
+        String path = "/" + c.bucket + (key.isEmpty() ? "" : "/" + SigV4.encode(key, true)), qs = SigV4.canonicalQuery(query);
+        URI uri = URI.create(c.base() + path + (qs.isEmpty() ? "" : "?" + qs));
+        headers.put("x-amz-content-sha256", hash);
+        headers.put("x-amz-date", STAMP.format(Instant.now()));
+        headers.put("host", uri.getRawAuthority());
+        String authorization = SigV4.authorization(c, method, path, qs, headers, hash);
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(timeout).method(method, body).header("Authorization", authorization);
+        headers.forEach((n, v) -> { if (!n.equals("host")) b.header(n, v); });
+        return HTTP.send(b.build(), HttpResponse.BodyHandlers.ofInputStream());
+    }
+
     /** Asks the real bucket for one name in the share's folder: null when that works, else what it answered. */
     static String test(S3Client.Config c) throws IOException, InterruptedException {
         List<String[]> q = new ArrayList<>(List.of(new String[]{"list-type", "2"}, new String[]{"max-keys", "1"}));
         if (!c.prefix.isEmpty()) q.add(new String[]{"prefix", c.prefix + "/"});
-        HttpResponse<InputStream> r = Call.send(c, "GET", "", q, new TreeMap<>(), null);
+        HttpResponse<InputStream> r = send(c, "GET", "", q, new TreeMap<>(), null);
         try (InputStream s = r.body()) {
             if (r.statusCode() == 200) return null;
             Matcher m = Pattern.compile("<Code>([^<]*)</Code>(?:\\s*<Message>([^<]*)</Message>)?").matcher(new String(s.readNBytes(65536), StandardCharsets.UTF_8));
@@ -309,21 +329,6 @@ public final class S3ProxyHandler {
 
         static void need(List<String> rights, String right) {
             if (!rights.contains(right)) throw new Refused(403, "AccessDenied", "This access key may not " + right + " here.");
-        }
-
-        /** One signed request to the real bucket. {@code key} is the real object name, empty for the bucket itself. */
-        static HttpResponse<InputStream> send(S3Client.Config c, String method, String key, List<String[]> query, TreeMap<String, String> headers, byte[] body) throws IOException, InterruptedException {
-            String path = "/" + c.bucket + (key.isEmpty() ? "" : "/" + SigV4.encode(key, true)), qs = SigV4.canonicalQuery(query);
-            URI uri = URI.create(c.base() + path + (qs.isEmpty() ? "" : "?" + qs));
-            String hash = body == null ? S3Client.EMPTY : S3Client.sha256(body);
-            headers.put("x-amz-content-sha256", hash);
-            headers.put("x-amz-date", STAMP.format(Instant.now()));
-            headers.put("host", uri.getRawAuthority());
-            String authorization = SigV4.authorization(c, method, path, qs, headers, hash);
-            HttpRequest.Builder b = HttpRequest.newBuilder(uri).timeout(Duration.ofMinutes(5))
-                    .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(body)).header("Authorization", authorization);
-            headers.forEach((n, v) -> { if (!n.equals("host")) b.header(n, v); });
-            return HTTP.send(b.build(), HttpResponse.BodyHandlers.ofInputStream());
         }
 
         /** What the partner hears when the real bucket said no: its error code, never its names. */

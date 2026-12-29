@@ -56,6 +56,10 @@ public final class S3ProxyStore {
         /** Epoch milliseconds; 0 = never. */
         public long expires;
         public boolean enabled = true;
+        /** May sign in over SFTP and SCP (off unless switched on for this partner). */
+        public boolean sftp;
+        /** SSH public keys ("ssh-ed25519 AAAA… comment") that may sign in over SFTP and SCP. */
+        public List<String> sshKeys = new ArrayList<>();
         public long created;
 
         boolean usable() {
@@ -69,6 +73,8 @@ public final class S3ProxyStore {
         public List<Share> shares = new ArrayList<>();
         public List<Key> keys = new ArrayList<>();
         public String sealed;
+        /** Port of the SFTP and SCP listener; 0 = off. */
+        public int sftpPort;
     }
 
     /** What requests read: replaced as a whole on every change. */
@@ -98,6 +104,16 @@ public final class S3ProxyStore {
             LOG.error("S3 proxy: saved keys can't be read ({}). Enter the bucket credentials again and issue new partner keys.", e.getMessage());
         }
         loaded = index(s, secrets);
+        gate(s.sftpPort);
+    }
+
+    private static boolean gateUsed;
+
+    /** The SSH classes are loaded only once a port was ever set. */
+    private static void gate(int port) {
+        if (port <= 0 && !gateUsed) return;
+        gateUsed = true;
+        SftpGate.sync(port);
     }
 
     private static Loaded index(State s, Map<String, String> secrets) {
@@ -166,6 +182,7 @@ public final class S3ProxyStore {
         p.setUts(p.getMts());
         SystemPropertyDB.getInstance().save(List.of(p));
         loaded = index(s, secrets);
+        gate(s.sftpPort);
     }
 
     private static String random(String alphabet, int n) {
@@ -254,6 +271,18 @@ public final class S3ProxyStore {
             if (!c.isEmpty() && s.keys.stream().anyMatch(x -> x != k && c.equals(x.oauthClient))) throw new IllegalArgumentException("that OAuth client already belongs to another partner");
             k.oauthClient = c;
         }
+        if (in.has("sftp")) k.sftp = in.path("sftp").asBoolean(false);
+        if (in.has("sshKeys")) {
+            List<String> keys = new ArrayList<>();
+            in.path("sshKeys").forEach(n -> {
+                String line = n.asText("").trim();
+                if (line.isEmpty()) return;
+                SftpGate.publicKey(line);       // refuses what isn't a public key
+                keys.add(line);
+            });
+            if (keys.size() > 20) throw new IllegalArgumentException("at most 20 SSH keys per partner");
+            k.sshKeys = keys;
+        }
         if (in.has("expires")) k.expires = in.path("expires").asLong(0);
         if (in.has("enabled")) k.enabled = in.path("enabled").asBoolean(true);
         if (in.has("grants")) {
@@ -269,6 +298,14 @@ public final class S3ProxyStore {
             });
             k.grants = grants;
         }
+    }
+
+    public synchronized void saveSettings(JsonNode in) throws Exception {
+        State s = copy();
+        int port = in.path("sftpPort").asInt(0);
+        if (port < 0 || port > 65535) throw new IllegalArgumentException("the port is a number from 1 to 65535, or 0 for off");
+        s.sftpPort = port;
+        persist(s, loaded.secrets);
     }
 
     /** A new key; the secret is in the answer once and never again. */

@@ -42,9 +42,62 @@ A partner sees only names inside the share's folder: the folder is added to ever
 list. Object names with `.` or `..` as a folder are refused. Errors of the real bucket reach the partner as an error code
 only, never with its names.
 
+## Other ways to sign in
+
+The S3 key is one way in. A partner entry can have two more, both off until you switch them on under **Sign-in options**.
+The shares and rights are the same whichever way the partner comes in.
+
+### ScaleGuard OAuth tokens (for scripts and apps that speak plain HTTPS)
+
+1. Create an app and a client under **App Security**, and choose that client in the partner's **Sign-in options**.
+2. Open the address's route and, under Sign-in, require that app's tokens.
+3. The partner gets a token and uses it:
+
+```
+curl -u CLIENT_ID:CLIENT_SECRET -d grant_type=client_credentials https://files.yourcompany.com/oauth2/token
+curl -H "Authorization: Bearer TOKEN" https://files.yourcompany.com/acme-inbox/2026/report.csv -o report.csv
+curl -H "Authorization: Bearer TOKEN" -T report.csv https://files.yourcompany.com/acme-inbox/2026/report.csv
+curl -H "Authorization: Bearer TOKEN" "https://files.yourcompany.com/acme-inbox?list-type=2&prefix=2026/"
+```
+
+The token is checked by the gateway itself (signature, expiry, the app it was issued for, revocation) before the request
+reaches the share. Tokens are refused over plain HTTP. S3-signed requests keep working on the same address. S3 tools
+themselves can't send tokens; they keep using the S3 key.
+
+### SFTP and SCP
+
+Set a port in the **SFTP and SCP** card (for example 2022; 2222 is ScaleGuard's tunnel port), and switch **May use SFTP and
+SCP** on for each partner who should have it. Each share is a folder:
+
+```
+sftp -P 2022 SGXXXXXXXXXXXXXXXXXX@files.yourcompany.com
+scp  -P 2022 report.csv SGXXXXXXXXXXXXXXXXXX@files.yourcompany.com:/acme-inbox/2026/
+```
+
+A partner signs in with one of:
+
+- **an SSH key** you paste into the partner's Sign-in options (ECDSA or RSA; Ed25519 is not supported yet), with the access
+  key id as user name. This is the safest: no secret travels at all.
+- **the access key id and its secret** as user name and password.
+- **a ScaleGuard OAuth client's id and secret** as user name and password, when that client is set for the partner.
+
+What the listener allows and refuses:
+
+- File transfer only: no shell, no commands other than `scp`, no port forwarding.
+- Only current encryption (no CBC ciphers, no SHA-1, no small Diffie-Hellman groups). Very old clients can't connect.
+- After 5 wrong passwords an address is refused for 15 minutes, and a connection gets 3 tries and 30 seconds to sign in.
+- Every operation checks the partner's entry again: switching it off ends a session that is already open.
+- Give partners the **host key** shown in the card, so they can compare it the first time they connect.
+
+Good to know: a file is uploaded as a whole when the client closes it (up to 5 GB, `scaleguard.s3proxy.sftpMaxBytes`), so
+resuming an upload and changing part of a file are refused, and the server needs free temporary disk space for uploads in
+progress. Renaming works for files inside one share, not for folders. Dates and permissions shown are the bucket's own;
+`chmod` and setting times do nothing. In a cluster behind one name, copy `sftp-hostkey.ser` from one node's data folder to
+the others, or partners see a different host key per node.
+
 ## Activity
 
-Every partner request is in the access log like any other request, with the share and the key's id as its backend
+Every partner request, over S3, with a token or over SFTP and SCP, is in the access log like any other request, with the share and the key's id as its backend
 (`s3:acme-inbox SGXXXXXXXXXXXXXXXXXX`). The page shows the latest 200, per partner; Analytics holds the rest for the
 retention time. Rate limits and blocked IPs of the route apply before a request reaches the bucket.
 

@@ -153,7 +153,11 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   copied before `handle` returns). Partner signature checked by `SigV4.verify`, re-signed for the real bucket. Settings and all
   secrets are one JSON in system_properties `s3proxy.config` (secrets in its `sealed` part via `AssistantSettings.encrypt`); cluster
   scope `system_properties/s3proxy`. Access log: outcome `s3`, backend `s3:{share} {key id}` (the activity view filters on it).
-  Checks: `S3ProxyTest`, and the AWS CLI / boto3 against a fake bucket.
+  OAuth: on a route with `secappid` the frontend's `OAuthGuard` result is handed to the handler (`oauthClient`; never read from a
+  header) and `S3ProxyHandler.signed` lets S3-signed requests past that guard. SFTP/SCP: `SftpGate` (own port, sshd-sftp/-scp) over
+  `ShareFiles`, a java.nio file system on the library's `BaseFileSystem`/`BasePath`; the library reaches for local files
+  (`Path.toFile`) wherever attributes are missing, so permissions are supplied in `readAttributes` and the SCP opener.
+  Checks: `S3ProxyTest`, and the AWS CLI / boto3 / sftp / scp against a fake bucket.
 - Logging: never log per request at INFO (throughput). Throttle (see RateLimitManager) or use DEBUG.
 - HTTP/3 streams (`QuicStreamChannel`) have a `QuicStreamAddress` as remote address: get the client with
   `Http3Listener.peer(ch)`, never cast `remoteAddress()` to InetSocketAddress. `closeOnFlush` must not write a ByteBuf to a

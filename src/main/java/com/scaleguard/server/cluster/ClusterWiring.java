@@ -101,6 +101,11 @@ public final class ClusterWiring {
         cm.metrics(ClusterWiring::metrics);
         cm.start();
         com.scaleguard.server.sites.Sites.get().start();
+        try {
+            com.scaleguard.server.s3proxy.S3ProxyStore.get();      // starts the SFTP listener when one is set up
+        } catch (Throwable e) {
+            org.slf4j.LoggerFactory.getLogger(ClusterWiring.class).warn("S3 proxy settings could not be loaded", e);
+        }
         // every node keeps the whole cluster's access log (pulls peers' rows; no-op outside a cluster)
         com.scaleguard.server.analytics.AnalyticsReplicator.start();
     }

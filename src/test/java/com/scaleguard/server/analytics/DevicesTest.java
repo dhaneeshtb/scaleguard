@@ -87,6 +87,26 @@ public class DevicesTest {
         assertEquals("Telegram and Reddit in-app browsers", 2L, (long) visitors.get("browser:Inside a social app"));
     }
 
+    @Test
+    public void recognisesNamedWatchesAndHuawei() throws Exception {
+        String[][] seen = {
+                {"3.0.0.1", "Mozilla/5.0 (Linux; Android 13; Pixel Watch) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"},
+                {"3.0.0.2", "Mozilla/5.0 (Linux; HarmonyOS 4.2; ALN-AL00) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36 HuaweiBrowser/15.0.1.320"},
+                // WhatsApp's link preview is a crawler (SeoAnalytics), so it has no browser
+                {"3.0.0.3", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 WhatsApp/24.1.0"},
+                {"3.0.0.4", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 Ddg/5.200.0"},
+                {"3.0.0.5", "Mozilla/5.0 (Nintendo Switch; WifiWebAuthApplet) AppleWebKit/601.6 (KHTML, like Gecko) NF/6.0.1.15.4 NintendoBrowser/5.1.0.20393"},
+        };
+        Map<String, Long> visitors = visitors(seen);
+        assertEquals("a watch that names its model, not Wear OS", 1L, (long) visitors.get("device:Watch"));
+        assertEquals(1L, (long) visitors.get("platform:Wear OS"));
+        assertEquals(1L, (long) visitors.get("platform:HarmonyOS"));
+        assertEquals(1L, (long) visitors.get("browser:Huawei Browser"));
+        assertEquals(1L, (long) visitors.get("device:Crawlers and monitors"));
+        assertEquals(1L, (long) visitors.get("browser:DuckDuckGo"));
+        assertEquals(1L, (long) visitors.get("browser:Nintendo Browser"));
+    }
+
     private static Map<String, Long> visitors(String[][] seen) throws Exception {
         Map<String, Long> visitors = new HashMap<>();
         try (Connection db = DriverManager.getConnection("jdbc:duckdb:")) {

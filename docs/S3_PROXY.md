@@ -12,6 +12,11 @@ The page has four tabs:
 - **Settings**: one address for all storage systems (needed by S3 tools), and the SFTP and SCP listener.
 - **Activity**: the latest requests, per key.
 
+Nothing has to be made in a fixed order. An access key can be created before any storage system exists and associated
+later, and a storage system can be saved without a route or a key. Each storage system's page has two "associate"
+sections: **Associate a route** (an existing route, or a new address) and **Associate an access key** (an existing key,
+or a new one). From a key, **Edit access** associates it with storage systems.
+
 Related things are one click apart: a storage system links to its routes, its keys and its activity; a key links to the
 storage systems it reaches and to its OAuth client.
 

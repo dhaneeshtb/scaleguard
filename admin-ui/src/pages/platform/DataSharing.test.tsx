@@ -38,7 +38,9 @@ describe('DataSharing', () => {
         expect(screen.getByText(/real-bucket/)).toBeTruthy();
         fireEvent.click(screen.getByRole('tab', { name: /Access keys/ }));
         expect(screen.getAllByText('Acme').length).toBeGreaterThan(0);
-        expect(screen.queryByText(/Edit access/)).toBeNull();
+        fireEvent.click(screen.getByText('Edit access'));                     // associating works on an older server; sign-in options are left out
+        expect(screen.getByText('Associate with storage systems')).toBeTruthy();
+        expect(screen.queryByText('May use SFTP and SCP')).toBeNull();
         fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
         expect(screen.queryByText('SFTP and SCP')).toBeNull();
     });
@@ -57,6 +59,8 @@ describe('DataSharing', () => {
         await show({});
         expect(screen.getByText('Storage Manager')).toBeTruthy();
         expect(screen.getByText('No storage systems yet')).toBeTruthy();
+        fireEvent.click(screen.getByRole('tab', { name: /Access keys/ }));    // a key can be created before any storage system
+        expect(screen.getByText('Create access key')).toBeTruthy();
     });
 
     it('opens a storage system with its address, access and connect commands', async () => {

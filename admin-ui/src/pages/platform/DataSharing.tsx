@@ -120,13 +120,14 @@ function KeyForm({ api, shares, rights, created }: { api: Api; shares: Share[]; 
                     </div>
                 ))}
             </div>
-            <button className={primary} disabled={busy || !label.trim() || !any} onClick={save}><FiKey /> Create key</button>
+            <button className={primary} disabled={busy || !label.trim()} onClick={save}><FiKey /> Create access key</button>
+            {!any && <span className={`${empty} ml-3`}>{shares.length ? "Nothing ticked: the key is created without a storage system. Associate it later." : "No storage system yet: the key is created now and associated later."}</span>}
         </div>
     );
 }
 
 /** The other ways a partner may sign in besides the S3 key: SFTP/SCP and a ScaleGuard OAuth client. */
-function KeyAccess({ api, k, clients, sftpOn, saved, shares, rights }: { api: Api; k: PartnerKey; clients: Clients; sftpOn: boolean; saved: (o: Overview) => void; shares: Share[]; rights: string[] }) {
+function KeyAccess({ api, k, clients, sftpOn, saved, shares, rights, signIn }: { api: Api; k: PartnerKey; clients: Clients; sftpOn: boolean; saved: (o: Overview) => void; shares: Share[]; rights: string[]; signIn: boolean }) {
     const [grants, setGrants] = useState<Record<string, string[]>>(k.grants || {});
     const [sftp, setSftp] = useState(k.sftp);
     const [sshKeys, setSshKeys] = useState((k.sshKeys || []).join("\n"));
@@ -135,13 +136,14 @@ function KeyAccess({ api, k, clients, sftpOn, saved, shares, rights }: { api: Ap
     const toast = useToast();
     const save = async () => {
         setBusy(true);
-        try { saved(await api("post", `/keys/${k.id}`, { grants, sftp, sshKeys: sshKeys.split("\n").map(l => l.trim()).filter(Boolean), oauthClient })); toast({ title: "Saved", status: "success" }); }
+        try { saved(await api("post", `/keys/${k.id}`, signIn ? { grants, sftp, sshKeys: sshKeys.split("\n").map(l => l.trim()).filter(Boolean), oauthClient } : { grants })); toast({ title: "Saved", status: "success" }); }
         catch (e) { toast({ title: errText(e, "Couldn't save"), status: "error", duration: 9000, isClosable: true }); } finally { setBusy(false); }
     };
     return (
         <div className="mb-3 w-full space-y-3 rounded-xl border border-slate-200 p-4 dark:border-white/10">
             <div>
-                <div className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-300">Storage systems this key can reach</div>
+                <div className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-300">Associate with storage systems</div>
+                {shares.length === 0 && <p className={empty}>No storage system yet. Add one with the button at the top; this key can be chosen in its last step.</p>}
                 <div className="space-y-1.5">
                     {shares.map(s => (
                         <div key={s.name} className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -151,6 +153,7 @@ function KeyAccess({ api, k, clients, sftpOn, saved, shares, rights }: { api: Ap
                     ))}
                 </div>
             </div>
+            {signIn && <>
             <label className="flex items-center gap-3 text-sm text-slate-800 dark:text-slate-200">
                 <Switch aria-label="SFTP and SCP" checked={sftp} onChange={() => setSftp(!sftp)} /> May use SFTP and SCP
                 {sftp && !sftpOn && <span className={empty}>(the SFTP listener is off: set its port above)</span>}
@@ -166,14 +169,17 @@ function KeyAccess({ api, k, clients, sftpOn, saved, shares, rights }: { api: Ap
                     {clients.map(c => <option key={c.clientid} value={c.clientid}>{c.name} ({c.clientid})</option>)}
                 </select>
             </Field>
+            </>}
             <div className="flex flex-wrap items-center gap-4">
                 <button className={primary} disabled={busy} onClick={save}>Save</button>
+                {signIn && <>
                 <button className={small} disabled={busy} onClick={async () => {
                     setBusy(true);
                     try { const o: Overview = await api("post", `/keys/${k.id}/oauth`); setOauthClient(o.oauth?.client_id || ""); saved(o); }
                     catch (e) { toast({ title: errText(e, "Couldn't create the credentials"), status: "error", duration: 9000, isClosable: true }); } finally { setBusy(false); }
                 }}><FiKey /> {k.oauthClient ? "New OAuth secret" : "Create OAuth credentials"}</button>
                 <span className={empty}>One step: makes the OAuth client, links it here and sets the addresses to accept its tokens.</span>
+                </>}
             </div>
         </div>
     );
@@ -401,7 +407,7 @@ function AddStorage({ api, data, onChange, onClose }: { api: Api; data: Overview
                             <span className="flex-1"><b>Create a new address</b><span className={`${empty} block`}>The host name must point at this server (DNS).</span>
                                 {routeMode === "new" && <input aria-label="Address" className={`${inputCls} mt-2 max-w-md`} value={address} onChange={e => setAddress(e.target.value)} placeholder="files.yourcompany.com" />}</span></label>
                         {!!data.routes?.length && <label className={choice(routeMode === "existing")}><input type="radio" className="mt-1" checked={routeMode === "existing"} onChange={() => setRouteMode("existing")} />
-                            <span className="flex-1"><b>Use an existing route</b><span className={`${empty} block`}>The route stops going to its current target and serves this storage instead. Its other settings stay.</span>
+                            <span className="flex-1"><b>Associate an existing route</b><span className={`${empty} block`}>The route stops going to its current target and serves this storage instead. Its other settings stay.</span>
                                 {routeMode === "existing" && <select aria-label="Existing route" className={`${inputCls} mt-2 max-w-md`} value={existingRoute} onChange={e => setExistingRoute(e.target.value)}>
                                     <option value="">Choose a route</option>{data.routes.map(r => <option key={r.sourceId} value={r.sourceId}>{r.host} ({r.name})</option>)}</select>}</span></label>}
                         <label className={choice(routeMode === "skip")}><input type="radio" className="mt-1" checked={routeMode === "skip"} onChange={() => setRouteMode("skip")} />
@@ -504,22 +510,25 @@ function StorageDetail({ api, data, share, onChange, back, ask, go }: { api: Api
             <Card title="Address" icon={FiLink} description="The route people use to reach this storage system. Open a route to set its certificate, rate limit, firewall, IP rules and sign-in.">
                 {own.map(e => <div key={e.sourceId} className={row}><span className={mono}>{e.url}</span><Link className={small} to={`/managehost/sourcesystems/${e.sourceId}`}>Open route</Link></div>)}
                 {all.map(e => <div key={e.sourceId} className={row}><span className={mono}>{e.url}/{share.name}</span><span className={empty}>the address for all storage systems (also for S3 tools)</span></div>)}
-                {own.length + all.length === 0 && <p className={empty}>No address yet, so nobody can reach it over the web. Add one:</p>}
-                <div className="mt-3 flex flex-wrap items-end gap-3">
-                    <Field label="New address" htmlFor="sd-address"><input id="sd-address" className={`${inputCls} w-64`} value={address} onChange={e => setAddress(e.target.value)} placeholder="files.yourcompany.com" /></Field>
-                    <button className={primary} disabled={!address.trim()} onClick={async () => { if (await act(() => api("post", "/routes", { url: fullUrl(address), share: share.name }), "Couldn't create the route")) setAddress(""); }}><FiPlus /> Create route</button>
-                    {!!data.routes?.length && <>
-                        <Field label="or an existing route" htmlFor="sd-existing">
-                            <select id="sd-existing" className={`${inputCls} w-64`} value={existing} onChange={e => setExisting(e.target.value)}>
-                                <option value="">Choose a route</option>{data.routes.map(r => <option key={r.sourceId} value={r.sourceId}>{r.host} ({r.name})</option>)}
+                {own.length + all.length === 0 && <p className={empty}>No route yet, so nobody can reach it over the web. Associate one below.</p>}
+                <div className="mt-4 border-t border-slate-200/70 pt-4 dark:border-white/5">
+                    <div className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-300">Associate a route with this storage system</div>
+                    <div className="flex flex-wrap items-end gap-3">
+                        <Field label="An existing route" htmlFor="sd-existing">
+                            <select id="sd-existing" className={`${inputCls} w-72`} value={existing} onChange={e => setExisting(e.target.value)} disabled={!data.routes?.length}>
+                                <option value="">{data.routes?.length ? "Choose a route" : "No other routes yet"}</option>{(data.routes || []).map(r => <option key={r.sourceId} value={r.sourceId}>{r.host} ({r.name})</option>)}
                             </select>
                         </Field>
                         <button className={secondary} disabled={!existing} onClick={() => ask({
-                            title: "Use this route for the storage system?", action: "Use route", danger: false, icon: FiLink,
+                            title: "Associate this route with the storage system?", action: "Associate route", danger: false, icon: FiLink,
                             body: <>The route <b>{data.routes?.find(r => r.sourceId === existing)?.host}</b> stops sending requests to {data.routes?.find(r => r.sourceId === existing)?.target || "its current target"} and serves <b>{share.name}</b> instead. Its certificate, rate limit, firewall, IP rules and sign-in settings stay as they are.</>,
-                            run: async () => { await act(() => api("post", "/attach", { sourceId: existing, share: share.name }), "Couldn't use the route"); setExisting(""); },
-                        })}>Use this route</button>
-                    </>}
+                            run: async () => { await act(() => api("post", "/attach", { sourceId: existing, share: share.name }), "Couldn't associate the route"); setExisting(""); },
+                        })}><FiLink /> Associate route</button>
+                        <span className={`${empty} pb-3`}>or</span>
+                        <Field label="A new address" htmlFor="sd-address"><input id="sd-address" className={`${inputCls} w-64`} value={address} onChange={e => setAddress(e.target.value)} placeholder="files.yourcompany.com" /></Field>
+                        <button className={primary} disabled={!address.trim()} onClick={async () => { if (await act(() => api("post", "/routes", { url: fullUrl(address), share: share.name }), "Couldn't create the route")) setAddress(""); }}><FiPlus /> Create and associate</button>
+                    </div>
+                    <p className={`${empty} mt-2`}>Routes are managed under <Link className="underline" to="/managehost">Routes</Link>. A route serves one target, so associating it here replaces what it pointed at before.</p>
                 </div>
             </Card>
 
@@ -538,9 +547,10 @@ function StorageDetail({ api, data, share, onChange, back, ask, go }: { api: Api
                 )}
                 <div className="mt-4 grid gap-3 border-t border-slate-200/70 pt-4 dark:border-white/5 sm:grid-cols-[1fr_auto]">
                     <div className="space-y-2">
+                        <div className="text-xs font-medium text-slate-700 dark:text-slate-300">Associate an access key with this storage system</div>
                         <div className="flex flex-wrap gap-3">
                             <select aria-label="Give access to" className={`${inputCls} w-56`} value={grantTo} onChange={e => setGrantTo(e.target.value)}>
-                                <option value="">A new access key</option>{others.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
+                                <option value="">Create a new access key</option>{others.map(k => <option key={k.id} value={k.id}>Associate existing key: {k.label}</option>)}
                             </select>
                             {!grantTo && <input aria-label="Who is it for" className={`${inputCls} w-56`} value={label} onChange={e => setLabel(e.target.value)} placeholder="Who is it for? e.g. Acme Ltd" />}
                         </div>
@@ -550,7 +560,7 @@ function StorageDetail({ api, data, share, onChange, back, ask, go }: { api: Api
                         if (grantTo) { const k = data.keys.find(x => x.id === grantTo)!; await setRightsOf(k, rights); setGrantTo(""); return; }
                         const o: Overview | undefined = await act(() => api("post", "/keys", { label, grants: { [share.name]: rights } }), "Couldn't create the key");
                         if (o?.key) { setMade({ share: share.name, route: own[0]?.url || all[0]?.url, perShare: !!own[0], key: o.key, secret: o.secret }); setLabel(""); }
-                    }}><FiPlus /> Give access</button>
+                    }}><FiPlus /> {grantTo ? "Associate key" : "Create and associate"}</button>
                 </div>
             </Card>
 
@@ -668,7 +678,7 @@ export default function DataSharing() {
                 <Card title="Access keys" icon={FiKey} description="Keys can be shared: one key can reach several storage systems, each with its own rights, and a storage system can have several keys. Switch a key off or delete it to end its access everywhere at once.">
                     {fresh?.key && <NewKey o={fresh} endpoint={endpoint} onClose={() => setFresh(null)} />}
                     {data.oauth && <NewOAuth o={data.oauth} endpoint={endpoint} share={data.endpoints[0]?.share ? "" : (data.shares[0]?.name || "share") + "/"} onClose={() => setData({ ...data, oauth: undefined })} />}
-                    {data.keys.length === 0 && <p className={empty}>No key yet. {data.shares.length === 0 ? "Add a storage system first." : "Create one below."}</p>}
+                    {data.keys.length === 0 && <p className={empty}>No key yet. Create one below; it can be associated with storage systems now or later.</p>}
                     {data.keys.map(k => {
                         const expired = k.expires > 0 && k.expires < Date.now();
                         return (
@@ -683,15 +693,15 @@ export default function DataSharing() {
                                     <div className={empty}>Signs in with: key and secret{k.sftp ? ` · SFTP/SCP${k.sshKeys?.length ? ` (${k.sshKeys.length} SSH key${k.sshKeys.length > 1 ? "s" : ""})` : ""}` : ""}{k.oauthClient ? <> · OAuth client <Link className="underline" to="/security">{k.oauthClient}</Link></> : ""}</div>
                                 </div>
                                 <div className="flex items-center gap-4">
-                                    {data.sftp && <button className={small} onClick={() => setEditing(editing === k.id ? "" : k.id)}><FiSliders /> Edit access</button>}
+                                    <button className={small} onClick={() => setEditing(editing === k.id ? "" : k.id)}><FiSliders /> {Object.keys(k.grants || {}).length ? "Edit access" : "Associate with a storage system"}</button>
                                     <Switch aria-label={`${k.label} on`} checked={k.enabled} onChange={() => switchKey(k)} />
                                     <button className={small} onClick={() => remove(`the key of ${k.label}`, `/keys/${k.id}`, <>{k.label} can no longer sign in with it. This can't be undone.</>)}><FiTrash2 /> Delete</button>
                                 </div>
-                                {editing === k.id && data.sftp && <KeyAccess api={api} k={k} clients={data.oauthClients || []} sftpOn={data.sftp.running} saved={setData} shares={data.shares} rights={data.rights} />}
+                                {editing === k.id && <KeyAccess api={api} k={k} clients={data.oauthClients || []} sftpOn={!!data.sftp?.running} saved={setData} shares={data.shares} rights={data.rights} signIn={!!data.sftp} />}
                             </div>
                         );
                     })}
-                    {data.shares.length > 0 && <KeyForm api={api} shares={data.shares} rights={data.rights} created={o => { setData(o); setFresh(o); }} />}
+                    <KeyForm api={api} shares={data.shares} rights={data.rights} created={o => { setData(o); setFresh(o); }} />
                 </Card>
             )}
 

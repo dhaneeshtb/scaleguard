@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import axios from 'axios';
@@ -34,21 +34,35 @@ describe('DataSharing', () => {
 
     it('works with a server that does not know SFTP or sign-in options yet', async () => {
         await show(older);
-        expect(screen.getAllByText('Acme').length).toBeGreaterThan(0);       // the key's row and the activity filter
+        expect(screen.getByText('inbox')).toBeTruthy();                       // the table of storage systems
         expect(screen.getByText(/real-bucket/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('tab', { name: /Access keys/ }));
+        expect(screen.getAllByText('Acme').length).toBeGreaterThan(0);
+        expect(screen.queryByText(/Sign-in options/)).toBeNull();
+        fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
         expect(screen.queryByText('SFTP and SCP')).toBeNull();
-        expect(screen.queryByText('Sign-in options')).toBeNull();
     });
 
     it('shows SFTP and sign-in options when the server has them', async () => {
         await show({ ...older, sftp: { port: 2022, running: true, fingerprint: 'SHA256:abc' }, oauthClients: [] });
-        expect(screen.getByText('SFTP and SCP')).toBeTruthy();
+        fireEvent.click(screen.getByRole('tab', { name: /Access keys/ }));
         expect(screen.getByText('Sign-in options')).toBeTruthy();
+        fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+        expect(screen.getByText('SFTP and SCP')).toBeTruthy();
         expect(screen.getByText(/SHA256:abc/)).toBeTruthy();
     });
 
     it('does not fail on an answer with nothing in it', async () => {
         await show({});
         expect(screen.getByText('Storage Manager')).toBeTruthy();
+        expect(screen.getByText('No storage systems yet')).toBeTruthy();
+    });
+
+    it('opens a storage system with its address, access and connect commands', async () => {
+        await show({ ...older, endpoints: [{ sourceId: 's1', name: 'r', url: 'https://files.test', share: 'inbox', app: '' }] });
+        fireEvent.click(screen.getByText('inbox'));
+        expect(screen.getByText('Who has access')).toBeTruthy();
+        expect(screen.getByText('Open route')).toBeTruthy();
+        expect(screen.getByText(/curl -u KEY:SECRET https:\/\/files.test\//)).toBeTruthy();
     });
 });

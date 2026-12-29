@@ -25,6 +25,7 @@ import java.util.Map;
  * POST   /s3proxy/keys                  create → {"key", "secret"}
  * POST   /s3proxy/keys/{id}/oauth       OAuth credentials for the partner in one step → {"oauth": {"client_id", "client_secret", "token_path"}}
  * POST   /s3proxy/keys/{id}             change label, grants, expires, enabled     DELETE /s3proxy/keys/{id}
+ * POST   /s3proxy/routes                {"url", "share"?}: a new route whose target is the storage (one share, or all)
  * POST   /s3proxy/attach                {"sourceId", "share"?}: makes the storage (one share, or all) the target of an existing route
  * POST   /s3proxy/settings               {"sftpPort"}: the SFTP and SCP listener; 0 = off
  * GET    /s3proxy/activity?key=&share=  the latest requests of partners (from the access log)
@@ -117,6 +118,22 @@ public class S3ProxyRoute implements RequestRoute {
                 else return err(404, "not found");
                 return ok(overview(store));
             }
+            if (a.equals("routes") && post) {
+                // a new route with the storage as its target; like the other storage routes, it accepts the OAuth app they use
+                String url = in.path("url").asText("").trim(), share = in.path("share").asText("");
+                if (!url.matches("https?://[A-Za-z0-9.-]+(:\\d{1,5})?(/[A-Za-z0-9._~/-]*)?")) return err(400, "enter the address as https://host");
+                com.fasterxml.jackson.databind.node.ObjectNode q = S3ProxyStore.JSON.createObjectNode().put("sourceURL", url).put("s3proxy", true)
+                        .put("name", "storage-" + (share.isEmpty() ? "all" : share) + "-" + java.net.URI.create(url).getHost());
+                if (!share.isEmpty()) q.put("share", share);
+                String id;
+                try {
+                    id = com.scaleguard.server.http.router.QuickSystemMapper.mapSystem(q).path("sourceSystem").path("id").asText();
+                } catch (RuntimeException e) {
+                    return err(400, e.getMessage() == null ? "the route could not be created" : e.getMessage());
+                }
+                sameApp(id);
+                return ok(overview(store));
+            }
             if (a.equals("attach") && post) {
                 // an existing route gets the storage as its target: everything else set on the route stays as it is
                 String share = in.path("share").asText("");
@@ -136,6 +153,7 @@ public class S3ProxyRoute implements RequestRoute {
                 }
                 src.setTarget(target.getGroupId());
                 com.scaleguard.server.http.router.ConfigManager.update(src);
+                sameApp(src.getId());
                 return ok(overview(store));
             }
             if (a.equals("settings") && post) {
@@ -191,6 +209,15 @@ public class S3ProxyRoute implements RequestRoute {
         }
         o.put("routes", all);
         return o;
+    }
+
+    /** A route that asks for no tokens yet takes the app the other storage routes ask for, so OAuth credentials made earlier work on it. */
+    private static void sameApp(String sourceId) throws Exception {
+        List<Map<String, String>> routes = routes();
+        String app = routes.stream().map(r -> r.get("app")).filter(x -> !x.isEmpty()).findFirst().orElse(null);
+        boolean none = routes.stream().anyMatch(r -> r.get("sourceId").equals(sourceId) && r.get("app").isEmpty());
+        if (app != null && none) com.scaleguard.server.http.router.ConfigManager.update("sourcesystems", "POST", new String[]{"config", "sourcesystems"},
+                S3ProxyStore.JSON.createObjectNode().put("id", sourceId).put("secappid", app).toString());
     }
 
     /** The addresses: routes whose target is the storage (scheme s3), with the share each is tied to ("" = all shares). */

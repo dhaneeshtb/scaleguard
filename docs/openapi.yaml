@@ -1459,6 +1459,13 @@ paths:
       summary: 'OAuth credentials for a partner in one step (client, link, routes); the secret is in this answer only'
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
       responses: { '200': { description: 'The overview plus oauth: client_id, client_secret, token_path' }, '400': { description: Key not found } }
+  /s3proxy/routes:
+    post:
+      tags: [Data sharing]
+      summary: Create a route whose target is the storage
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, description: 'https://host' }, share: { type: string, description: 'serve this one share at the route root; empty = all shares under /{share}/' } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
   /s3proxy/attach:
     post:
       tags: [Data sharing]

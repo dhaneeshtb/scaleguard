@@ -2,6 +2,19 @@
 
 In the admin UI: **Platform → Storage Manager**.
 
+The page has four tabs:
+
+- **Storage systems**: a table of every storage system (name, kind, where the files are, address, who has access).
+  **Add storage system** is a three-step guide: where the files are → the address → who gets in. Each step is saved when
+  you continue, and the last screen shows the credentials once, with commands ready to copy. Click a row to manage one
+  storage system: test it, add or change its address, give or take away access, and see how to connect.
+- **Access keys**: every key, the storage systems it reaches, and its sign-in options (SFTP, SSH keys, OAuth).
+- **Settings**: one address for all storage systems (needed by S3 tools), and the SFTP and SCP listener.
+- **Activity**: the latest requests, per key.
+
+Related things are one click apart: a storage system links to its routes, its keys and its activity; a key links to the
+storage systems it reaches and to its OAuth client.
+
 Give a partner S3 access to one folder of your bucket without giving them AWS credentials, a role in your account or even
 the bucket's name. The partner gets an endpoint, a bucket name, an access key and a secret, all issued by ScaleGuard, and
 uses them with any S3 tool:

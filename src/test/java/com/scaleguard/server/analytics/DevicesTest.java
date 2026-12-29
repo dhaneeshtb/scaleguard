@@ -31,20 +31,7 @@ public class DevicesTest {
                 {"1.0.0.12", null},
                 {"1.0.0.13", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 [FBAN/FBIOS;FBAV/480.0]"},
         };
-        Map<String, Long> visitors = new HashMap<>();
-        try (Connection db = DriverManager.getConnection("jdbc:duckdb:")) {
-            db.createStatement().execute("CREATE TABLE access_log_raw (ts_ms BIGINT, client_ip VARCHAR, user_agent VARCHAR)");
-            try (PreparedStatement ps = db.prepareStatement("INSERT INTO access_log_raw VALUES (1, ?, ?)")) {
-                for (String[] s : seen) {
-                    ps.setString(1, s[0]);
-                    ps.setString(2, s[1]);
-                    ps.executeUpdate();
-                }
-            }
-            try (ResultSet rs = db.createStatement().executeQuery(Devices.sql(" WHERE ts_ms >= 0"))) {
-                while (rs.next()) visitors.put(rs.getString("dim") + ":" + rs.getString("name"), rs.getLong("visitors"));
-            }
-        }
+        Map<String, Long> visitors = visitors(seen);
         assertEquals("two iPhones, one Android phone, two apps; the iPhone's second request is the same visitor", 5L, (long) visitors.get("device:Mobile"));
         assertEquals("an Android tablet and an iPad", 2L, (long) visitors.get("device:Tablet"));
         assertEquals(3L, (long) visitors.get("device:Desktop"));
@@ -65,5 +52,56 @@ public class DevicesTest {
         assertEquals(1L, (long) visitors.get("browser:Firefox"));
         assertEquals("Android Chrome and Chrome on the iPad", 2L, (long) visitors.get("browser:Chrome"));
         assertEquals("the iPhone and the Mac", 2L, (long) visitors.get("browser:Safari"));
+    }
+
+    @Test
+    public void recognisesWatchesConsolesAndMoreBrowsers() throws Exception {
+        String[][] seen = {
+                {"2.0.0.1", "Mozilla/5.0 (Watch; CPU Watch OS 11_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"},
+                {"2.0.0.2", "Mozilla/5.0 (Linux; Android 14; Wear OS) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"},
+                {"2.0.0.3", "Mozilla/5.0 (PlayStation; PlayStation 5/8.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Safari/605.1.15"},
+                {"2.0.0.4", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox Series X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0"},
+                {"2.0.0.5", "Mozilla/5.0 (Nintendo Switch; WifiWebAuthApplet) AppleWebKit/601.6 (KHTML, like Gecko) NF/4.0.0.5.10 NintendoBrowser/5.1.0.13341"},
+                {"2.0.0.6", "Mozilla/5.0 (Phone; OpenHarmony 5.0) AppleWebKit/537.36 (KHTML, like Gecko) ArkWeb/4.1.6.1 Chrome/114.0.0.0 Mobile Safari/537.36"},
+                {"2.0.0.7", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Vivaldi/7.0.3495.10"},
+                {"2.0.0.8", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Brave/130.0.0.0"},
+                {"2.0.0.9", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 DuckDuckGo/5.200.0"},
+                {"2.0.0.10", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Telegram/11.0"},
+                {"2.0.0.11", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Reddit/2024.40.0"},
+        };
+        Map<String, Long> visitors = visitors(seen);
+        assertEquals("an Apple Watch and a Wear OS watch, not a tablet or a phone", 2L, (long) visitors.get("device:Watch"));
+        assertEquals("PlayStation, Xbox and Nintendo Switch", 3L, (long) visitors.get("device:TV and console"));
+        assertEquals("the HarmonyOS phone, the DuckDuckGo phone and the two in-app phones", 4L, (long) visitors.get("device:Mobile"));
+        assertEquals("Vivaldi and Brave on Windows", 2L, (long) visitors.get("device:Desktop"));
+        assertEquals(1L, (long) visitors.get("platform:watchOS"));
+        assertEquals(1L, (long) visitors.get("platform:Wear OS"));
+        assertEquals(1L, (long) visitors.get("platform:PlayStation"));
+        assertEquals("not Windows, although the Xbox User-Agent says Windows", 1L, (long) visitors.get("platform:Xbox"));
+        assertEquals(1L, (long) visitors.get("platform:Nintendo Switch"));
+        assertEquals(1L, (long) visitors.get("platform:HarmonyOS"));
+        assertEquals(2L, (long) visitors.get("platform:Windows"));
+        assertEquals(1L, (long) visitors.get("browser:Vivaldi"));
+        assertEquals(1L, (long) visitors.get("browser:Brave"));
+        assertEquals(1L, (long) visitors.get("browser:DuckDuckGo"));
+        assertEquals("Telegram and Reddit in-app browsers", 2L, (long) visitors.get("browser:Inside a social app"));
+    }
+
+    private static Map<String, Long> visitors(String[][] seen) throws Exception {
+        Map<String, Long> visitors = new HashMap<>();
+        try (Connection db = DriverManager.getConnection("jdbc:duckdb:")) {
+            db.createStatement().execute("CREATE TABLE access_log_raw (ts_ms BIGINT, client_ip VARCHAR, user_agent VARCHAR)");
+            try (PreparedStatement ps = db.prepareStatement("INSERT INTO access_log_raw VALUES (1, ?, ?)")) {
+                for (String[] s : seen) {
+                    ps.setString(1, s[0]);
+                    ps.setString(2, s[1]);
+                    ps.executeUpdate();
+                }
+            }
+            try (ResultSet rs = db.createStatement().executeQuery(Devices.sql(" WHERE ts_ms >= 0"))) {
+                while (rs.next()) visitors.put(rs.getString("dim") + ":" + rs.getString("name"), rs.getLong("visitors"));
+            }
+        }
+        return visitors;
     }
 }

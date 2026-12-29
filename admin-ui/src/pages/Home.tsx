@@ -11,6 +11,7 @@ import TrafficFlow from '../components/TrafficFlow';
 import Insights, { deriveInsights, StatEntry } from '../components/Insights';
 import type { Finding } from './Insights';
 import { RouteTable, StatsKPIs } from '../components/Stats';
+import DockerDiscoveryCard from '../components/DockerDiscoveryCard';
 
 function greeting() {
     const h = new Date().getHours();
@@ -175,6 +176,12 @@ function Home() {
                 <SectionHeader title="Routing configuration" subtitle="Sources, upstream targets and host groups" />
                 {!loading && <RootComponents initialData={initialData} />}
                 {loading && <div className="sg-card h-64 animate-pulse" />}
+            </section>
+
+            {/* Docker discovery */}
+            <section className="space-y-4">
+                <SectionHeader title="Docker" subtitle="Routes made from container labels" />
+                <DockerDiscoveryCard />
             </section>
         </div>
     );

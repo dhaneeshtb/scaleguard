@@ -37,6 +37,19 @@ public final class S3ProxyStore {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Connection {
         public String id = "", name = "", endpoint = "", region = "us-east-1", bucket = "", accessKey = "";
+        /** s3, sftp or ftp. */
+        public String type = "s3";
+        /** For sftp and ftp: the server and the login name. */
+        public String host = "", user = "";
+        /** For sftp and ftp: the folder on the server that shares are inside (empty = where the login lands). */
+        public String path = "";
+        public int port;
+        /** sftp: the server's host key (SHA256:…); another key is refused. */
+        public String hostKey = "";
+        /** ftp: explicit, implicit or none (unencrypted, only when saved so on purpose). */
+        public String tls = "explicit";
+        /** ftp: the server's certificate must be valid for its name. */
+        public boolean tlsVerify = true;
     }
 
     /** The bucket name partners use, and the folder of the real bucket behind it. */
@@ -148,11 +161,26 @@ public final class S3ProxyStore {
         return loaded.shares.get(name);
     }
 
-    /** Where a share's objects really are, with the credentials; null when its connection is gone or has no readable secret. */
-    S3Client.Config backend(Share share) {
+    /** The files of a share, whatever kind of storage holds them; null when its connection is gone or has no readable secret. */
+    Store files(Share share) {
         Loaded l = loaded;
         for (Connection c : l.state.connections) {
             if (!c.id.equals(share.connection)) continue;
+            String secret = l.secrets.get("c:" + c.id), key = l.secrets.get("p:" + c.id);
+            String folder = c.path == null || c.path.isEmpty() ? share.prefix : share.prefix.isEmpty() ? c.path : (c.path.equals("/") ? "" : c.path) + "/" + share.prefix;
+            if ("sftp".equals(c.type)) return secret == null && key == null ? null : new SftpStore(new SftpStore.Target(c.id, c.host, c.port, c.user, secret, key, c.hostKey), folder);
+            if ("ftp".equals(c.type)) return secret == null ? null : new FtpStore(new FtpStore.Target(c.host, c.port, c.user, secret, c.tls, c.tlsVerify), folder);
+            S3Client.Config cfg = backend(share);
+            return cfg == null ? null : new Store.S3(cfg);
+        }
+        return null;
+    }
+
+    /** For a share in an S3 bucket: where its objects are, with the credentials; null for other storages or when the secret is unreadable. */
+    S3Client.Config backend(Share share) {
+        Loaded l = loaded;
+        for (Connection c : l.state.connections) {
+            if (!c.id.equals(share.connection) || (c.type != null && !c.type.equals("s3"))) continue;
             S3Client.Config cfg = new S3Client.Config();
             cfg.endpoint = c.endpoint;
             cfg.region = c.region;
@@ -204,23 +232,68 @@ public final class S3ProxyStore {
             c.id = "c" + random("abcdefghijklmnopqrstuvwxyz0123456789", 8);
             s.connections.add(c);
         }
+        String type = in.path("type").asText(c.type == null ? "s3" : c.type);
         String secret = in.path("secretKey").asText("");
         if (secret.isBlank()) secret = secrets.get("c:" + c.id);
-        S3Client.Config check = new S3Client.Config();
-        check.endpoint = in.path("endpoint").asText("");
-        check.region = in.path("region").asText("");
-        check.bucket = in.path("bucket").asText("");
-        check.accessKey = in.path("accessKey").asText("");
-        check.secretKey = secret;
-        String bad = check.validate();
-        if (bad != null) throw new IllegalArgumentException(bad);
-        c.name = in.path("name").asText("").trim();
-        if (c.name.isEmpty()) c.name = check.bucket;
-        c.endpoint = check.endpoint;
-        c.region = check.region;
-        c.bucket = check.bucket;
-        c.accessKey = check.accessKey.trim();
-        secrets.put("c:" + c.id, secret.trim());
+        if (type.equals("s3")) {
+            S3Client.Config check = new S3Client.Config();
+            check.endpoint = in.path("endpoint").asText("");
+            check.region = in.path("region").asText("");
+            check.bucket = in.path("bucket").asText("");
+            check.accessKey = in.path("accessKey").asText("");
+            check.secretKey = secret;
+            String bad = check.validate();
+            if (bad != null) throw new IllegalArgumentException(bad);
+            c.name = in.path("name").asText("").trim();
+            if (c.name.isEmpty()) c.name = check.bucket;
+            c.endpoint = check.endpoint;
+            c.region = check.region;
+            c.bucket = check.bucket;
+            c.accessKey = check.accessKey.trim();
+        } else if (type.equals("sftp") || type.equals("ftp")) {
+            String host = in.path("host").asText("").trim(), user = in.path("user").asText("").trim();
+            int port = in.path("port").asInt(0);
+            if (port == 0) port = type.equals("sftp") ? 22 : 21;
+            if (!host.matches("[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")) throw new IllegalArgumentException("enter the server's host name or address");
+            if (port < 1 || port > 65535) throw new IllegalArgumentException("the port is a number from 1 to 65535");
+            if (user.isEmpty() || user.length() > 128 || !user.matches("[^\\s:@/]+")) throw new IllegalArgumentException("enter the login name");
+            if (type.equals("sftp")) {
+                String key = in.path("privateKey").asText("");
+                if (key.isBlank()) key = secrets.get("p:" + c.id);
+                if (key != null && !key.isBlank()) SftpStore.keys(key);       // refuses what isn't a usable private key
+                if ((secret == null || secret.isEmpty()) && (key == null || key.isBlank())) throw new IllegalArgumentException("enter a password or a private key");
+                String hostKey = in.path("hostKey").asText("").trim();
+                boolean moved = !host.equals(c.host) || port != c.port;
+                if (hostKey.isEmpty() && !moved) hostKey = c.hostKey;
+                // first save: the key the server shows now is recorded, and shown so it can be compared with the server's own
+                if (hostKey == null || hostKey.isEmpty()) hostKey = SftpStore.hostKey(host, port);
+                if (!hostKey.matches("SHA256:[A-Za-z0-9+/=]{20,64}")) throw new IllegalArgumentException("the host key looks like SHA256:… (leave it empty to read it from the server)");
+                c.hostKey = hostKey;
+                if (key != null && !key.isBlank()) secrets.put("p:" + c.id, key);
+            } else {
+                String tls = in.path("tls").asText(c.tls == null ? "explicit" : c.tls);
+                if (!List.of("explicit", "implicit", "none").contains(tls)) throw new IllegalArgumentException("tls is explicit, implicit or none");
+                if (tls.equals("none") && !in.path("allowPlain").asBoolean(false) && !"none".equals(c.tls))
+                    throw new IllegalArgumentException("plain FTP sends the password and the files unencrypted; confirm it with allowPlain");
+                if (secret == null || secret.isEmpty()) throw new IllegalArgumentException("enter the password");
+                c.tls = tls;
+                c.tlsVerify = !in.has("tlsVerify") ? c.tlsVerify : in.path("tlsVerify").asBoolean(true);
+            }
+            String path = in.has("path") ? in.path("path").asText("").trim() : c.path == null ? "" : c.path;
+            if (path.length() > 1) path = Slashes.trimEnd(path);
+            if (!path.matches("[A-Za-z0-9_./-]*") || List.of(path.split("/")).contains("..") || List.of(path.split("/")).contains("."))
+                throw new IllegalArgumentException("the folder may contain letters, digits and _ . / -");
+            c.path = path;
+            c.host = host;
+            c.port = port;
+            c.user = user;
+            c.name = in.path("name").asText("").trim();
+            if (c.name.isEmpty()) c.name = host;
+        } else {
+            throw new IllegalArgumentException("type is s3, sftp or ftp");
+        }
+        c.type = type;
+        if (secret != null && !secret.isEmpty()) secrets.put("c:" + c.id, secret.trim());
         persist(s, secrets);
         return c;
     }
@@ -231,6 +304,7 @@ public final class S3ProxyStore {
         if (!s.connections.removeIf(c -> c.id.equals(id))) throw new IllegalArgumentException("connection not found");
         Map<String, String> secrets = new TreeMap<>(loaded.secrets);
         secrets.remove("c:" + id);
+        secrets.remove("p:" + id);
         persist(s, secrets);
     }
 

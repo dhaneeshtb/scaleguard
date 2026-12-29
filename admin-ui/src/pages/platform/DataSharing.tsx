@@ -7,7 +7,8 @@ import { Card, Field, PageHeader, Pill, ago, inputCls } from "../../components/u
 import { Ask, Confirm } from "../protection/blocking";
 import { Switch, useToast } from "../../components/ui/kit";
 
-interface Connection { id: string; name: string; endpoint: string; region: string; bucket: string; accessKey: string }
+interface Connection { id: string; name: string; type: "s3" | "sftp" | "ftp"; endpoint: string; region: string; bucket: string; accessKey: string; host: string; port: number; user: string; path: string; hostKey: string; tls: string; tlsVerify: boolean }
+const where = (c: Connection) => c.type === "sftp" ? `SFTP ${c.user}@${c.host}:${c.port}${c.path ? " " + c.path : ""}` : c.type === "ftp" ? `${c.tls === "none" ? "FTP (unencrypted)" : "FTPS"} ${c.user}@${c.host}:${c.port}${c.path ? " " + c.path : ""}` : `${c.bucket} · ${c.endpoint || "AWS " + c.region} · key ${c.accessKey}`;
 interface Share { name: string; connection: string; prefix: string }
 interface PartnerKey { id: string; label: string; grants: Record<string, string[]>; expires: number; enabled: boolean; created: number; oauthClient: string; sftp: boolean; sshKeys: string[] }
 interface Overview { connections: Connection[]; shares: Share[]; keys: PartnerKey[]; rights: string[]; endpoints: { sourceId: string; name: string; url: string }[]; key?: PartnerKey; secret?: string;
@@ -24,24 +25,59 @@ const empty = "text-xs text-slate-500 dark:text-slate-400";
 const readable = (path: string) => { try { return decodeURIComponent(path); } catch { return path; } };
 const size = (b: number) => b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${Math.round(b / 1024)} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`;
 
-function ConnectionForm({ api, done }: { api: Api; done: () => void }) {
-    const [d, setD] = useState({ name: "", endpoint: "", region: "us-east-1", bucket: "", accessKey: "", secretKey: "" });
+const EMPTY_CONN = { type: "s3", name: "", endpoint: "", region: "us-east-1", bucket: "", accessKey: "", secretKey: "", host: "", port: "", user: "", path: "", privateKey: "", hostKey: "", tls: "explicit", allowPlain: false, tlsVerify: true };
+
+function ConnectionForm({ api, done }: { api: Api; done: (o: Overview) => void }) {
+    const [d, setD] = useState(EMPTY_CONN);
     const [busy, setBusy] = useState(false);
     const toast = useToast();
-    const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
+    const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setD({ ...d, [k]: e.target.value });
     const save = async () => {
         setBusy(true);
-        try { await api("post", "/connections", d); setD({ ...d, name: "", bucket: "", accessKey: "", secretKey: "" }); done(); }
-        catch (e) { toast({ title: errText(e, "Couldn't save the connection"), status: "error" }); } finally { setBusy(false); }
+        try { done(await api("post", "/connections", { ...d, port: Number(d.port) || 0 })); setD({ ...EMPTY_CONN, type: d.type }); }
+        catch (e) { toast({ title: errText(e, "Couldn't save the storage"), status: "error", duration: 9000, isClosable: true }); } finally { setBusy(false); }
     };
+    const s3 = d.type === "s3", sftp = d.type === "sftp", ftp = d.type === "ftp";
+    const ready = s3 ? d.bucket && d.accessKey && d.secretKey : d.host && d.user && (d.secretKey || (sftp && d.privateKey)) && (!ftp || d.tls !== "none" || d.allowPlain);
     return (
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <Field label="Bucket" htmlFor="ds-bucket"><input id="ds-bucket" className={inputCls} value={d.bucket} onChange={set("bucket")} placeholder="company-data" /></Field>
-            <Field label="Region" htmlFor="ds-region"><input id="ds-region" className={inputCls} value={d.region} onChange={set("region")} /></Field>
-            <Field label="Endpoint" htmlFor="ds-endpoint" hint="Empty for AWS. For R2, MinIO and others: https://host"><input id="ds-endpoint" className={inputCls} value={d.endpoint} onChange={set("endpoint")} placeholder="AWS" /></Field>
-            <Field label="Access key" htmlFor="ds-ak"><input id="ds-ak" className={inputCls} value={d.accessKey} onChange={set("accessKey")} autoComplete="off" /></Field>
-            <Field label="Secret key" htmlFor="ds-sk" hint="Stored encrypted. Never shown again."><input id="ds-sk" type="password" className={inputCls} value={d.secretKey} onChange={set("secretKey")} autoComplete="new-password" /></Field>
-            <div className="flex items-start pt-6"><button className={primary} disabled={busy || !d.bucket || !d.accessKey || !d.secretKey} onClick={save}><FiPlus /> Add bucket</button></div>
+            <Field label="Kind" htmlFor="ds-type">
+                <select id="ds-type" className={inputCls} value={d.type} onChange={set("type")}>
+                    <option value="s3">S3 bucket (AWS, R2, MinIO…)</option>
+                    <option value="sftp">SFTP server (also for scp)</option>
+                    <option value="ftp">FTP server</option>
+                </select>
+            </Field>
+            {s3 ? <>
+                <Field label="Bucket" htmlFor="ds-bucket"><input id="ds-bucket" className={inputCls} value={d.bucket} onChange={set("bucket")} placeholder="company-data" /></Field>
+                <Field label="Region" htmlFor="ds-region"><input id="ds-region" className={inputCls} value={d.region} onChange={set("region")} /></Field>
+                <Field label="Endpoint" htmlFor="ds-endpoint" hint="Empty for AWS. For R2, MinIO and others: https://host"><input id="ds-endpoint" className={inputCls} value={d.endpoint} onChange={set("endpoint")} placeholder="AWS" /></Field>
+                <Field label="Access key" htmlFor="ds-ak"><input id="ds-ak" className={inputCls} value={d.accessKey} onChange={set("accessKey")} autoComplete="off" /></Field>
+                <Field label="Secret key" htmlFor="ds-sk" hint="Stored encrypted. Never shown again."><input id="ds-sk" type="password" className={inputCls} value={d.secretKey} onChange={set("secretKey")} autoComplete="new-password" /></Field>
+            </> : <>
+                <Field label="Host" htmlFor="ds-host"><input id="ds-host" className={inputCls} value={d.host} onChange={set("host")} placeholder={sftp ? "sftp.partner.com" : "ftp.partner.com"} /></Field>
+                <Field label="Port" htmlFor="ds-port"><input id="ds-port" className={inputCls} inputMode="numeric" value={d.port} onChange={set("port")} placeholder={sftp ? "22" : "21"} /></Field>
+                <Field label="Login name" htmlFor="ds-user"><input id="ds-user" className={inputCls} value={d.user} onChange={set("user")} autoComplete="off" /></Field>
+                <Field label="Password" htmlFor="ds-pw" hint="Stored encrypted. Never shown again."><input id="ds-pw" type="password" className={inputCls} value={d.secretKey} onChange={set("secretKey")} autoComplete="new-password" /></Field>
+                <Field label="Folder on the server" htmlFor="ds-path" hint="Empty = where the login lands."><input id="ds-path" className={inputCls} value={d.path} onChange={set("path")} placeholder="/data/exchange" /></Field>
+                {sftp && <>
+                    <div className="sm:col-span-2"><Field label="Private key (instead of, or with, the password)" htmlFor="ds-pk" hint="Unencrypted ECDSA or RSA key. Stored encrypted."><textarea id="ds-pk" className={`${inputCls} h-20 py-2 font-mono text-xs`} value={d.privateKey} onChange={set("privateKey")} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" /></Field></div>
+                    <Field label="Host key" htmlFor="ds-hk" hint="Empty: read from the server now and shown here to compare. Later a different key is refused."><input id="ds-hk" className={inputCls} value={d.hostKey} onChange={set("hostKey")} placeholder="SHA256:…" /></Field>
+                </>}
+                {ftp && <>
+                    <Field label="Encryption" htmlFor="ds-tls">
+                        <select id="ds-tls" className={inputCls} value={d.tls} onChange={set("tls")}>
+                            <option value="explicit">FTPS (explicit TLS, usual)</option>
+                            <option value="implicit">FTPS (implicit TLS)</option>
+                            <option value="none">None (plain FTP)</option>
+                        </select>
+                    </Field>
+                    {d.tls === "none"
+                        ? <label className="flex items-start gap-2 pt-6 text-xs text-amber-700 dark:text-amber-300"><input type="checkbox" className="mt-0.5" checked={d.allowPlain} onChange={e => setD({ ...d, allowPlain: e.target.checked })} /> I understand the password and the files travel unencrypted between ScaleGuard and this server.</label>
+                        : <label className="flex items-start gap-2 pt-6 text-xs text-slate-600 dark:text-slate-300"><input type="checkbox" className="mt-0.5" checked={d.tlsVerify} onChange={e => setD({ ...d, tlsVerify: e.target.checked })} /> The server's certificate must be valid for its name (leave on).</label>}
+                </>}
+            </>}
+            <div className="flex items-start pt-6"><button className={primary} disabled={busy || !ready} onClick={save}><FiPlus /> Add storage</button></div>
         </div>
     );
 }
@@ -59,12 +95,12 @@ function ShareForm({ api, connections, done }: { api: Api; connections: Connecti
     return (
         <div className="mt-4 grid gap-3 sm:grid-cols-4">
             <Field label="Name partners see" htmlFor="ds-share" hint="They use it as the bucket name."><input id="ds-share" className={inputCls} value={d.name} onChange={e => setD({ ...d, name: e.target.value.toLowerCase() })} placeholder="acme-inbox" /></Field>
-            <Field label="Real bucket" htmlFor="ds-conn">
+            <Field label="Storage" htmlFor="ds-conn">
                 <select id="ds-conn" className={inputCls} value={connection} onChange={e => setD({ ...d, connection: e.target.value })}>
                     {connections.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
             </Field>
-            <Field label="Folder" htmlFor="ds-prefix" hint="Partners see only what is inside. Empty = the whole bucket."><input id="ds-prefix" className={inputCls} value={d.prefix} onChange={e => setD({ ...d, prefix: e.target.value })} placeholder="partners/acme" /></Field>
+            <Field label="Folder" htmlFor="ds-prefix" hint="Partners see only what is inside. Empty = everything in the storage."><input id="ds-prefix" className={inputCls} value={d.prefix} onChange={e => setD({ ...d, prefix: e.target.value })} placeholder="partners/acme" /></Field>
             <div className="flex items-start pt-6"><button className={primary} disabled={busy || !d.name || !connection} onClick={save}><FiPlus /> Add share</button></div>
         </div>
     );
@@ -250,28 +286,29 @@ export default function DataSharing() {
 
                 <SftpCard api={api} sftp={data.sftp} saved={setData} />
 
-                <Card title="Real buckets" icon={FiDatabase} description="The buckets you share from, with the credentials ScaleGuard uses for them. Give these credentials only the rights partners should ever have.">
-                    {data.connections.length === 0 && <p className={empty}>No bucket yet.</p>}
+                <Card title="Storages" icon={FiDatabase} description="Where the files really are: S3 buckets, SFTP servers and FTP servers, with the login ScaleGuard uses for each. Give that login only the rights partners should ever have.">
+                    {data.connections.length === 0 && <p className={empty}>No storage yet.</p>}
                     {data.connections.map(c => (
                         <div key={c.id} className={row}>
                             <div className="min-w-0">
                                 <div className="text-sm font-medium text-slate-900 dark:text-white">{c.name}</div>
-                                <div className={mono}>{c.bucket} · {c.endpoint || `AWS ${c.region}`} · key {c.accessKey}</div>
+                                <div className={mono}>{where(c)}</div>
+                                {c.type === "sftp" && c.hostKey && <div className={empty}>Host key {c.hostKey}</div>}
                             </div>
                             <button className={small} onClick={() => remove(c.name, `/connections/${c.id}`, <>Its saved credentials are deleted too.</>)}><FiTrash2 /> Delete</button>
                         </div>
                     ))}
-                    <ConnectionForm api={api} done={load} />
+                    <ConnectionForm api={api} done={setData} />
                 </Card>
 
                 {data.connections.length > 0 && (
-                    <Card title="Shares" icon={FiFolder} description="A share is a bucket name partners see, backed by one folder of a real bucket.">
+                    <Card title="Shares" icon={FiFolder} description="A share is the name partners see, backed by one folder of a storage. The same calls work on every kind: list, download, upload, delete.">
                         {data.shares.length === 0 && <p className={empty}>No share yet.</p>}
                         {data.shares.map(s => (
                             <div key={s.name} className={row}>
                                 <div className="min-w-0">
                                     <div className={`${mono} font-semibold`}>{s.name}</div>
-                                    <div className={empty}>{connection(s.connection)?.bucket || "missing bucket"} / {s.prefix || "(everything)"}</div>
+                                    <div className={empty}>{connection(s.connection)?.name || "missing storage"} / {s.prefix || "(everything)"}</div>
                                 </div>
                                 <div className="flex gap-4">
                                     <button className={small} onClick={() => test(s.name)}><FiCheckCircle /> Test</button>

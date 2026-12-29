@@ -64,22 +64,22 @@ public final class S3ProxyHandler {
 
     private S3ProxyHandler() {}
 
-    /** True for a request to an s3 target that carries an S3 signature: the handler checks it, so the route's OAuth check steps aside. */
+    /** True for a request to an s3 target that carries an S3 signature or a key and its secret: the handler checks those, so the route's OAuth check steps aside. */
     public static boolean signed(RouteTarget ts, Object msg) {
         if (ts == null || ts.getTargetSystem() == null || !"s3".equalsIgnoreCase(ts.getTargetSystem().getScheme()) || !(msg instanceof io.netty.handler.codec.http.HttpRequest req)) return false;
         String a = req.headers().get(HttpHeaderNames.AUTHORIZATION);
-        return a != null && a.startsWith("AWS4-HMAC-SHA256 ");
+        return a != null && (a.startsWith("AWS4-HMAC-SHA256 ") || a.regionMatches(true, 0, "Basic ", 0, 6));
     }
 
     /**
      * {@code oauthClient}: the client id of a ScaleGuard OAuth token the gateway has already verified for this route
      * (OAuthGuard), or null. Never taken from a request header.
      */
-    public static void handle(ChannelHandlerContext ctx, FullHttpRequest req, RouteTarget ts, AccessRecord rec, Map<String, String> extra, String oauthClient) {
+    public static void handle(ChannelHandlerContext ctx, FullHttpRequest req, RouteTarget ts, AccessRecord rec, Map<String, String> extra, String oauthClient, String clientIp) {
         // the request is released when this method returns, so everything the virtual thread needs is copied here
         Call c = new Call(ctx, rec, extra, HttpUtil.isKeepAlive(req), req.method().name(), req.uri(), new DefaultHttpHeaders().set(req.headers()),
                 ByteBufUtil.getBytes(req.content()), ts.getSourceSystem().getBasePath(),
-                oauthClient, com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel()));
+                oauthClient, com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel()), clientIp);
         Thread.startVirtualThread(() -> {
             try {
                 c.run();
@@ -87,9 +87,14 @@ public final class S3ProxyHandler {
                 c.error(r.status, r.code, r.getMessage());
             } catch (IllegalArgumentException e) {
                 c.error(400, "InvalidRequest", e.getMessage());
+            } catch (java.nio.file.NoSuchFileException e) {
+                c.error(404, "NotFound", "There is nothing by that name.");
+            } catch (java.nio.file.DirectoryNotEmptyException e) {
+                c.error(409, "FolderNotEmpty", "The folder is not empty. Add ?recursive=true to delete it with everything in it.");
             } catch (IOException e) {
                 LOG.debug("S3 proxy: {}", e.toString());
-                c.error(503, "ServiceUnavailable", "The storage could not be reached. Try again.");
+                if (c.rest) c.error(502, "StorageError", "The storage could not complete the request.");
+                else c.error(503, "ServiceUnavailable", "The storage could not be reached. Try again.");
             } catch (Throwable e) {
                 LOG.warn("S3 proxy request failed", e);
                 c.error(500, "InternalError", "The request failed.");
@@ -167,19 +172,37 @@ public final class S3ProxyHandler {
         }
     }
 
+    /** Deletes everything inside a folder, deepest first; stops when it turns out to be more than the budget. */
+    static void empty(Store files, String dir, int[] budget) throws IOException {
+        for (Store.Item i : files.list(dir)) {
+            if (i.name().isEmpty() || i.name().contains("/") || i.name().equals(".") || i.name().equals("..")) continue;
+            if (--budget[0] < 0) throw new Refused(409, "TooMany", "The folder holds too much to delete in one call. Delete parts of it first.");
+            String child = dir + "/" + i.name();
+            if (i.dir()) {
+                empty(files, child, budget);
+                files.rmdir(child);
+            } else {
+                files.delete(child);
+            }
+        }
+    }
+
     private static final class Call {
         final ChannelHandlerContext ctx;
         final AccessRecord rec;
         final Map<String, String> extra;
         final boolean keepAlive, head;
-        final String method, uri, basePath, oauthClient;
+        final String method, uri, basePath, oauthClient, clientIp;
         final boolean tls;
+        /** The plain REST calls (token or key and secret) and not the S3 API: answers are JSON. */
+        boolean rest;
         final HttpHeaders in;
         byte[] body;
         boolean answered;
         String resource = "/";
 
-        Call(ChannelHandlerContext ctx, AccessRecord rec, Map<String, String> extra, boolean keepAlive, String method, String uri, HttpHeaders in, byte[] body, String basePath, String oauthClient, boolean tls) {
+        Call(ChannelHandlerContext ctx, AccessRecord rec, Map<String, String> extra, boolean keepAlive, String method, String uri, HttpHeaders in, byte[] body, String basePath, String oauthClient, boolean tls, String clientIp) {
+            this.clientIp = clientIp == null ? "" : clientIp;
             this.oauthClient = oauthClient;
             this.tls = tls;
             this.ctx = ctx;
@@ -211,7 +234,32 @@ public final class S3ProxyHandler {
             S3ProxyStore store = S3ProxyStore.get();
             S3ProxyStore.Key key;
             Map<String, String> trailers = new TreeMap<>();
-            if (oauthClient != null) {
+            String authorization = in.get(HttpHeaderNames.AUTHORIZATION);
+            boolean basic = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6);
+            rest = oauthClient != null || basic;
+            if (basic && oauthClient == null) {
+                // the key id and its secret, as curl -u sends them: like a token, only ever over HTTPS
+                if (!tls && !Boolean.getBoolean("scaleguard.s3proxy.bearerOverHttp")) throw new Refused(403, "AccessDenied", "Passwords are accepted over HTTPS only.");
+                long now = System.currentTimeMillis();
+                if (Lockout.locked(clientIp, now)) throw new Refused(429, "TooManyAttempts", "Too many wrong passwords from this address. Try again later.");
+                String user = "", password = "";
+                try {
+                    String[] up = new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), StandardCharsets.UTF_8).split(":", 2);
+                    user = up[0];
+                    password = up.length > 1 ? up[1] : "";
+                } catch (IllegalArgumentException e) {
+                    // not base64: fails below like any wrong password
+                }
+                key = store.key(user);
+                String secret = store.keySecret(user);
+                boolean ok = java.security.MessageDigest.isEqual(password.getBytes(StandardCharsets.UTF_8), (secret == null ? "no such key" : secret).getBytes(StandardCharsets.UTF_8)) && secret != null && key != null;
+                if (!ok) {
+                    Lockout.failed(clientIp, now);
+                    throw new Refused(401, "InvalidCredentials", "The key or its secret is not right.");
+                }
+                if (rec != null) rec.backend = "s3:- " + key.id;
+                if (!key.usable()) throw new Refused(403, "AccessDenied", "This access is switched off or has expired.");
+            } else if (oauthClient != null) {
                 // a bearer token is the whole secret, unlike a signature: it must not travel unencrypted
                 if (!tls && !Boolean.getBoolean("scaleguard.s3proxy.bearerOverHttp")) throw new Refused(403, "AccessDenied", "Tokens are accepted over HTTPS only.");
                 key = store.keyOfClient(oauthClient);
@@ -251,7 +299,13 @@ public final class S3ProxyHandler {
             resource = "/" + t.share() + (t.key().isEmpty() ? "" : "/" + t.key());
             if (t.share().isEmpty()) {
                 if (!method.equals("GET")) throw new Refused(405, "MethodNotAllowed", "Only listing is possible here.");
-                listShares(key);
+                if (rest) {
+                    List<Map<String, Object>> shares = new ArrayList<>();
+                    key.grants.forEach((name, r) -> { if (!r.isEmpty() && store.share(name) != null) shares.add(Map.of("name", name, "rights", r)); });
+                    json(200, Map.of("shares", shares));
+                } else {
+                    listShares(key);
+                }
                 return;
             }
             S3ProxyStore.Share share = store.share(t.share());
@@ -259,8 +313,15 @@ public final class S3ProxyHandler {
             // a share the key has nothing to do with looks the same as one that doesn't exist
             if (share == null || rights == null || rights.isEmpty()) throw new Refused(404, "NoSuchBucket", "The bucket does not exist.");
             if (rec != null) rec.backend = "s3:" + share.name + " " + key.id;
+            if (rest) {
+                Store files = store.files(share);
+                if (files == null) throw new Refused(503, "ServiceUnavailable", "This share is not set up completely.");
+                rest(t, files, rights, params);
+                return;
+            }
             S3Client.Config cfg = store.backend(share);
-            if (cfg == null) throw new Refused(503, "ServiceUnavailable", "This bucket is not set up completely.");
+            if (cfg == null) throw store.files(share) != null ? new Refused(501, "NotImplemented", "This share is not in an S3 bucket. Use the REST calls, or SFTP.")
+                    : new Refused(503, "ServiceUnavailable", "This bucket is not set up completely.");
             String folder = cfg.prefix.isEmpty() ? "" : cfg.prefix + "/";
 
             if (t.key().isEmpty()) {
@@ -325,6 +386,144 @@ public final class S3ProxyHandler {
                 }
                 default -> throw new Refused(501, "NotImplemented", "This operation is not supported. Large (multipart) uploads are not available yet.");
             }
+        }
+
+        // ------------------------------------------------------------------ the same calls for every kind of storage
+
+        /** GET a folder lists it, GET a file downloads it, PUT uploads (or makes a folder: name ending in /), POST saves what is posted as a file, DELETE removes. */
+        void rest(Target t, Store files, List<String> rights, Map<String, String> params) throws IOException {
+            String path = Slashes.trimEnd(t.key());
+            boolean folder = t.key().isEmpty() || t.key().endsWith("/");
+            for (String part : path.split("/", -1)) if (part.isEmpty() && !path.isEmpty()) throw new Refused(400, "InvalidName", "Names can't contain an empty folder (//).");
+            switch (method) {
+                case "GET", "HEAD" -> {
+                    Store.Item item = folder ? null : files.stat(path);
+                    if (!folder && item == null) throw new java.nio.file.NoSuchFileException(path);
+                    if (folder || item.dir()) {
+                        need(rights, "list");
+                        List<Store.Item> items = new ArrayList<>(files.list(path));
+                        if (items.isEmpty() && !path.isEmpty() && (item == null ? files.stat(path) : item) == null) throw new java.nio.file.NoSuchFileException(path);
+                        items.sort(java.util.Comparator.comparing(Store.Item::name));
+                        List<Map<String, Object>> out = new ArrayList<>();
+                        for (Store.Item i : items) {
+                            Map<String, Object> m = new LinkedHashMap<>();
+                            m.put("name", i.name());
+                            m.put("type", i.dir() ? "folder" : "file");
+                            if (!i.dir()) m.put("size", i.size());
+                            if (i.modified() > 0) m.put("modified", Instant.ofEpochMilli(i.modified()).toString());
+                            out.add(m);
+                        }
+                        Map<String, Object> o = new LinkedHashMap<>();
+                        o.put("path", "/" + t.share() + "/" + (path.isEmpty() ? "" : path + "/"));
+                        o.put("items", out);
+                        json(200, o);
+                        return;
+                    }
+                    need(rights, "read");
+                    long from = 0, end = item.size() - 1;
+                    String range = in.get(HttpHeaderNames.RANGE);
+                    boolean part = false;
+                    if (range != null) {
+                        Matcher m = Pattern.compile("bytes=(\\d{1,18})-(\\d{0,18})").matcher(range.trim());
+                        if (m.matches()) {
+                            from = Long.parseLong(m.group(1));
+                            if (!m.group(2).isEmpty()) end = Math.min(end, Long.parseLong(m.group(2)));
+                            if (from > end) throw new Refused(416, "InvalidRange", "The requested range is not available.");
+                            part = true;
+                        }
+                    }
+                    DefaultHttpHeaders h = new DefaultHttpHeaders();
+                    h.set(HttpHeaderNames.CONTENT_TYPE, "application/octet-stream");
+                    h.set(HttpHeaderNames.CONTENT_LENGTH, end - from + 1);
+                    h.set(HttpHeaderNames.ACCEPT_RANGES, "bytes");
+                    if (item.modified() > 0) h.set(HttpHeaderNames.LAST_MODIFIED, DateTimeFormatter.RFC_1123_DATE_TIME.format(Instant.ofEpochMilli(item.modified()).atZone(ZoneOffset.UTC)));
+                    if (part) h.set(HttpHeaderNames.CONTENT_RANGE, "bytes " + from + "-" + end + "/" + item.size());
+                    pass(part ? 206 : 200, h, head ? null : files.read(path, from), end - from + 1);
+                }
+                case "PUT" -> {
+                    need(rights, "write");
+                    if (path.isEmpty()) throw new Refused(400, "InvalidName", "Give the file a name.");
+                    if (folder) files.mkdir(path);
+                    else files.write(path, body);
+                    Map<String, Object> o = new LinkedHashMap<>();
+                    o.put("path", "/" + t.share() + "/" + path + (folder ? "/" : ""));
+                    if (!folder) o.put("size", body.length);
+                    json(201, o);
+                }
+                case "POST" -> {
+                    // what is posted is kept as a file: under the name given, or under a new name when the address is a folder
+                    need(rights, "write");
+                    if (body.length == 0) throw new Refused(400, "EmptyBody", "There is nothing to save.");
+                    String type = String.valueOf(in.get(HttpHeaderNames.CONTENT_TYPE)).toLowerCase();
+                    if (type.contains("json")) {
+                        try {
+                            S3ProxyStore.JSON.readTree(body);
+                        } catch (IOException e) {
+                            throw new Refused(400, "InvalidJson", "The body is not valid JSON.");
+                        }
+                    }
+                    Store.Item at = folder ? null : files.stat(path);
+                    String name = path;
+                    if (folder || at != null && at.dir()) {
+                        if (folder && !path.isEmpty() && files.stat(path) == null) files.mkdir(path);
+                        String ext = type.contains("json") ? ".json" : type.contains("csv") ? ".csv" : type.contains("xml") ? ".xml" : type.startsWith("text/") ? ".txt" : ".bin";
+                        byte[] r = new byte[4];
+                        new java.security.SecureRandom().nextBytes(r);
+                        name = (path.isEmpty() ? "" : path + "/") + DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS").withZone(ZoneOffset.UTC).format(Instant.now())
+                                + "-" + java.util.HexFormat.of().formatHex(r) + ext;
+                    }
+                    files.write(name, body);
+                    Map<String, Object> o = new LinkedHashMap<>();
+                    o.put("path", "/" + t.share() + "/" + name);
+                    o.put("size", body.length);
+                    json(201, o);
+                }
+                case "DELETE" -> {
+                    need(rights, "delete");
+                    if (path.isEmpty()) throw new Refused(403, "AccessDenied", "A share can't be deleted here.");
+                    Store.Item item = files.stat(path);
+                    if (item == null) throw new java.nio.file.NoSuchFileException(path);
+                    if (!item.dir()) {
+                        files.delete(path);
+                    } else {
+                        if ("true".equals(params.get("recursive"))) empty(files, path, new int[]{10_000});
+                        files.rmdir(path);
+                    }
+                    full(204, null, new byte[0], Map.of());
+                }
+                default -> throw new Refused(405, "MethodNotAllowed", "Use GET, PUT, POST or DELETE.");
+            }
+        }
+
+        void json(int status, Object o) throws IOException {
+            full(status, "application/json", S3ProxyStore.JSON.writeValueAsBytes(o), Map.of());
+        }
+
+        /** Headers, then exactly {@code length} bytes of the stream, each part sent only after the client took the one before. */
+        void pass(int status, HttpHeaders headers, InputStream s, long length) throws IOException {
+            DefaultHttpResponse resp = new DefaultHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.valueOf(status));
+            resp.headers().set(headers);
+            extra.forEach(resp.headers()::set);
+            answered = true;
+            ctx.write(resp);
+            long total = 0;
+            if (s != null) {
+                try (s) {
+                    byte[] buf = new byte[65536];
+                    for (int n; total < length && (n = s.read(buf, 0, (int) Math.min(buf.length, length - total))) > 0; total += n)
+                        ctx.writeAndFlush(new DefaultHttpContent(Unpooled.copiedBuffer(buf, 0, n))).sync();
+                } catch (Exception e) {
+                    finish(status, total);
+                    ctx.close();
+                    return;
+                }
+                if (total < length) {       // the storage stopped early: the client must not take this for the whole file
+                    finish(status, total);
+                    ctx.close();
+                    return;
+                }
+            }
+            done(status, total, ctx.writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT));
         }
 
         static void need(List<String> rights, String right) {
@@ -394,6 +593,11 @@ public final class S3ProxyHandler {
         void error(int status, String code, String message) {
             if (answered) {
                 ctx.close();
+                return;
+            }
+            if (rest) {
+                byte[] b = ("{\"error\":\"" + code + "\",\"message\":\"" + String.valueOf(message).replace("\\", "\\\\").replace("\"", "\\\"") + "\"}").getBytes(StandardCharsets.UTF_8);
+                full(status, "application/json", b, status == 401 ? Map.of("WWW-Authenticate", "Basic realm=\"files\"") : Map.of());
                 return;
             }
             String id = rec == null || rec.traceId == null ? "" : rec.traceId;

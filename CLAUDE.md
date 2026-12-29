@@ -157,7 +157,10 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   header) and `S3ProxyHandler.signed` lets S3-signed requests past that guard. SFTP/SCP: `SftpGate` (own port, sshd-sftp/-scp) over
   `ShareFiles`, a java.nio file system on the library's `BaseFileSystem`/`BasePath`; the library reaches for local files
   (`Path.toFile`) wherever attributes are missing, so permissions are supplied in `readAttributes` and the SCP opener.
-  Checks: `S3ProxyTest`, and the AWS CLI / boto3 / sftp / scp against a fake bucket.
+  Storages: `Store` (S3 / `SftpStore` / `FtpStore`, commons-net) is what the REST calls (`Call.rest`: Basic key:secret or bearer,
+  JSON answers) and `ShareFiles` use; the S3 API path talks to S3 directly and answers 501 for other storages. SFTP storages pin
+  the host key (`Connection.hostKey`). `SftpClient.readDir` throws `UncheckedIOException`.
+  Checks: `S3ProxyTest`, and the AWS CLI / boto3 / sftp / scp / curl against a fake bucket, the gate itself as SFTP server and a fake FTP server.
 - Logging: never log per request at INFO (throughput). Throttle (see RateLimitManager) or use DEBUG.
 - HTTP/3 streams (`QuicStreamChannel`) have a `QuicStreamAddress` as remote address: get the client with
   `Http3Listener.peer(ch)`, never cast `remoteAddress()` to InetSocketAddress. `closeOnFlush` must not write a ByteBuf to a

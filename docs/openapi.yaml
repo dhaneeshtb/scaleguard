@@ -1405,9 +1405,9 @@ paths:
   /s3proxy/connections:
     post:
       tags: [Data sharing]
-      summary: Create a real bucket connection, or change one with id
+      summary: 'Create a storage (S3 bucket, SFTP server or FTP server), or change one with id'
       parameters: [{ $ref: '#/components/parameters/scaleguard' }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [bucket, accessKey], properties: { id: { type: string }, name: { type: string }, endpoint: { type: string, description: 'empty for AWS' }, region: { type: string }, bucket: { type: string }, accessKey: { type: string }, secretKey: { type: string, description: 'stored encrypted; empty keeps the saved one' } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { id: { type: string }, type: { type: string, enum: [s3, sftp, ftp] }, name: { type: string }, endpoint: { type: string, description: 's3: empty for AWS' }, region: { type: string }, bucket: { type: string }, accessKey: { type: string }, secretKey: { type: string, description: 'S3 secret or the server password; stored encrypted; empty keeps the saved one' }, host: { type: string }, port: { type: integer }, user: { type: string }, path: { type: string, description: 'sftp, ftp: folder on the server' }, privateKey: { type: string, description: 'sftp: ECDSA or RSA private key' }, hostKey: { type: string, description: 'sftp: SHA256:… pinned host key; empty = read from the server' }, tls: { type: string, enum: [explicit, implicit, none] }, tlsVerify: { type: boolean }, allowPlain: { type: boolean, description: 'ftp: confirms tls none' } } } } } }
       responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
   /s3proxy/connections/{id}:
     delete:

@@ -8,7 +8,6 @@ import com.scaleguard.server.http.router.RouteTable;
 import com.scaleguard.server.http.router.SourceSystem;
 import com.scaleguard.server.http.router.TargetSystem;
 import com.scaleguard.server.http.utils.Slashes;
-import com.scaleguard.server.sites.S3Client;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -60,22 +59,32 @@ public class S3ProxyRoute implements RequestRoute {
         try {
             if (a.isEmpty() && get) return ok(overview(store));
             if (a.equals("connections")) {
-                if (post && b.isEmpty()) store.saveConnection(in);
-                else if (delete && !b.isEmpty()) store.deleteConnection(b);
+                if (post && b.isEmpty()) {
+                    // an SFTP server is asked for its host key on the first save: not on the I/O thread
+                    return RequestRoutingResponse.later(() -> {
+                        try {
+                            store.saveConnection(in);
+                            return ok(overview(store));
+                        } catch (IllegalArgumentException | java.io.IOException e) {
+                            return err(400, e.getMessage());
+                        }
+                    });
+                }
+                if (delete && !b.isEmpty()) store.deleteConnection(b);
                 else return err(404, "not found");
                 return ok(overview(store));
             }
             if (a.equals("shares")) {
                 if (post && c.equals("test")) {
                     S3ProxyStore.Share share = store.share(b);
-                    S3Client.Config cfg = share == null ? null : store.backend(share);
-                    if (cfg == null) return err(404, "share not found, or its connection has no saved secret");
+                    Store files = share == null ? null : store.files(share);
+                    if (files == null) return err(404, "share not found, or its storage has no saved login");
                     return RequestRoutingResponse.later(() -> {
                         try {
-                            String bad = S3ProxyHandler.test(cfg);
-                            return bad == null ? ok(Map.of("ok", true)) : err(400, bad);
+                            files.list("");
+                            return ok(Map.of("ok", true));
                         } catch (java.io.IOException e) {
-                            return err(400, "the storage could not be reached: " + e.getMessage());
+                            return err(400, e.getMessage() == null ? "the storage could not be reached" : e.getMessage());
                         }
                     });
                 }

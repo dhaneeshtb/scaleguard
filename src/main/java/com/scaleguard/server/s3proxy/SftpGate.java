@@ -44,9 +44,7 @@ import java.security.PublicKey;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * SFTP and SCP for data sharing (docs/S3_PROXY.md): an SSH listener that offers file transfer over the shares and
@@ -57,10 +55,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class SftpGate {
 
     private static final Logger LOG = LoggerFactory.getLogger(SftpGate.class);
-    /** Wrong passwords from one address before it is refused for a while. */
-    static final int MAX_FAILURES = 5;
-    static final long LOCK_MS = 15 * 60_000;
-    private static final Map<String, long[]> FAILURES = new ConcurrentHashMap<>();     // address → {failures, first failure, locked until}
     private static final String NO_SECRET = "no such key: compared so an unknown name takes as long as a wrong secret";
 
     private static SshServer server;
@@ -212,20 +206,6 @@ public final class SftpGate {
         return a instanceof InetSocketAddress i && i.getAddress() != null ? i.getAddress().getHostAddress() : String.valueOf(a);
     }
 
-    static boolean locked(String ip, long now) {
-        long[] f = FAILURES.get(ip);
-        return f != null && f[2] > now;
-    }
-
-    static void failed(String ip, long now) {
-        if (FAILURES.size() > 50_000) FAILURES.values().removeIf(f -> f[2] < now && now - f[1] > LOCK_MS);
-        FAILURES.compute(ip, (k, f) -> {
-            if (f == null || now - f[1] > LOCK_MS) f = new long[]{0, now, 0};
-            if (++f[0] >= MAX_FAILURES) f[2] = now + LOCK_MS;
-            return f;
-        });
-    }
-
     private static boolean same(String a, String b) {
         return MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));
     }
@@ -233,7 +213,7 @@ public final class SftpGate {
     private static boolean password(String user, String password, ServerSession session) {
         String ip = ip(session.getClientAddress());
         long now = System.currentTimeMillis();
-        if (locked(ip, now)) return false;
+        if (Lockout.locked(ip, now)) return false;
         S3ProxyStore store = S3ProxyStore.get();
         boolean ok;
         if (store.key(user) != null || ClientInfo.byClientId(user) == null) {
@@ -245,14 +225,14 @@ public final class SftpGate {
         }
         ok = ok && partner(user) != null;
         if (!ok) {
-            failed(ip, now);
+            Lockout.failed(ip, now);
             LOG.info("SFTP sign-in refused for {} from {}", user == null ? "" : user.replaceAll("[^A-Za-z0-9_.-]", "?"), ip);
         }
         return ok;
     }
 
     private static boolean publicKey(String user, PublicKey key, ServerSession session) {
-        if (locked(ip(session.getClientAddress()), System.currentTimeMillis())) return false;
+        if (Lockout.locked(ip(session.getClientAddress()), System.currentTimeMillis())) return false;
         S3ProxyStore.Key k = partner(user);
         if (k == null) return false;
         for (String line : k.sshKeys) {

@@ -88,14 +88,14 @@ public class S3ProxyTest {
     public void wrongPasswordsLockAnAddressOutForAWhile() {
         String ip = "203.0.113.77";
         long now = 1_000_000;
-        for (int i = 0; i < SftpGate.MAX_FAILURES - 1; i++) SftpGate.failed(ip, now + i);
-        assertFalse(SftpGate.locked(ip, now + 10));
-        SftpGate.failed(ip, now + 10);
-        assertTrue(SftpGate.locked(ip, now + 11));
-        assertFalse("another address is not affected", SftpGate.locked("203.0.113.78", now + 11));
-        assertFalse(SftpGate.locked(ip, now + 11 + SftpGate.LOCK_MS));
-        SftpGate.failed(ip, now + 20 + SftpGate.LOCK_MS);       // an old streak doesn't count against a new one
-        assertFalse(SftpGate.locked(ip, now + 21 + SftpGate.LOCK_MS));
+        for (int i = 0; i < Lockout.MAX_FAILURES - 1; i++) Lockout.failed(ip, now + i);
+        assertFalse(Lockout.locked(ip, now + 10));
+        Lockout.failed(ip, now + 10);
+        assertTrue(Lockout.locked(ip, now + 11));
+        assertFalse("another address is not affected", Lockout.locked("203.0.113.78", now + 11));
+        assertFalse(Lockout.locked(ip, now + 11 + Lockout.LOCK_MS));
+        Lockout.failed(ip, now + 20 + Lockout.LOCK_MS);       // an old streak doesn't count against a new one
+        assertFalse(Lockout.locked(ip, now + 21 + Lockout.LOCK_MS));
     }
 
     @Test
@@ -119,6 +119,67 @@ public class S3ProxyTest {
         for (String bad : new String[]{"not a key", "ssh-rsa", "ssh-rsa AAAA", "ecdsa-sha2-nistp256 AAAA\nssh-rsa BBBB"}) {
             try {
                 SftpGate.publicKey(bad);
+                fail(bad);
+            } catch (IllegalArgumentException expected) {
+            }
+        }
+    }
+
+    /** A storage in memory: names with a slash at the end are folders. */
+    private static final class Mem implements Store {
+        final java.util.TreeMap<String, byte[]> files = new java.util.TreeMap<>();
+
+        @Override
+        public java.util.List<Item> list(String dir) {
+            String prefix = dir.isEmpty() ? "" : dir + "/";
+            java.util.List<Item> out = new java.util.ArrayList<>();
+            for (String k : files.keySet()) {
+                if (!k.startsWith(prefix) || k.equals(prefix)) continue;
+                String rest = k.substring(prefix.length()), name = rest.split("/")[0];
+                if (rest.indexOf('/') >= 0 && rest.indexOf('/') < rest.length() - 1) continue;      // deeper
+                out.add(new Item(name, rest.endsWith("/"), files.get(k).length, 0));
+            }
+            return out;
+        }
+
+        @Override public Item stat(String path) { return files.containsKey(path) ? new Item(path, false, 0, 0) : files.containsKey(path + "/") ? new Item(path, true, 0, 0) : null; }
+        @Override public java.io.InputStream read(String path, long from) { return new java.io.ByteArrayInputStream(files.get(path)); }
+        @Override public void write(String path, java.nio.file.Path file) { }
+        @Override public void write(String path, byte[] data) { files.put(path, data); }
+        @Override public void delete(String path) { files.remove(path); }
+        @Override public void mkdir(String path) { files.put(path + "/", new byte[0]); }
+        @Override public void rename(String from, String to) { files.put(to, files.remove(from)); }
+
+        @Override
+        public void rmdir(String path) throws java.io.IOException {
+            if (!list(path).isEmpty()) throw new java.nio.file.DirectoryNotEmptyException(path);
+            files.remove(path + "/");
+        }
+    }
+
+    @Test
+    public void deletesAFolderWithEverythingInItAndNothingElse() throws Exception {
+        Mem m = new Mem();
+        for (String d : new String[]{"a", "a/b", "a/b/c", "ab", "keep"}) m.mkdir(d);
+        for (String f : new String[]{"a/1.txt", "a/b/2.txt", "a/b/c/3.txt", "ab/4.txt", "keep/5.txt", "a.txt"}) m.write(f, new byte[1]);
+        S3ProxyHandler.empty(m, "a", new int[]{100});
+        m.rmdir("a");
+        assertEquals(java.util.Set.of("ab/", "ab/4.txt", "keep/", "keep/5.txt", "a.txt"), m.files.keySet());
+        try {
+            S3ProxyHandler.empty(m, "keep", new int[]{0});
+            fail("more than the budget must stop");
+        } catch (S3ProxyHandler.Refused expected) {
+            assertEquals(409, expected.status);
+        }
+        assertTrue(m.files.containsKey("keep/5.txt"));
+    }
+
+    @Test
+    public void namesForFileServersMustBePlain() {
+        Store.plainName("reports/2026/a b-c_d.é.csv");
+        for (String bad : new String[]{"a\\b", "a\u0000b", "a\nb", "a\u007fb"}) {
+            try {
+                Store.plainName(bad);
                 fail(bad);
             } catch (IllegalArgumentException expected) {
             }

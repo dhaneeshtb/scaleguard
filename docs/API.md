@@ -932,7 +932,7 @@ Guide: [S3_PROXY.md](S3_PROXY.md). No answer holds a bucket's secret; a partner 
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/s3proxy` | `{"connections", "shares", "keys", "rights", "endpoints"}` (every change below answers with the same) |
-| `POST` | `/s3proxy/connections` | `{"id"?, "name", "endpoint", "region", "bucket", "accessKey", "secretKey"}`; with `id` an empty `secretKey` keeps the saved one |
+| `POST` | `/s3proxy/connections` | A storage. S3: `{"id"?, "type": "s3", "name", "endpoint", "region", "bucket", "accessKey", "secretKey"}`. SFTP server: `{"type": "sftp", "host", "port", "user", "secretKey"? (password), "privateKey"?, "path"?, "hostKey"?}` (an empty `hostKey` is read from the server and saved). FTP server: `{"type": "ftp", "host", "port", "user", "secretKey", "path"?, "tls": "explicit"\|"implicit"\|"none", "tlsVerify"?, "allowPlain"?}` (`none` needs `allowPlain: true`). With `id`, empty secrets keep the saved ones |
 | `DELETE` | `/s3proxy/connections/{id}` | Refused while a share uses it |
 | `POST` | `/s3proxy/shares` | `{"name", "connection", "prefix"}`: creates the share, or changes the one with that name |
 | `DELETE` | `/s3proxy/shares/{name}` | Also takes the share out of every key |
@@ -944,6 +944,11 @@ Guide: [S3_PROXY.md](S3_PROXY.md). No answer holds a bucket's secret; a partner 
 | `GET` | `/s3proxy/activity` | Latest 200 partner requests from the access log. Filters: `?key=`, `?share=` |
 
 The address partners use is a route: `POST /config/quickmapping` with `{"name", "sourceURL", "s3proxy": true}`.
+
+**The same calls for every storage** (on the address, signed in with `-u keyId:secret` or a bearer token, HTTPS only):
+`GET /{share}/{folder}/` lists as JSON, `GET /{share}/{file}` downloads, `PUT` uploads (name ending in `/` = folder),
+`POST` saves the body as a file (generated name when the address is a folder), `DELETE` removes (`?recursive=true` for a
+folder with contents). Details: [S3_PROXY.md](S3_PROXY.md#one-way-to-manage-files-whatever-holds-them).
 
 **OAuth instead of an S3 key.** Set the address's route `secappid` to an app and give a key `oauthClient` (the client id of one
 of that app's clients, also accepted on create). That client then gets a token from `/oauth2/token` on the address and sends plain

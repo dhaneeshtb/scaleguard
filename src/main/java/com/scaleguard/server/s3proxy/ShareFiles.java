@@ -1,7 +1,6 @@
 package com.scaleguard.server.s3proxy;
 
 import com.scaleguard.server.analytics.AccessRecord;
-import com.scaleguard.server.sites.S3Client;
 import org.apache.sshd.common.file.util.BaseFileSystem;
 import org.apache.sshd.common.file.util.BasePath;
 import org.w3c.dom.Document;
@@ -12,8 +11,6 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.NonReadableChannelException;
@@ -41,18 +38,12 @@ import java.nio.file.attribute.FileAttributeView;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.UserPrincipalLookupService;
 import java.nio.file.spi.FileSystemProvider;
-import java.security.MessageDigest;
-import java.time.Duration;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 
 /**
  * What a partner sees over SFTP and SCP: a folder per share, and inside it the objects of the share's folder in the real
@@ -64,7 +55,7 @@ final class ShareFiles {
     /** S3 takes at most this much in one upload; a partner's file can't be bigger. */
     static final long MAX_UPLOAD = Long.getLong("scaleguard.s3proxy.sftpMaxBytes", 5L * 1024 * 1024 * 1024);
     /** A folder listing stops here. */
-    private static final int MAX_LIST = 100_000;
+    static final int MAX_LIST = 100_000;
     static final Provider PROVIDER = new Provider();
 
     private ShareFiles() {}
@@ -134,11 +125,7 @@ final class ShareFiles {
     }
 
     /** Where a path leads: nothing for "/", else a share and the object's name in it ("" for the share itself). */
-    record Loc(P path, S3ProxyStore.Key key, S3ProxyStore.Share share, S3Client.Config cfg, String object, List<String> rights) {
-        /** The object's name in the real bucket. */
-        String real() {
-            return (cfg.prefix.isEmpty() ? "" : cfg.prefix + "/") + object;
-        }
+    record Loc(P path, S3ProxyStore.Key key, S3ProxyStore.Share share, Store store, String object, List<String> rights) {
 
         void need(String right, String what) throws IOException {
             if (rights.contains(right)) return;
@@ -239,60 +226,18 @@ final class ShareFiles {
             List<String> rights = key.grants.get(t.share());
             // a share the key has nothing to do with looks the same as one that doesn't exist
             if (share == null || rights == null || rights.isEmpty() || t.share().equals(".") || t.share().equals("..")) throw new NoSuchFileException(p.toString());
-            S3Client.Config cfg = store.backend(share);
-            if (cfg == null) throw new IOException("this share is not set up completely");
-            return new Loc(p, key, share, cfg, t.key(), rights);
-        }
-
-        private static HttpResponse<InputStream> call(Loc l, String method, String key, List<String[]> query, TreeMap<String, String> headers) throws IOException {
-            try {
-                return S3ProxyHandler.send(l.cfg, method, key, query, headers, null);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IOException("interrupted");
-            }
-        }
-
-        /** The status, with the body read and dropped. */
-        private static int status(HttpResponse<InputStream> r) throws IOException {
-            try (InputStream s = r.body()) {
-                s.readNBytes(65536);
-            }
-            return r.statusCode();
-        }
-
-        private static Page list(Loc l, String prefix, String delimiter, String token, int max) throws IOException {
-            List<String[]> q = new ArrayList<>(List.of(new String[]{"list-type", "2"}, new String[]{"prefix", prefix}, new String[]{"max-keys", String.valueOf(max)}));
-            if (delimiter != null) q.add(new String[]{"delimiter", delimiter});
-            if (token != null) q.add(new String[]{"continuation-token", token});
-            HttpResponse<InputStream> r = call(l, "GET", "", q, new TreeMap<>());
-            try (InputStream s = r.body()) {
-                if (r.statusCode() != 200) throw new IOException("the storage refused the request (" + r.statusCode() + ")");
-                return parseList(s.readAllBytes());
-            }
+            Store files = store.files(share);
+            if (files == null) throw new IOException("this share is not set up completely");
+            return new Loc(p, key, share, files, t.key(), rights);
         }
 
         Attrs stat(Loc l) throws IOException {
             if (l.share == null || l.object.isEmpty()) return Attrs.DIR;
             if (l.path.known != null) return l.path.known;
-            boolean read = l.rights.contains("read"), list = l.rights.contains("list");
-            String real = l.real();
-            if (read) {
-                HttpResponse<InputStream> r = call(l, "HEAD", real, List.of(), new TreeMap<>());
-                int status = status(r);
-                if (status == 200) {
-                    long modified = r.headers().firstValue("last-modified").map(v -> ZonedDateTime.parse(v, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()).orElse(0L);
-                    return new Attrs(false, r.headers().firstValueAsLong("content-length").orElse(0), modified);
-                }
-                if (status != 404) throw new IOException("the storage refused the request (" + status + ")");
-            } else if (list) {
-                for (Entry e : list(l, real, null, null, 1).files) if (e.key.equals(real)) return new Attrs(false, e.size, e.modified);
-            }
-            if (list) {
-                Page p = list(l, real + "/", null, null, 1);
-                if (!p.files.isEmpty() || !p.folders.isEmpty()) return Attrs.DIR;
-            }
-            throw new NoSuchFileException(l.path.toString());
+            // a partner who may neither read nor list learns nothing about what is there
+            Store.Item i = l.rights.contains("read") || l.rights.contains("list") ? l.store.stat(l.object) : null;
+            if (i == null) throw new NoSuchFileException(l.path.toString());
+            return i.dir() ? Attrs.DIR : new Attrs(false, i.size(), i.modified());
         }
 
         @Override
@@ -355,25 +300,11 @@ final class ShareFiles {
                 });
             } else {
                 l.need("list", "LIST");
-                String real = l.real(), prefix = real.isEmpty() || real.endsWith("/") ? real : real + "/", token = null;
-                do {
-                    Page page = list(l, prefix, "/", token, 1000);
-                    for (Entry e : page.files) {
-                        String name = e.key.substring(Math.min(prefix.length(), e.key.length()));
-                        if (name.isEmpty() || name.contains("/")) continue;        // the folder's own marker
-                        P child = l.path.resolve(name);
-                        child.known = new Attrs(false, e.size, e.modified);
-                        out.add(child);
-                    }
-                    for (String f : page.folders) {
-                        String name = f.substring(Math.min(prefix.length(), f.length())).replaceAll("/+$", "");
-                        if (name.isEmpty() || name.equals(".") || name.equals("..")) continue;
-                        P child = l.path.resolve(name);
-                        child.known = Attrs.DIR;
-                        out.add(child);
-                    }
-                    token = page.next;
-                } while (token != null && out.size() < MAX_LIST);
+                for (Store.Item item : l.store.list(l.object)) {
+                    P child = l.path.resolve(item.name());
+                    child.known = item.dir() ? Attrs.DIR : new Attrs(false, item.size(), item.modified());
+                    out.add(child);
+                }
                 audit(l, "LIST", 200, 0, 0);
             }
             List<Path> shown = new ArrayList<>();
@@ -395,18 +326,13 @@ final class ShareFiles {
             } catch (NoSuchFileException fine) {
                 // not there yet
             }
-            int status = status(sendBytes(l, "PUT", l.real() + "/", new byte[0]));
-            audit(l, "MKDIR", status, 0, 0);
-            if (status / 100 != 2) throw new IOException("the storage refused the request (" + status + ")");
-        }
-
-        private static HttpResponse<InputStream> sendBytes(Loc l, String method, String key, byte[] body) throws IOException {
             try {
-                return S3ProxyHandler.send(l.cfg, method, key, List.of(), new TreeMap<>(), body);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IOException("interrupted");
+                l.store.mkdir(l.object);
+            } catch (IOException e) {
+                audit(l, "MKDIR", 502, 0, 0);
+                throw e;
             }
+            audit(l, "MKDIR", 200, 0, 0);
         }
 
         @Override
@@ -414,19 +340,20 @@ final class ShareFiles {
             Loc l = loc(path);
             if (l.share == null || l.object.isEmpty()) throw new AccessDeniedException(path.toString(), null, "a share can't be deleted here");
             l.need("delete", "DELETE");
-            String real = l.real();
-            if (stat(l).isDirectory()) {
-                String marker = real + "/";
-                Page p = list(l, marker, null, null, 2);
-                if (!p.folders.isEmpty() || p.files.stream().anyMatch(e -> !e.key.equals(marker))) throw new DirectoryNotEmptyException(path.toString());
-                real = marker;
+            boolean dir = stat(l).isDirectory();
+            try {
+                if (dir) l.store.rmdir(l.object);
+                else l.store.delete(l.object);
+            } catch (DirectoryNotEmptyException e) {
+                throw new DirectoryNotEmptyException(path.toString());
+            } catch (IOException e) {
+                audit(l, "DELETE", 502, 0, 0);
+                throw e;
             }
-            int status = status(call(l, "DELETE", real, List.of(), new TreeMap<>()));
-            audit(l, "DELETE", status, 0, 0);
-            if (status / 100 != 2) throw new IOException("the storage refused the request (" + status + ")");
+            audit(l, "DELETE", 200, 0, 0);
         }
 
-        /** Rename of one file inside a share: the bucket copies it, then the old name is deleted. */
+        /** Rename of one file inside a share. */
         @Override
         public void move(Path source, Path target, CopyOption... options) throws IOException {
             Loc from = loc(source), to = loc(target);
@@ -436,21 +363,13 @@ final class ShareFiles {
             from.need("delete", "MOVE");
             to.need("write", "MOVE");
             if (stat(from).isDirectory()) throw new AccessDeniedException(source.toString(), target.toString(), "folders can't be renamed");
-            TreeMap<String, String> h = new TreeMap<>();
-            h.put("x-amz-copy-source", "/" + from.cfg.bucket + "/" + SigV4.encode(from.real(), true));
-            HttpResponse<InputStream> r = call(to, "PUT", to.real(), List.of(), h);
-            String answer;
-            try (InputStream s = r.body()) {
-                answer = new String(s.readNBytes(65536), java.nio.charset.StandardCharsets.UTF_8);
-            }
-            // a copy can fail after the bucket has already answered 200
-            if (r.statusCode() != 200 || answer.contains("<Error>")) {
+            try {
+                from.store.rename(from.object, to.object);
+            } catch (IOException e) {
                 audit(from, "MOVE", 502, 0, 0);
-                throw new IOException("the storage could not copy the file");
+                throw e;
             }
-            int status = status(call(from, "DELETE", from.real(), List.of(), new TreeMap<>()));
-            audit(from, "MOVE", status / 100 == 2 ? 200 : status, 0, 0);
-            if (status / 100 != 2) throw new IOException("the file was copied, but its old name could not be deleted");
+            audit(from, "MOVE", 200, 0, 0);
         }
 
         @Override
@@ -513,16 +432,7 @@ final class ShareFiles {
             if (pos >= size || !dst.hasRemaining()) return pos >= size ? -1 : 0;
             if (in == null || at != pos) {
                 if (in != null) in.close();
-                TreeMap<String, String> h = new TreeMap<>();
-                h.put("range", "bytes=" + pos + "-");
-                HttpResponse<InputStream> r = Provider.call(l, "GET", l.real(), List.of(), h);
-                if (r.statusCode() != 200 && r.statusCode() != 206) {
-                    r.body().close();
-                    throw new IOException("the storage refused the request (" + r.statusCode() + ")");
-                }
-                in = r.body();
-                // a store that ignores the range sends the whole object again
-                if (r.statusCode() == 200 && pos > 0) in.skipNBytes(pos);
+                in = l.store.read(l.object, pos);
                 at = pos;
             }
             byte[] buf = new byte[Math.min(dst.remaining(), 65536)];
@@ -587,11 +497,6 @@ final class ShareFiles {
             try {
                 length = ch.size();
                 ch.close();
-                MessageDigest md = MessageDigest.getInstance("SHA-256");
-                try (InputStream s = Files.newInputStream(tmp)) {
-                    byte[] buf = new byte[1 << 16];
-                    for (int n; (n = s.read(buf)) > 0; ) md.update(buf, 0, n);
-                }
                 // the partner's rights may have ended while the file was coming in
                 S3ProxyStore.Key now = S3ProxyStore.get().key(l.key.id);
                 List<String> rights = now == null || !now.usable() || !now.sftp ? null : now.grants.get(l.share.name);
@@ -599,15 +504,9 @@ final class ShareFiles {
                     status = 403;
                     throw new AccessDeniedException(l.path.toString(), null, "this access has ended");
                 }
-                HttpResponse<InputStream> r = S3ProxyHandler.send(l.cfg, "PUT", l.real(), List.of(), new TreeMap<>(), HttpRequest.BodyPublishers.ofFile(tmp),
-                        HexFormat.of().formatHex(md.digest()), Duration.ofHours(1));
-                status = Provider.status(r);
-                if (status / 100 != 2) throw new IOException("the storage refused the upload (" + status + ")");
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IOException("interrupted");
-            } catch (java.security.GeneralSecurityException e) {
-                throw new IOException(e);
+                status = 502;
+                l.store.write(l.object, tmp);
+                status = 200;
             } finally {
                 Files.deleteIfExists(tmp);
                 audit(l, "PUT", status, length, 0);

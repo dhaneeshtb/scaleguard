@@ -16,8 +16,8 @@ credentials and streams the answer back. Nothing happens until you add an addres
 
 1. **Address**: the host name partners use, for example `files.yourcompany.com`. It becomes a normal route (target scheme
    `s3`), so its certificate, rate limit and IP allow list are set on the route like for any other.
-2. **Real bucket**: bucket, region, access key and secret (and an endpoint for R2, MinIO, Backblaze and other S3-compatible
-   stores). Give this key only the rights partners should ever have, limited to the bucket.
+2. **Storage**: for an S3 bucket its name, region, access key and secret (and an endpoint for R2, MinIO, Backblaze and other
+   S3-compatible stores); or an SFTP or FTP server (see below). Give this login only the rights partners should ever have.
 3. **Share**: the bucket name partners see, and the folder of the real bucket behind it. **Test** lists one name with the
    saved credentials.
 4. **Partner key**: one per partner, with the shares it may use and what it may do in each (read, write, list, delete),
@@ -41,6 +41,46 @@ custom endpoint. The region a partner configures does not matter.
 A partner sees only names inside the share's folder: the folder is added to every request and taken off every name in a
 list. Object names with `.` or `..` as a folder are refused. Errors of the real bucket reach the partner as an error code
 only, never with its names.
+
+## One way to manage files, whatever holds them
+
+A storage can be an **S3 bucket**, an existing **SFTP server** (also the way to reach a server people use with `scp`: it is
+the same SSH login) or an existing **FTP server**. A share is a folder on any of them, and the same five calls work on
+all, so nobody downstream needs an SFTP or FTP program, or the server's login:
+
+| Call | Does |
+|---|---|
+| `GET /{share}/{folder}/` | Lists the folder: `{"path", "items": [{"name", "type": "file"\|"folder", "size", "modified"}]}`. `GET /` lists the shares |
+| `GET /{share}/{file}` | Downloads it (also `Range: bytes=…` and `HEAD`) |
+| `PUT /{share}/{file}` | Uploads it. A name ending in `/` makes a folder |
+| `POST /{share}/{folder}/` | Saves what is posted as a new file with a generated name (`20261229-152805-066-a7296370.json`; the ending follows the content type) and answers with its path. JSON is checked to be valid. `POST` to a file name saves under that name |
+| `DELETE /{share}/{name}` | Deletes a file or an empty folder. `?recursive=true` deletes a folder with everything in it |
+
+```
+curl -u ACCESS_KEY:SECRET https://files.yourcompany.com/acme-inbox/2026/
+curl -u ACCESS_KEY:SECRET -T report.csv https://files.yourcompany.com/acme-inbox/2026/report.csv
+curl -u ACCESS_KEY:SECRET -H 'Content-Type: application/json' -d '{"order":42}' https://files.yourcompany.com/acme-inbox/events/
+curl -u ACCESS_KEY:SECRET -X DELETE "https://files.yourcompany.com/acme-inbox/2026/?recursive=true"
+```
+
+Sign in with the partner's access key and secret (as above) or with a ScaleGuard OAuth token (next section); both only
+over HTTPS, and five wrong secrets lock an address out for 15 minutes. Answers and errors are JSON
+(`{"error", "message"}`): 404 nothing by that name, 403 not allowed, 409 folder not empty, 400 a name that is not allowed.
+Downloads are passed on as they arrive, so a large file never sits in the server's memory; uploads are limited by
+`scaleguard.maxBodyBytes` (10 MB unless changed).
+
+Adding a storage:
+
+- **SFTP server:** host, port, login name, and a password or a private key (ECDSA or RSA, unencrypted). The server's
+  **host key** is read on the first save and shown; compare it with the server's own. From then on a different key is
+  refused, so nothing is ever sent to an impostor.
+- **FTP server:** FTPS (explicit TLS) unless you choose otherwise, with the certificate checked against the host name.
+  Plain FTP has to be confirmed, because its password and files travel readable between ScaleGuard and that server.
+- **Folder on the server:** shares live inside it. Names with `..`, a backslash or control characters never reach the
+  server. If the login can follow links that lead out of that folder, so can a partner: limit the login on the server
+  itself (a chroot) where that matters.
+
+The S3 API (AWS CLI, SDKs) works on shares in S3 buckets only; SFTP and SCP towards partners (below) work on every kind.
 
 ## Other ways to sign in
 

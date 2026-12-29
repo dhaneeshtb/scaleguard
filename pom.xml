@@ -289,6 +289,12 @@
       <artifactId>sshd-core</artifactId>
       <version>2.20.1</version>
     </dependency>
+    <!-- FTP and FTPS storages for data sharing (docs/S3_PROXY.md) -->
+    <dependency>
+      <groupId>commons-net</groupId>
+      <artifactId>commons-net</artifactId>
+      <version>3.9.0</version>
+    </dependency>
     <!-- SFTP and SCP for data sharing (docs/S3_PROXY.md); same release as sshd-core -->
     <dependency>
       <groupId>org.apache.sshd</groupId>

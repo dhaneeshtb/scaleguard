@@ -53,6 +53,7 @@ public final class ClusterWiring {
         cm.on("system_properties/functions", () -> com.scaleguard.server.functions.FunctionRuntime.get().reload());
         cm.on("sites", () -> com.scaleguard.server.sites.Sites.get().reload());
         cm.on("system_properties/sites", () -> com.scaleguard.server.sites.Sites.get().reload());
+        cm.on("system_properties/s3proxy", () -> com.scaleguard.server.s3proxy.S3ProxyStore.get().reload());
         cm.on("system_properties/dns", com.scaleguard.server.dns.DnsService::reload);
         cm.on("applications", Application::reload);
         cm.on("system_properties/oauth", () -> {

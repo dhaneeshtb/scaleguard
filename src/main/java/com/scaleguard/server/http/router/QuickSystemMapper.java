@@ -82,6 +82,7 @@ public class QuickSystemMapper {
             if (fn == null) throw new IllegalArgumentException("function " + node.get("functionId").asText() + " not found");
             return mapHosted("function", fn.id, fn.name, sourceURL, systemName, gid);
         }
+        if (node.path("s3proxy").asBoolean(false)) return mapHosted("s3", "s3proxy", "partner access", sourceURL, systemName, gid);
         if (node.hasNonNull("siteId")) {
             String siteId = node.get("siteId").asText();
             return mapHosted("site", siteId, com.scaleguard.server.sites.SiteRoute.nameOf(siteId), sourceURL, systemName, gid);

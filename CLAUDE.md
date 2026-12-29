@@ -149,6 +149,11 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   Refresh tokens: `RefreshTokens` (own table, prepared statements, single-use with family revocation). Keys/settings in
   system_properties `oauth.*` (cluster scope `system_properties/oauth`); revoked access-token jtis reload on `oauth_revocations`.
   End-to-end checks: `/tmp`-style script in dev-tools/py/oauth_test.py (44 checks).
+- S3 proxy (`s3proxy/`, docs/S3_PROXY.md): target scheme `s3` → `S3ProxyHandler` (virtual thread per request; the aggregated body is
+  copied before `handle` returns). Partner signature checked by `SigV4.verify`, re-signed for the real bucket. Settings and all
+  secrets are one JSON in system_properties `s3proxy.config` (secrets in its `sealed` part via `AssistantSettings.encrypt`); cluster
+  scope `system_properties/s3proxy`. Access log: outcome `s3`, backend `s3:{share} {key id}` (the activity view filters on it).
+  Checks: `S3ProxyTest`, and the AWS CLI / boto3 against a fake bucket.
 - Logging: never log per request at INFO (throughput). Throttle (see RateLimitManager) or use DEBUG.
 - HTTP/3 streams (`QuicStreamChannel`) have a `QuicStreamAddress` as remote address: get the client with
   `Http3Listener.peer(ch)`, never cast `remoteAddress()` to InetSocketAddress. `closeOnFlush` must not write a ByteBuf to a

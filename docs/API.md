@@ -924,6 +924,26 @@ Static websites, uploaded as a zip or deployed from GitHub (target scheme `site`
 Site fields: `name`, `repo` (`owner/name`), `branch`, `rootDir`, `build`, `installCommand`, `buildCommand`, `outputDir`, `spa`,
 `storage` (`local` or `s3`). Give it an address with `POST /config/quickmapping` (`{"name", "sourceURL", "siteId"}`) or `attach`.
 
+## Data sharing (S3 proxy)
+
+Partners use the S3 API with keys issued here; the real bucket's credentials stay on the server (target scheme `s3`).
+Guide: [S3_PROXY.md](S3_PROXY.md). No answer holds a bucket's secret; a partner key's secret is in the answer to its creation only.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/s3proxy` | `{"connections", "shares", "keys", "rights", "endpoints"}` (every change below answers with the same) |
+| `POST` | `/s3proxy/connections` | `{"id"?, "name", "endpoint", "region", "bucket", "accessKey", "secretKey"}`; with `id` an empty `secretKey` keeps the saved one |
+| `DELETE` | `/s3proxy/connections/{id}` | Refused while a share uses it |
+| `POST` | `/s3proxy/shares` | `{"name", "connection", "prefix"}`: creates the share, or changes the one with that name |
+| `DELETE` | `/s3proxy/shares/{name}` | Also takes the share out of every key |
+| `POST` | `/s3proxy/shares/{name}/test` | Lists one name in the real bucket; 400 with what the storage answered |
+| `POST` | `/s3proxy/keys` | `{"label", "grants": {"<share>": ["read","write","list","delete"]}, "expires"?}` → the overview plus `"key"` and `"secret"` (shown once) |
+| `POST` | `/s3proxy/keys/{id}` | Any of `label`, `grants`, `expires` (epoch ms, 0 = never), `enabled` |
+| `DELETE` | `/s3proxy/keys/{id}` | |
+| `GET` | `/s3proxy/activity` | Latest 200 partner requests from the access log. Filters: `?key=`, `?share=` |
+
+The address partners use is a route: `POST /config/quickmapping` with `{"name", "sourceURL", "s3proxy": true}`.
+
 ## Async engines and queue events
 
 | Method | Path | Description |

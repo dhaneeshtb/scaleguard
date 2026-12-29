@@ -43,6 +43,7 @@ import Backup from './pages/platform/Backup';
 import History from './pages/platform/History';
 import Functions from './pages/platform/Functions';
 import Sites from './pages/platform/Sites';
+import DataSharing from './pages/platform/DataSharing';
 
 function App() {
   return (
@@ -88,6 +89,7 @@ function App() {
                     <Route path="/backup" element={<Backup />} />
                     <Route path="/functions" element={<Functions />} />
                     <Route path="/sites" element={<Sites />} />
+                    <Route path="/data-sharing" element={<DataSharing />} />
                   </Routes>
                 </Layout>
               }

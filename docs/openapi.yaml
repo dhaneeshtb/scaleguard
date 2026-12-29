@@ -1396,6 +1396,69 @@ paths:
       summary: Remove the S3 settings (refused while sites use them)
       parameters: [{ $ref: '#/components/parameters/scaleguard' }]
       responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /s3proxy:
+    get:
+      tags: [Data sharing]
+      summary: 'Connections, shares, partner keys and addresses of the S3 proxy (never a secret)'
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /s3proxy/connections:
+    post:
+      tags: [Data sharing]
+      summary: Create a real bucket connection, or change one with id
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [bucket, accessKey], properties: { id: { type: string }, name: { type: string }, endpoint: { type: string, description: 'empty for AWS' }, region: { type: string }, bucket: { type: string }, accessKey: { type: string }, secretKey: { type: string, description: 'stored encrypted; empty keeps the saved one' } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /s3proxy/connections/{id}:
+    delete:
+      tags: [Data sharing]
+      summary: Delete a connection no share uses
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '400': { description: Still used or not found } }
+  /s3proxy/shares:
+    post:
+      tags: [Data sharing]
+      summary: Create a share (the bucket name partners see), or change the one with that name
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, connection], properties: { name: { type: string }, connection: { type: string, description: connection id }, prefix: { type: string, description: 'folder of the real bucket; empty = all of it' } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /s3proxy/shares/{name}:
+    delete:
+      tags: [Data sharing]
+      summary: Delete a share and take it out of every key
+      parameters: [{ name: name, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '400': { description: Not found } }
+  /s3proxy/shares/{name}/test:
+    post:
+      tags: [Data sharing]
+      summary: List one name in the real bucket with the saved credentials
+      parameters: [{ name: name, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: It works }, '400': { description: What the storage answered }, '404': { description: Not found } }
+  /s3proxy/keys:
+    post:
+      tags: [Data sharing]
+      summary: Create a partner key; the answer holds its secret, once
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [label, grants], properties: { label: { type: string }, grants: { type: object, description: 'share name → rights', additionalProperties: { type: array, items: { type: string, enum: [read, write, list, delete] } } }, expires: { type: integer, description: 'epoch milliseconds; 0 = never' } } } } } }
+      responses: { '200': { description: 'The overview plus key and secret' }, '400': { description: 'What is wrong ({"message"})' } }
+  /s3proxy/keys/{id}:
+    post:
+      tags: [Data sharing]
+      summary: Change a key's label, grants, end date or switch it on or off
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { label: { type: string }, grants: { type: object }, expires: { type: integer }, enabled: { type: boolean } } } } } }
+      responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+    delete:
+      tags: [Data sharing]
+      summary: Delete a key
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '400': { description: Not found } }
+  /s3proxy/activity:
+    get:
+      tags: [Data sharing]
+      summary: Latest 200 partner requests from the access log
+      parameters: [{ name: key, in: query, schema: { type: string } }, { name: share, in: query, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: 'columns and rows' } }
   /cluster:
     get:
       tags: [Cluster]

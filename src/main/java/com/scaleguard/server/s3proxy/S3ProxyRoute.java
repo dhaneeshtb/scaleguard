@@ -1,0 +1,138 @@
+package com.scaleguard.server.s3proxy;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.scaleguard.server.analytics.AccessLogStore;
+import com.scaleguard.server.http.reverse.RequestRoute;
+import com.scaleguard.server.http.reverse.RequestRoutingResponse;
+import com.scaleguard.server.http.router.RouteTable;
+import com.scaleguard.server.http.router.SourceSystem;
+import com.scaleguard.server.http.router.TargetSystem;
+import com.scaleguard.server.http.utils.Slashes;
+import com.scaleguard.server.sites.S3Client;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Admin API for the S3 proxy (docs/S3_PROXY.md). No answer ever holds a bucket's secret; a partner key's secret is in
+ * the answer to its creation only.
+ * <pre>
+ * GET    /s3proxy                       connections, shares, keys and the addresses partners use
+ * POST   /s3proxy/connections           create, or change with "id"      DELETE /s3proxy/connections/{id}
+ * POST   /s3proxy/shares                create or change (by "name")     DELETE /s3proxy/shares/{name}
+ * POST   /s3proxy/shares/{name}/test    lists one name in the real bucket with the saved credentials
+ * POST   /s3proxy/keys                  create → {"key", "secret"}
+ * POST   /s3proxy/keys/{id}             change label, grants, expires, enabled     DELETE /s3proxy/keys/{id}
+ * GET    /s3proxy/activity?key=&share=  the latest requests of partners (from the access log)
+ * </pre>
+ * The address itself is a route whose target has the scheme s3: POST /config/quickmapping {"sourceURL", "name", "s3proxy": true}.
+ */
+public class S3ProxyRoute implements RequestRoute {
+
+    @Override
+    public boolean isAuthNeeded() {
+        return true;
+    }
+
+    private static RequestRoutingResponse ok(Object o) throws Exception {
+        return RequestRoutingResponse.succes(S3ProxyStore.JSON.writeValueAsString(o));
+    }
+
+    private static RequestRoutingResponse err(int status, String msg) {
+        return RequestRoutingResponse.response(status, S3ProxyStore.JSON.createObjectNode().put("message", msg).toString());
+    }
+
+    @Override
+    public RequestRoutingResponse handle(String method, String uri, String body) throws Exception {
+        String[] p = Slashes.trim(uri.split("\\?")[0]).split("/");
+        String m = method.toUpperCase(), a = p.length > 1 ? p[1] : "", b = p.length > 2 ? p[2] : "", c = p.length > 3 ? p[3] : "";
+        boolean get = m.equals("GET"), post = m.equals("POST"), delete = m.equals("DELETE");
+        S3ProxyStore store = S3ProxyStore.get();
+        JsonNode in;
+        try {
+            in = body == null || body.isBlank() ? S3ProxyStore.JSON.createObjectNode() : S3ProxyStore.JSON.readTree(body);
+        } catch (java.io.IOException e) {
+            return err(400, "invalid JSON");
+        }
+        try {
+            if (a.isEmpty() && get) return ok(overview(store));
+            if (a.equals("connections")) {
+                if (post && b.isEmpty()) store.saveConnection(in);
+                else if (delete && !b.isEmpty()) store.deleteConnection(b);
+                else return err(404, "not found");
+                return ok(overview(store));
+            }
+            if (a.equals("shares")) {
+                if (post && c.equals("test")) {
+                    S3ProxyStore.Share share = store.share(b);
+                    S3Client.Config cfg = share == null ? null : store.backend(share);
+                    if (cfg == null) return err(404, "share not found, or its connection has no saved secret");
+                    return RequestRoutingResponse.later(() -> {
+                        try {
+                            String bad = S3ProxyHandler.test(cfg);
+                            return bad == null ? ok(Map.of("ok", true)) : err(400, bad);
+                        } catch (java.io.IOException e) {
+                            return err(400, "the storage could not be reached: " + e.getMessage());
+                        }
+                    });
+                }
+                if (post && b.isEmpty()) store.saveShare(in);
+                else if (delete && !b.isEmpty() && c.isEmpty()) store.deleteShare(b);
+                else return err(404, "not found");
+                return ok(overview(store));
+            }
+            if (a.equals("keys")) {
+                if (post && b.isEmpty()) {
+                    Map<String, Object> created = store.createKey(in);
+                    Map<String, Object> o = overview(store);
+                    o.putAll(created);
+                    return ok(o);
+                }
+                if (post) store.updateKey(b, in);
+                else if (delete && !b.isEmpty()) store.deleteKey(b);
+                else return err(404, "not found");
+                return ok(overview(store));
+            }
+            if (a.equals("activity") && get) {
+                String key = param(uri, "key"), share = param(uri, "share");
+                // the handler writes "s3:{share} {key id}" as the backend of each request
+                if (!key.matches("[A-Z0-9]*") || !share.matches("[a-z0-9.-]*")) return err(400, "bad filter");
+                String like = "s3:" + (share.isEmpty() ? "%" : share) + " " + (key.isEmpty() ? "%" : key);
+                return RequestRoutingResponse.later(() -> ok(AccessLogStore.getInstance().query(
+                        "SELECT ts_ms, client_ip, method, path, status, bytes_in, bytes_out, backend FROM access_log_raw WHERE outcome = 's3' AND backend LIKE ? ORDER BY ts_ms DESC LIMIT 200",
+                        List.of(like), 200, 20).toMap()));
+            }
+        } catch (IllegalArgumentException e) {
+            return err(400, e.getMessage());
+        }
+        return err(404, "not found");
+    }
+
+    private static String param(String uri, String name) {
+        int q = uri.indexOf('?');
+        if (q >= 0) for (String[] p : SigV4.query(uri.substring(q + 1))) if (p[0].equals(name)) return p[1];
+        return "";
+    }
+
+    private static Map<String, Object> overview(S3ProxyStore store) {
+        S3ProxyStore.State s = store.state();
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("connections", s.connections);
+        o.put("shares", s.shares);
+        o.put("keys", s.keys);
+        o.put("rights", S3ProxyStore.RIGHTS);
+        List<Map<String, String>> endpoints = new ArrayList<>();
+        for (SourceSystem src : RouteTable.getInstance().getSourceSystsems()) {
+            TargetSystem t = src.getTarget() == null ? null : RouteTable.getInstance().getTargetSystems().get(src.getTarget());
+            if (t == null || !"s3".equalsIgnoreCase(t.getScheme())) continue;
+            boolean usual = "https".equals(src.getScheme()) && "443".equals(src.getPort()) || "http".equals(src.getScheme()) && "80".equals(src.getPort());
+            String base = src.getBasePath() == null || src.getBasePath().equals("/") ? "" : Slashes.trimEnd(src.getBasePath());
+            endpoints.add(Map.of("sourceId", String.valueOf(src.getId()), "name", String.valueOf(src.getName()),
+                    "url", src.getScheme() + "://" + src.getHost() + (usual ? "" : ":" + src.getPort()) + base));
+        }
+        o.put("endpoints", endpoints);
+        return o;
+    }
+}

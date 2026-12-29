@@ -376,6 +376,9 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         } else if ("site".equalsIgnoreCase(scheme) && msg instanceof HttpRequest req) {
           // hosted site target: static files of the live deploy, no host group (docs/SITES.md)
           com.scaleguard.server.sites.SiteHandler.handle(ctx, req, ts, rec, extras(rec, ts, ctx));
+        } else if ("s3".equalsIgnoreCase(scheme) && msg instanceof FullHttpRequest req) {
+          // S3 proxy target: partners use the S3 API with keys issued here, the real bucket's keys stay here (docs/S3_PROXY.md)
+          com.scaleguard.server.s3proxy.S3ProxyHandler.handle(ctx, req, ts, rec, extras(rec, ts, ctx));
         } else if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
           if (ts.getTargetSystem().isEnableCache() || ts.getTargetSystem().serveLastGood()) {
             final boolean[] fwd = {false};

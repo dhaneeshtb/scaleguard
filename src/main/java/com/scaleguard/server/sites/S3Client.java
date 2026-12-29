@@ -21,11 +21,11 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /** The three S3 calls sites need, signed with AWS Signature V4. Path-style addresses, so R2, MinIO and others work too. */
-final class S3Client {
+public final class S3Client {
 
     /** Connection settings, saved as {@code sites.s3}. */
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
-    static class Config {
+    public static class Config {
         public String endpoint = "";
         public String region = "us-east-1";
         public String bucket = "";
@@ -38,11 +38,11 @@ final class S3Client {
             return base().equals(o.base()) && bucket.equals(o.bucket) && prefix.equals(o.prefix);
         }
 
-        String base() {
+        public String base() {
             return endpoint.isBlank() ? "https://s3." + region + ".amazonaws.com" : endpoint;
         }
 
-        String validate() {
+        public String validate() {
             endpoint = endpoint == null ? "" : Slashes.trimEnd(endpoint.trim());
             region = region == null || region.isBlank() ? "us-east-1" : region.trim();
             bucket = bucket == null ? "" : bucket.trim();
@@ -58,7 +58,7 @@ final class S3Client {
 
     private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(10)).build();
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
-    static final String EMPTY = sha256(new byte[0]);
+    public static final String EMPTY = sha256(new byte[0]);
 
     private final Config c;
 
@@ -129,11 +129,11 @@ final class S3Client {
         return "AWS4-HMAC-SHA256 Credential=" + c.accessKey + "/" + scope + ",SignedHeaders=" + names + ",Signature=" + HexFormat.of().formatHex(hmac(k, toSign));
     }
 
-    static byte[] hmac(byte[] key, String data) {
+    public static byte[] hmac(byte[] key, String data) {
         return hmac(key, data.getBytes(StandardCharsets.UTF_8));
     }
 
-    static byte[] hmac(byte[] key, byte[] data) {
+    public static byte[] hmac(byte[] key, byte[] data) {
         try {
             Mac m = Mac.getInstance("HmacSHA256");
             m.init(new SecretKeySpec(key, "HmacSHA256"));
@@ -143,7 +143,7 @@ final class S3Client {
         }
     }
 
-    static String sha256(byte[] b) {
+    public static String sha256(byte[] b) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));
         } catch (GeneralSecurityException e) {

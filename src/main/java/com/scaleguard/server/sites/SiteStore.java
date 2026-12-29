@@ -56,11 +56,17 @@ final class SiteStore {
     }
 
     private Path dir(String siteId) throws IOException {
-        return Files.createDirectories(root.resolve(siteId));
+        return Files.createDirectories(inside(root.resolve(siteId)));
     }
 
     Path file(String siteId, String hash) {
-        return root.resolve(siteId).resolve(hash);
+        return inside(root.resolve(siteId).resolve(hash));
+    }
+
+    /** The path itself, refused when an id would lead out of the sites folder. */
+    private Path inside(Path p) {
+        if (!p.normalize().startsWith(root.normalize())) throw new IllegalArgumentException("not a site file");
+        return p;
     }
 
     static String extension(String path) {
@@ -198,7 +204,7 @@ final class SiteStore {
 
     /** A deploy's files, or null when neither this node nor S3 has them. */
     Map<String, Entry> manifest(String siteId, String deployId, S3Client s3) throws IOException, InterruptedException {
-        Path local = root.resolve(siteId).resolve(deployId + ".json");
+        Path local = inside(root.resolve(siteId).resolve(deployId + ".json"));
         byte[] b;
         try {
             b = Files.readAllBytes(local);

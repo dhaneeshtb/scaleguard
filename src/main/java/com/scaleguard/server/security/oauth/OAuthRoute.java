@@ -1,5 +1,6 @@
 package com.scaleguard.server.security.oauth;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -25,7 +26,7 @@ public class OAuthRoute implements RequestRoute {
 
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body) throws Exception {
-        String path = uri.replaceAll("/+$", "");
+        String path = Slashes.trimEnd(uri);
         try {
             if (method.equalsIgnoreCase("GET") && path.equals("/oauth")) return RequestRoutingResponse.later(OAuthRoute::view);
             if (method.equalsIgnoreCase("POST") && path.equals("/oauth/settings")) {

@@ -1,5 +1,6 @@
 package com.scaleguard.server.cluster;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.scaleguard.server.http.reverse.RequestRoute;
 import com.scaleguard.server.http.reverse.RequestRoutingResponse;
@@ -37,7 +38,7 @@ public class ClusterRoute implements RequestRoute {
     public RequestRoutingResponse handle(String method, String uri, String body) throws Exception {
         String[] pq = uri.split("\\?", 2);
         Map<String, String> q = query(pq.length > 1 ? pq[1] : "");
-        String[] parts = pq[0].replaceAll("^/+|/+$", "").split("/");
+        String[] parts = Slashes.trim(pq[0]).split("/");
         boolean get = "get".equalsIgnoreCase(method), post = "post".equalsIgnoreCase(method);
         String a = parts.length > 1 ? parts[1] : "";
         String b = parts.length > 2 ? parts[2] : "";

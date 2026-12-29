@@ -743,7 +743,7 @@ final class SeoAudit {
                 public java.security.cert.X509Certificate[] getAcceptedIssuers() { return new java.security.cert.X509Certificate[0]; }
             }}, null);
             javax.net.ssl.SSLSocket ss = (javax.net.ssl.SSLSocket) ctx.getSocketFactory().createSocket(s, name, port, true);
-            if (!name.matches("[0-9.]+|.*:.*")) {
+            if (name.indexOf(':') < 0 && !name.chars().allMatch(ch -> ch == '.' || ch >= '0' && ch <= '9')) {   // a name, not an IP address
                 javax.net.ssl.SSLParameters sp = ss.getSSLParameters();
                 sp.setServerNames(List.of(new javax.net.ssl.SNIHostName(name)));
                 ss.setSSLParameters(sp);

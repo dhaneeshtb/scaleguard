@@ -1,5 +1,6 @@
 package com.scaleguard.server.functions;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.scaleguard.server.http.reverse.RequestRoute;
 import com.scaleguard.server.http.reverse.RequestRoutingResponse;
@@ -49,7 +50,7 @@ public class FunctionRoute implements RequestRoute {
 
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body) throws Exception {
-        String[] p = uri.split("\\?")[0].replaceAll("^/+|/+$", "").split("/");   // functions, {id}, {action}
+        String[] p = Slashes.trim(uri.split("\\?")[0]).split("/");   // functions, {id}, {action}
         FunctionRuntime rt = FunctionRuntime.get();
         String m = method.toUpperCase();
         if (p.length == 1) {

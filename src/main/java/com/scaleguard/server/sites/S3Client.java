@@ -1,5 +1,6 @@
 package com.scaleguard.server.sites;
 
+import com.scaleguard.server.http.utils.Slashes;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
@@ -42,10 +43,10 @@ final class S3Client {
         }
 
         String validate() {
-            endpoint = endpoint == null ? "" : endpoint.trim().replaceAll("/+$", "");
+            endpoint = endpoint == null ? "" : Slashes.trimEnd(endpoint.trim());
             region = region == null || region.isBlank() ? "us-east-1" : region.trim();
             bucket = bucket == null ? "" : bucket.trim();
-            prefix = prefix == null ? "" : prefix.trim().replaceAll("^/+|/+$", "");
+            prefix = prefix == null ? "" : Slashes.trim(prefix.trim());
             if (!endpoint.isEmpty() && !endpoint.matches("https?://[A-Za-z0-9.\\-\\[\\]:]+")) return "the endpoint must look like https://host, without a path";
             if (!region.matches("[a-z0-9-]+")) return "enter a valid region";
             if (!bucket.matches("[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]")) return "enter a valid bucket name";

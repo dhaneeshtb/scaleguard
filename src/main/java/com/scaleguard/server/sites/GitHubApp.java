@@ -1,5 +1,6 @@
 package com.scaleguard.server.sites;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -103,7 +104,7 @@ final class GitHubApp {
         m.put("public", false);
         m.put("default_permissions", Map.of("contents", "write", "workflows", "write", "actions", "write", "metadata", "read"));
         if (reachable(gateway.getHost())) {      // GitHub refuses addresses it can't call; without a webhook the regular check finds pushes
-            m.put("hook_attributes", Map.of("url", apiUrl.replaceAll("/+$", "") + "/sites/github/webhook?scaleguard=true"));
+            m.put("hook_attributes", Map.of("url", Slashes.trimEnd(apiUrl) + "/sites/github/webhook?scaleguard=true"));
             m.put("default_events", List.of("push", "workflow_run"));
         }
         Map<String, Object> out = new LinkedHashMap<>();

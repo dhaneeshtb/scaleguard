@@ -1,5 +1,6 @@
 package com.scaleguard.server.security.waf;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scaleguard.server.http.reverse.RequestRoute;
@@ -35,7 +36,7 @@ public class WafRoute implements RequestRoute {
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body) throws Exception {
         String path = uri.split("\\?")[0];
-        String[] parts = path.replaceAll("^/+|/+$", "").split("/"); // waf, policy, {id}
+        String[] parts = Slashes.trim(path).split("/"); // waf, policy, {id}
         WafEngine waf = WafEngine.getInstance();
         try {
             if ("get".equalsIgnoreCase(method)) {

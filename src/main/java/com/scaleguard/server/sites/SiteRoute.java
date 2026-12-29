@@ -1,5 +1,6 @@
 package com.scaleguard.server.sites;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.scaleguard.server.cluster.ClusterManager;
 import com.scaleguard.server.http.reverse.RequestRoute;
@@ -79,7 +80,7 @@ public class SiteRoute implements RequestRoute {
 
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body) throws Exception {
-        String[] p = uri.split("\\?")[0].replaceAll("^/+|/+$", "").split("/");
+        String[] p = Slashes.trim(uri.split("\\?")[0]).split("/");
         String m = method.toUpperCase(), a = p.length > 1 ? p[1] : "", b = p.length > 2 ? p[2] : "";
         boolean get = m.equals("GET"), post = m.equals("POST"), delete = m.equals("DELETE");
         Sites sites = Sites.get();

@@ -1,5 +1,6 @@
 package com.scaleguard.server.http.router;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.scaleguard.server.http.reverse.RequestRoute;
 import com.scaleguard.server.http.reverse.RequestRoutingResponse;
@@ -37,7 +38,7 @@ public class BackendHealthRoute implements RequestRoute {
 
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body, Caller caller) throws Exception {
-        String[] parts = uri.split("\\?")[0].replaceAll("^/+|/+$", "").split("/");
+        String[] parts = Slashes.trim(uri.split("\\?")[0]).split("/");
         if ("post".equalsIgnoreCase(method) && parts.length == 3 && "profile".equals(parts[2])) {
             for (HostGroup hg : RouteTable.getInstance().getHostGroups()) if (parts[1].equals(hg.getId())) return ServerProfile.record(hg, body, caller);
             return RequestRoutingResponse.response(404, JSON.toString(Map.of("message", "No backend host with id " + parts[1])));
@@ -47,7 +48,7 @@ public class BackendHealthRoute implements RequestRoute {
 
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body) throws Exception {
-        String[] parts = uri.split("\\?")[0].replaceAll("^/+|/+$", "").split("/");
+        String[] parts = Slashes.trim(uri.split("\\?")[0]).split("/");
         PassiveHealthManager pm = PassiveHealthManager.getInstance();
         if ("get".equalsIgnoreCase(method) && parts.length == 2 && "timeline".equals(parts[1])) {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("[?&]hours=(\\d{1,4})").matcher(uri);

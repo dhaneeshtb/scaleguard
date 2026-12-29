@@ -1,5 +1,6 @@
 package com.scaleguard.server.cluster;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.scaleguard.server.http.reverse.RequestRoute;
 import com.scaleguard.server.http.reverse.RequestRoutingResponse;
@@ -29,7 +30,7 @@ public class BackupRoute implements RequestRoute {
 
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body) throws Exception {
-        String[] parts = uri.replaceAll("^/+|/+$", "").split("/");
+        String[] parts = Slashes.trim(uri).split("/");
         String action = parts.length > 1 ? parts[1] : "";
         boolean get = "get".equalsIgnoreCase(method), post = "post".equalsIgnoreCase(method);
         if (get && action.isEmpty()) {

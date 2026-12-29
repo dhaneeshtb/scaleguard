@@ -1,5 +1,6 @@
 package com.scaleguard.server.assistant;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.scaleguard.server.http.reverse.RequestRoute;
 import com.scaleguard.server.http.reverse.RequestRoutingResponse;
@@ -36,7 +37,7 @@ public class AssistantRoute implements RequestRoute {
 
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body, Caller caller) {
-        String[] p = uri.split("\\?")[0].replaceAll("^/+|/+$", "").split("/");
+        String[] p = Slashes.trim(uri.split("\\?")[0]).split("/");
         boolean get = "get".equalsIgnoreCase(method);
         if (!get && !"post".equalsIgnoreCase(method)) return RequestRoutingResponse.response(405, "{}");
         String area = p.length > 1 ? p[1] : "";

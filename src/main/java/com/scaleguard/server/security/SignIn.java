@@ -1,5 +1,6 @@
 package com.scaleguard.server.security;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.scaleguard.server.assistant.AssistantSettings;
@@ -117,7 +118,7 @@ public final class SignIn {
         } else if (!c.clientSecret.startsWith(ENC)) {
             c.clientSecret = ENC + AssistantSettings.encrypt(c.clientSecret.trim());
         }
-        if (c.issuer != null) c.issuer = c.issuer.trim().replaceAll("/+$", "");
+        if (c.issuer != null) c.issuer = Slashes.trimEnd(c.issuer.trim());
     }
 
     // ------------------------------------------------------------------ requests

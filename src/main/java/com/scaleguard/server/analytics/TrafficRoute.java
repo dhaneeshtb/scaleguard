@@ -1,5 +1,6 @@
 package com.scaleguard.server.analytics;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.scaleguard.server.http.reverse.RequestRoute;
 import com.scaleguard.server.http.reverse.RequestRoutingResponse;
@@ -53,7 +54,7 @@ public class TrafficRoute implements RequestRoute {
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body) {
         String[] pq = uri.split("\\?", 2);
-        String[] p = pq[0].replaceAll("^/+|/+$", "").split("/");
+        String[] p = Slashes.trim(pq[0]).split("/");
         Map<String, String> q = AnalyticsRoute.params(pq.length > 1 ? pq[1] : "");
         String m = method.toUpperCase();
         String area = p.length > 1 ? p[1] : "";

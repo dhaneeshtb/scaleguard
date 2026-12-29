@@ -1,5 +1,6 @@
 package com.scaleguard.server.cluster;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -40,7 +41,7 @@ public class HistoryRoute implements RequestRoute {
 
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body) {
-        String[] pq = uri.split("\\?", 2), parts = pq[0].replaceAll("^/+|/+$", "").split("/");
+        String[] pq = uri.split("\\?", 2), parts = Slashes.trim(pq[0]).split("/");
         String action = parts.length > 1 ? parts[1] : "";
         boolean get = "get".equalsIgnoreCase(method), post = "post".equalsIgnoreCase(method);
         return RequestRoutingResponse.later(() -> {

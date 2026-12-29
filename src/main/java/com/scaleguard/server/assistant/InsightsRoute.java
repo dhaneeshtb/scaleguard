@@ -1,5 +1,6 @@
 package com.scaleguard.server.assistant;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.scaleguard.server.http.reverse.RequestRoute;
 import com.scaleguard.server.http.reverse.RequestRoutingResponse;
@@ -35,7 +36,7 @@ public class InsightsRoute implements RequestRoute {
 
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body, Caller caller) {
-        String call = method.toUpperCase(Locale.ROOT) + " " + uri.split("\\?")[0].replaceAll("^/+|/+$", "");
+        String call = method.toUpperCase(Locale.ROOT) + " " + Slashes.trim(uri.split("\\?")[0]);
         return RequestRoutingResponse.later(() -> {
             try {
                 switch (call) {

@@ -1,5 +1,6 @@
 package com.scaleguard.server.security;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.scaleguard.server.http.reverse.RequestRoute;
 import com.scaleguard.server.http.reverse.RequestRoutingResponse;
@@ -36,7 +37,7 @@ public class RateLimitRoute implements RequestRoute {
         if ("get".equalsIgnoreCase(method)) {
             return RequestRoutingResponse.succes(JSON.toString(view(rl)));
         }
-        String[] parts = uri.split("\\?")[0].replaceAll("^/+|/+$", "").split("/");
+        String[] parts = Slashes.trim(uri.split("\\?")[0]).split("/");
         if ("post".equalsIgnoreCase(method) && parts.length == 2 && "routeaccess".equals(parts[1])) {
             // POST /ratelimit/routeaccess   {"route":"<source id>","ip":"203.0.113.7","deny":true|false}
             JsonNode n = JSON.parse(body);

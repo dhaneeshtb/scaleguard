@@ -205,7 +205,11 @@ public class HttpStaticFileServerHandler extends SimpleChannelInboundHandler<Ful
         return b.length == 0 ? null : b;
     }
 
-    private static final Pattern INSECURE_URI = Pattern.compile(".*[<>&\"].*");
+    /** Same as matching {@code .*[<>&"].*}, without the regular expression. */
+    private static boolean insecure(String uri) {
+        for (int i = 0; i < uri.length(); i++) if ("<>&\"".indexOf(uri.charAt(i)) >= 0) return true;
+        return false;
+    }
 
     private static String sanitizeUri(String uri) {
         // Decode the path.
@@ -227,12 +231,15 @@ public class HttpStaticFileServerHandler extends SimpleChannelInboundHandler<Ful
         if (uri.contains(File.separator + '.') ||
                 uri.contains('.' + File.separator) ||
                 uri.charAt(0) == '.' || uri.charAt(uri.length() - 1) == '.' ||
-                INSECURE_URI.matcher(uri).matches()) {
+                insecure(uri)) {
             return null;
         }
 
         // Convert to absolute path.
-        return SystemPropertyUtil.get("user.dir") + File.separator + uri;
+        String dir = SystemPropertyUtil.get("user.dir"), path = dir + File.separator + uri;
+        // never outside the folder the server runs in, whatever the checks above let through
+        if (!new File(path).toPath().normalize().startsWith(new File(dir).toPath().normalize())) return null;
+        return path;
     }
 
     private static final Pattern ALLOWED_FILE_NAME = Pattern.compile("[^-\\._]?[^<>&\\\"]*");

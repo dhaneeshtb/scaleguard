@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ main, master ]
 
+# the jobs only read the code
+permissions:
+  contents: read
+
 jobs:
   ui:
     runs-on: ubuntu-latest

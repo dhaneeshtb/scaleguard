@@ -1,5 +1,6 @@
 package com.scaleguard.server.alerts;
 
+import com.scaleguard.server.http.utils.Slashes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.scaleguard.server.analytics.AccessLogStore;
@@ -29,7 +30,7 @@ public class AlertsRoute implements RequestRoute {
 
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body) {
-        String[] p = uri.split("\\?")[0].replaceAll("^/+|/+$", "").split("/");
+        String[] p = Slashes.trim(uri.split("\\?")[0]).split("/");
         String call = method.toUpperCase(java.util.Locale.ROOT) + " " + (p.length > 1 ? p[1] : "") + "/" + p.length;
         return RequestRoutingResponse.later(() -> {
             try {

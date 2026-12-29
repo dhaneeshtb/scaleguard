@@ -1,5 +1,6 @@
 package com.scaleguard.server.http.router;
 
+import com.scaleguard.server.http.utils.Slashes;
 import java.util.Map;
 
 /**
@@ -124,7 +125,7 @@ public class MirrorPolicy {
      * load balancing and health checks apply). Throws if the target is gone or has no host: a durable copy then waits.
      */
     public String baseUrl() {
-        if (!hasTarget()) return url.trim().replaceAll("/+$", "");
+        if (!hasTarget()) return Slashes.trimEnd(url.trim());
         TargetSystem t = resolveTarget();
         if (t == null) throw new IllegalStateException("mirror target " + target + " doesn't exist");
         HostGroup hg = t.getHostGroup();

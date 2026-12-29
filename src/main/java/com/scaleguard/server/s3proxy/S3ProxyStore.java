@@ -90,6 +90,8 @@ public final class S3ProxyStore {
         public String sealed;
         /** Port of the SFTP and SCP listener; 0 = off. */
         public int sftpPort;
+        /** Route id → the target the route had before the storage was associated with it, so disassociating can put it back. */
+        public Map<String, String> previousTargets = new TreeMap<>();
     }
 
     /** What requests read: replaced as a whole on every change. */
@@ -387,6 +389,18 @@ public final class S3ProxyStore {
             });
             k.grants = grants;
         }
+    }
+
+    /** Remembers (or, with null, forgets) what a route pointed at before the storage; returns what was remembered. */
+    public synchronized String previousTarget(String sourceId, String target, boolean write) throws Exception {
+        String had = loaded.state.previousTargets == null ? null : loaded.state.previousTargets.get(sourceId);
+        if (!write) return had;
+        State s = copy();
+        if (s.previousTargets == null) s.previousTargets = new TreeMap<>();
+        if (target == null) s.previousTargets.remove(sourceId);
+        else s.previousTargets.put(sourceId, target);
+        persist(s, loaded.secrets);
+        return had;
     }
 
     public synchronized void saveSettings(JsonNode in) throws Exception {

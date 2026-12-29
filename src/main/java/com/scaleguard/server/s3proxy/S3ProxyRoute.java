@@ -28,6 +28,7 @@ import java.util.Map;
  * POST   /s3proxy/routes                {"url", "share"?}: a new route whose target is the storage (one share, or all)
  * POST   /s3proxy/routes/{sourceId}/certificate   switches automatic certificates on for the route and requests one
  * POST   /s3proxy/attach                {"sourceId", "share"?}: makes the storage (one share, or all) the target of an existing route
+ * POST   /s3proxy/detach                {"sourceId"}: the route stops serving the storage (back to its earlier target when one is known)
  * POST   /s3proxy/settings               {"sftpPort"}: the SFTP and SCP listener; 0 = off
  * GET    /s3proxy/activity?key=&share=  the latest requests of partners (from the access log)
  * </pre>
@@ -162,9 +163,27 @@ public class S3ProxyRoute implements RequestRoute {
                     target.setHost(host);
                     com.scaleguard.server.http.router.ConfigManager.update(target);
                 }
+                // what the route pointed at is kept, so "disassociate" can put it back
+                TargetSystem before = src.getTarget() == null ? null : RouteTable.getInstance().getTargetSystems().get(src.getTarget());
+                if (before != null && !"s3".equalsIgnoreCase(before.getScheme())) store.previousTarget(src.getId(), src.getTarget(), true);
                 src.setTarget(target.getGroupId());
                 com.scaleguard.server.http.router.ConfigManager.update(src);
                 sameApp(src.getId());
+                return ok(overview(store));
+            }
+            if (a.equals("detach") && post) {
+                // the route stops serving the storage: back to the target it had before, or left without one (it then answers nothing until it gets a target or is deleted)
+                SourceSystem src = route(in.path("sourceId").asText());
+                TargetSystem now = src == null || src.getTarget() == null ? null : RouteTable.getInstance().getTargetSystems().get(src.getTarget());
+                if (src == null || now == null || !"s3".equalsIgnoreCase(now.getScheme())) return err(404, "that route is not associated with the storage");
+                String before = store.previousTarget(src.getId(), null, false);
+                boolean back = before != null && RouteTable.getInstance().getTargetSystems().containsKey(before);
+                src.setTarget(back ? before : "");
+                // the OAuth app the storage put on the route goes too; one the route had of its own stays
+                if (store.previousTarget("app:" + src.getId(), null, false) != null) src.setSecappid("");
+                com.scaleguard.server.http.router.ConfigManager.update(src);
+                store.previousTarget(src.getId(), null, true);
+                store.previousTarget("app:" + src.getId(), null, true);
                 return ok(overview(store));
             }
             if (a.equals("settings") && post) {
@@ -231,9 +250,11 @@ public class S3ProxyRoute implements RequestRoute {
     }
 
     /** Sets the OAuth app a route asks tokens for, on the route itself, and saves the route. */
-    private static void setApp(String sourceId, String app) {
+    private static void setApp(String sourceId, String app) throws Exception {
         SourceSystem src = route(sourceId);
         if (src == null) return;
+        // noted, so that disassociating the route takes the app off again and the route is as it was
+        if (src.getSecappid() == null || src.getSecappid().isEmpty()) S3ProxyStore.get().previousTarget("app:" + sourceId, "set", true);
         src.setSecappid(app);
         com.scaleguard.server.http.router.ConfigManager.update(src);
     }
@@ -256,6 +277,9 @@ public class S3ProxyRoute implements RequestRoute {
             e.put("url", src.getScheme() + "://" + src.getHost() + (usual ? "" : ":" + src.getPort()) + base);
             e.put("share", t.getHost() == null || t.getHost().equals(S3ProxyStore.ALL) ? "" : t.getHost());
             e.put("app", src.getSecappid() == null ? "" : src.getSecappid());
+            String before = S3ProxyStore.get().state().previousTargets == null ? null : S3ProxyStore.get().state().previousTargets.get(src.getId());
+            TargetSystem prev = before == null ? null : RouteTable.getInstance().getTargetSystems().get(before);
+            e.put("previous", prev == null ? "" : String.valueOf(prev.getName()));
             if ("https".equalsIgnoreCase(src.getScheme())) {
                 // where its certificate stands, so a route without one is seen here and not only in a browser warning
                 Map<String, Object> cert = com.scaleguard.server.certificates.CertificateJobs.progress(src.getHost());

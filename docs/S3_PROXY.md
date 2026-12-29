@@ -41,6 +41,12 @@ it without anything extra: certificate, rate limit, firewall, IP allow and deny 
   "or an existing route" and the storage becomes its target, with the route's other settings untouched.
 - A route **serves all shares** (`https://host/{share}/…`; this is the form S3 tools need) or **one share** at its root
   (`https://files.partner-a.com/2026/report.csv`), for the REST calls.
+- **Disassociate** (on a route's row) makes the route stop serving the storage. A route that pointed somewhere else
+  before goes back to that target, and an OAuth requirement the storage put on it is taken off again, so it is as it
+  was. A route that was created for the storage stays without a target (requests get the server's default answer) until
+  you associate it again, give it another target or delete it under Routes.
+- **Disassociate** on an access key's row (under "Who has access") takes that storage system away from the key. The key
+  stays, with its other storage systems.
 - **Certificate:** an `https://` route asks for its certificate as soon as it is created, like any route. That needs the
   host name's DNS to point at this server and takes up to a minute. The storage system's page shows where it stands
   ("Requesting certificate", "Certificate active", or "No certificate" with the reason, such as a missing DNS record) and

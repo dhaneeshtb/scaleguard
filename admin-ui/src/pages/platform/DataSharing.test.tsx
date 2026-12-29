@@ -79,4 +79,14 @@ describe('DataSharing', () => {
         expect(screen.getByText(/doesn't resolve yet/)).toBeTruthy();
         expect(screen.getByText('Request certificate')).toBeTruthy();
     });
+
+    it('offers to disassociate a route and an access key from a storage system', async () => {
+        await show({ ...older, endpoints: [{ sourceId: 's1', name: 'r', url: 'https://files.test', share: 'inbox', app: '', previous: 'old backend' }] });
+        fireEvent.click(screen.getByText('inbox'));
+        const buttons = screen.getAllByText('Disassociate');
+        expect(buttons.length).toBe(2);                                        // the route, and the key of Acme
+        fireEvent.click(buttons[0]);
+        expect(screen.getByText(/goes back to its earlier target/)).toBeTruthy();
+        expect(screen.getByText('old backend')).toBeTruthy();
+    });
 });

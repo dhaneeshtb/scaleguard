@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
-import { FiActivity, FiArrowLeft, FiCheck, FiCheckCircle, FiChevronRight, FiCopy, FiDatabase, FiKey, FiLink, FiPlus, FiRefreshCw, FiShare2, FiSliders, FiTerminal, FiTrash2 } from "react-icons/fi";
+import { FiActivity, FiArrowLeft, FiCheck, FiCheckCircle, FiChevronRight, FiCopy, FiDatabase, FiKey, FiLink, FiPlus, FiRefreshCw, FiShare2, FiSliders, FiTerminal, FiTrash2, FiX } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, ago, inputCls } from "../../components/ui/controls";
 import { Ask, Confirm } from "../protection/blocking";
@@ -11,7 +11,7 @@ interface Connection { id: string; name: string; type: "s3" | "sftp" | "ftp" | "
 const where = (c: Connection) => c.type === "local" ? `Folder ${c.path} on this server` : c.type === "sftp" ? `SFTP ${c.user}@${c.host}:${c.port}${c.path ? " " + c.path : ""}` : c.type === "ftp" ? `${c.tls === "none" ? "FTP (unencrypted)" : "FTPS"} ${c.user}@${c.host}:${c.port}${c.path ? " " + c.path : ""}` : `${c.bucket} · ${c.endpoint || "AWS " + c.region} · key ${c.accessKey}`;
 interface Share { name: string; connection: string; prefix: string }
 interface PartnerKey { id: string; label: string; grants: Record<string, string[]>; expires: number; enabled: boolean; created: number; oauthClient: string; sftp: boolean; sshKeys: string[] }
-interface Endpoint { sourceId: string; name: string; url: string; share?: string; app?: string; certificate?: string; certificateMessage?: string; autoCertificate?: string }
+interface Endpoint { sourceId: string; name: string; url: string; share?: string; app?: string; certificate?: string; certificateMessage?: string; autoCertificate?: string; previous?: string }
 interface Overview { connections: Connection[]; shares: Share[]; keys: PartnerKey[]; rights: string[]; endpoints: Endpoint[]; key?: PartnerKey; secret?: string;
     routes?: { sourceId: string; name: string; host: string; target: string }[]; oauth?: { label: string; client_id: string; client_secret: string; token_path: string; otherApp: string[] };
     sftp?: { port: number; running: boolean; fingerprint: string | null }; oauthClients?: { clientid: string; name: string }[] }
@@ -497,6 +497,16 @@ function StorageDetail({ api, data, share, onChange, back, ask, go }: { api: Api
     const act = async (work: () => Promise<any>, fb: string) => { try { const o = await work(); if (o?.connections) onChange(o); return o; } catch (e) { fail(e, fb); } };
     const base = own[0]?.url || (all[0] ? `${all[0].url}/${share.name}` : "");
     const setRightsOf = (k: PartnerKey, r: string[]) => act(() => api("post", `/keys/${k.id}`, { grants: { ...k.grants, [share.name]: r } }), "Couldn't change the access");
+    const detach = (e: Endpoint) => ask({
+        title: "Disassociate this route?", action: "Disassociate", danger: true, icon: FiX, busyLabel: "Disassociating…",
+        body: <><span className={mono}>{e.url}</span> stops serving <b>{share.name}</b>. {e.previous ? <>It goes back to its earlier target, <b>{e.previous}</b>.</> : <>The route itself stays, without a target: requests to it get this server's default answer until you associate it again, give it another target or delete it under Routes.</>} Access keys and the files are not affected.</>,
+        run: async () => { await act(() => api("post", "/detach", { sourceId: e.sourceId }), "Couldn't disassociate the route"); },
+    });
+    const dropKey = (k: PartnerKey) => ask({
+        title: `Disassociate ${k.label}?`, action: "Disassociate", danger: true, icon: FiX, busyLabel: "Disassociating…",
+        body: <>The access key of <b>{k.label}</b> can no longer reach <b>{share.name}</b>. The key itself stays{Object.keys(k.grants).filter(x => x !== share.name && k.grants[x].length).length ? " and keeps its other storage systems" : ", with no storage system, until you associate it again or delete it"}.</>,
+        run: async () => { const { [share.name]: _gone, ...rest } = k.grants; await act(() => api("post", `/keys/${k.id}`, { grants: rest }), "Couldn't disassociate the key"); },
+    });
     const remove = () => ask({
         title: `Delete ${share.name}?`, action: "Delete storage system", danger: true, icon: FiTrash2, busyLabel: "Deleting…",
         body: <>Everyone loses access to it here. The files themselves stay where they are.{own.length > 0 && <> Delete its {own.length === 1 ? "route" : "routes"} first.</>}</>,
@@ -529,7 +539,8 @@ function StorageDetail({ api, data, share, onChange, back, ask, go }: { api: Api
             </Card>
 
             <Card title="Address" icon={FiLink} description="The route people use to reach this storage system. Open a route to set its certificate, rate limit, firewall, IP rules and sign-in.">
-                {own.map(e => <div key={e.sourceId} className={row}><div className="min-w-0"><span className={mono}>{e.url}</span><Certificate e={e} api={api} onChange={onChange} /></div><Link className={small} to={`/managehost/sourcesystems/${e.sourceId}`}>Open route</Link></div>)}
+                {own.map(e => <div key={e.sourceId} className={row}><div className="min-w-0"><span className={mono}>{e.url}</span><Certificate e={e} api={api} onChange={onChange} /></div>
+                    <div className="flex gap-4"><Link className={small} to={`/managehost/sourcesystems/${e.sourceId}`}>Open route</Link><button className={small} onClick={() => detach(e)}><FiX /> Disassociate</button></div></div>)}
                 {all.map(e => <div key={e.sourceId} className={row}><span className={mono}>{e.url}/{share.name}</span><span className={empty}>the address for all storage systems (also for S3 tools)</span></div>)}
                 {own.length + all.length === 0 && <p className={empty}>No route yet, so nobody can reach it over the web. Associate one below.</p>}
                 <div className="mt-4 border-t border-slate-200/70 pt-4 dark:border-white/5">
@@ -553,7 +564,7 @@ function StorageDetail({ api, data, share, onChange, back, ask, go }: { api: Api
                 </div>
             </Card>
 
-            <Card title="Who has access" icon={FiKey} description="The keys that can reach this storage system. A key can be shared with other storage systems too. Untick everything to take this one away from a key."
+            <Card title="Who has access" icon={FiKey} description="The keys that can reach this storage system. A key can be shared with other storage systems too. Disassociate takes this one away from a key; the key stays."
                 right={<button className={small} onClick={() => go("access")}>All access keys <FiChevronRight /></button>}>
                 {made && <div className="mb-4"><Credentials m={made} sftpPort={data.sftp?.running ? data.sftp.port : 0} /></div>}
                 {users.length === 0 ? <p className={empty}>Nobody yet.</p> : (
@@ -563,7 +574,8 @@ function StorageDetail({ api, data, share, onChange, back, ask, go }: { api: Api
                                 <td className={td}>{k.label}</td><td className={`${td} ${mono}`}>{k.id}</td>
                                 <td className={td}><Rights id={k.label} all={data.rights} value={k.grants[share.name]} onChange={r => setRightsOf(k, r)} /></td>
                                 <td className={td}>{k.expires > 0 && k.expires < Date.now() ? <Pill tone="bad">Expired</Pill> : k.enabled ? <Pill tone="good">On</Pill> : <Pill tone="muted">Off</Pill>}</td>
-                                <td className={`${td} text-right`}><button className={small} onClick={() => go("access", k.id)}>Edit access, sign-in, OAuth <FiChevronRight /></button></td>
+                                <td className={`${td} whitespace-nowrap text-right`}><button className={small} onClick={() => go("access", k.id)}>Edit access, sign-in, OAuth <FiChevronRight /></button>
+                                    <button className={`${small} ml-4`} onClick={() => dropKey(k)}><FiX /> Disassociate</button></td>
                             </tr>))}</tbody></table>
                 )}
                 <div className="mt-4 grid gap-3 border-t border-slate-200/70 pt-4 dark:border-white/5 sm:grid-cols-[1fr_auto]">
@@ -735,7 +747,11 @@ export default function DataSharing() {
             {tab === "settings" && (
                 <div className="space-y-4">
                     <Card title="One address for all storage systems" icon={FiLink} description="Optional. Each storage system is reached as /name/ under it. S3 tools (AWS CLI, SDKs) need this form, because they put the name in the address.">
-                        {data.endpoints.filter(e => !e.share).map(e => <div key={e.sourceId} className={row}><div className="min-w-0"><span className={mono}>{e.url}</span><Certificate e={e} api={api} onChange={setData} /></div><Link className={small} to={`/managehost/sourcesystems/${e.sourceId}`}>Open route</Link></div>)}
+                        {data.endpoints.filter(e => !e.share).map(e => <div key={e.sourceId} className={row}><div className="min-w-0"><span className={mono}>{e.url}</span><Certificate e={e} api={api} onChange={setData} /></div>
+                            <div className="flex gap-4"><Link className={small} to={`/managehost/sourcesystems/${e.sourceId}`}>Open route</Link>
+                                <button className={small} onClick={() => confirm({ title: "Disassociate this route?", action: "Disassociate", danger: true, icon: FiX, busyLabel: "Disassociating…",
+                                    body: <><span className={mono}>{e.url}</span> stops serving the storage systems. {e.previous ? <>It goes back to its earlier target, <b>{e.previous}</b>.</> : "The route itself stays, without a target: requests to it get this server's default answer until you associate it again, give it another target or delete it under Routes."} S3 tools that use this address stop working.</>,
+                                    run: async () => { try { setData(await api("post", "/detach", { sourceId: e.sourceId })); } catch (x) { fail(x, "Couldn't disassociate the route"); } } })}><FiX /> Disassociate</button></div></div>)}
                         <div className="mt-3 flex flex-wrap gap-3">
                             <input aria-label="Address for all storage systems" className={`${inputCls} max-w-sm`} value={allAddress} onChange={e => setAllAddress(e.target.value)} placeholder="storage.yourcompany.com" />
                             <button className={primary} disabled={!allAddress.trim()} onClick={async () => { try { setData(await api("post", "/routes", { url: fullUrl(allAddress) })); setAllAddress(""); } catch (e) { fail(e, "Couldn't create the route"); } }}><FiPlus /> Create route</button>

@@ -1472,6 +1472,13 @@ paths:
       summary: Switch automatic certificates on for an https storage route and request one
       parameters: [{ name: sourceId, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
       responses: { '200': { description: OK }, '400': { description: Not an https route }, '404': { description: Route not found } }
+  /s3proxy/detach:
+    post:
+      tags: [Data sharing]
+      summary: Stop a route serving the storage (back to its earlier target when one is known)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [sourceId], properties: { sourceId: { type: string } } } } } }
+      responses: { '200': { description: OK }, '404': { description: The route is not associated with the storage } }
   /s3proxy/attach:
     post:
       tags: [Data sharing]

@@ -938,11 +938,16 @@ Guide: [S3_PROXY.md](S3_PROXY.md). No answer holds a bucket's secret; a partner 
 | `DELETE` | `/s3proxy/shares/{name}` | Also takes the share out of every key |
 | `POST` | `/s3proxy/shares/{name}/test` | Lists one name in the real bucket; 400 with what the storage answered |
 | `POST` | `/s3proxy/keys` | `{"label", "grants": {"<share>": ["read","write","list","delete"]}, "expires"?}` → the overview plus `"key"` and `"secret"` (shown once) |
-| `POST` | `/s3proxy/keys/{id}` | Any of `label`, `grants`, `expires` (epoch ms, 0 = never), `enabled` |
+| `POST` | `/s3proxy/keys/{id}` | Any of `label`, `grants`, `expires` (epoch ms, 0 = never), `enabled`, `oauthClient` |
 | `DELETE` | `/s3proxy/keys/{id}` | |
 | `GET` | `/s3proxy/activity` | Latest 200 partner requests from the access log. Filters: `?key=`, `?share=` |
 
 The address partners use is a route: `POST /config/quickmapping` with `{"name", "sourceURL", "s3proxy": true}`.
+
+**OAuth instead of an S3 key.** Set the address's route `secappid` to an app and give a key `oauthClient` (the client id of one
+of that app's clients, also accepted on create). That client then gets a token from `/oauth2/token` on the address and sends plain
+requests with `Authorization: Bearer …` (`GET`/`HEAD`/`PUT`/`DELETE /{share}/{object}`, `GET /{share}?list-type=2`), with the
+key's rights. Tokens are refused over plain HTTP. S3-signed requests keep working on the same address.
 
 ## Async engines and queue events
 

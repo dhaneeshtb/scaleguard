@@ -64,10 +64,22 @@ public final class S3ProxyHandler {
 
     private S3ProxyHandler() {}
 
-    public static void handle(ChannelHandlerContext ctx, FullHttpRequest req, RouteTarget ts, AccessRecord rec, Map<String, String> extra) {
+    /** True for a request to an s3 target that carries an S3 signature: the handler checks it, so the route's OAuth check steps aside. */
+    public static boolean signed(RouteTarget ts, Object msg) {
+        if (ts == null || ts.getTargetSystem() == null || !"s3".equalsIgnoreCase(ts.getTargetSystem().getScheme()) || !(msg instanceof io.netty.handler.codec.http.HttpRequest req)) return false;
+        String a = req.headers().get(HttpHeaderNames.AUTHORIZATION);
+        return a != null && a.startsWith("AWS4-HMAC-SHA256 ");
+    }
+
+    /**
+     * {@code oauthClient}: the client id of a ScaleGuard OAuth token the gateway has already verified for this route
+     * (OAuthGuard), or null. Never taken from a request header.
+     */
+    public static void handle(ChannelHandlerContext ctx, FullHttpRequest req, RouteTarget ts, AccessRecord rec, Map<String, String> extra, String oauthClient) {
         // the request is released when this method returns, so everything the virtual thread needs is copied here
         Call c = new Call(ctx, rec, extra, HttpUtil.isKeepAlive(req), req.method().name(), req.uri(), new DefaultHttpHeaders().set(req.headers()),
-                ByteBufUtil.getBytes(req.content()), ts.getSourceSystem().getBasePath());
+                ByteBufUtil.getBytes(req.content()), ts.getSourceSystem().getBasePath(),
+                oauthClient, com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel()));
         Thread.startVirtualThread(() -> {
             try {
                 c.run();
@@ -140,13 +152,16 @@ public final class S3ProxyHandler {
         final AccessRecord rec;
         final Map<String, String> extra;
         final boolean keepAlive, head;
-        final String method, uri, basePath;
+        final String method, uri, basePath, oauthClient;
+        final boolean tls;
         final HttpHeaders in;
         byte[] body;
         boolean answered;
         String resource = "/";
 
-        Call(ChannelHandlerContext ctx, AccessRecord rec, Map<String, String> extra, boolean keepAlive, String method, String uri, HttpHeaders in, byte[] body, String basePath) {
+        Call(ChannelHandlerContext ctx, AccessRecord rec, Map<String, String> extra, boolean keepAlive, String method, String uri, HttpHeaders in, byte[] body, String basePath, String oauthClient, boolean tls) {
+            this.oauthClient = oauthClient;
+            this.tls = tls;
             this.ctx = ctx;
             this.rec = rec;
             this.extra = extra;
@@ -173,31 +188,41 @@ public final class S3ProxyHandler {
             query.forEach(p -> params.put(p[0], p[1]));
 
             // ---- who is asking
-            if (params.containsKey("X-Amz-Signature") || params.containsKey("Signature")) throw new Refused(501, "NotImplemented", "Presigned links are not supported.");
-            SigV4.Auth auth = SigV4.parse(in.get(HttpHeaderNames.AUTHORIZATION));
-            if (auth == null) throw new Refused(403, "AccessDenied", "Sign the request with your access key (AWS Signature Version 4).");
             S3ProxyStore store = S3ProxyStore.get();
-            S3ProxyStore.Key key = store.key(auth.keyId());
-            String secret = store.keySecret(auth.keyId());
-            if (key == null || secret == null) throw new Refused(403, "InvalidAccessKeyId", "This access key is not known here.");
-            String stamp = in.get("x-amz-date"), sha = in.get("x-amz-content-sha256");
-            if (stamp == null || sha == null) throw new Refused(400, "InvalidRequest", "The x-amz-date and x-amz-content-sha256 headers are required.");
-            long sent;
-            try {
-                sent = LocalDateTime.parse(stamp, STAMP).toInstant(ZoneOffset.UTC).toEpochMilli();
-            } catch (java.time.DateTimeException e) {
-                throw new Refused(400, "InvalidRequest", "x-amz-date is not a valid time.");
-            }
-            if (!SigV4.verify(auth, secret, method, rawPath, rawQuery, this::header, sha)) throw new Refused(403, "SignatureDoesNotMatch", "The signature does not match. Check the secret key.");
-            if (Math.abs(System.currentTimeMillis() - sent) > SKEW_MS) throw new Refused(403, "RequestTimeTooSkewed", "The request's time is too far from the server's time.");
-            if (rec != null) rec.backend = "s3:- " + key.id;       // refusals from here on show in this key's activity
-            if (!key.usable()) throw new Refused(403, "AccessDenied", "This access key is switched off or has expired.");
-
-            // ---- the body is what was signed
+            S3ProxyStore.Key key;
             Map<String, String> trailers = new TreeMap<>();
-            if (sha.equals(SigV4.TRAILER)) body = SigV4.unchunk(body, trailers);
-            else if (sha.startsWith("STREAMING-")) throw new Refused(501, "NotImplemented", "Uploads with signed chunks are not supported. Send them over HTTPS, where clients skip chunk signing.");
-            else if (!sha.equals(SigV4.UNSIGNED) && !sha.equals(S3Client.sha256(body))) throw new Refused(400, "XAmzContentSHA256Mismatch", "The body does not match x-amz-content-sha256.");
+            if (oauthClient != null) {
+                // a bearer token is the whole secret, unlike a signature: it must not travel unencrypted
+                if (!tls && !Boolean.getBoolean("scaleguard.s3proxy.bearerOverHttp")) throw new Refused(403, "AccessDenied", "Tokens are accepted over HTTPS only.");
+                key = store.keyOfClient(oauthClient);
+                if (key == null) throw new Refused(403, "AccessDenied", "This OAuth client has no access to shared data.");
+                if (rec != null) rec.backend = "s3:- " + key.id;
+                if (!key.usable()) throw new Refused(403, "AccessDenied", "This access is switched off or has expired.");
+            } else {
+                if (params.containsKey("X-Amz-Signature") || params.containsKey("Signature")) throw new Refused(501, "NotImplemented", "Presigned links are not supported.");
+                SigV4.Auth auth = SigV4.parse(in.get(HttpHeaderNames.AUTHORIZATION));
+                if (auth == null) throw new Refused(403, "AccessDenied", "Sign the request with your access key (AWS Signature Version 4).");
+                key = store.key(auth.keyId());
+                String secret = store.keySecret(auth.keyId());
+                if (key == null || secret == null) throw new Refused(403, "InvalidAccessKeyId", "This access key is not known here.");
+                String stamp = in.get("x-amz-date"), sha = in.get("x-amz-content-sha256");
+                if (stamp == null || sha == null) throw new Refused(400, "InvalidRequest", "The x-amz-date and x-amz-content-sha256 headers are required.");
+                long sent;
+                try {
+                    sent = LocalDateTime.parse(stamp, STAMP).toInstant(ZoneOffset.UTC).toEpochMilli();
+                } catch (java.time.DateTimeException e) {
+                    throw new Refused(400, "InvalidRequest", "x-amz-date is not a valid time.");
+                }
+                if (!SigV4.verify(auth, secret, method, rawPath, rawQuery, this::header, sha)) throw new Refused(403, "SignatureDoesNotMatch", "The signature does not match. Check the secret key.");
+                if (Math.abs(System.currentTimeMillis() - sent) > SKEW_MS) throw new Refused(403, "RequestTimeTooSkewed", "The request's time is too far from the server's time.");
+                if (rec != null) rec.backend = "s3:- " + key.id;       // refusals from here on show in this key's activity
+                if (!key.usable()) throw new Refused(403, "AccessDenied", "This access key is switched off or has expired.");
+
+                // ---- the body is what was signed
+                if (sha.equals(SigV4.TRAILER)) body = SigV4.unchunk(body, trailers);
+                else if (sha.startsWith("STREAMING-")) throw new Refused(501, "NotImplemented", "Uploads with signed chunks are not supported. Send them over HTTPS, where clients skip chunk signing.");
+                else if (!sha.equals(SigV4.UNSIGNED) && !sha.equals(S3Client.sha256(body))) throw new Refused(400, "XAmzContentSHA256Mismatch", "The body does not match x-amz-content-sha256.");
+            }
 
             // ---- what for
             String below = rawPath;

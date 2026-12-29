@@ -49,6 +49,8 @@ public final class S3ProxyStore {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Key {
         public String id = "", label = "";
+        /** Client id of a ScaleGuard OAuth client that may use this access with a bearer token; empty = none. */
+        public String oauthClient = "";
         /** Share name → what the key may do there (see {@link #RIGHTS}). */
         public Map<String, List<String>> grants = new TreeMap<>();
         /** Epoch milliseconds; 0 = never. */
@@ -70,7 +72,7 @@ public final class S3ProxyStore {
     }
 
     /** What requests read: replaced as a whole on every change. */
-    private record Loaded(State state, Map<String, String> secrets, Map<String, Key> keys, Map<String, Share> shares) {}
+    private record Loaded(State state, Map<String, String> secrets, Map<String, Key> keys, Map<String, Share> shares, Map<String, Key> byClient) {}
 
     private volatile Loaded loaded;
 
@@ -101,9 +103,13 @@ public final class S3ProxyStore {
     private static Loaded index(State s, Map<String, String> secrets) {
         Map<String, Key> keys = new LinkedHashMap<>();
         Map<String, Share> shares = new LinkedHashMap<>();
-        s.keys.forEach(k -> keys.put(k.id, k));
+        Map<String, Key> byClient = new LinkedHashMap<>();
+        s.keys.forEach(k -> {
+            keys.put(k.id, k);
+            if (k.oauthClient != null && !k.oauthClient.isEmpty()) byClient.put(k.oauthClient, k);
+        });
         s.shares.forEach(x -> shares.put(x.name, x));
-        return new Loaded(s, secrets, keys, shares);
+        return new Loaded(s, secrets, keys, shares, byClient);
     }
 
     public State state() {
@@ -112,6 +118,10 @@ public final class S3ProxyStore {
 
     Key key(String id) {
         return loaded.keys.get(id);
+    }
+
+    Key keyOfClient(String oauthClientId) {
+        return loaded.byClient.get(oauthClientId);
     }
 
     String keySecret(String id) {
@@ -238,6 +248,12 @@ public final class S3ProxyStore {
     private static void fill(Key k, JsonNode in, State s) {
         if (in.has("label")) k.label = in.path("label").asText("").trim();
         if (k.label.isEmpty()) throw new IllegalArgumentException("enter a label, such as the partner's name");
+        if (in.has("oauthClient")) {
+            String c = in.path("oauthClient").asText("").trim();
+            if (!c.isEmpty() && com.scaleguard.server.application.ClientInfo.byClientId(c) == null) throw new IllegalArgumentException("OAuth client " + c + " not found");
+            if (!c.isEmpty() && s.keys.stream().anyMatch(x -> x != k && c.equals(x.oauthClient))) throw new IllegalArgumentException("that OAuth client already belongs to another partner");
+            k.oauthClient = c;
+        }
         if (in.has("expires")) k.expires = in.path("expires").asLong(0);
         if (in.has("enabled")) k.enabled = in.path("enabled").asBoolean(true);
         if (in.has("grants")) {

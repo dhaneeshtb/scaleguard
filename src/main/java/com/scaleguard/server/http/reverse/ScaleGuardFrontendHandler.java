@@ -348,7 +348,8 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         }
       } else {
         com.scaleguard.server.security.oauth.OAuthGuard.Result auth = ScaleguardClientAuthHandler.check(ts);
-        if (!auth.ok() && !isPreflight(ts, msg)) {
+        // an S3 proxy address may ask for OAuth tokens and still take S3-signed requests: those are checked by its own handler
+        if (!auth.ok() && !isPreflight(ts, msg) && !com.scaleguard.server.s3proxy.S3ProxyHandler.signed(ts, msg)) {
           if (rec != null) rec.finish(auth.httpStatus(), AccessRecord.AUTH_DENIED);
           DefaultResponseHandler.getInstance().handleResponse(ctx,
                   new RequestRoutingResponse(auth.httpStatus(), auth.body())
@@ -378,7 +379,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
           com.scaleguard.server.sites.SiteHandler.handle(ctx, req, ts, rec, extras(rec, ts, ctx));
         } else if ("s3".equalsIgnoreCase(scheme) && msg instanceof FullHttpRequest req) {
           // S3 proxy target: partners use the S3 API with keys issued here, the real bucket's keys stay here (docs/S3_PROXY.md)
-          com.scaleguard.server.s3proxy.S3ProxyHandler.handle(ctx, req, ts, rec, extras(rec, ts, ctx));
+          com.scaleguard.server.s3proxy.S3ProxyHandler.handle(ctx, req, ts, rec, extras(rec, ts, ctx), auth.ok() ? auth.clientId() : null);
         } else if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
           if (ts.getTargetSystem().isEnableCache() || ts.getTargetSystem().serveLastGood()) {
             final boolean[] fwd = {false};

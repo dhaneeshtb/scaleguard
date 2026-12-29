@@ -1,4 +1,6 @@
-# Data sharing (S3 proxy)
+# Storage Manager (file gateway and S3 proxy)
+
+In the admin UI: **Platform → Storage Manager**.
 
 Give a partner S3 access to one folder of your bucket without giving them AWS credentials, a role in your account or even
 the bucket's name. The partner gets an endpoint, a bucket name, an access key and a secret, all issued by ScaleGuard, and
@@ -10,7 +12,27 @@ aws s3 cp report.csv s3://acme-inbox/2026/ --endpoint-url https://files.yourcomp
 ```
 
 ScaleGuard checks the partner's signature, maps the request to the real bucket and folder, signs it again with the real
-credentials and streams the answer back. Nothing happens until you add an address on the **Data sharing** page.
+credentials and streams the answer back. Nothing happens until you add a route on the **Storage Manager** page.
+
+## Routes and storages
+
+The storage is a route **target**, like a host group, a site or a cloud function. So everything a route offers applies to
+it without anything extra: certificate, rate limit, firewall, IP allow and deny lists, sign-in, analytics, alerts.
+
+- **Create a route** from the Storage Manager page (enter the host name), or **use an existing route**: choose it under
+  "or an existing route" and the storage becomes its target, with the route's other settings untouched.
+- A route **serves all shares** (`https://host/{share}/…`; this is the form S3 tools need) or **one share** at its root
+  (`https://files.partner-a.com/2026/report.csv`), for the REST calls.
+- Give routes their own host names. Two routes on one host are matched in the order they were created, not by the longer
+  path.
+
+## Signing in, the convenient way
+
+Each partner entry has its access key and secret from the start (S3 tools, `curl -u key:secret`, SFTP). For OAuth, open
+the partner's **Sign-in options** and press **Create OAuth credentials**: that one step makes an OAuth client for the
+partner, links it, and sets the storage routes to accept its tokens (a route that already asks for another app's tokens
+is left alone and named). The client id and secret are shown once, with the two `curl` lines to get a token and use it.
+Pressing it again gives a new secret; the old secret and the tokens issued with it stop working at once.
 
 ## Set up
 
@@ -89,9 +111,9 @@ The shares and rights are the same whichever way the partner comes in.
 
 ### ScaleGuard OAuth tokens (for scripts and apps that speak plain HTTPS)
 
-1. Create an app and a client under **App Security**, and choose that client in the partner's **Sign-in options**.
-2. Open the address's route and, under Sign-in, require that app's tokens.
-3. The partner gets a token and uses it:
+Press **Create OAuth credentials** in the partner's Sign-in options (above), or do it by hand: create an app and a client
+under **App Security**, choose the client in the partner's Sign-in options, and require that app's tokens under Sign-in on
+the route. The partner then gets a token and uses it:
 
 ```
 curl -u CLIENT_ID:CLIENT_SECRET -d grant_type=client_credentials https://files.yourcompany.com/oauth2/token

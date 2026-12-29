@@ -49,6 +49,6 @@ describe('DataSharing', () => {
 
     it('does not fail on an answer with nothing in it', async () => {
         await show({});
-        expect(screen.getByText('Data sharing')).toBeTruthy();
+        expect(screen.getByText('Storage Manager')).toBeTruthy();
     });
 });

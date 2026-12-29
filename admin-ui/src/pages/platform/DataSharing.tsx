@@ -11,7 +11,8 @@ interface Connection { id: string; name: string; type: "s3" | "sftp" | "ftp"; en
 const where = (c: Connection) => c.type === "sftp" ? `SFTP ${c.user}@${c.host}:${c.port}${c.path ? " " + c.path : ""}` : c.type === "ftp" ? `${c.tls === "none" ? "FTP (unencrypted)" : "FTPS"} ${c.user}@${c.host}:${c.port}${c.path ? " " + c.path : ""}` : `${c.bucket} · ${c.endpoint || "AWS " + c.region} · key ${c.accessKey}`;
 interface Share { name: string; connection: string; prefix: string }
 interface PartnerKey { id: string; label: string; grants: Record<string, string[]>; expires: number; enabled: boolean; created: number; oauthClient: string; sftp: boolean; sshKeys: string[] }
-interface Overview { connections: Connection[]; shares: Share[]; keys: PartnerKey[]; rights: string[]; endpoints: { sourceId: string; name: string; url: string }[]; key?: PartnerKey; secret?: string;
+interface Overview { connections: Connection[]; shares: Share[]; keys: PartnerKey[]; rights: string[]; endpoints: { sourceId: string; name: string; url: string; share?: string; app?: string }[]; key?: PartnerKey; secret?: string;
+    routes?: { sourceId: string; name: string; host: string; target: string }[]; oauth?: { label: string; client_id: string; client_secret: string; token_path: string; otherApp: string[] };
     sftp?: { port: number; running: boolean; fingerprint: string | null }; oauthClients?: { clientid: string; name: string }[] }
 type Sftp = NonNullable<Overview["sftp"]>;
 type Clients = NonNullable<Overview["oauthClients"]>;
@@ -179,7 +180,34 @@ function KeyAccess({ api, k, clients, sftpOn, saved }: { api: Api; k: PartnerKey
                     {clients.map(c => <option key={c.clientid} value={c.clientid}>{c.name} ({c.clientid})</option>)}
                 </select>
             </Field>
-            <button className={primary} disabled={busy} onClick={save}>Save</button>
+            <div className="flex flex-wrap items-center gap-4">
+                <button className={primary} disabled={busy} onClick={save}>Save</button>
+                <button className={small} disabled={busy} onClick={async () => {
+                    setBusy(true);
+                    try { const o: Overview = await api("post", `/keys/${k.id}/oauth`); setOauthClient(o.oauth?.client_id || ""); saved(o); }
+                    catch (e) { toast({ title: errText(e, "Couldn't create the credentials"), status: "error", duration: 9000, isClosable: true }); } finally { setBusy(false); }
+                }}><FiKey /> {k.oauthClient ? "New OAuth secret" : "Create OAuth credentials"}</button>
+                <span className={empty}>One step: makes the OAuth client, links it here and sets the addresses to accept its tokens.</span>
+            </div>
+        </div>
+    );
+}
+
+/** Shown once, right after OAuth credentials were made: the secret can't be read again. */
+function NewOAuth({ o, endpoint, share, onClose }: { o: NonNullable<Overview["oauth"]>; endpoint: string; share: string; onClose: () => void }) {
+    const toast = useToast();
+    const text = `Client id:     ${o.client_id}\nClient secret: ${o.client_secret}\nToken URL:     ${endpoint}${o.token_path}\n\n`
+        + `curl -u ${o.client_id}:${o.client_secret} -d grant_type=client_credentials ${endpoint}${o.token_path}\n`
+        + `curl -H "Authorization: Bearer TOKEN" ${endpoint}/${share}`;
+    return (
+        <div className="mb-4 rounded-xl border border-teal-500/40 bg-teal-500/10 p-4">
+            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white"><FiCheckCircle className="text-teal-500" /> OAuth credentials for {o.label}. Copy them now: the secret is not shown again.</div>
+            <pre className="overflow-x-auto rounded-lg bg-slate-950/90 p-3 font-mono text-xs leading-relaxed text-slate-100">{text}</pre>
+            {o.otherApp?.length > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">These addresses ask for another app's tokens and were left as they are: {o.otherApp.join(", ")}</p>}
+            <div className="mt-3 flex gap-4">
+                <button className={small} onClick={() => navigator.clipboard.writeText(text).then(() => toast({ title: "Copied", status: "success" }))}><FiCopy /> Copy</button>
+                <button className={small} onClick={onClose}>I've saved it</button>
+            </div>
         </div>
     );
 }
@@ -212,7 +240,7 @@ function SftpCard({ api, sftp, saved }: { api: Api; sftp: Sftp; saved: (o: Overv
 function NewKey({ o, endpoint, onClose }: { o: Overview; endpoint: string; onClose: () => void }) {
     const toast = useToast();
     const share = Object.keys(o.key!.grants)[0] || "share";
-    const text = `Endpoint:   ${endpoint}\nBucket:     ${Object.keys(o.key!.grants).join(", ")}\nAccess key: ${o.key!.id}\nSecret key: ${o.secret}\n\naws s3 ls s3://${share}/ --endpoint-url ${endpoint}`;
+    const text = `Endpoint:   ${endpoint}\nBucket:     ${Object.keys(o.key!.grants).join(", ")}\nAccess key: ${o.key!.id}\nSecret key: ${o.secret}\n\naws s3 ls s3://${share}/ --endpoint-url ${endpoint}\ncurl -u ${o.key!.id}:${o.secret} ${endpoint}/${share}/`;
     return (
         <div className="mb-4 rounded-xl border border-teal-500/40 bg-teal-500/10 p-4">
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white"><FiCheckCircle className="text-teal-500" /> Key for {o.key!.label} created. Copy it now: the secret is not shown again.</div>
@@ -237,6 +265,8 @@ export default function DataSharing() {
     const [activity, setActivity] = useState<Activity | null>(null);
     const [filter, setFilter] = useState("");
     const [editing, setEditing] = useState("");
+    const [serves, setServes] = useState("");
+    const [existing, setExisting] = useState("");
 
     const api: Api = useCallback(async (method, path, body) =>
         (await axios({ method, url: `${host}/s3proxy${path}?scaleguard=true`, data: body, headers })).data, [host, headers]);
@@ -258,10 +288,15 @@ export default function DataSharing() {
     const addAddress = async () => {
         const url = /^https?:\/\//.test(address.trim()) ? address.trim() : "https://" + address.trim();
         try {
-            await axios.post(`${host}/config/quickmapping?scaleguard=true`, { name: `data-sharing-${new URL(url).host}`, sourceURL: url, s3proxy: true }, { headers });
+            await axios.post(`${host}/config/quickmapping?scaleguard=true`, { name: `storage-${serves || "all"}-${new URL(url).host}`, sourceURL: url, s3proxy: true, ...(serves ? { share: serves } : {}) }, { headers });
             setAddress(""); await load(); toast({ title: "Address added", status: "success" });
         } catch (e) { fail(e, "Couldn't add the address"); }
     };
+    const attach = () => setAsk({
+        title: "Use this route for the storage?", action: "Use route", danger: false, icon: FiLink,
+        body: <>The route <b>{data.routes?.find(r => r.sourceId === existing)?.host}</b> stops sending requests to {data.routes?.find(r => r.sourceId === existing)?.target || "its current target"} and serves {serves ? <>the share <b>{serves}</b></> : "all shares"} instead. Its certificate, rate limit, firewall, IP lists and sign-in settings stay as they are.</>,
+        run: async () => { try { setData(await api("post", "/attach", { sourceId: existing, share: serves })); setExisting(""); setAsk(null); } catch (e) { fail(e, "Couldn't use the route"); } },
+    });
     const test = async (name: string) => {
         try { await api("post", `/shares/${name}/test`); toast({ title: `${name}: the real bucket answers`, status: "success" }); }
         catch (e) { fail(e, "The test failed"); }
@@ -271,19 +306,37 @@ export default function DataSharing() {
 
     return (
         <div>
-            <PageHeader icon={FiShare2} eyebrow="Platform" title="Data sharing"
-                description="Give partners S3 access to a folder of your bucket with keys issued here. Your AWS credentials and bucket names never leave this server." />
+            <PageHeader icon={FiShare2} eyebrow="Platform" title="Storage Manager"
+                description="One way to reach files wherever they are: S3 buckets, SFTP and FTP servers, behind routes of this gateway. Their logins never leave this server." />
             <div className="space-y-4">
-                <Card title="Address" icon={FiLink} description="Where partners point their S3 tools (the endpoint URL). It is a normal route, so its rate limit, IP lists and certificate are set on the route.">
+                <Card title="Routes" icon={FiLink} description="A route of this gateway whose target is the storage. Everything a route offers applies: certificate, rate limit, firewall, IP lists, sign-in, analytics. A route serves all shares (as /share/…, also for S3 tools) or one share at its root.">
                     {data.endpoints.map(e => (
                         <div key={e.sourceId} className={row}>
-                            <span className={mono}>{e.url}</span>
+                            <div className="min-w-0">
+                                <span className={mono}>{e.url}</span>
+                                <div className={empty}>{e.share ? <>serves the share <b>{e.share}</b> at /</> : "serves all shares at /{share}/"}{e.app ? " · asks for OAuth tokens (keys work too)" : ""}</div>
+                            </div>
                             <Link className={small} to={`/managehost/sourcesystems/${e.sourceId}`}>Open route</Link>
                         </div>
                     ))}
-                    <div className="mt-3 flex flex-wrap gap-3">
-                        <input aria-label="New address" className={`${inputCls} max-w-sm`} value={address} onChange={e => setAddress(e.target.value)} placeholder="files.yourcompany.com" />
-                        <button className={primary} disabled={!address.trim()} onClick={addAddress}><FiPlus /> Add address</button>
+                    <div className="mt-3 flex flex-wrap items-end gap-3">
+                        <Field label="Serves" htmlFor="ds-serves">
+                            <select id="ds-serves" className={`${inputCls} w-48`} value={serves} onChange={e => setServes(e.target.value)}>
+                                <option value="">All shares</option>
+                                {data.shares.map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
+                            </select>
+                        </Field>
+                        <Field label="New address" htmlFor="ds-address"><input id="ds-address" className={`${inputCls} w-64`} value={address} onChange={e => setAddress(e.target.value)} placeholder="files.yourcompany.com" /></Field>
+                        <button className={primary} disabled={!address.trim()} onClick={addAddress}><FiPlus /> Create route</button>
+                        {!!data.routes?.length && <>
+                            <Field label="or an existing route" htmlFor="ds-existing">
+                                <select id="ds-existing" className={`${inputCls} w-64`} value={existing} onChange={e => setExisting(e.target.value)}>
+                                    <option value="">Choose a route</option>
+                                    {data.routes.map(r => <option key={r.sourceId} value={r.sourceId}>{r.host} ({r.name})</option>)}
+                                </select>
+                            </Field>
+                            <button className={small + " h-10"} disabled={!existing} onClick={attach}><FiLink /> Use this route</button>
+                        </>}
                     </div>
                 </Card>
 
@@ -327,6 +380,7 @@ export default function DataSharing() {
                 {data.shares.length > 0 && (
                     <Card title="Partner keys" icon={FiKey} description="One key per partner. Switch a key off or delete it to end that partner's access at once.">
                         {fresh?.key && <NewKey o={fresh} endpoint={endpoint} onClose={() => setFresh(null)} />}
+                        {data.oauth && <NewOAuth o={data.oauth} endpoint={endpoint} share={data.endpoints[0]?.share ? "" : (data.shares[0]?.name || "share") + "/"} onClose={() => setData({ ...data, oauth: undefined })} />}
                         {data.keys.length === 0 && <p className={empty}>No key yet.</p>}
                         {data.keys.map(k => {
                             const expired = k.expires > 0 && k.expires < Date.now();

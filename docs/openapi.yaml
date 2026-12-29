@@ -1453,6 +1453,19 @@ paths:
       summary: Delete a key
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
       responses: { '200': { description: OK }, '400': { description: Not found } }
+  /s3proxy/keys/{id}/oauth:
+    post:
+      tags: [Data sharing]
+      summary: 'OAuth credentials for a partner in one step (client, link, routes); the secret is in this answer only'
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: 'The overview plus oauth: client_id, client_secret, token_path' }, '400': { description: Key not found } }
+  /s3proxy/attach:
+    post:
+      tags: [Data sharing]
+      summary: Make the storage the target of an existing route
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [sourceId], properties: { sourceId: { type: string }, share: { type: string, description: 'serve this one share at the route root; empty = all shares under /{share}/' } } } } } }
+      responses: { '200': { description: OK }, '404': { description: Route or share not found } }
   /s3proxy/settings:
     post:
       tags: [Data sharing]

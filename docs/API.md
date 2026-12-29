@@ -924,7 +924,7 @@ Static websites, uploaded as a zip or deployed from GitHub (target scheme `site`
 Site fields: `name`, `repo` (`owner/name`), `branch`, `rootDir`, `build`, `installCommand`, `buildCommand`, `outputDir`, `spa`,
 `storage` (`local` or `s3`). Give it an address with `POST /config/quickmapping` (`{"name", "sourceURL", "siteId"}`) or `attach`.
 
-## Data sharing (S3 proxy)
+## Storage Manager (data sharing, S3 proxy)
 
 Partners use the S3 API with keys issued here; the real bucket's credentials stay on the server (target scheme `s3`).
 Guide: [S3_PROXY.md](S3_PROXY.md). No answer holds a bucket's secret; a partner key's secret is in the answer to its creation only.
@@ -943,7 +943,12 @@ Guide: [S3_PROXY.md](S3_PROXY.md). No answer holds a bucket's secret; a partner 
 | `DELETE` | `/s3proxy/keys/{id}` | |
 | `GET` | `/s3proxy/activity` | Latest 200 partner requests from the access log. Filters: `?key=`, `?share=` |
 
-The address partners use is a route: `POST /config/quickmapping` with `{"name", "sourceURL", "s3proxy": true}`.
+| `POST` | `/s3proxy/keys/{id}/oauth` | OAuth credentials for the partner in one step: makes (or gives a new secret to) its OAuth client, links it and sets the storage routes without an app to accept its tokens → the overview plus `"oauth": {"client_id", "client_secret", "token_path", "otherApp"}` (secret shown once) |
+| `POST` | `/s3proxy/attach` | `{"sourceId", "share"?}`: makes the storage the target of an existing route (one share at its root, or all shares without `share`) |
+
+The storage is a route target (scheme `s3`; target host `s3proxy` = all shares under `/{share}/`, or a share's name = that share at `/`).
+A new route: `POST /config/quickmapping` with `{"name", "sourceURL", "s3proxy": true, "share"?}`. The overview's `endpoints` are
+those routes (`sourceId`, `url`, `share`, `app`), its `routes` the others (for attaching).
 
 **The same calls for every storage** (on the address, signed in with `-u keyId:secret` or a bearer token, HTTPS only):
 `GET /{share}/{folder}/` lists as JSON, `GET /{share}/{file}` downloads, `PUT` uploads (name ending in `/` = folder),

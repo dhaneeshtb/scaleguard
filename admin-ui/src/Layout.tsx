@@ -60,7 +60,7 @@ const navSections: { title: string; links: NavLink[] }[] = [
         links: [
             { to: "/alerts", label: "Alerts", icon: FiBell },
             { to: "/sites", label: "Sites", icon: FiLayout },
-            { to: "/data-sharing", label: "Data sharing", icon: FiShare2 },
+            { to: "/storage", label: "Storage Manager", icon: FiShare2 },
             { to: "/functions", label: "Cloud functions", icon: FiZap },
             { to: "/cluster", label: "Cluster", icon: FiServer },
             { to: "/history", label: "Configuration history", icon: FiClock },

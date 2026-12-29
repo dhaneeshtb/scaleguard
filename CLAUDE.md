@@ -160,6 +160,8 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   Storages: `Store` (S3 / `SftpStore` / `FtpStore`, commons-net) is what the REST calls (`Call.rest`: Basic key:secret or bearer,
   JSON answers) and `ShareFiles` use; the S3 API path talks to S3 directly and answers 501 for other storages. SFTP storages pin
   the host key (`Connection.hostKey`). `SftpClient.readDir` throws `UncheckedIOException`.
+  UI name: Storage Manager (`/storage`). Target host `s3proxy` (`S3ProxyStore.ALL`) = all shares under `/{share}/`; any other host =
+  that share at `/` (REST only). `RouteTable.findTarget` takes the first route that fits a host, not the longest path.
   Checks: `S3ProxyTest`, and the AWS CLI / boto3 / sftp / scp / curl against a fake bucket, the gate itself as SFTP server and a fake FTP server.
 - Logging: never log per request at INFO (throughput). Throttle (see RateLimitManager) or use DEBUG.
 - HTTP/3 streams (`QuicStreamChannel`) have a `QuicStreamAddress` as remote address: get the client with

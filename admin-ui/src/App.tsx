@@ -90,6 +90,7 @@ function App() {
                     <Route path="/functions" element={<Functions />} />
                     <Route path="/sites" element={<Sites />} />
                     <Route path="/data-sharing" element={<DataSharing />} />
+                    <Route path="/storage" element={<DataSharing />} />
                   </Routes>
                 </Layout>
               }

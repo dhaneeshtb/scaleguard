@@ -28,6 +28,8 @@ public final class S3ProxyStore {
 
     // shortcut: one document for everything, rewritten on each change; move keys to their own table past a few hundred partners
     static final String PROP = "s3proxy.config";
+    /** Host of a route target that serves every share; any other host is the name of the one share it serves. */
+    public static final String ALL = "s3proxy";
     static final ObjectMapper JSON = new ObjectMapper();
     public static final List<String> RIGHTS = List.of("read", "write", "list", "delete");
     private static final Logger LOG = LoggerFactory.getLogger(S3ProxyStore.class);
@@ -155,6 +157,10 @@ public final class S3ProxyStore {
 
     String keySecret(String id) {
         return loaded.secrets.get("k:" + id);
+    }
+
+    public boolean hasShare(String name) {
+        return loaded.shares.containsKey(name);
     }
 
     Share share(String name) {

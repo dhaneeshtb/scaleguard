@@ -82,7 +82,12 @@ public class QuickSystemMapper {
             if (fn == null) throw new IllegalArgumentException("function " + node.get("functionId").asText() + " not found");
             return mapHosted("function", fn.id, fn.name, sourceURL, systemName, gid);
         }
-        if (node.path("s3proxy").asBoolean(false)) return mapHosted("s3", "s3proxy", "partner access", sourceURL, systemName, gid);
+        if (node.path("s3proxy").asBoolean(false)) {
+            // with "share" the address serves that one storage share at its root; without, every share under /{share}/
+            String share = node.path("share").asText("");
+            if (!share.isEmpty() && !com.scaleguard.server.s3proxy.S3ProxyStore.get().hasShare(share)) throw new IllegalArgumentException("share " + share + " not found");
+            return mapHosted("s3", share.isEmpty() ? com.scaleguard.server.s3proxy.S3ProxyStore.ALL : share, share.isEmpty() ? "storage" : share, sourceURL, systemName, gid);
+        }
         if (node.hasNonNull("siteId")) {
             String siteId = node.get("siteId").asText();
             return mapHosted("site", siteId, com.scaleguard.server.sites.SiteRoute.nameOf(siteId), sourceURL, systemName, gid);

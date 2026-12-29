@@ -79,7 +79,7 @@ public final class S3ProxyHandler {
         // the request is released when this method returns, so everything the virtual thread needs is copied here
         Call c = new Call(ctx, rec, extra, HttpUtil.isKeepAlive(req), req.method().name(), req.uri(), new DefaultHttpHeaders().set(req.headers()),
                 ByteBufUtil.getBytes(req.content()), ts.getSourceSystem().getBasePath(),
-                oauthClient, com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel()), clientIp);
+                oauthClient, com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel()), clientIp, ts.getTargetSystem().getHost());
         Thread.startVirtualThread(() -> {
             try {
                 c.run();
@@ -192,7 +192,7 @@ public final class S3ProxyHandler {
         final AccessRecord rec;
         final Map<String, String> extra;
         final boolean keepAlive, head;
-        final String method, uri, basePath, oauthClient, clientIp;
+        final String method, uri, basePath, oauthClient, clientIp, fixedShare;
         final boolean tls;
         /** The plain REST calls (token or key and secret) and not the S3 API: answers are JSON. */
         boolean rest;
@@ -201,7 +201,9 @@ public final class S3ProxyHandler {
         boolean answered;
         String resource = "/";
 
-        Call(ChannelHandlerContext ctx, AccessRecord rec, Map<String, String> extra, boolean keepAlive, String method, String uri, HttpHeaders in, byte[] body, String basePath, String oauthClient, boolean tls, String clientIp) {
+        Call(ChannelHandlerContext ctx, AccessRecord rec, Map<String, String> extra, boolean keepAlive, String method, String uri, HttpHeaders in, byte[] body, String basePath, String oauthClient, boolean tls, String clientIp, String targetHost) {
+            // a route can serve every share ("/{share}/…", target host s3proxy) or be tied to one, whose files then start at "/"
+            this.fixedShare = targetHost == null || targetHost.isBlank() || targetHost.equals(S3ProxyStore.ALL) ? null : targetHost;
             this.clientIp = clientIp == null ? "" : clientIp;
             this.oauthClient = oauthClient;
             this.tls = tls;
@@ -295,7 +297,9 @@ public final class S3ProxyHandler {
             // ---- what for
             String below = rawPath;
             if (basePath != null && basePath.length() > 1 && rawPath.startsWith(basePath)) below = rawPath.substring(Slashes.trimEnd(basePath).length());
-            Target t = target(SigV4.decode(below));
+            String asked = SigV4.decode(below);
+            if (fixedShare != null && !rest) throw new Refused(400, "InvalidRequest", "This address serves one storage with the REST calls. S3 tools use the address that serves all shares.");
+            Target t = fixedShare == null ? target(asked) : target("/" + fixedShare + (asked.startsWith("/") ? "" : "/") + asked);
             resource = "/" + t.share() + (t.key().isEmpty() ? "" : "/" + t.key());
             if (t.share().isEmpty()) {
                 if (!method.equals("GET")) throw new Refused(405, "MethodNotAllowed", "Only listing is possible here.");
@@ -414,7 +418,7 @@ public final class S3ProxyHandler {
                             out.add(m);
                         }
                         Map<String, Object> o = new LinkedHashMap<>();
-                        o.put("path", "/" + t.share() + "/" + (path.isEmpty() ? "" : path + "/"));
+                        o.put("path", root(t) + (path.isEmpty() ? "" : path + "/"));
                         o.put("items", out);
                         json(200, o);
                         return;
@@ -446,7 +450,7 @@ public final class S3ProxyHandler {
                     if (folder) files.mkdir(path);
                     else files.write(path, body);
                     Map<String, Object> o = new LinkedHashMap<>();
-                    o.put("path", "/" + t.share() + "/" + path + (folder ? "/" : ""));
+                    o.put("path", root(t) + path + (folder ? "/" : ""));
                     if (!folder) o.put("size", body.length);
                     json(201, o);
                 }
@@ -474,7 +478,7 @@ public final class S3ProxyHandler {
                     }
                     files.write(name, body);
                     Map<String, Object> o = new LinkedHashMap<>();
-                    o.put("path", "/" + t.share() + "/" + name);
+                    o.put("path", root(t) + name);
                     o.put("size", body.length);
                     json(201, o);
                 }
@@ -493,6 +497,11 @@ public final class S3ProxyHandler {
                 }
                 default -> throw new Refused(405, "MethodNotAllowed", "Use GET, PUT, POST or DELETE.");
             }
+        }
+
+        /** Where a share's files start in the paths this address answers with. */
+        String root(Target t) {
+            return fixedShare == null ? "/" + t.share() + "/" : "/";
         }
 
         void json(int status, Object o) throws IOException {

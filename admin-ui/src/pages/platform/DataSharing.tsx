@@ -7,8 +7,8 @@ import { Card, Field, PageHeader, Pill, ago, inputCls } from "../../components/u
 import { Ask, Confirm } from "../protection/blocking";
 import { Modal, ModalCloseButton, Switch, useToast } from "../../components/ui/kit";
 
-interface Connection { id: string; name: string; type: "s3" | "sftp" | "ftp"; endpoint: string; region: string; bucket: string; accessKey: string; host: string; port: number; user: string; path: string; hostKey: string; tls: string; tlsVerify: boolean }
-const where = (c: Connection) => c.type === "sftp" ? `SFTP ${c.user}@${c.host}:${c.port}${c.path ? " " + c.path : ""}` : c.type === "ftp" ? `${c.tls === "none" ? "FTP (unencrypted)" : "FTPS"} ${c.user}@${c.host}:${c.port}${c.path ? " " + c.path : ""}` : `${c.bucket} · ${c.endpoint || "AWS " + c.region} · key ${c.accessKey}`;
+interface Connection { id: string; name: string; type: "s3" | "sftp" | "ftp" | "local"; endpoint: string; region: string; bucket: string; accessKey: string; host: string; port: number; user: string; path: string; hostKey: string; tls: string; tlsVerify: boolean }
+const where = (c: Connection) => c.type === "local" ? `Folder ${c.path} on this server` : c.type === "sftp" ? `SFTP ${c.user}@${c.host}:${c.port}${c.path ? " " + c.path : ""}` : c.type === "ftp" ? `${c.tls === "none" ? "FTP (unencrypted)" : "FTPS"} ${c.user}@${c.host}:${c.port}${c.path ? " " + c.path : ""}` : `${c.bucket} · ${c.endpoint || "AWS " + c.region} · key ${c.accessKey}`;
 interface Share { name: string; connection: string; prefix: string }
 interface PartnerKey { id: string; label: string; grants: Record<string, string[]>; expires: number; enabled: boolean; created: number; oauthClient: string; sftp: boolean; sshKeys: string[] }
 interface Overview { connections: Connection[]; shares: Share[]; keys: PartnerKey[]; rights: string[]; endpoints: { sourceId: string; name: string; url: string; share?: string; app?: string }[]; key?: PartnerKey; secret?: string;
@@ -31,7 +31,7 @@ const size = (b: number) => b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${Math.roun
 const EMPTY_CONN = { type: "s3", name: "", endpoint: "", region: "us-east-1", bucket: "", accessKey: "", secretKey: "", host: "", port: "", user: "", path: "", privateKey: "", hostKey: "", tls: "explicit", allowPlain: false, tlsVerify: true };
 
 type Conn = typeof EMPTY_CONN;
-const connReady = (d: Conn) => d.type === "s3" ? !!(d.bucket && d.accessKey && d.secretKey) : !!(d.host && d.user && (d.secretKey || (d.type === "sftp" && d.privateKey)) && (d.type !== "ftp" || d.tls !== "none" || d.allowPlain));
+const connReady = (d: Conn) => d.type === "local" ? d.path.startsWith("/") || /^[A-Za-z]:/.test(d.path) : d.type === "s3" ? !!(d.bucket && d.accessKey && d.secretKey) : !!(d.host && d.user && (d.secretKey || (d.type === "sftp" && d.privateKey)) && (d.type !== "ftp" || d.tls !== "none" || d.allowPlain));
 
 /** The fields that say where files are and how ScaleGuard signs in there, per kind of storage. */
 function ConnectionFields({ d, setD }: { d: Conn; setD: (d: Conn) => void }) {
@@ -44,9 +44,13 @@ function ConnectionFields({ d, setD }: { d: Conn; setD: (d: Conn) => void }) {
                     <option value="s3">S3 bucket (AWS, R2, MinIO…)</option>
                     <option value="sftp">SFTP server (also for scp)</option>
                     <option value="ftp">FTP server</option>
+                    <option value="local">Folder on this server (local or mounted disk)</option>
                 </select>
             </Field>
-            {s3 ? <>
+            {d.type === "local" ? <div className="sm:col-span-2">
+                <Field label="Folder" htmlFor="ds-local" hint="The full path on the ScaleGuard server, for example a mounted disk or network share. System folders and ScaleGuard's own data folder are refused. In a cluster, every node needs the same folder at this path.">
+                    <input id="ds-local" className={inputCls} value={d.path} onChange={set("path")} placeholder="/mnt/shared" /></Field>
+            </div> : s3 ? <>
                 <Field label="Bucket" htmlFor="ds-bucket"><input id="ds-bucket" className={inputCls} value={d.bucket} onChange={set("bucket")} placeholder="company-data" /></Field>
                 <Field label="Region" htmlFor="ds-region"><input id="ds-region" className={inputCls} value={d.region} onChange={set("region")} /></Field>
                 <Field label="Endpoint" htmlFor="ds-endpoint" hint="Empty for AWS. For R2, MinIO and others: https://host"><input id="ds-endpoint" className={inputCls} value={d.endpoint} onChange={set("endpoint")} placeholder="AWS" /></Field>
@@ -224,7 +228,7 @@ function NewKey({ o, endpoint, onClose }: { o: Overview; endpoint: string; onClo
 }
 
 const secondary = "inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5";
-const KIND: Record<string, string> = { s3: "S3 bucket", sftp: "SFTP server", ftp: "FTP server" };
+const KIND: Record<string, string> = { s3: "S3 bucket", sftp: "SFTP server", ftp: "FTP server", local: "Local folder" };
 const th = "py-2 pr-4 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400";
 const td = "py-3 pr-4 align-top text-sm";
 const choice = (on: boolean) => `flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm transition ${on ? "border-teal-400 bg-teal-500/10" : "border-slate-200 hover:border-slate-300 dark:border-white/10 dark:hover:border-white/20"}`;
@@ -361,7 +365,7 @@ function AddStorage({ api, data, onChange, onClose }: { api: Api; data: Overview
 
                 {step === 0 && (
                     <div className="mt-5 space-y-4">
-                        <p className={empty}>Tell ScaleGuard where the files are and how to sign in there. This login stays on this server, encrypted; the people you give access to never see it.</p>
+                        <p className={empty}>Tell ScaleGuard where the files are and, for a bucket or server, how to sign in there. That login stays on this server, encrypted; the people you give access to never see it.</p>
                         {data.connections.length > 0 && (
                             <Field label="Storage" htmlFor="as-from">
                                 <select id="as-from" className={`${inputCls} max-w-md`} value={from} onChange={e => setFrom(e.target.value)}>
@@ -592,7 +596,7 @@ export default function DataSharing() {
     return (
         <div>
             <PageHeader icon={FiShare2} eyebrow="Platform" title="Storage Manager"
-                description="Reach files in S3 buckets and on SFTP and FTP servers through this gateway, one way for all. The storage's own login never leaves this server."
+                description="Reach files in S3 buckets, on SFTP and FTP servers and in folders of this server through this gateway, one way for all. A storage's own login never leaves this server."
                 actions={<button className={primary} onClick={() => setAdding(true)}><FiPlus /> Add storage system</button>} />
             <div className="mb-4 flex flex-wrap gap-1 border-b border-slate-200 dark:border-white/10" role="tablist">
                 {tabs.map(([id, label]) => (
@@ -611,7 +615,7 @@ export default function DataSharing() {
                         <h2 className="mt-3 text-base font-bold text-slate-900 dark:text-white">No storage systems yet</h2>
                         <p className={`${empty} mt-1`}>A storage system is a bucket or a folder on a file server that you make reachable through this gateway.</p>
                         <ol className="mx-auto mt-4 max-w-sm space-y-2 text-left text-sm text-slate-700 dark:text-slate-200">
-                            <li><b>1. Where the files are.</b> An S3 bucket, an SFTP server or an FTP server, and its login.</li>
+                            <li><b>1. Where the files are.</b> An S3 bucket, an SFTP or FTP server, or a folder on this server.</li>
                             <li><b>2. The address.</b> A web address of yours that leads to it.</li>
                             <li><b>3. Who gets in.</b> An access key or OAuth credentials for each person or system.</li>
                         </ol>
@@ -631,7 +635,7 @@ export default function DataSharing() {
                                         <tr key={s.name} className="cursor-pointer border-t border-slate-200/70 hover:bg-slate-50 dark:border-white/5 dark:hover:bg-white/[0.03]" onClick={() => setOpen(s.name)}>
                                             <td className={`${td} font-semibold text-teal-700 dark:text-teal-300`}>{s.name}</td>
                                             <td className={td}>{KIND[c?.type || "s3"]}</td>
-                                            <td className={td}><div className={mono}>{c ? (c.type && c.type !== "s3" ? c.host : c.bucket) : "login missing"}</div><div className={empty}>{[c?.type && c.type !== "s3" ? c?.path : "", s.prefix].filter(Boolean).join("/") || "everything"}</div></td>
+                                            <td className={td}><div className={mono}>{c ? (c.type === "local" ? c.path : c.type && c.type !== "s3" ? c.host : c.bucket) : "login missing"}</div><div className={empty}>{[c?.type && c.type !== "s3" && c.type !== "local" ? c?.path : "", s.prefix].filter(Boolean).join("/") || "everything"}</div></td>
                                             <td className={td}>{own.length ? <Link className={`${mono} hover:underline`} title="Open the route" to={`/managehost/sourcesystems/${own[0].sourceId}`} onClick={e => e.stopPropagation()}>{own[0].url}{own.length > 1 ? ` +${own.length - 1}` : ""}</Link> : all.length ? <span className={mono}>{all[0].url}/{s.name}</span> : <Pill tone="warn">No address</Pill>}</td>
                                             <td className={td}>{n ? `${n} key${n > 1 ? "s" : ""}` : <Pill tone="warn">Nobody yet</Pill>}</td>
                                             <td className={`${td} text-right`}><span className={small}>Manage <FiChevronRight /></span></td>

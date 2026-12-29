@@ -80,7 +80,8 @@ only, never with its names.
 ## One way to manage files, whatever holds them
 
 A storage can be an **S3 bucket**, an existing **SFTP server** (also the way to reach a server people use with `scp`: it is
-the same SSH login) or an existing **FTP server**. A share is a folder on any of them, and the same five calls work on
+the same SSH login), an existing **FTP server**, or a **folder on this server** (a local disk or anything mounted into
+it: NFS, SMB, an attached volume). A share is a folder on any of them, and the same five calls work on
 all, so nobody downstream needs an SFTP or FTP program, or the server's login:
 
 | Call | Does |
@@ -111,6 +112,12 @@ Adding a storage:
   refused, so nothing is ever sent to an impostor.
 - **FTP server:** FTPS (explicit TLS) unless you choose otherwise, with the certificate checked against the host name.
   Plain FTP has to be confirmed, because its password and files travel readable between ScaleGuard and that server.
+- **Folder on this server:** its full path, for example `/mnt/shared`. There is no login: ScaleGuard reads and writes it as
+  the user it runs as, so that user's file permissions are the outer limit. Nothing outside the folder can be reached,
+  neither by a name with `..` nor through a link inside the folder that points out of it (such links are not even
+  listed). System folders, the whole disk and ScaleGuard's own data folder are refused as storage. Uploads are written
+  beside their final name and moved into place, so nobody reads half a file. In a cluster every node needs the same
+  folder at the same path (a shared mount), or each node serves its own copy.
 - **Folder on the server:** shares live inside it. Names with `..`, a backslash or control characters never reach the
   server. If the login can follow links that lead out of that folder, so can a partner: limit the login on the server
   itself (a chroot) where that matters.

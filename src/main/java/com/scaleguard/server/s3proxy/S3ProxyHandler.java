@@ -89,6 +89,8 @@ public final class S3ProxyHandler {
                 c.error(400, "InvalidRequest", e.getMessage());
             } catch (java.nio.file.NoSuchFileException e) {
                 c.error(404, "NotFound", "There is nothing by that name.");
+            } catch (java.nio.file.AccessDeniedException e) {
+                c.error(403, "AccessDenied", "That name is not allowed here.");
             } catch (java.nio.file.DirectoryNotEmptyException e) {
                 c.error(409, "FolderNotEmpty", "The folder is not empty. Add ?recursive=true to delete it with everything in it.");
             } catch (IOException e) {

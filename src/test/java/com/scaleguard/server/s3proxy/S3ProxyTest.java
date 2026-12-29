@@ -185,4 +185,83 @@ public class S3ProxyTest {
             }
         }
     }
+
+    @Test
+    public void aLocalFolderKeepsEverythingInside() throws Exception {
+        java.nio.file.Path top = java.nio.file.Files.createTempDirectory("sg-local-").toRealPath();
+        java.nio.file.Path shared = java.nio.file.Files.createDirectories(top.resolve("shared")), secret = java.nio.file.Files.createDirectories(top.resolve("secret"));
+        java.nio.file.Files.writeString(secret.resolve("keys.txt"), "private");
+        LocalStore st = new LocalStore(shared.toString(), "");
+
+        st.write("a/b/hello.txt", "hello world".getBytes(StandardCharsets.UTF_8));          // missing folders are made
+        assertEquals("world", new String(st.read("a/b/hello.txt", 6).readAllBytes(), StandardCharsets.UTF_8));
+        assertEquals(11, st.stat("a/b/hello.txt").size());
+        assertTrue(st.stat("a").dir());
+        assertNull(st.stat("nope"));
+        assertEquals(java.util.List.of("a"), st.list("").stream().map(Store.Item::name).toList());
+        st.rename("a/b/hello.txt", "a/moved.txt");
+        try {
+            st.rmdir("a");
+            fail("a folder with something in it");
+        } catch (java.nio.file.DirectoryNotEmptyException expected) {
+        }
+        st.rmdir("a/b");
+        st.delete("a/moved.txt");
+        st.rmdir("a");
+        assertTrue(st.list("").isEmpty());
+
+        // out through a name
+        for (String bad : new String[]{"../secret/keys.txt", "a/../../secret/keys.txt", ".."}) {
+            try {
+                st.read(bad, 0);
+                fail(bad);
+            } catch (java.io.IOException expected) {
+            }
+        }
+        // out through links placed inside the folder
+        java.nio.file.Files.createSymbolicLink(shared.resolve("link-dir"), secret);
+        java.nio.file.Files.createSymbolicLink(shared.resolve("link-file"), secret.resolve("keys.txt"));
+        java.nio.file.Files.createSymbolicLink(shared.resolve("inside-link"), shared);
+        for (String bad : new String[]{"link-file", "link-dir/keys.txt"}) {
+            try {
+                st.read(bad, 0).close();
+                fail(bad);
+            } catch (java.nio.file.AccessDeniedException expected) {
+            }
+        }
+        try {
+            st.write("link-dir/planted.txt", new byte[1]);
+            fail("writing through a link that leads out");
+        } catch (java.nio.file.AccessDeniedException expected) {
+        }
+        assertFalse(java.nio.file.Files.exists(secret.resolve("planted.txt")));
+        assertEquals("links that lead out are not listed", java.util.List.of("inside-link"), st.list("").stream().map(Store.Item::name).toList());
+
+        // a share on a folder of the storage sees only that folder
+        st.write("sub/x.txt", new byte[2]);
+        LocalStore sub = new LocalStore(shared.toString(), "sub");
+        assertEquals(java.util.List.of("x.txt"), sub.list("").stream().map(Store.Item::name).toList());
+        try {
+            sub.read("../link-file", 0);
+            fail("out of the share's folder");
+        } catch (java.io.IOException expected) {
+        }
+    }
+
+    @Test
+    public void systemFoldersAndOwnDataAreNotOfferedAsStorage() throws Exception {
+        java.nio.file.Path ok = java.nio.file.Files.createTempDirectory("sg-local-ok-");
+        assertNull(LocalStore.refuse(ok.toString()));
+        assertNotNull(LocalStore.refuse("/"));
+        assertNotNull(LocalStore.refuse("/etc"));
+        assertNotNull(LocalStore.refuse("relative/folder"));
+        assertNotNull(LocalStore.refuse(ok.resolve("missing").toString()));
+        java.nio.file.Path file = java.nio.file.Files.writeString(ok.resolve("f.txt"), "x");
+        assertNotNull(LocalStore.refuse(file.toString()));
+        String data = com.scaleguard.server.licencing.licensing.LicenceUtil.dataDir();
+        if (data != null && java.nio.file.Files.isDirectory(java.nio.file.Path.of(data))) {
+            assertNotNull("this server's own data", LocalStore.refuse(data));
+            assertNotNull("a folder that contains it", LocalStore.refuse(java.nio.file.Path.of(data).toRealPath().getParent().toString()));
+        }
+    }
 }

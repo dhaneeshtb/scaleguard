@@ -157,7 +157,8 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   header) and `S3ProxyHandler.signed` lets S3-signed requests past that guard. SFTP/SCP: `SftpGate` (own port, sshd-sftp/-scp) over
   `ShareFiles`, a java.nio file system on the library's `BaseFileSystem`/`BasePath`; the library reaches for local files
   (`Path.toFile`) wherever attributes are missing, so permissions are supplied in `readAttributes` and the SCP opener.
-  Storages: `Store` (S3 / `SftpStore` / `FtpStore`, commons-net) is what the REST calls (`Call.rest`: Basic key:secret or bearer,
+  Storages: `Store` (S3 / `SftpStore` / `FtpStore`, commons-net / `LocalStore`: every name goes through `at()`, which resolves links
+  and keeps it inside the folder; `LocalStore.refuse` bars system folders and the data dir) is what the REST calls (`Call.rest`: Basic key:secret or bearer,
   JSON answers) and `ShareFiles` use; the S3 API path talks to S3 directly and answers 501 for other storages. SFTP storages pin
   the host key (`Connection.hostKey`). `SftpClient.readDir` throws `UncheckedIOException`.
   UI name: Storage Manager (`/storage`). Target host `s3proxy` (`S3ProxyStore.ALL`) = all shares under `/{share}/`; any other host =

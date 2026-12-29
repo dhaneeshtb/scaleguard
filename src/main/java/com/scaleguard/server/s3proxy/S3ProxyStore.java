@@ -39,7 +39,7 @@ public final class S3ProxyStore {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Connection {
         public String id = "", name = "", endpoint = "", region = "us-east-1", bucket = "", accessKey = "";
-        /** s3, sftp or ftp. */
+        /** s3, sftp, ftp or local (a folder on this server: {@code path}). */
         public String type = "s3";
         /** For sftp and ftp: the server and the login name. */
         public String host = "", user = "";
@@ -174,6 +174,7 @@ public final class S3ProxyStore {
             if (!c.id.equals(share.connection)) continue;
             String secret = l.secrets.get("c:" + c.id), key = l.secrets.get("p:" + c.id);
             String folder = c.path == null || c.path.isEmpty() ? share.prefix : share.prefix.isEmpty() ? c.path : (c.path.equals("/") ? "" : c.path) + "/" + share.prefix;
+            if ("local".equals(c.type)) return new LocalStore(c.path, share.prefix);
             if ("sftp".equals(c.type)) return secret == null && key == null ? null : new SftpStore(new SftpStore.Target(c.id, c.host, c.port, c.user, secret, key, c.hostKey), folder);
             if ("ftp".equals(c.type)) return secret == null ? null : new FtpStore(new FtpStore.Target(c.host, c.port, c.user, secret, c.tls, c.tlsVerify), folder);
             S3Client.Config cfg = backend(share);
@@ -295,8 +296,16 @@ public final class S3ProxyStore {
             c.user = user;
             c.name = in.path("name").asText("").trim();
             if (c.name.isEmpty()) c.name = host;
+        } else if (type.equals("local")) {
+            String path = in.path("path").asText("").trim();
+            if (path.length() > 1) path = Slashes.trimEnd(path);
+            String bad = LocalStore.refuse(path);
+            if (bad != null) throw new IllegalArgumentException(bad);
+            c.path = path;
+            c.name = in.path("name").asText("").trim();
+            if (c.name.isEmpty()) c.name = path;
         } else {
-            throw new IllegalArgumentException("type is s3, sftp or ftp");
+            throw new IllegalArgumentException("type is s3, sftp, ftp or local");
         }
         c.type = type;
         if (secret != null && !secret.isEmpty()) secrets.put("c:" + c.id, secret.trim());

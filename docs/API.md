@@ -932,7 +932,7 @@ Guide: [S3_PROXY.md](S3_PROXY.md). No answer holds a bucket's secret; a partner 
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/s3proxy` | `{"connections", "shares", "keys", "rights", "endpoints"}` (every change below answers with the same) |
-| `POST` | `/s3proxy/connections` | A storage. S3: `{"id"?, "type": "s3", "name", "endpoint", "region", "bucket", "accessKey", "secretKey"}`. SFTP server: `{"type": "sftp", "host", "port", "user", "secretKey"? (password), "privateKey"?, "path"?, "hostKey"?}` (an empty `hostKey` is read from the server and saved). FTP server: `{"type": "ftp", "host", "port", "user", "secretKey", "path"?, "tls": "explicit"\|"implicit"\|"none", "tlsVerify"?, "allowPlain"?}` (`none` needs `allowPlain: true`). With `id`, empty secrets keep the saved ones |
+| `POST` | `/s3proxy/connections` | A storage. S3: `{"id"?, "type": "s3", "name", "endpoint", "region", "bucket", "accessKey", "secretKey"}`. SFTP server: `{"type": "sftp", "host", "port", "user", "secretKey"? (password), "privateKey"?, "path"?, "hostKey"?}` (an empty `hostKey` is read from the server and saved). FTP server: `{"type": "ftp", "host", "port", "user", "secretKey", "path"?, "tls": "explicit"\|"implicit"\|"none", "tlsVerify"?, "allowPlain"?}` (`none` needs `allowPlain: true`). Folder on this server: `{"type": "local", "path": "/mnt/shared"}` (must exist; system folders and ScaleGuard's data folder are refused). With `id`, empty secrets keep the saved ones |
 | `DELETE` | `/s3proxy/connections/{id}` | Refused while a share uses it |
 | `POST` | `/s3proxy/shares` | `{"name", "connection", "prefix"}`: creates the share, or changes the one with that name |
 | `DELETE` | `/s3proxy/shares/{name}` | Also takes the share out of every key |

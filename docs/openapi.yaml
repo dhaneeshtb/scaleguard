@@ -1466,6 +1466,12 @@ paths:
       parameters: [{ $ref: '#/components/parameters/scaleguard' }]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, description: 'https://host' }, share: { type: string, description: 'serve this one share at the route root; empty = all shares under /{share}/' } } } } } }
       responses: { '200': { description: OK }, '400': { description: 'What is wrong ({"message"})' } }
+  /s3proxy/routes/{sourceId}/certificate:
+    post:
+      tags: [Data sharing]
+      summary: Switch automatic certificates on for an https storage route and request one
+      parameters: [{ name: sourceId, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK }, '400': { description: Not an https route }, '404': { description: Route not found } }
   /s3proxy/attach:
     post:
       tags: [Data sharing]

@@ -41,6 +41,10 @@ it without anything extra: certificate, rate limit, firewall, IP allow and deny 
   "or an existing route" and the storage becomes its target, with the route's other settings untouched.
 - A route **serves all shares** (`https://host/{share}/…`; this is the form S3 tools need) or **one share** at its root
   (`https://files.partner-a.com/2026/report.csv`), for the REST calls.
+- **Certificate:** an `https://` route asks for its certificate as soon as it is created, like any route. That needs the
+  host name's DNS to point at this server and takes up to a minute. The storage system's page shows where it stands
+  ("Requesting certificate", "Certificate active", or "No certificate" with the reason, such as a missing DNS record) and
+  has **Request certificate** to try again once the reason is fixed.
 - Give routes their own host names. Two routes on one host are matched in the order they were created, not by the longer
   path.
 

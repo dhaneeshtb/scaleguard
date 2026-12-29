@@ -26,6 +26,7 @@ import java.util.Map;
  * POST   /s3proxy/keys/{id}/oauth       OAuth credentials for the partner in one step → {"oauth": {"client_id", "client_secret", "token_path"}}
  * POST   /s3proxy/keys/{id}             change label, grants, expires, enabled     DELETE /s3proxy/keys/{id}
  * POST   /s3proxy/routes                {"url", "share"?}: a new route whose target is the storage (one share, or all)
+ * POST   /s3proxy/routes/{sourceId}/certificate   switches automatic certificates on for the route and requests one
  * POST   /s3proxy/attach                {"sourceId", "share"?}: makes the storage (one share, or all) the target of an existing route
  * POST   /s3proxy/settings               {"sftpPort"}: the SFTP and SCP listener; 0 = off
  * GET    /s3proxy/activity?key=&share=  the latest requests of partners (from the access log)
@@ -116,6 +117,16 @@ public class S3ProxyRoute implements RequestRoute {
                 if (post) store.updateKey(b, in);
                 else if (delete && !b.isEmpty()) store.deleteKey(b);
                 else return err(404, "not found");
+                return ok(overview(store));
+            }
+            if (a.equals("routes") && post && c.equals("certificate")) {
+                // asks for the route's certificate (again): switches automatic certificates on for it and starts the order
+                SourceSystem src = route(b);
+                if (src == null) return err(404, "route not found");
+                if (!"https".equalsIgnoreCase(src.getScheme())) return err(400, "only https routes have a certificate");
+                src.setAutoProcure(true);
+                com.scaleguard.server.http.router.ConfigManager.update(src);
+                com.scaleguard.server.certificates.CertificateJobs.issue(src);
                 return ok(overview(store));
             }
             if (a.equals("routes") && post) {
@@ -216,8 +227,19 @@ public class S3ProxyRoute implements RequestRoute {
         List<Map<String, String>> routes = routes();
         String app = routes.stream().map(r -> r.get("app")).filter(x -> !x.isEmpty()).findFirst().orElse(null);
         boolean none = routes.stream().anyMatch(r -> r.get("sourceId").equals(sourceId) && r.get("app").isEmpty());
-        if (app != null && none) com.scaleguard.server.http.router.ConfigManager.update("sourcesystems", "POST", new String[]{"config", "sourcesystems"},
-                S3ProxyStore.JSON.createObjectNode().put("id", sourceId).put("secappid", app).toString());
+        if (app != null && none) setApp(sourceId, app);
+    }
+
+    /** Sets the OAuth app a route asks tokens for, on the route itself, and saves the route. */
+    private static void setApp(String sourceId, String app) {
+        SourceSystem src = route(sourceId);
+        if (src == null) return;
+        src.setSecappid(app);
+        com.scaleguard.server.http.router.ConfigManager.update(src);
+    }
+
+    private static SourceSystem route(String sourceId) {
+        return RouteTable.getInstance().getSourceSystsems().stream().filter(x -> x.getId() != null && x.getId().equals(sourceId)).findFirst().orElse(null);
     }
 
     /** The addresses: routes whose target is the storage (scheme s3), with the share each is tied to ("" = all shares). */
@@ -234,6 +256,13 @@ public class S3ProxyRoute implements RequestRoute {
             e.put("url", src.getScheme() + "://" + src.getHost() + (usual ? "" : ":" + src.getPort()) + base);
             e.put("share", t.getHost() == null || t.getHost().equals(S3ProxyStore.ALL) ? "" : t.getHost());
             e.put("app", src.getSecappid() == null ? "" : src.getSecappid());
+            if ("https".equalsIgnoreCase(src.getScheme())) {
+                // where its certificate stands, so a route without one is seen here and not only in a browser warning
+                Map<String, Object> cert = com.scaleguard.server.certificates.CertificateJobs.progress(src.getHost());
+                e.put("certificate", String.valueOf(cert.get("state")));
+                e.put("certificateMessage", String.valueOf(cert.get("message")));
+                e.put("autoCertificate", String.valueOf(src.isAutoProcure()));
+            }
             endpoints.add(e);
         }
         return endpoints;
@@ -268,8 +297,7 @@ public class S3ProxyRoute implements RequestRoute {
         List<String> other = new ArrayList<>();
         for (Map<String, String> r : routes) {
             if (r.get("app").isEmpty()) {
-                com.scaleguard.server.http.router.ConfigManager.update("sourcesystems", "POST", new String[]{"config", "sourcesystems"},
-                        S3ProxyStore.JSON.createObjectNode().put("id", r.get("sourceId")).put("secappid", appId).toString());
+                setApp(r.get("sourceId"), appId);
             } else if (!r.get("app").equals(appId)) {
                 other.add(r.get("url"));
             }

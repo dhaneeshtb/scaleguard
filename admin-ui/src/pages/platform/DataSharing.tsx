@@ -11,7 +11,8 @@ interface Connection { id: string; name: string; type: "s3" | "sftp" | "ftp" | "
 const where = (c: Connection) => c.type === "local" ? `Folder ${c.path} on this server` : c.type === "sftp" ? `SFTP ${c.user}@${c.host}:${c.port}${c.path ? " " + c.path : ""}` : c.type === "ftp" ? `${c.tls === "none" ? "FTP (unencrypted)" : "FTPS"} ${c.user}@${c.host}:${c.port}${c.path ? " " + c.path : ""}` : `${c.bucket} · ${c.endpoint || "AWS " + c.region} · key ${c.accessKey}`;
 interface Share { name: string; connection: string; prefix: string }
 interface PartnerKey { id: string; label: string; grants: Record<string, string[]>; expires: number; enabled: boolean; created: number; oauthClient: string; sftp: boolean; sshKeys: string[] }
-interface Overview { connections: Connection[]; shares: Share[]; keys: PartnerKey[]; rights: string[]; endpoints: { sourceId: string; name: string; url: string; share?: string; app?: string }[]; key?: PartnerKey; secret?: string;
+interface Endpoint { sourceId: string; name: string; url: string; share?: string; app?: string; certificate?: string; certificateMessage?: string; autoCertificate?: string }
+interface Overview { connections: Connection[]; shares: Share[]; keys: PartnerKey[]; rights: string[]; endpoints: Endpoint[]; key?: PartnerKey; secret?: string;
     routes?: { sourceId: string; name: string; host: string; target: string }[]; oauth?: { label: string; client_id: string; client_secret: string; token_path: string; otherApp: string[] };
     sftp?: { port: number; running: boolean; fingerprint: string | null }; oauthClients?: { clientid: string; name: string }[] }
 type Sftp = NonNullable<Overview["sftp"]>;
@@ -263,6 +264,25 @@ function Copyable({ text }: { text: string }) {
     );
 }
 
+/** Where an https route's certificate stands, with the reason when there is none, and a way to ask for it. */
+function Certificate({ e, api, onChange }: { e: Endpoint; api: Api; onChange: (o: Overview) => void }) {
+    const toast = useToast();
+    if (!e.certificate) return null;       // http, or a server that doesn't report it
+    const busy = e.certificate === "checking" || e.certificate === "ordering" || e.certificate === "verifying";
+    const request = async () => {
+        try { onChange(await api("post", `/routes/${e.sourceId}/certificate`)); toast({ title: "Certificate requested. This takes up to a minute.", status: "success" }); }
+        catch (x) { toast({ title: errText(x, "Couldn't request the certificate"), status: "error", duration: 9000, isClosable: true }); }
+    };
+    return (
+        <div className={`${empty} mt-1 flex flex-wrap items-center gap-2`}>
+            {e.certificate === "issued" ? <Pill tone="good">Certificate active</Pill> : busy ? <Pill tone="info">Requesting certificate</Pill> : <Pill tone="warn">No certificate</Pill>}
+            {e.certificate !== "issued" && <span>{e.certificateMessage}</span>}
+            {e.certificate === "issued" && e.autoCertificate === "false" && <span>Automatic renewal is off for this route.</span>}
+            {!busy && (e.certificate !== "issued" || e.autoCertificate === "false") && <button className={small} onClick={request}><FiRefreshCw /> {e.certificate === "issued" ? "Switch renewal on" : "Request certificate"}</button>}
+        </div>
+    );
+}
+
 /** What was just created, with the secrets that are shown only this once. */
 interface Made { share: string; route?: string; perShare?: boolean; key?: PartnerKey; secret?: string; oauth?: Overview["oauth"] }
 
@@ -441,7 +461,8 @@ function AddStorage({ api, data, onChange, onClose }: { api: Api; data: Overview
                     <div className="mt-5 space-y-4">
                         <ul className="space-y-1 text-sm text-slate-700 dark:text-slate-200">
                             <li className="flex items-center gap-2"><FiCheck className="text-teal-500" /> Storage system <b>{made.share}</b> saved</li>
-                            <li className="flex items-center gap-2"><FiCheck className={made.route ? "text-teal-500" : "text-slate-400"} /> {made.route ? <>Address <span className={mono}>{made.route}{made.perShare ? "" : `/${made.share}`}</span></> : "No address yet"}</li>
+                            <li className="flex items-start gap-2"><FiCheck className={`mt-1 ${made.route ? "text-teal-500" : "text-slate-400"}`} /> <div>{made.route ? <>Address <span className={mono}>{made.route}{made.perShare ? "" : `/${made.share}`}</span></> : "No address yet"}
+                                {data.endpoints.filter(e => made.perShare && e.share === made.share && e.url === made.route).map(e => <Certificate key={e.sourceId} e={e} api={api} onChange={onChange} />)}</div></li>
                             <li className="flex items-center gap-2"><FiCheck className={made.key || accessMode === "existing" ? "text-teal-500" : "text-slate-400"} /> {made.key ? <>Access key for {made.key.label}</> : accessMode === "existing" ? "Access given" : "No access given yet"}</li>
                         </ul>
                         <Credentials m={made} sftpPort={data.sftp?.running ? data.sftp.port : 0} />
@@ -508,7 +529,7 @@ function StorageDetail({ api, data, share, onChange, back, ask, go }: { api: Api
             </Card>
 
             <Card title="Address" icon={FiLink} description="The route people use to reach this storage system. Open a route to set its certificate, rate limit, firewall, IP rules and sign-in.">
-                {own.map(e => <div key={e.sourceId} className={row}><span className={mono}>{e.url}</span><Link className={small} to={`/managehost/sourcesystems/${e.sourceId}`}>Open route</Link></div>)}
+                {own.map(e => <div key={e.sourceId} className={row}><div className="min-w-0"><span className={mono}>{e.url}</span><Certificate e={e} api={api} onChange={onChange} /></div><Link className={small} to={`/managehost/sourcesystems/${e.sourceId}`}>Open route</Link></div>)}
                 {all.map(e => <div key={e.sourceId} className={row}><span className={mono}>{e.url}/{share.name}</span><span className={empty}>the address for all storage systems (also for S3 tools)</span></div>)}
                 {own.length + all.length === 0 && <p className={empty}>No route yet, so nobody can reach it over the web. Associate one below.</p>}
                 <div className="mt-4 border-t border-slate-200/70 pt-4 dark:border-white/5">
@@ -599,6 +620,12 @@ export default function DataSharing() {
         .then(r => setActivity(r.data)).catch(() => setActivity({ columns: [], rows: [] })), [host, headers, filter]);
     useEffect(() => { load(); }, [load]);
     useEffect(() => { if (tab === "activity") loadActivity(); }, [loadActivity, tab]);
+    const requesting = !!data?.endpoints?.some(e => e.certificate === "checking" || e.certificate === "ordering" || e.certificate === "verifying");
+    useEffect(() => {
+        if (!requesting) return;
+        const t = setInterval(load, 5000);
+        return () => clearInterval(t);
+    }, [requesting, load]);
 
     if (!data) return null;
     data.connections ||= []; data.shares ||= []; data.keys ||= []; data.endpoints ||= []; data.rights ||= ["read", "write", "list", "delete"];
@@ -658,7 +685,7 @@ export default function DataSharing() {
                                             <td className={`${td} font-semibold text-teal-700 dark:text-teal-300`}>{s.name}</td>
                                             <td className={td}>{KIND[c?.type || "s3"]}</td>
                                             <td className={td}><div className={mono}>{c ? (c.type === "local" ? c.path : c.type && c.type !== "s3" ? c.host : c.bucket) : "login missing"}</div><div className={empty}>{[c?.type && c.type !== "s3" && c.type !== "local" ? c?.path : "", s.prefix].filter(Boolean).join("/") || "everything"}</div></td>
-                                            <td className={td}>{own.length ? <Link className={`${mono} hover:underline`} title="Open the route" to={`/managehost/sourcesystems/${own[0].sourceId}`} onClick={e => e.stopPropagation()}>{own[0].url}{own.length > 1 ? ` +${own.length - 1}` : ""}</Link> : all.length ? <span className={mono}>{all[0].url}/{s.name}</span> : <Pill tone="warn">No address</Pill>}</td>
+                                            <td className={td}>{own.length ? <><Link className={`${mono} hover:underline`} title="Open the route" to={`/managehost/sourcesystems/${own[0].sourceId}`} onClick={e => e.stopPropagation()}>{own[0].url}{own.length > 1 ? ` +${own.length - 1}` : ""}</Link>{own.some(e => e.certificate && e.certificate !== "issued") && <div><Pill tone="warn">No certificate</Pill></div>}</> : all.length ? <span className={mono}>{all[0].url}/{s.name}</span> : <Pill tone="warn">No address</Pill>}</td>
                                             <td className={td}>{n ? `${n} key${n > 1 ? "s" : ""}` : <Pill tone="warn">Nobody yet</Pill>}</td>
                                             <td className={`${td} text-right`}><span className={small}>Manage <FiChevronRight /></span></td>
                                         </tr>
@@ -708,7 +735,7 @@ export default function DataSharing() {
             {tab === "settings" && (
                 <div className="space-y-4">
                     <Card title="One address for all storage systems" icon={FiLink} description="Optional. Each storage system is reached as /name/ under it. S3 tools (AWS CLI, SDKs) need this form, because they put the name in the address.">
-                        {data.endpoints.filter(e => !e.share).map(e => <div key={e.sourceId} className={row}><span className={mono}>{e.url}</span><Link className={small} to={`/managehost/sourcesystems/${e.sourceId}`}>Open route</Link></div>)}
+                        {data.endpoints.filter(e => !e.share).map(e => <div key={e.sourceId} className={row}><div className="min-w-0"><span className={mono}>{e.url}</span><Certificate e={e} api={api} onChange={setData} /></div><Link className={small} to={`/managehost/sourcesystems/${e.sourceId}`}>Open route</Link></div>)}
                         <div className="mt-3 flex flex-wrap gap-3">
                             <input aria-label="Address for all storage systems" className={`${inputCls} max-w-sm`} value={allAddress} onChange={e => setAllAddress(e.target.value)} placeholder="storage.yourcompany.com" />
                             <button className={primary} disabled={!allAddress.trim()} onClick={async () => { try { setData(await api("post", "/routes", { url: fullUrl(allAddress) })); setAllAddress(""); } catch (e) { fail(e, "Couldn't create the route"); } }}><FiPlus /> Create route</button>

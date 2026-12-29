@@ -945,6 +945,7 @@ Guide: [S3_PROXY.md](S3_PROXY.md). No answer holds a bucket's secret; a partner 
 
 | `POST` | `/s3proxy/keys/{id}/oauth` | OAuth credentials for the partner in one step: makes (or gives a new secret to) its OAuth client, links it and sets the storage routes without an app to accept its tokens → the overview plus `"oauth": {"client_id", "client_secret", "token_path", "otherApp"}` (secret shown once) |
 | `POST` | `/s3proxy/routes` | `{"url", "share"?}`: a new route whose target is the storage (one share at its root, or all shares). It takes the OAuth app the other storage routes ask for, as an attached route does |
+| `POST` | `/s3proxy/routes/{sourceId}/certificate` | Switches automatic certificates on for an https storage route and requests one (again). The overview's `endpoints` carry `certificate` (checking, ordering, verifying, issued, failed, none), `certificateMessage` and `autoCertificate` for https routes |
 | `POST` | `/s3proxy/attach` | `{"sourceId", "share"?}`: makes the storage the target of an existing route (one share at its root, or all shares without `share`) |
 
 The storage is a route target (scheme `s3`; target host `s3proxy` = all shares under `/{share}/`, or a share's name = that share at `/`).

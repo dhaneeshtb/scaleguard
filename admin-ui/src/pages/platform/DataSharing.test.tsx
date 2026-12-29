@@ -70,4 +70,13 @@ describe('DataSharing', () => {
         expect(screen.getByText('Open route')).toBeTruthy();
         expect(screen.getByText(/curl -u KEY:SECRET https:\/\/files.test\//)).toBeTruthy();
     });
+
+    it('says why an https route has no certificate and offers to request one', async () => {
+        await show({ ...older, endpoints: [{ sourceId: 's1', name: 'r', url: 'https://files.test', share: 'inbox', app: '', certificate: 'failed',
+            certificateMessage: "files.test doesn't resolve yet: add a DNS A record", autoCertificate: 'true' }] });
+        expect(screen.getByText('No certificate')).toBeTruthy();              // in the table
+        fireEvent.click(screen.getByText('inbox'));
+        expect(screen.getByText(/doesn't resolve yet/)).toBeTruthy();
+        expect(screen.getByText('Request certificate')).toBeTruthy();
+    });
 });

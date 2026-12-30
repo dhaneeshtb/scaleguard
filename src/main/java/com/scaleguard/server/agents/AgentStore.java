@@ -86,6 +86,8 @@ public final class AgentStore {
         public String rolling = "";
         /** Requests reach the copy through its agent ({@link AgentTunnels}) instead of {@code address}. */
         public boolean tunnel;
+        /** The loopback port of this server's end of the tunnel: kept, so every node and every restart uses the same one. */
+        public int tunnelPort;
 
         /** What tells this member from the others: the machine, and the copy on it when it has several. */
         String key() {
@@ -438,7 +440,7 @@ public final class AgentStore {
             if (g.autoTarget == 0) continue;
             int open = 0;
             for (Member m : g.members) open += Math.max(0, AppGroups.open(m.hostId));
-            AppGroups.sample(g.app, open);
+            AppGroups.sample(g.app, open + (int) AppGroups.elsewhere("open", g.app));
         }
     }
 
@@ -468,6 +470,7 @@ public final class AgentStore {
         // the last copy stays while the application is in use at all, however short its requests are
         long served = 0;
         for (Member m : g.members) served += AppGroups.served(m.hostId);
+        served += AppGroups.elsewhere("served", g.app);
         if (AppGroups.used(g.app, served, now, AppGroups.DOWN_MS) && g.count > 0) ask = Math.max(ask, 1);
         int need = AppGroups.next(ask, g.autoMin, g.autoMax, g.count, 1, 1);     // what is asked for now, the wait aside
         if (need >= g.count) AppGroups.LOW_SINCE.remove(g.app);
@@ -478,6 +481,48 @@ public final class AgentStore {
                 cpus == 0 ? "?" : Math.round(cpu / cpus), mems == 0 ? "?" : Math.round(mem / mems), woken ? ", woken by a request" : "");
         g.count = next;
         AppGroups.LOW_SINCE.remove(g.app);
+    }
+
+    /**
+     * On a node that does not keep the agents, every few seconds: listen for the tunnelled applications and pass their
+     * connections to the master, hold requests for applications that sleep, and tell the master what this node's proxy
+     * sees (requests in progress and answered per application, and routes it was asked to wake).
+     */
+    void follow() {
+        State s = state;
+        Set<String> tunnels = new java.util.HashSet<>(), sleeping = new java.util.HashSet<>();
+        Map<String, Object> open = new LinkedHashMap<>(), served = new LinkedHashMap<>();
+        for (Group g : s.groups) {
+            if (g.hostGroup.isEmpty()) continue;
+            boolean serving = false;
+            long o = 0, v = 0;
+            for (Member m : g.members) {
+                HostGroup h = AppGroups.host(m.hostId);
+                serving |= h != null && h.isActive();
+                o += Math.max(0, AppGroups.open(m.hostId));
+                v += AppGroups.served(m.hostId);
+                if (!m.tunnel || m.tunnelPort == 0) continue;
+                tunnels.add(AgentTunnels.key(m.agentId, app(g, m)));
+                try {
+                    AgentTunnels.relay(m.agentId, app(g, m), m.tunnelPort);
+                } catch (Exception e) {
+                    LOG.debug("Agent tunnel for {}: port {} can't be used on this node: {}", app(g, m), m.tunnelPort, e.toString());
+                }
+            }
+            if (auto(g) && g.autoMin == 0 && !g.paused && !serving) sleeping.add(g.hostGroup);
+            if (auto(g)) {
+                open.put(g.app, o);
+                served.put(g.app, v);
+            }
+        }
+        AgentTunnels.keep(tunnels);
+        AppGroups.sleeping(sleeping);
+        if (open.isEmpty()) return;
+        Map<String, Object> said = new LinkedHashMap<>();
+        said.put("open", open);
+        said.put("served", served);
+        said.put("woken", AppGroups.wokenHere(System.currentTimeMillis()));
+        com.scaleguard.server.cluster.MasterRouter.callMaster("agentlink", Map.of("op", "load", "node", com.scaleguard.server.cluster.ClusterManager.get().node(), "body", said));
     }
 
     /** One pass over every group: at most one step each. Called every few seconds on the node that keeps the agents. */
@@ -502,7 +547,8 @@ public final class AgentStore {
             if (!g.hostGroup.isEmpty()) for (Member m : g.members) {
                 if (m.tunnel) tunnels.add(AgentTunnels.key(m.agentId, app(g, m)));
                 // through the agent, the backend is this server's own end of the tunnel
-                String address = m.tunnel ? AgentTunnels.address(m.agentId, app(g, m)) : m.address;
+                String address = m.tunnel ? AgentTunnels.address(m.agentId, app(g, m), m.tunnelPort) : m.address;
+                if (m.tunnel) m.tunnelPort = Integer.parseInt(address.substring(address.lastIndexOf(':') + 1));
                 if (address.isEmpty()) continue;
                 boolean on = online(m.agentId) && running(m.agentId, app(g, m)) && m.drainUntil == 0 && m.rolling.isEmpty();
                 // a copy that was just started joins only once it takes a connection: "running" comes before "listening"

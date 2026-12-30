@@ -182,7 +182,9 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   the request is held (`hold`) until a copy serves; the last copy stays while `HostGroup.getPassive().requests` still moves.
   Tunnel (`AgentTunnels`, agent/control/tunnel.go): for a member with `tunnel`, the backend is this server's own loopback port; a
   connection the proxy opens there is joined to a waiting agent connection (`POST /agentlink/tunnel`, signed, answered 101 in
-  `DefaultResponseHandler`, then every HTTP handler leaves the pipeline). Master only. The agent dials only the `address` of an app
+  `DefaultResponseHandler`, then every HTTP handler leaves the pipeline). Agent connections end on the master; other nodes listen on the
+  same port (`Member.tunnelPort`) and pass connections on (`dialMaster`, `/agentlink/relay`; a relay keeps bytes that follow the 101 until
+  joined). `AgentStore.follow()` runs on non-masters: relays, sleeping routes, and the load report (`ClusterRoute` op `load`). The agent dials only the `address` of an app
   whose apps.json says `"tunnel": true`. Metrics (agent/control/metrics.go): machine and per-app CPU/memory with each poll, kept in `Live` only.
   Autoscaling: `AppGroups.wanted` (pure) from an EWMA of the backends' `activeConnections`, sampled 4×/s on this node only; down after `scaleguard.agents.scaleDownSeconds`.
 - Logging: never log per request at INFO (throughput). Throttle (see RateLimitManager) or use DEBUG.

@@ -27,6 +27,14 @@ public final class MasterRouter {
      * JSON answer, or null when this node should do it itself: it is the master, it isn't clustered, or no master is
      * reachable (then the ledger's conflict check is the safety net).
      */
+    /** The master's address as this node reaches it; null on the master itself, with no master, or outside a ledger cluster. */
+    public static String masterAddress() {
+        if (!ClusterManager.ledgerMode() || !ClusterManager.enabled()) return null;
+        PeerMesh mesh = PeerMesh.get();
+        String master = mesh.isLeader() ? null : mesh.leaderNode();
+        return master == null ? null : mesh.addressOf(master);
+    }
+
     public static com.fasterxml.jackson.databind.JsonNode callMaster(String op, Object body) {
         if (!ClusterManager.ledgerMode() || !ClusterManager.enabled()) return null;
         PeerMesh mesh = PeerMesh.get();

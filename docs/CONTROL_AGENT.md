@@ -162,14 +162,14 @@ the three measurements decides. CPU and memory work without a route.
 
 **Down to none.** With *Fewest copies* 0 and a route, the application is stopped when no request was answered for the
 quiet time. The next request starts a copy and is held until it serves (up to 30 seconds, then 503 with `Retry-After`).
-Applies to ordinary and WebSocket requests, not gRPC; in a cluster, on the node that manages the groups.
+Applies to ordinary and WebSocket requests, not gRPC. In a cluster a request reaching any node wakes it.
 
 **By load.** Tick *Change the number of copies with the load* and give the fewest and most copies and how many requests
 in progress one copy should have at most. ScaleGuard counts the requests it has in progress to the group's copies
 (smoothed over about ten seconds) and keeps enough copies for that: more as soon as the load asks for it, fewer only
 after three quiet minutes (`-Dscaleguard.agents.scaleDownSeconds`), one at a time. The plus and minus are then off; the
-pause switch stops this too. In a cluster the node that manages the groups counts the requests passing through itself,
-so set the figure with that in mind.
+pause switch stops this too. In a cluster every node tells the node that manages the groups what its own proxy sees, every three seconds,
+so the figure is for the whole cluster.
 
 It is careful on purpose: one change at a time per application; a machine where a start just failed is left alone for a
 minute and another is tried; and when most of a group's machines stop answering at once nothing is changed at all, because
@@ -196,8 +196,12 @@ tunnel program to run.
 - **Who can open one:** each connection starts with a message signed by the agent's key (as every agent message is), for
   an application an admin has put behind the tunnel; anything else is refused.
 - **Limits:** each connection carries one of ScaleGuard's connections to the application at a time, so a very busy
-  application is better reached directly. In a cluster the tunnel ends on the node that keeps the agents (the master):
-  point the route's traffic at that node. An agent behind an outgoing HTTP proxy cannot open a tunnel yet.
+  application is better reached directly. An agent behind an outgoing HTTP proxy cannot open a tunnel yet.
+
+**In a cluster** the agents' connections end on one node (the master), but the route works on every node: each node
+listens on the same loopback port and passes a connection on to the master, node to node, and an agent that happens to
+call another node has its tunnel connections passed on the same way. The loopback port is kept with the group, so it is
+the same on every node and after a restart.
 
 ## What the machine and its applications use
 

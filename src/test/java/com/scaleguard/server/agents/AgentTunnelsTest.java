@@ -52,7 +52,7 @@ public class AgentTunnelsTest {
         kmf.init(store, "changeit".toCharArray());
         SslContext tls = SslContextBuilder.forServer(kmf).build();
 
-        String backend = AgentTunnels.address("ag_test", "shop");
+        String backend = AgentTunnels.address("ag_test", "shop", 0);
         AgentTunnels.Tunnel tunnel = AgentTunnels.TUNNELS.get(AgentTunnels.key("ag_test", "shop"));
         EventLoopGroup group = com.scaleguard.server.http.utils.NettyTransport.newGroup(1, "test");
         Channel server = new ServerBootstrap().group(group).channel(com.scaleguard.server.http.utils.NettyTransport.serverChannel())
@@ -65,7 +65,7 @@ public class AgentTunnelsTest {
                         ch.pipeline().addLast("frontend", new SimpleChannelInboundHandler<FullHttpRequest>() {
                             @Override
                             protected void channelRead0(ChannelHandlerContext ctx, FullHttpRequest req) {
-                                AgentTunnels.take(ctx, tunnel);
+                                AgentTunnels.take(ctx, tunnel, false);
                             }
                         });
                     }
@@ -108,6 +108,60 @@ public class AgentTunnelsTest {
             assertEquals("the proxy hung up, so the agent's connection ends too", -1, agent.getInputStream().read());
         } finally {
             server.close();
+            AgentTunnels.keep(java.util.Set.of());
+            group.shutdownGracefully();
+        }
+    }
+
+    /** In a cluster: a node that does not keep the agents passes the proxy's connection to the one that does, signed in as a node. */
+    @Test
+    public void anotherNodePassesItsConnectionsToTheNodeThatHoldsTheAgent() throws Exception {
+        AgentTunnels.address("ag_m", "shop", 0);
+        AgentTunnels.Tunnel held = AgentTunnels.TUNNELS.get(AgentTunnels.key("ag_m", "shop"));
+        EventLoopGroup group = com.scaleguard.server.http.utils.NettyTransport.newGroup(1, "test");
+        Channel masterNode = new ServerBootstrap().group(group).channel(com.scaleguard.server.http.utils.NettyTransport.serverChannel())
+                .childHandler(new ChannelInitializer<Channel>() {
+                    @Override
+                    protected void initChannel(Channel ch) {
+                        ch.pipeline().addLast("http1-codec", new HttpServerCodec());
+                        ch.pipeline().addLast("http1-aggregator", new HttpObjectAggregator(65536));
+                        ch.pipeline().addLast("frontend", new SimpleChannelInboundHandler<FullHttpRequest>() {
+                            @Override
+                            protected void channelRead0(ChannelHandlerContext ctx, FullHttpRequest req) {
+                                if (req.uri().startsWith(AgentTunnels.RELAY)) AgentTunnels.relay(ctx, req);
+                                else AgentTunnels.take(ctx, held, false);
+                            }
+                        });
+                    }
+                }).bind("127.0.0.1", 0).sync().channel();
+        int port = ((InetSocketAddress) masterNode.localAddress()).getPort();
+        java.util.function.Supplier<String> before = AgentTunnels.master;
+        AgentTunnels.master = () -> "http://127.0.0.1:" + port;
+        try (Socket agent = new Socket("127.0.0.1", port)) {
+            agent.setSoTimeout(10_000);
+            agent.getOutputStream().write("POST /agentlink/tunnel HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{}".getBytes(StandardCharsets.UTF_8));
+            StringBuilder head = new StringBuilder();
+            while (!head.toString().endsWith("\r\n\r\n")) head.append((char) agent.getInputStream().read());
+            assertTrue(head.toString().startsWith("HTTP/1.1 101"));
+
+            // the other node: its own listener for the same application, in relay mode (its own key here: one JVM plays both nodes)
+            AgentTunnels.Tunnel other = AgentTunnels.listen("the other node", "ag_m", "shop", 0, true);
+            try (Socket proxy = new Socket("127.0.0.1", other.port)) {
+                proxy.setSoTimeout(10_000);
+                proxy.getOutputStream().write("ping".getBytes(StandardCharsets.UTF_8));
+                assertEquals("ping", read(agent.getInputStream(), 4));
+                agent.getOutputStream().write("pong".getBytes(StandardCharsets.UTF_8));
+                assertEquals("pong", read(proxy.getInputStream(), 4));
+            }
+            // without a valid sign-in the master does not take a connection from "a node"
+            try (Socket stranger = new Socket("127.0.0.1", port)) {
+                stranger.setSoTimeout(10_000);
+                stranger.getOutputStream().write(("POST " + AgentTunnels.RELAY + " HTTP/1.1\r\nHost: x\r\nAuthorization: nope\r\nContent-Length: 33\r\n\r\n{\"agentId\":\"ag_m\",\"app\":\"shop\"}  ").getBytes(StandardCharsets.UTF_8));
+                assertTrue(read(stranger.getInputStream(), 12).startsWith("HTTP/1.1 401"));
+            }
+        } finally {
+            AgentTunnels.master = before;
+            masterNode.close();
             AgentTunnels.keep(java.util.Set.of());
             group.shutdownGracefully();
         }

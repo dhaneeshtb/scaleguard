@@ -72,7 +72,11 @@ public class ClusterRoute implements RequestRoute {
             return RequestRoutingResponse.later(() -> {
                 String op = n.path("op").asText("");
                 Map<String, Object> out = new LinkedHashMap<>();
-                if (op.equals("overview")) {
+                if (op.equals("load")) {            // what another node's proxy sees of the application groups
+                    com.scaleguard.server.agents.AppGroups.remote(n.path("node").asText(""), n.path("body"));
+                    out.put("status", 200);
+                    out.put("body", "{}");
+                } else if (op.equals("overview")) {
                     out.put("status", 200);
                     out.put("body", com.scaleguard.server.agents.AgentRoute.overviewJson());
                 } else {

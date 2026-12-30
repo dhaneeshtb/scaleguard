@@ -984,7 +984,7 @@ The overview lists them under `groups` (with `running`, `note` and each member's
 
 Instruction states in `activity`: `pending`, `sent`, `running`, `done`, `expired` (never collected), `lost` (collected, never
 started), `timeout` (started, no answer). Agents themselves call `POST /agentlink/enroll`, `/agentlink/poll` (the answer carries
-`next`, the milliseconds until the next call, and `tunnels`, the applications to keep a tunnel open for), `/agentlink/result` and `/agentlink/tunnel` (a signed `{"payload", "sig"}` with `app`; answered `101` on HTTP/1.1, after which the connection carries the application's bytes) (no admin sign-in: a one-time
+`next`, the milliseconds until the next call, and `tunnels`, the applications to keep a tunnel open for), `/agentlink/result` and `/agentlink/tunnel` (a signed `{"payload", "sig"}` with `app`; answered `101` on HTTP/1.1, after which the connection carries the application's bytes). Between cluster nodes: `POST /agentlink/relay` (signed in as a node; a connection for a tunnelled application, handed to the node that holds the agent's connections) and `POST /cluster/agentlink` with `op: "load"` (what a node's proxy sees of the application groups) (no admin sign-in: a one-time
 token for enrolment, an Ed25519 signature of the enrolled key for the rest).
 
 ## Async engines and queue events

@@ -95,6 +95,11 @@ public class DefaultResponseHandler {
                 com.scaleguard.server.agents.AgentTunnels.upgrade(ctx, fr);
                 return false;
             }
+            if (uri.equals(com.scaleguard.server.agents.AgentTunnels.RELAY) && request instanceof FullHttpRequest fr) {
+                // another node of the cluster hands over a connection for a tunnelled application (signed in as a node)
+                com.scaleguard.server.agents.AgentTunnels.relay(ctx, fr);
+                return false;
+            }
             if (uri.equals(com.scaleguard.server.sites.SiteRoute.WEBHOOK) && request instanceof FullHttpRequest fr) {
                 // GitHub's push notice: public, authenticated by its signature over the raw body
                 handleResponse(ctx, com.scaleguard.server.sites.SiteRoute.webhook(io.netty.buffer.ByteBufUtil.getBytes(fr.content()),

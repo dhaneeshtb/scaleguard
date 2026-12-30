@@ -141,6 +141,33 @@ public final class AppGroups {
         return true;
     }
 
+    /** What the other nodes' proxies see, as they last said: node → {"at", "open": {app: n}, "served": {app: n}}. On the master only. */
+    private static final Map<String, com.fasterxml.jackson.databind.JsonNode> REMOTE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, Long> REMOTE_AT = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Another node reports its requests in progress and requests answered per application, and the routes it was asked to wake. */
+    public static void remote(String node, com.fasterxml.jackson.databind.JsonNode said) {
+        if (node.isEmpty() || said == null) return;
+        REMOTE.put(node, said);
+        REMOTE_AT.put(node, System.currentTimeMillis());
+        said.path("woken").forEach(h -> WOKEN.put(h.asText(), System.currentTimeMillis()));
+    }
+
+    /** The other nodes' figure for an application ("open" or "served"), from reports of the last ten seconds. */
+    static long elsewhere(String what, String app) {
+        long sum = 0, now = System.currentTimeMillis();
+        for (Map.Entry<String, com.fasterxml.jackson.databind.JsonNode> e : REMOTE.entrySet())
+            if (now - REMOTE_AT.getOrDefault(e.getKey(), 0L) < 10_000) sum += e.getValue().path(what).path(app).asLong(0);
+        return sum;
+    }
+
+    /** The routes this node was asked to wake in the last few seconds, to tell the master. */
+    static List<String> wokenHere(long now) {
+        List<String> out = new ArrayList<>();
+        WOKEN.forEach((h, at) -> { if (now - at < 5_000) out.add(h); });
+        return out;
+    }
+
     private static final Map<String, long[]> SERVED = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Requests a backend has answered since this server started; 0 when it has no backend. */
@@ -194,7 +221,7 @@ public final class AppGroups {
                         AgentStore.get().sampleLoad();
                     }
                     if (!AgentRoute.elsewhere()) AgentStore.get().reconcile();
-                    else AgentTunnels.keep(java.util.Set.of());       // tunnels end on the node that keeps the agents
+                    else AgentStore.get().follow();       // another node keeps the agents: pass tunnels on to it and tell it what this node sees
                 } catch (InterruptedException e) {
                     return;
                 } catch (Throwable e) {

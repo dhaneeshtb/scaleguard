@@ -4,7 +4,7 @@
 #                                (install.sh / update.sh download this same file)
 #   dist/scaleguard-agent.jar    the Java agent for application servers (agent/, docs/LOAD_REPORTING.md)
 #   dist/scaleguard-proxy-agent-linux-*  the load agent for every other language (agent/proxy; needs Go to build)
-#   dist/scaleguard-control-agent-linux-*  the agent that starts, stops and restarts applications on other machines (agent/control)
+#   dist/scaleguard-control-agent-{linux,darwin}-*  the agent that starts, stops and restarts applications on other machines (agent/control)
 #   dist/*.sha256                their checksums
 # Usage: ./make-release.sh [--no-ui] [TAG]
 #   --no-ui   build the server without the admin UI (it then serves /adminui from an adminui/ folder, if there is one)
@@ -33,6 +33,7 @@ if command -v go >/dev/null; then
   for arch in amd64 arm64; do
     (cd agent/proxy && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags='-s -w' -o ../../dist/scaleguard-proxy-agent-linux-$arch .)
     (cd agent/control && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags='-s -w' -o ../../dist/scaleguard-control-agent-linux-$arch .)
+    (cd agent/control && CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath -ldflags='-s -w' -o ../../dist/scaleguard-control-agent-darwin-$arch .)
   done
 else
   echo "Go isn't installed: leaving out the load agent for other languages (agent/proxy) and the control agent (agent/control)" >&2

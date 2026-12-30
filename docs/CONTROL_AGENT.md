@@ -21,7 +21,7 @@ and stop applications is never the one that sits in their request path.
 
 **Agents → Add agent** gives you three things to paste on the machine:
 
-1. Download: `curl -fLo scaleguard-control-agent https://github.com/dhaneeshtb/scaleguard/releases/latest/download/scaleguard-control-agent-linux-amd64 && chmod +x scaleguard-control-agent` (or `-linux-arm64`).
+1. Download: `curl -fLo scaleguard-control-agent https://github.com/dhaneeshtb/scaleguard/releases/latest/download/scaleguard-control-agent-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') && chmod +x scaleguard-control-agent` (Linux and macOS, Intel and ARM; on macOS use `docker` or `start`/`stop`/`status` commands, there is no systemd).
 2. Say what it may manage, in `~/.scaleguard-agent/apps.json`:
 
 ```json

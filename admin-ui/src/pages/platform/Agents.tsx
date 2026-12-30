@@ -52,7 +52,7 @@ function AddAgent({ create, server, fingerprint, onClose }: { create: (name: str
                 </> : <>
                     <p className="sg-caption flex items-center gap-2"><FiCheckCircle className="text-teal-500" /> Do these three things on <b>{name}</b>. The key works once and for 15 minutes; it is not shown again.</p>
                     <div><div className="sg-label mb-1.5">1. Download the agent</div>
-                        <Copyable text={`curl -fLo scaleguard-control-agent ${RELEASE}/scaleguard-control-agent-linux-amd64\nchmod +x scaleguard-control-agent     # arm64 machines: …-linux-arm64`} /></div>
+                        <Copyable text={`curl -fLo scaleguard-control-agent ${RELEASE}/scaleguard-control-agent-\$(uname -s | tr A-Z a-z)-\$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')\nchmod +x scaleguard-control-agent     # Linux and macOS, Intel and ARM`} /></div>
                     <div><div className="sg-label mb-1.5">2. Say which applications it may manage, in ~/.scaleguard-agent/apps.json</div>
                         <Copyable text={`mkdir -p ~/.scaleguard-agent && cat > ~/.scaleguard-agent/apps.json <<'EOF'\n{"apps": [\n  {"name": "billing", "systemd": "billing.service"},\n  {"name": "shop",    "docker": "shop-web"},\n  {"name": "report",  "start": ["/opt/report/start.sh"], "stop": ["/opt/report/stop.sh"],\n                      "status": ["/opt/report/status.sh"]}\n]}\nEOF`} /></div>
                     <div><div className="sg-label mb-1.5">3. Start it</div>

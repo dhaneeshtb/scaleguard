@@ -17,7 +17,7 @@ import java.util.Map;
  * POST   /agents/tokens            {"name"} → {"token"}: a one-time enrolment token, shown once
  * POST   /agents/{id}/instruct     {"app", "action"}: start, stop, restart or status of an application the agent offers
  * POST   /agents/{id}              {"enabled"}        DELETE /agents/{id}
- * POST   /agents/groups            {"app", "count", "hostGroup"?, "members": [{"agentId", "address"?}], "paused"?}: an application on several machines
+ * POST   /agents/groups            {"app", "count", "hostGroup"?, "members": [{"agentId", "address"?}], "paused"?, "auto"?: {"min", "max", "target"}}: an application on several machines
  * POST   /agents/groups/{app}/restart   restart the running copies one machine after another      DELETE /agents/groups/{app}
  * </pre>
  */
@@ -142,6 +142,14 @@ public class AgentRoute implements RequestRoute {
             m.put("paused", g.paused);
             m.put("note", g.note);
             m.put("rolling", g.rolling.size());
+            if (g.autoTarget != 0) {
+                Map<String, Object> auto = new LinkedHashMap<>();
+                auto.put("min", g.autoMin);
+                auto.put("max", g.autoMax);
+                auto.put("target", g.autoTarget);
+                auto.put("load", Math.round(AppGroups.LOAD.getOrDefault(g.app, 0.0) * 10) / 10.0);
+                m.put("auto", auto);
+            }
             List<Map<String, Object>> members = new ArrayList<>();
             int running = 0;
             for (AgentStore.Member x : g.members) {

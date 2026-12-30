@@ -1527,6 +1527,13 @@ paths:
                 count: { type: integer, description: Copies to keep running; 0 to the number of members }
                 hostGroup: { type: string, description: Host group of an existing route whose backends follow the copies; empty for none }
                 paused: { type: boolean }
+                auto:
+                  type: object
+                  description: Scale by load between min and max copies; target 0 turns it off
+                  properties:
+                    min: { type: integer }
+                    max: { type: integer }
+                    target: { type: integer, description: Requests in progress one copy should have at most }
                 members:
                   type: array
                   items:

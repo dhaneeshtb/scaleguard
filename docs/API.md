@@ -977,7 +977,8 @@ security model: [CONTROL_AGENT.md](CONTROL_AGENT.md).
 | `DELETE` | `/agents/{id}` | Its key stops working |
 
 Application groups (one application kept at a set number of copies across agents): `POST /agents/groups`
-`{"app", "count", "hostGroup"?, "members": [{"agentId", "address"?}], "paused"?}` creates or changes one (only the fields sent
+`{"app", "count", "hostGroup"?, "members": [{"agentId", "address"?}], "paused"?, "auto"?: {"min", "max", "target"}}` (`auto`: scale
+by load, `target` = requests in progress per copy, 0 = off) creates or changes one (only the fields sent
 change); `POST /agents/groups/{app}/restart` restarts the running copies one machine at a time; `DELETE /agents/groups/{app}`.
 The overview lists them under `groups` (with `running`, `note` and each member's state) and the host groups to choose from under `hostGroups`.
 

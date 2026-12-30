@@ -61,4 +61,17 @@ public class AppGroupsTest {
         View stuck = new View("b", true, true, false, true, true, false, false, true);
         expect("drain", "a", AppGroups.plan(1, List.of(m("a", true, true), stuck)));
     }
+
+    @Test
+    public void theLoadAsksForMoreAtOnceAndForFewerOnlyAfterAWhileOneAtATime() {
+        // 45 in progress, 10 each: 5 copies, at once
+        assertEquals(5, AppGroups.wanted(45, 10, 1, 8, 2, 0, 180_000));
+        assertEquals(8, AppGroups.wanted(500, 10, 1, 8, 2, 0, 180_000));       // never past the most
+        assertEquals(1, AppGroups.wanted(0, 10, 1, 8, 1, 999_999, 180_000));    // never under the fewest
+        // quiet again: nothing for three minutes, then one copy fewer
+        assertEquals(5, AppGroups.wanted(3, 10, 1, 8, 5, 60_000, 180_000));
+        assertEquals(4, AppGroups.wanted(3, 10, 1, 8, 5, 180_000, 180_000));
+        assertEquals(2, AppGroups.wanted(20, 10, 1, 8, 2, 999_999, 180_000));   // exactly at the target: as it is
+        assertEquals(3, AppGroups.wanted(0, 10, 3, 8, 1, 0, 180_000));          // under the fewest: brought up
+    }
 }

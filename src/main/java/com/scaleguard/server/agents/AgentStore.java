@@ -3,6 +3,7 @@ package com.scaleguard.server.agents;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.scaleguard.server.http.router.HostGroup;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scaleguard.server.assistant.AssistantSettings;
 import com.scaleguard.server.db.SystemProperty;
@@ -87,6 +88,8 @@ public final class AgentStore {
         public String app = "", hostGroup = "", note = "";
         public int count = 1;
         public boolean paused;
+        /** Scaling by load: keep each copy at or under autoTarget requests in progress, with autoMin..autoMax copies. autoTarget 0 = off. */
+        public int autoMin, autoMax, autoTarget;
         public List<Member> members = new ArrayList<>();
         /** Agents still to be restarted in a rolling restart, in order. */
         public List<String> rolling = new ArrayList<>();
@@ -344,6 +347,19 @@ public final class AgentStore {
             g.members = members;
         }
         if (in.has("count")) g.count = in.path("count").asInt(1);
+        if (in.has("auto")) {
+            JsonNode a = in.path("auto");
+            g.autoTarget = a.path("target").asInt(0);
+            g.autoMin = a.path("min").asInt(1);
+            g.autoMax = a.path("max").asInt(g.members.size());
+            AppGroups.LOW_SINCE.remove(g.app);
+        }
+        if (g.autoTarget != 0) {
+            if (g.hostGroup.isEmpty()) throw new IllegalArgumentException("scaling by load needs the route whose requests are counted: choose one under Send requests through");
+            if (g.autoTarget < 1 || g.autoTarget > 100_000) throw new IllegalArgumentException("the load per copy is 1 to 100000 requests in progress");
+            if (g.autoMin < 0 || g.autoMin > g.autoMax || g.autoMax > g.members.size()) throw new IllegalArgumentException("the fewest and most copies are 0 to " + g.members.size() + ", fewest first");
+            g.count = Math.max(g.autoMin, Math.min(g.autoMax, g.count));
+        }
         if (g.count < 0 || g.count > g.members.size()) throw new IllegalArgumentException("the number of copies is 0 to " + g.members.size() + " (one per machine in the group)");
         persist(s);
     }
@@ -381,6 +397,32 @@ public final class AgentStore {
         return o != null && o.get("actions") instanceof List<?> l && l.contains(action);
     }
 
+    /** Reads the requests in progress of every group that scales by load. Cheap, and safe to call from any node. */
+    void sampleLoad() {
+        for (Group g : state.groups) {
+            if (g.autoTarget == 0) continue;
+            int open = 0;
+            for (Member m : g.members) open += Math.max(0, AppGroups.open(m.hostId));
+            AppGroups.sample(g.app, open);
+        }
+    }
+
+    /** Moves the wanted number of copies with the load. Not while most machines are silent: then nothing is known. */
+    private void autoscale(Group g, long now) {
+        if (g.autoTarget == 0 || g.hostGroup.isEmpty() || !g.rolling.isEmpty()) return;
+        long online = g.members.stream().filter(m -> online(m.agentId)).count();
+        if (g.members.size() >= 2 && online * 2 < g.members.size()) return;
+        double load = AppGroups.LOAD.getOrDefault(g.app, 0.0);
+        int need = AppGroups.wanted(load, g.autoTarget, g.autoMin, g.autoMax, g.count, 1, 1);     // what the load asks for now, the wait aside
+        if (need >= g.count) AppGroups.LOW_SINCE.remove(g.app);
+        long since = need < g.count ? AppGroups.LOW_SINCE.computeIfAbsent(g.app, k -> now) : now;
+        int next = AppGroups.wanted(load, g.autoTarget, g.autoMin, g.autoMax, g.count, now - since, AppGroups.DOWN_MS);
+        if (next == g.count) return;
+        LOG.info("Application group {}: {} -> {} copies ({} requests in progress, {} wanted per copy)", g.app, g.count, next, Math.round(load * 10) / 10.0, g.autoTarget);
+        g.count = next;
+        AppGroups.LOW_SINCE.remove(g.app);
+    }
+
     /** One pass over every group: at most one step each. Called every few seconds on the node that keeps the agents. */
     public synchronized void reconcile() throws Exception {
         if (state.groups.isEmpty()) return;
@@ -390,12 +432,16 @@ public final class AgentStore {
         int logged = s.log.size();
         for (Group g : s.groups) {
             String before = AgentStore.JSON.writeValueAsString(g);
+            if (!g.paused) autoscale(g, now);
             if (!g.paused) step(s, g, now);
             else g.note = "Paused: nothing is started or stopped.";
             // the load balancer follows: a backend is on only while its copy runs and is not being taken out
             if (!g.hostGroup.isEmpty()) for (Member m : g.members) {
                 if (m.address.isEmpty()) continue;
                 boolean on = online(m.agentId) && running(m.agentId, g.app) && m.drainUntil == 0 && m.rolling.isEmpty();
+                // a copy that was just started joins only once it takes a connection: "running" comes before "listening"
+                HostGroup h = AppGroups.host(m.hostId);
+                if (on && (h == null || !h.isActive()) && !AppGroups.accepts(m.address)) on = false;
                 m.hostId = AppGroups.backend(g.hostGroup, m.hostId, m.address, on);
             }
             changed |= !before.equals(AgentStore.JSON.writeValueAsString(g));

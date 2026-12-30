@@ -105,6 +105,13 @@ To have requests follow the copies, choose the route's backends under **Send req
 address (an application can say where it listens with `"address": "10.0.0.5:8080"` in apps.json; what you confirm on the
 page is what is used). A copy gets requests only while it runs, is not being taken out, and passes ScaleGuard's own health check.
 
+**By load.** Tick *Change the number of copies with the load* and give the fewest and most copies and how many requests
+in progress one copy should have at most. ScaleGuard counts the requests it has in progress to the group's copies
+(smoothed over about ten seconds) and keeps enough copies for that: more as soon as the load asks for it, fewer only
+after three quiet minutes (`-Dscaleguard.agents.scaleDownSeconds`), one at a time. The plus and minus are then off; the
+pause switch stops this too. In a cluster the node that manages the groups counts the requests passing through itself,
+so set the figure with that in mind.
+
 It is careful on purpose: one change at a time per application; a machine where a start just failed is left alone for a
 minute and another is tried; and when most of a group's machines stop answering at once nothing is changed at all, because
 that is far more often the network than all of them failing together. The application needs `start`, `stop` and `status`

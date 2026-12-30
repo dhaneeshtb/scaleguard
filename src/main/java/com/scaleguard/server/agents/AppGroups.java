@@ -60,6 +60,28 @@ public final class AppGroups {
         return new Step("none", null, "As wanted.");
     }
 
+    /** How long the load must have asked for fewer copies before one is taken away (going up is immediate). */
+    static final long DOWN_MS = Math.max(5, Long.getLong("scaleguard.agents.scaleDownSeconds", 180)) * 1000;
+    /** Requests in progress per group, smoothed over about ten seconds; in memory, on the node that manages the groups. */
+    static final Map<String, Double> LOAD = new java.util.concurrent.ConcurrentHashMap<>();
+    static final Map<String, Long> LOW_SINCE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final double ALPHA = 1 - Math.exp(-0.25 / 10);
+
+    /**
+     * The number of copies the load asks for: enough that each has at most {@code target} requests in progress, within
+     * min..max. More copies at once; fewer only one at a time, after the load has asked for fewer for {@code downMs}.
+     */
+    public static int wanted(double load, int target, int min, int max, int current, long lowForMs, long downMs) {
+        int need = Math.max(min, Math.min(max, (int) Math.ceil(load / Math.max(1, target) - 1e-9)));
+        if (need > current) return need;
+        if (need < current && lowForMs >= downMs) return current - 1;
+        return Math.max(min, Math.min(max, current));
+    }
+
+    static void sample(String app, int open) {
+        LOAD.merge(app, (double) open, (old, now) -> old + ALPHA * (now - old));
+    }
+
     /** Starts the loop that keeps groups as wanted. In a cluster only the master acts. */
     public static synchronized void start() {
         if (started) return;
@@ -67,7 +89,10 @@ public final class AppGroups {
         Thread t = new Thread(() -> {
             while (true) {
                 try {
-                    Thread.sleep(3000);
+                    for (int k = 0; k < 12; k++) {         // load is read four times a second, groups are put right every three
+                        Thread.sleep(250);
+                        AgentStore.get().sampleLoad();
+                    }
                     if (!AgentRoute.elsewhere()) AgentStore.get().reconcile();
                 } catch (InterruptedException e) {
                     return;
@@ -111,6 +136,17 @@ public final class AppGroups {
             ConfigManager.update(change);
         }
         return h.getId();
+    }
+
+    /** Whether something takes a connection at host:port right now (300 ms at most; only asked when a copy is about to join). */
+    static boolean accepts(String address) {
+        int colon = address.lastIndexOf(':');
+        try (java.net.Socket s = new java.net.Socket()) {
+            s.connect(new java.net.InetSocketAddress(address.substring(0, colon), Integer.parseInt(address.substring(colon + 1))), 300);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     static void removeBackend(String hostId) {

@@ -8,7 +8,7 @@ import { Modal, ModalCloseButton, Switch, useToast } from "../../components/ui/k
 
 interface App { name: string; actions: string[]; status: string; running: boolean | null; address?: string }
 interface Member { agentId: string; address: string; online: boolean; running: boolean; leaving: boolean; backend: string }
-interface Group { app: string; count: number; hostGroup: string; paused: boolean; note: string; rolling: number; running: number; members: Member[] }
+interface Group { auto?: { min: number; max: number; target: number; load: number }; app: string; count: number; hostGroup: string; paused: boolean; note: string; rolling: number; running: number; members: Member[] }
 interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; online: boolean; seen: number; apps: App[] }
 interface Instruction { id: string; agentId: string; app: string; action: string; by: string; ip: string; state: string; output: string; issued: number; done: number; exitCode: number }
 interface Overview { agents?: Agent[]; activity?: Instruction[]; token?: string; fingerprint?: string; groups?: Group[]; hostGroups?: string[] }
@@ -76,6 +76,10 @@ function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
     const [hostGroup, setHostGroup] = useState(initial?.hostGroup || "");
     const all = (name: string) => Object.fromEntries(agents.filter(a => fit(a, name)).map(a => [a.id, fit(a, name)!.address || ""]));
     const [picked, setPicked] = useState<Record<string, string>>(initial ? Object.fromEntries(initial.members.map(m => [m.agentId, m.address])) : all(names[0] || ""));
+    const [auto, setAuto] = useState(!!initial?.auto);
+    const [min, setMin] = useState(String(initial?.auto?.min ?? 1));
+    const [max, setMax] = useState(String(initial?.auto?.max ?? ""));
+    const [target, setTarget] = useState(String(initial?.auto?.target ?? 20));
     const [busy, setBusy] = useState(false);
     const machines = agents.filter(a => fit(a, app) || picked[a.id] !== undefined);
     const toggle = (a: Agent) => {
@@ -114,11 +118,24 @@ function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
                             </div>
                         ))}
                     </div>
+                    <div className="rounded-lg border border-slate-200 p-3 dark:border-white/10">
+                        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={auto} disabled={!hostGroup} onChange={e => setAuto(e.target.checked)} /> Change the number of copies with the load</label>
+                        {!hostGroup && <p className="sg-caption mt-1">Choose a route under Send requests through first: its requests are what is counted.</p>}
+                        {auto && hostGroup && <>
+                            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                                <Field label="Fewest copies" htmlFor="gf-min"><input id="gf-min" className={inputCls} inputMode="numeric" value={min} onChange={e => setMin(e.target.value.replace(/\D/g, ""))} /></Field>
+                                <Field label="Most copies" htmlFor="gf-max"><input id="gf-max" className={inputCls} inputMode="numeric" value={max} placeholder={String(Object.keys(picked).length)} onChange={e => setMax(e.target.value.replace(/\D/g, ""))} /></Field>
+                                <Field label="Requests in progress per copy" htmlFor="gf-target"><input id="gf-target" className={inputCls} inputMode="numeric" value={target} onChange={e => setTarget(e.target.value.replace(/\D/g, ""))} /></Field>
+                            </div>
+                            <p className="sg-caption mt-2">A copy is added as soon as the copies have more than this many requests in progress each. One is taken away only after three quiet minutes, one at a time.</p>
+                        </>}
+                    </div>
                     <div className="flex justify-end gap-3">
                         <button className={small} onClick={onClose}>Cancel</button>
                         <button className={primary} disabled={busy || !app || Object.keys(picked).length === 0} onClick={async () => {
                             setBusy(true);
-                            const ok = await save({ app, count: Number(count) || 0, hostGroup, members: Object.entries(picked).map(([agentId, address]) => ({ agentId, address: hostGroup ? address : "" })) });
+                            const on = auto && !!hostGroup;
+                            const ok = await save({ app, count: Number(count) || 0, hostGroup, auto: on ? { min: Number(min) || 0, max: Number(max) || Object.keys(picked).length, target: Number(target) || 0 } : { target: 0 }, members: Object.entries(picked).map(([agentId, address]) => ({ agentId, address: hostGroup ? address : "" })) });
                             setBusy(false);
                             if (ok) onClose();
                         }}>{initial ? "Save" : "Create"}</button>
@@ -189,13 +206,13 @@ export default function Agents() {
                                         <div className="flex flex-wrap items-center gap-2"><span className="sg-subheading">{g.app}</span>
                                             {g.paused ? <Pill tone="muted">Paused</Pill> : g.running === g.count ? <Pill tone="good">{g.running} of {g.count} running</Pill> : <Pill tone="warn">{g.running} of {g.count} running</Pill>}
                                             {g.rolling > 0 && <Pill tone="info">Rolling restart</Pill>}</div>
-                                        <div className="sg-caption">{g.note}{g.hostGroup ? ` Requests go through ${g.hostGroup}.` : ""}</div>
+                                        <div className="sg-caption">{g.note}{g.hostGroup ? ` Requests go through ${g.hostGroup}.` : ""}{g.auto ? ` Scales by load, ${g.auto.min} to ${g.auto.max} copies: ${g.auto.load} requests in progress now, ${g.auto.target} wanted per copy.` : ""}</div>
                                     </div>
                                     <div className="flex items-center gap-3">
-                                        <span className="sg-caption">Copies</span>
-                                        <button aria-label={`Fewer copies of ${g.app}`} className={small} disabled={g.count <= 0} onClick={() => group({ app: g.app, count: g.count - 1 })}><FiMinus /></button>
+                                        <span className="sg-caption">{g.auto ? "Copies (by load)" : "Copies"}</span>
+                                        <button aria-label={`Fewer copies of ${g.app}`} className={small} disabled={!!g.auto || g.count <= 0} onClick={() => group({ app: g.app, count: g.count - 1 })}><FiMinus /></button>
                                         <span className="sg-subheading w-4 text-center tabular-nums">{g.count}</span>
-                                        <button aria-label={`More copies of ${g.app}`} className={small} disabled={g.count >= g.members.length} onClick={() => group({ app: g.app, count: g.count + 1 })}><FiPlus /></button>
+                                        <button aria-label={`More copies of ${g.app}`} className={small} disabled={!!g.auto || g.count >= g.members.length} onClick={() => group({ app: g.app, count: g.count + 1 })}><FiPlus /></button>
                                         <button className={small} disabled={g.rolling > 0 || g.running === 0} onClick={() => setAsk({
                                             title: `Restart ${g.app} everywhere?`, action: "Rolling restart", danger: false, icon: FiRefreshCw, busyLabel: "Starting…",
                                             body: <>The running copies are restarted one machine after another. Each is taken out of the load balancer first and put back when it runs again, so the others keep answering.</>,

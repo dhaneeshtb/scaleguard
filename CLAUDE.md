@@ -176,6 +176,7 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   Application groups (`AppGroups`, state in the same document): `AgentStore.reconcile()` runs every 3 s on the master, one step per
   group; `AppGroups.plan` is the pure decision (unit-tested). Backends are real HostGroups toggled with `ConfigManager.update`;
   the address is the admin's, never the agent's word. What an agent reports lags an action: `SETTLE_MS` goes by the action meanwhile.
+  Autoscaling: `AppGroups.wanted` (pure) from an EWMA of the backends' `activeConnections`, sampled 4×/s on this node only; down after `scaleguard.agents.scaleDownSeconds`.
 - Logging: never log per request at INFO (throughput). Throttle (see RateLimitManager) or use DEBUG.
 - HTTP/3 streams (`QuicStreamChannel`) have a `QuicStreamAddress` as remote address: get the client with
   `Http3Listener.peer(ch)`, never cast `remoteAddress()` to InetSocketAddress. `closeOnFlush` must not write a ByteBuf to a

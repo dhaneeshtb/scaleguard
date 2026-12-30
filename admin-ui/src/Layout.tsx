@@ -202,7 +202,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                     <Link
                                         key={link.to}
                                         to={link.to}
-                                        className={`group relative flex items-center rounded-xl text-sm font-medium transition-colors ${compact ? "h-8 justify-center" : "h-[27px] gap-3 px-3"} ${active
+                                        className={`group relative flex items-center rounded-xl text-sm font-normal transition-colors ${compact ? "h-8 justify-center" : "h-[30px] gap-3 whitespace-nowrap px-3"} ${active
                                             ? "text-slate-900 dark:text-white"
                                             : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.04] dark:hover:text-white"}`}
                                     >
@@ -215,7 +215,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                         )}
                                         {active && <span className="absolute -left-2 top-1.5 h-4 w-[3px] rounded-r-full bg-gradient-to-b from-teal-300 to-cyan-400" />}
                                         <Icon className={`relative text-base ${active ? "text-teal-600 dark:text-teal-300" : ""}`} />
-                                        {!compact && <span className="relative">{link.label}</span>}
+                                        {!compact && <span className="relative min-w-0 truncate">{link.label}</span>}
                                     </Link>
                                 );
                                 return compact

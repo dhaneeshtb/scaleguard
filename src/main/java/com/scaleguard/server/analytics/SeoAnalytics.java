@@ -251,7 +251,19 @@ final class SeoAnalytics {
                           FROM b WHERE ts_ms >= %5$d GROUP BY 1),
                   prev AS (SELECT domain, count(*) AS prevVisits FROM b WHERE ts_ms < %5$d GROUP BY 1)
                 SELECT cur.*, coalesce(prevVisits, 0) AS prevVisits FROM cur LEFT JOIN prev USING (domain) ORDER BY visits DESC, domain LIMIT 100"""
-                .formatted(page, bare.formatted("rh"), bare.formatted("regexp_replace(host, ':\\d+$', '')"), own.isEmpty() ? "" : " AND " + bare.formatted("rh") + " NOT IN (" + own + ")", from), p, 100);         /* Every linking page, nested under its domain. */         Map<String, List<Map<String, Object>>> pagesByDomain = new LinkedHashMap<>();         for (Map<String, Object> row : q.run(classified(where, from, null) + ", b AS (SELECT *, %2$s AS domain FROM a WHERE bot IS NULL AND source IS NULL AND rh <> '' AND method = 'GET' AND status < 400 AND %1$s                         AND %2$s <> %3$s%4$s)                 SELECT domain, ref AS page, host, path AS landing, count(*) AS visits,                        count(DISTINCT client_ip) AS visitors, max(ts_ms) AS lastSeen                 FROM b WHERE ts_ms >= %5$d AND ref <> ''                 GROUP BY ALL ORDER BY domain, visits DESC, lastSeen DESC, page, host, landing LIMIT 1000"                 .formatted(page, bare.formatted("rh"), bare.formatted("regexp_replace(host, ':\d+$', '')"),                         own.isEmpty() ? "" : " AND " + bare.formatted("rh") + " NOT IN (" + own + ")", from), p, 1000)) {             pagesByDomain.computeIfAbsent(String.valueOf(row.remove("domain")), k -> new ArrayList<>()).add(row);         }         for (Map<String, Object> row : rows)             row.put("pageRows", pagesByDomain.getOrDefault(String.valueOf(row.get("domain")), List.of()));         return rows;
+                .formatted(page, bare.formatted("rh"), bare.formatted("regexp_replace(host, ':\\d+$', '')"), own.isEmpty() ? "" : " AND " + bare.formatted("rh") + " NOT IN (" + own + ")", from), p, 100);
+        // Every linking page, under its domain. shortcut: 1000 pages in all, by domain name; rank per domain if one site crowds out the rest.
+        Map<String, List<Map<String, Object>>> pagesByDomain = new LinkedHashMap<>();
+        for (Map<String, Object> row : q.run(classified(where, from, null) + """
+                , b AS (SELECT *, %2$s AS domain FROM a WHERE bot IS NULL AND source IS NULL AND rh <> '' AND method = 'GET' AND status < 400 AND %1$s
+                        AND %2$s <> %3$s%4$s)
+                SELECT domain, ref AS page, host, path AS landing, count(*) AS visits, count(DISTINCT client_ip) AS visitors, max(ts_ms) AS lastSeen
+                FROM b WHERE ts_ms >= %5$d AND ref <> ''
+                GROUP BY ALL ORDER BY domain, visits DESC, lastSeen DESC, page, host, landing LIMIT 1000"""
+                .formatted(page, bare.formatted("rh"), bare.formatted("regexp_replace(host, ':\\d+$', '')"), own.isEmpty() ? "" : " AND " + bare.formatted("rh") + " NOT IN (" + own + ")", from), p, 1000))
+            pagesByDomain.computeIfAbsent(String.valueOf(row.remove("domain")), k -> new ArrayList<>()).add(row);
+        for (Map<String, Object> row : rows) row.put("pageRows", pagesByDomain.getOrDefault(String.valueOf(row.get("domain")), List.of()));
+        return rows;
     }
 
     /** A goal: a request that means a lead (a form sent, a thank-you page). Method null = any; path ending in * = prefix. */

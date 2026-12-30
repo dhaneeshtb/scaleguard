@@ -69,6 +69,8 @@ public final class AgentTunnels {
 
         /** Where the application listens on its own machine ("127.0.0.1:3790"): what its redirects may name. */
         volatile String origin = "";
+        /** The Host header the application wants instead of the visitor's (apps.json "hostHeader"); empty = the visitor's. */
+        volatile String hostHeader = "";
         /** When the agent last opened a connection: under load none may be waiting although the tunnel is up. */
         volatile long lastAgent;
         /** On a node that does not keep the agents: connections are passed to the master, for this agent's application. */
@@ -384,9 +386,24 @@ public final class AgentTunnels {
         return t != null && t.waiting() > 0;
     }
 
-    static void origin(String agentId, String app, String address) {
+    static void origin(String agentId, String app, String address, String hostHeader) {
         Tunnel t = TUNNELS.get(key(agentId, app));
         if (t != null && address != null) t.origin = address;
+        if (t != null && hostHeader != null) t.hostHeader = hostHeader;
+    }
+
+    /**
+     * The Host header for a request to a backend. A tunnel's backend is a port on this server, a name that means nothing
+     * to the application at the other end (and some refuse a bare IP address): it gets the host the visitor asked for,
+     * as other tunnels do, or the one its apps.json names. Any other backend: {@code usual}. One check when there are no tunnels.
+     */
+    public static String hostFor(String host, String port, String visitors, String usual) {
+        if (TUNNELS.isEmpty() || !"127.0.0.1".equals(host)) return usual;
+        for (Tunnel t : TUNNELS.values()) {
+            if (!String.valueOf(t.port).equals(port)) continue;
+            return !t.hostHeader.isEmpty() ? t.hostHeader : visitors != null && !visitors.isEmpty() ? visitors : usual;
+        }
+        return usual;
     }
 
     /** For a backend that is a tunnel's end on this server: the application's own address on its machine; else null. */

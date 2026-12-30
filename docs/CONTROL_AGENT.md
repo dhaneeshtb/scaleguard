@@ -76,6 +76,7 @@ agent after a change. `./scaleguard-control-agent -check` tells you what it unde
 | `timeoutSeconds` | no | How long a command may take before it is stopped. Default 60, 1 to 3600 |
 | `address` | no | `host:port` where the application listens. Offered on the Agents page when the application is put behind a route. Needed for `tunnel` |
 | `tunnel` | no | `true` lets ScaleGuard reach `address` through this agent's own connection, for a machine it cannot connect to (see *Through the agent*). Default `false`: nothing is ever tunnelled unless this says so |
+| `hostHeader` | no | With `tunnel`: the `Host` header the application should receive, e.g. `localhost:3000`, for one that only answers to a certain name (many development servers). Default: the host the visitor asked for |
 | `ports` | no | Several copies of this application on the machine, one per port: `"ports": [9001, 9002]`. Each becomes its own application named `name.port` (`shop.9001`), and `{port}` in `start`, `stop`, `restart`, `status`, `systemd`, `docker`, `address`, `pidfile` and `dir` stands for its port. `{port}` must appear in `start` (or the `systemd`/`docker` name) |
 | `pidfile` | no | Full path of a file holding the application's process id. Lets the agent report its CPU and memory when it is neither a systemd unit nor a container |
 
@@ -195,6 +196,9 @@ tunnel program to run.
   ScaleGuard names the application, never an address, and an application without the flag is refused by the agent.
 - **Who can open one:** each connection starts with a message signed by the agent's key (as every agent message is), for
   an application an admin has put behind the tunnel; anything else is refused.
+- **Host name:** the application receives the host the visitor asked for (`shop.example.com`) in the `Host` header,
+  as with other tunnels, so the addresses it builds are the public ones. An application that only answers to its own
+  name can ask for it with `"hostHeader": "localhost:3000"` in apps.json.
 - **Redirects:** when the application redirects to its own address (`http://localhost:3000/login`), the visitor gets the
   same path at the public address. Links the application writes into its pages are its own: give it its public address
   in its settings (often called base URL or site URL) if it has one.

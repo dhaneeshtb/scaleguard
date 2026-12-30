@@ -90,6 +90,8 @@ public final class AgentStore {
         public int tunnelPort;
         /** Where the tunnelled application listens on its own machine, as its agent said: used only to put its redirects right. */
         public String origin = "";
+        /** The Host header the application asked for in its apps.json; empty = the visitor's. */
+        public String hostHeader = "";
 
         /** What tells this member from the others: the machine, and the copy on it when it has several. */
         String key() {
@@ -507,7 +509,7 @@ public final class AgentStore {
                 tunnels.add(AgentTunnels.key(m.agentId, app(g, m)));
                 try {
                     AgentTunnels.relay(m.agentId, app(g, m), m.tunnelPort);
-                    AgentTunnels.origin(m.agentId, app(g, m), m.origin);
+                    AgentTunnels.origin(m.agentId, app(g, m), m.origin, m.hostHeader);
                 } catch (Exception e) {
                     LOG.debug("Agent tunnel for {}: port {} can't be used on this node: {}", app(g, m), m.tunnelPort, e.toString());
                 }
@@ -555,7 +557,8 @@ public final class AgentStore {
                     m.tunnelPort = Integer.parseInt(address.substring(address.lastIndexOf(':') + 1));
                     Map<String, Object> o = offered(m.agentId, app(g, m));
                     if (o != null && o.get("address") instanceof String own && !own.isEmpty()) m.origin = own;
-                    AgentTunnels.origin(m.agentId, app(g, m), m.origin);
+                    if (o != null) m.hostHeader = o.get("hostHeader") instanceof String h ? h : "";
+                    AgentTunnels.origin(m.agentId, app(g, m), m.origin, m.hostHeader);
                 }
                 if (address.isEmpty()) continue;
                 boolean on = online(m.agentId) && running(m.agentId, app(g, m)) && m.drainUntil == 0 && m.rolling.isEmpty();
@@ -827,6 +830,8 @@ public final class AgentStore {
             String address = n.path("address").asText("");
             m.put("address", address.matches("[A-Za-z0-9.-]{1,200}:\\d{1,5}") ? address : "");
             m.put("tunnel", n.path("tunnel").asBoolean(false));
+            String hostHeader = n.path("hostHeader").asText("");
+            if (hostHeader.matches("[A-Za-z0-9.-]{1,200}(:\\d{1,5})?")) m.put("hostHeader", hostHeader);
             String of = n.path("of").asText("");
             if (of.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,62}")) m.put("of", of);     // one of several copies of that application on the machine
             number(n, "cpu", 100_000, m);

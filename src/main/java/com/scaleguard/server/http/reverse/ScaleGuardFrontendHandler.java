@@ -441,6 +441,13 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     return true;
   }
 
+  /** The Host header for the backend: its own address as always, except behind an agent's tunnel (AgentTunnels.hostFor). */
+  private static String hostFor(Object msg, HostGroup hg, String usual) {
+    if (hg == null || !(msg instanceof HttpRequest r)) return usual;
+    String visitors = r.headers().get("X-Forwarded-Host");       // set from the visitor's Host when the request was matched
+    return com.scaleguard.server.agents.AgentTunnels.hostFor(hg.getHost(), hg.getPort(), visitors, usual);
+  }
+
   /** Keeps a request (it owns msg meanwhile) until a copy of its application serves, looking twice a second for up to 30 seconds. */
   private void hold(RouteTarget ts, ChannelHandlerContext ctx, Object msg, com.scaleguard.server.http.cache.CachedResponse cr, int tries) {
     ctx.executor().schedule(() -> {
@@ -550,7 +557,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
       ts.setTargetHost(hg.getHost() + ":" + hg.getPort());
       // Use thread-safe overload — passes targetHost as a parameter instead of mutating
       // the shared inboundHandler.host field, which would race across Netty I/O threads.
-      inboundHandler.reset(msg, hg.getHost(), ts.getTargetSystem().getIncludeHeaders());
+      inboundHandler.reset(msg, hostFor(msg, hg, hg.getHost()), ts.getTargetSystem().getIncludeHeaders());
       logger.debug("Connecting to {}:{}", hg.getHost(), hg.getPort());
       f = b.connect(hg.getHost(), Integer.parseInt(hg.getPort()));
     } else if (ts.getTargetSystem().getHost() == null || ts.getTargetSystem().getPort() == null) {
@@ -639,7 +646,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     outboundChannel = ch;
     targetSystem = ts;
     outboundKeyed = false;
-    inboundHandler.reset(msg, host, ts.getTargetSystem().getIncludeHeaders());
+    inboundHandler.reset(msg, hostFor(msg, hg, host), ts.getTargetSystem().getIncludeHeaders());
     if (rec != null) {
       rec.backend = ts.getTargetHost();
       rec.handedOn(true);
@@ -679,7 +686,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     HostGroup hg = targetSystem.getSelectedHost() != null ? targetSystem.getSelectedHost() : ts.getTargetSystem().getHostGroup();
     ts.setSelectedHost(hg);
     String targetHost = hg != null ? hg.getHost() : ts.getTargetSystem().getHost();
-    inboundHandler.reset(msg, targetHost, ts.getTargetSystem().getIncludeHeaders());
+    inboundHandler.reset(msg, hostFor(msg, hg, targetHost), ts.getTargetSystem().getIncludeHeaders());
     if (current != null) {
       current.backend = hg != null ? hg.getHost() + ":" + hg.getPort() : targetHost;
       current.handedOn(true);

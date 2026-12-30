@@ -178,4 +178,19 @@ public class AgentTunnelsTest {
         assertEquals("a path stays a path", "/login", AgentTunnels.publicLocation("/login", "127.0.0.1:3790", pub));
         assertEquals(pub + "/a", AgentTunnels.publicLocation("http://10.0.0.5:8080/a", "10.0.0.5:8080", pub));
     }
+
+    @Test
+    public void aTunnelledApplicationGetsTheVisitorsHostNotThisServersPort() throws Exception {
+        String backend = AgentTunnels.address("ag_h", "shop", 0), port = backend.substring(backend.indexOf(':') + 1);
+        try {
+            assertEquals("the visitor's host", "shop.example.com", AgentTunnels.hostFor("127.0.0.1", port, "shop.example.com", "127.0.0.1"));
+            assertEquals("no visitor's host known: as before", "127.0.0.1", AgentTunnels.hostFor("127.0.0.1", port, null, "127.0.0.1"));
+            assertEquals("any other backend: as before", "10.0.0.5", AgentTunnels.hostFor("10.0.0.5", port, "shop.example.com", "10.0.0.5"));
+            assertEquals("a local backend that is no tunnel: as before", "127.0.0.1", AgentTunnels.hostFor("127.0.0.1", "1", "shop.example.com", "127.0.0.1"));
+            AgentTunnels.origin("ag_h", "shop", "127.0.0.1:3790", "localhost:3790");
+            assertEquals("the one apps.json asks for", "localhost:3790", AgentTunnels.hostFor("127.0.0.1", port, "shop.example.com", "127.0.0.1"));
+        } finally {
+            AgentTunnels.keep(java.util.Set.of());
+        }
+    }
 }

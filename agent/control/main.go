@@ -37,11 +37,12 @@ import (
 	"time"
 )
 
-const version = "1.4"
+const version = "1.5"
 
 var (
 	nameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
 	addrRe   = regexp.MustCompile(`^[A-Za-z0-9.-]{1,200}:\d{1,5}$`)
+	hostRe   = regexp.MustCompile(`^[A-Za-z0-9.-]{1,200}(:\d{1,5})?$`)
 	targetRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9@._:-]{0,127}$`) // a systemd unit or container: never starts with "-", so it can't be read as an option
 	actions  = []string{"start", "stop", "restart", "status"}
 )
@@ -54,11 +55,12 @@ type App struct {
 	Start   []string `json:"start,omitempty"`   // or the commands themselves, program first, no shell
 	Stop    []string `json:"stop,omitempty"`
 	Restart []string `json:"restart,omitempty"`
-	Status  []string `json:"status,omitempty"`  // exit code 0 = running
-	Address string   `json:"address,omitempty"` // host:port where it serves, when ScaleGuard should send it requests
-	Tunnel  bool     `json:"tunnel,omitempty"`  // ScaleGuard may reach address through this agent (for a machine it cannot connect to)
-	Pidfile string   `json:"pidfile,omitempty"` // where the application writes its process id: lets its CPU and memory be read
-	Ports   []int    `json:"ports,omitempty"`   // several copies on this machine: one per port, {port} in the other values stands for it
+	Status  []string `json:"status,omitempty"`     // exit code 0 = running
+	Address string   `json:"address,omitempty"`    // host:port where it serves, when ScaleGuard should send it requests
+	Tunnel  bool     `json:"tunnel,omitempty"`     // ScaleGuard may reach address through this agent (for a machine it cannot connect to)
+	HostHdr string   `json:"hostHeader,omitempty"` // with tunnel: the Host header the application wants, when not the visitor's
+	Pidfile string   `json:"pidfile,omitempty"`    // where the application writes its process id: lets its CPU and memory be read
+	Ports   []int    `json:"ports,omitempty"`      // several copies on this machine: one per port, {port} in the other values stands for it
 	Dir     string   `json:"dir,omitempty"`
 	Timeout int      `json:"timeoutSeconds,omitempty"`
 
@@ -88,7 +90,7 @@ func copies(a *App) ([]*App, error) {
 			return o
 		}
 		out = append(out, &App{Name: fmt.Sprintf("%s.%d", a.Name, p), of: a.Name, Systemd: in(a.Systemd), Docker: in(a.Docker), Start: all(a.Start), Stop: all(a.Stop),
-			Restart: all(a.Restart), Status: all(a.Status), Address: in(a.Address), Tunnel: a.Tunnel, Pidfile: in(a.Pidfile), Dir: in(a.Dir), Timeout: a.Timeout})
+			Restart: all(a.Restart), Status: all(a.Status), Address: in(a.Address), Tunnel: a.Tunnel, HostHdr: in(a.HostHdr), Pidfile: in(a.Pidfile), Dir: in(a.Dir), Timeout: a.Timeout})
 	}
 	return out, nil
 }
@@ -161,6 +163,9 @@ func expand(a *App) error {
 	}
 	if a.Tunnel && a.Address == "" {
 		return fmt.Errorf("%s: a tunnel needs the address the application listens on, e.g. \"address\": \"127.0.0.1:8080\"", a.Name)
+	}
+	if a.HostHdr != "" && !hostRe.MatchString(a.HostHdr) {
+		return fmt.Errorf("%s: hostHeader looks like localhost:3000", a.Name)
 	}
 	if a.Pidfile != "" && !filepath.IsAbs(a.Pidfile) {
 		return fmt.Errorf("%s: give pidfile as a full path", a.Name)
@@ -402,6 +407,9 @@ func (g *agent) report() []map[string]any {
 		m := map[string]any{"name": name, "actions": a.offered(), "timeout": a.Timeout, "address": a.Address, "tunnel": a.Tunnel}
 		if a.of != "" {
 			m["of"] = a.of
+		}
+		if a.HostHdr != "" {
+			m["hostHeader"] = a.HostHdr
 		}
 		g.usage.mu.Lock()
 		for k, v := range g.usage.apps[name] {

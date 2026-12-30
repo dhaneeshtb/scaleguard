@@ -67,6 +67,8 @@ public final class AgentTunnels {
         int port;
         private final ArrayDeque<Channel> agents = new ArrayDeque<>(), visitors = new ArrayDeque<>();
 
+        /** Where the application listens on its own machine ("127.0.0.1:3790"): what its redirects may name. */
+        volatile String origin = "";
         /** When the agent last opened a connection: under load none may be waiting although the tunnel is up. */
         volatile long lastAgent;
         /** On a node that does not keep the agents: connections are passed to the master, for this agent's application. */
@@ -380,6 +382,39 @@ public final class AgentTunnels {
     static boolean ready(String agentId, String app) {
         Tunnel t = TUNNELS.get(key(agentId, app));
         return t != null && t.waiting() > 0;
+    }
+
+    static void origin(String agentId, String app, String address) {
+        Tunnel t = TUNNELS.get(key(agentId, app));
+        if (t != null && address != null) t.origin = address;
+    }
+
+    /** For a backend that is a tunnel's end on this server: the application's own address on its machine; else null. */
+    public static String origin(String host, String port) {
+        if (TUNNELS.isEmpty() || !"127.0.0.1".equals(host)) return null;
+        for (Tunnel t : TUNNELS.values()) if (String.valueOf(t.port).equals(port) && !t.origin.isEmpty()) return t.origin;
+        return null;
+    }
+
+    /**
+     * A redirect an application behind a tunnel sends to its own address (http://localhost:3790/login) is no use to
+     * a visitor: it becomes the same path at the public address. Anything else is returned as it is.
+     */
+    public static String publicLocation(String location, String origin, String publicBase) {
+        int colon = origin.lastIndexOf(':');
+        if (colon < 0) return location;
+        String host = origin.substring(0, colon), port = origin.substring(colon);
+        java.util.List<String> hosts = host.equals("127.0.0.1") || host.equals("localhost") || host.equals("0.0.0.0")
+                ? java.util.List.of("localhost", "127.0.0.1", "0.0.0.0") : java.util.List.of(host);
+        for (String scheme : new String[]{"http://", "https://"}) {
+            for (String h : hosts) {
+                String own = scheme + h + port;
+                if (!location.startsWith(own)) continue;
+                String rest = location.substring(own.length());
+                if (rest.isEmpty() || "/?#".indexOf(rest.charAt(0)) >= 0) return publicBase + rest;
+            }
+        }
+        return location;
     }
 
     /** Whether the agent's side of the tunnel is there: a connection waiting, or one opened in the last half minute. */

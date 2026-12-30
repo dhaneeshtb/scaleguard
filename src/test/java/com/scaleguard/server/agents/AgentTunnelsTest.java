@@ -166,4 +166,16 @@ public class AgentTunnelsTest {
             group.shutdownGracefully();
         }
     }
+
+    @Test
+    public void aRedirectToTheApplicationsOwnAddressBecomesThePublicOne() {
+        String pub = "https://agent.app.example.com";
+        assertEquals(pub + "/api/auth/address?to=%2F", AgentTunnels.publicLocation("http://localhost:3790/api/auth/address?to=%2F", "127.0.0.1:3790", pub));
+        assertEquals(pub + "/x", AgentTunnels.publicLocation("http://127.0.0.1:3790/x", "localhost:3790", pub));
+        assertEquals(pub, AgentTunnels.publicLocation("http://localhost:3790", "127.0.0.1:3790", pub));
+        assertEquals("another port is another program", "http://localhost:37901/x", AgentTunnels.publicLocation("http://localhost:37901/x", "127.0.0.1:3790", pub));
+        assertEquals("another site is left alone", "https://accounts.example.org/login", AgentTunnels.publicLocation("https://accounts.example.org/login", "127.0.0.1:3790", pub));
+        assertEquals("a path stays a path", "/login", AgentTunnels.publicLocation("/login", "127.0.0.1:3790", pub));
+        assertEquals(pub + "/a", AgentTunnels.publicLocation("http://10.0.0.5:8080/a", "10.0.0.5:8080", pub));
+    }
 }

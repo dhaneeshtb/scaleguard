@@ -195,6 +195,9 @@ tunnel program to run.
   ScaleGuard names the application, never an address, and an application without the flag is refused by the agent.
 - **Who can open one:** each connection starts with a message signed by the agent's key (as every agent message is), for
   an application an admin has put behind the tunnel; anything else is refused.
+- **Redirects:** when the application redirects to its own address (`http://localhost:3000/login`), the visitor gets the
+  same path at the public address. Links the application writes into its pages are its own: give it its public address
+  in its settings (often called base URL or site URL) if it has one.
 - **Limits:** each connection carries one of ScaleGuard's connections to the application at a time, so a very busy
   application is better reached directly. An agent behind an outgoing HTTP proxy cannot open a tunnel yet.
 

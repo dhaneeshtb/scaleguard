@@ -88,6 +88,8 @@ public final class AgentStore {
         public boolean tunnel;
         /** The loopback port of this server's end of the tunnel: kept, so every node and every restart uses the same one. */
         public int tunnelPort;
+        /** Where the tunnelled application listens on its own machine, as its agent said: used only to put its redirects right. */
+        public String origin = "";
 
         /** What tells this member from the others: the machine, and the copy on it when it has several. */
         String key() {
@@ -505,6 +507,7 @@ public final class AgentStore {
                 tunnels.add(AgentTunnels.key(m.agentId, app(g, m)));
                 try {
                     AgentTunnels.relay(m.agentId, app(g, m), m.tunnelPort);
+                    AgentTunnels.origin(m.agentId, app(g, m), m.origin);
                 } catch (Exception e) {
                     LOG.debug("Agent tunnel for {}: port {} can't be used on this node: {}", app(g, m), m.tunnelPort, e.toString());
                 }
@@ -548,7 +551,12 @@ public final class AgentStore {
                 if (m.tunnel) tunnels.add(AgentTunnels.key(m.agentId, app(g, m)));
                 // through the agent, the backend is this server's own end of the tunnel
                 String address = m.tunnel ? AgentTunnels.address(m.agentId, app(g, m), m.tunnelPort) : m.address;
-                if (m.tunnel) m.tunnelPort = Integer.parseInt(address.substring(address.lastIndexOf(':') + 1));
+                if (m.tunnel) {
+                    m.tunnelPort = Integer.parseInt(address.substring(address.lastIndexOf(':') + 1));
+                    Map<String, Object> o = offered(m.agentId, app(g, m));
+                    if (o != null && o.get("address") instanceof String own && !own.isEmpty()) m.origin = own;
+                    AgentTunnels.origin(m.agentId, app(g, m), m.origin);
+                }
                 if (address.isEmpty()) continue;
                 boolean on = online(m.agentId) && running(m.agentId, app(g, m)) && m.drainUntil == 0 && m.rolling.isEmpty();
                 // a copy that was just started joins only once it takes a connection: "running" comes before "listening"

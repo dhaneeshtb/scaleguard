@@ -238,6 +238,9 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
                             tfqdn = tfqdn + ":" + dport;
                         }
                         String cLocation = location.replace(tfqdn, sfqdn);
+                        // an application behind an agent's tunnel redirects to its own address on its own machine
+                        String own = com.scaleguard.server.agents.AgentTunnels.origin(hg.getHost(), hg.getPort());
+                        if (own != null) cLocation = com.scaleguard.server.agents.AgentTunnels.publicLocation(cLocation, own, sfqdn);
                         response.headers().set(HttpHeaderNames.LOCATION, cLocation);
                         logger.debug("Redirecting to: {}", location);
                     }

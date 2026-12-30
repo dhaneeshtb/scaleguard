@@ -176,6 +176,10 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   Application groups (`AppGroups`, state in the same document): `AgentStore.reconcile()` runs every 3 s on the master, one step per
   group; `AppGroups.plan` is the pure decision (unit-tested). Backends are real HostGroups toggled with `ConfigManager.update`;
   the address is the admin's, never the agent's word. What an agent reports lags an action: `SETTLE_MS` goes by the action meanwhile.
+  Tunnel (`AgentTunnels`, agent/control/tunnel.go): for a member with `tunnel`, the backend is this server's own loopback port; a
+  connection the proxy opens there is joined to a waiting agent connection (`POST /agentlink/tunnel`, signed, answered 101 in
+  `DefaultResponseHandler`, then every HTTP handler leaves the pipeline). Master only. The agent dials only the `address` of an app
+  whose apps.json says `"tunnel": true`. Metrics (agent/control/metrics.go): machine and per-app CPU/memory with each poll, kept in `Live` only.
   Autoscaling: `AppGroups.wanted` (pure) from an EWMA of the backends' `activeConnections`, sampled 4×/s on this node only; down after `scaleguard.agents.scaleDownSeconds`.
 - Logging: never log per request at INFO (throughput). Throttle (see RateLimitManager) or use DEBUG.
 - HTTP/3 streams (`QuicStreamChannel`) have a `QuicStreamAddress` as remote address: get the client with

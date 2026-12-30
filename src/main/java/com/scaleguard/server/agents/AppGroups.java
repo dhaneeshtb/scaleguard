@@ -94,6 +94,7 @@ public final class AppGroups {
                         AgentStore.get().sampleLoad();
                     }
                     if (!AgentRoute.elsewhere()) AgentStore.get().reconcile();
+                    else AgentTunnels.keep(java.util.Set.of());       // tunnels end on the node that keeps the agents
                 } catch (InterruptedException e) {
                     return;
                 } catch (Throwable e) {

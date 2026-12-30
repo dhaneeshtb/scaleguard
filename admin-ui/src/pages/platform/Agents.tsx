@@ -6,10 +6,10 @@ import { Card, Field, PageHeader, Pill, Segmented, ago, inputCls } from "../../c
 import { Ask, Confirm } from "../protection/blocking";
 import { Modal, ModalCloseButton, Switch, useToast } from "../../components/ui/kit";
 
-interface App { name: string; actions: string[]; status: string; running: boolean | null; address?: string }
-interface Member { agentId: string; address: string; online: boolean; running: boolean; leaving: boolean; backend: string }
+interface App { name: string; actions: string[]; status: string; running: boolean | null; address?: string; tunnel?: boolean; cpu?: number; mem?: number }
+interface Member { agentId: string; address: string; online: boolean; running: boolean; leaving: boolean; backend: string; tunnel?: boolean }
 interface Group { auto?: { min: number; max: number; target: number; load: number }; app: string; count: number; hostGroup: string; paused: boolean; note: string; rolling: number; running: number; members: Member[] }
-interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; online: boolean; seen: number; apps: App[] }
+interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; online: boolean; seen: number; apps: App[]; metrics?: { cpu?: number; cores?: number; memUsed?: number; memTotal?: number; diskUsed?: number; diskTotal?: number } }
 interface Instruction { id: string; agentId: string; app: string; action: string; by: string; ip: string; state: string; output: string; issued: number; done: number; exitCode: number }
 interface Overview { agents?: Agent[]; activity?: Instruction[]; token?: string; fingerprint?: string; groups?: Group[]; hostGroups?: string[] }
 
@@ -19,6 +19,9 @@ const small = "inline-flex items-center gap-1.5 text-xs font-semibold text-slate
 const th = "py-2 pr-4 text-left";
 const td = "py-2.5 pr-4 align-top";
 const RELEASE = "https://github.com/dhaneeshtb/scaleguard/releases/latest/download";
+const size = (n: number) => n >= 2 ** 30 ? `${(n / 2 ** 30).toFixed(1)} GB` : `${Math.round(n / 2 ** 20)} MB`;
+/** "3.2% CPU · 120 MB", from whichever of the two is known. */
+const uses = (cpu?: number, mem?: number) => [cpu !== undefined && `${cpu}% CPU`, mem !== undefined && size(mem)].filter(Boolean).join(" · ");
 const ICON: Record<string, React.ElementType> = { start: FiPlay, stop: FiSquare, restart: FiRefreshCw };
 
 function Copyable({ text }: { text: string }) {
@@ -60,7 +63,8 @@ function AddAgent({ create, server, fingerprint, onClose }: { create: (name: str
                     <div><div className="sg-label mb-1.5">1. Download the agent</div>
                         <Copyable text={`curl -fLo scaleguard-control-agent ${RELEASE}/scaleguard-control-agent-${platform}\nchmod +x scaleguard-control-agent`} /></div>
                     <div><div className="sg-label mb-1.5">2. Say which applications it may manage, in ~/.scaleguard-agent/apps.json</div>
-                        <Copyable text={`mkdir -p ~/.scaleguard-agent && cat > ~/.scaleguard-agent/apps.json <<'EOF'\n{"apps": [\n${mac ? "" : `  {"name": "billing", "systemd": "billing.service"},\n`}  {"name": "shop",    "docker": "shop-web"},\n  {"name": "report",  "start": ["/opt/report/start.sh"], "stop": ["/opt/report/stop.sh"],\n                      "status": ["/opt/report/status.sh"]}\n]}\nEOF`} /></div>
+                        <Copyable text={`mkdir -p ~/.scaleguard-agent && cat > ~/.scaleguard-agent/apps.json <<'EOF'\n{"apps": [\n${mac ? "" : `  {"name": "billing", "systemd": "billing.service"},\n`}  {"name": "shop",    "docker": "shop-web"},\n  {"name": "report",  "start": ["/opt/report/start.sh"], "stop": ["/opt/report/stop.sh"],\n                      "status": ["/opt/report/status.sh"],\n                      "address": "127.0.0.1:9000", "tunnel": true}\n]}\nEOF`} />
+                        <p className="sg-caption mt-1.5">"address" and "tunnel" are optional: with them, a route can reach the application through the agent even when this server can't connect to that machine.</p></div>
                     <div><div className="sg-label mb-1.5">3. Start it</div>
                         <Copyable text={`./scaleguard-control-agent -server ${server} \\\n    -token ${token} \\\n    -fingerprint ${fingerprint}`} /></div>
                     <p className="sg-caption">The fingerprint makes the agent refuse any server but this one. It appears below as soon as it connects. Start it again later with no options; to keep it running after a restart, run it as a service.</p>
@@ -82,6 +86,9 @@ function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
     const [hostGroup, setHostGroup] = useState(initial?.hostGroup || "");
     const all = (name: string) => Object.fromEntries(agents.filter(a => fit(a, name)).map(a => [a.id, fit(a, name)!.address || ""]));
     const [picked, setPicked] = useState<Record<string, string>>(initial ? Object.fromEntries(initial.members.map(m => [m.agentId, m.address])) : all(names[0] || ""));
+    // through the agent: offered where the machine's own apps.json allows it, and on by default there
+    const [tunnels, setTunnels] = useState<Record<string, boolean>>(initial ? Object.fromEntries(initial.members.map(m => [m.agentId, !!m.tunnel])) : {});
+    const tunnelled = (a: Agent) => tunnels[a.id] ?? !!fit(a, app)?.tunnel;
     const [auto, setAuto] = useState(!!initial?.auto);
     const [min, setMin] = useState(String(initial?.auto?.min ?? 1));
     const [max, setMax] = useState(String(initial?.auto?.max ?? ""));
@@ -117,7 +124,10 @@ function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
                         {machines.map(a => (
                             <div key={a.id} className="flex flex-wrap items-center gap-3 border-t border-slate-200/70 py-2 first:border-t-0 dark:border-white/5">
                                 <label className="flex w-56 items-center gap-2 text-sm"><input type="checkbox" checked={picked[a.id] !== undefined} onChange={() => toggle(a)} /> {a.name}{!a.online && <Pill tone="muted">Not connected</Pill>}</label>
-                                {picked[a.id] !== undefined && hostGroup && <>
+                                {picked[a.id] !== undefined && hostGroup && (fit(a, app)?.tunnel || tunnels[a.id]) &&
+                                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tunnelled(a)} onChange={() => setTunnels({ ...tunnels, [a.id]: !tunnelled(a) })} /> Through the agent</label>}
+                                {picked[a.id] !== undefined && hostGroup && tunnelled(a) && <span className="sg-caption">for a machine this server can't connect to: requests travel over the agent's own connection to {fit(a, app)?.address || "the application"} there</span>}
+                                {picked[a.id] !== undefined && hostGroup && !tunnelled(a) && <>
                                     <input aria-label={`Address of ${a.name}`} className={`${inputCls} w-56 font-mono text-xs`} value={picked[a.id]} onChange={e => setPicked({ ...picked, [a.id]: e.target.value })} placeholder="10.0.0.5:8080" />
                                     <span className="sg-caption">{fit(a, app)?.address ? `the machine says ${fit(a, app)!.address}` : "where this server reaches the copy"}</span>
                                 </>}
@@ -141,7 +151,7 @@ function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
                         <button className={primary} disabled={busy || !app || Object.keys(picked).length === 0} onClick={async () => {
                             setBusy(true);
                             const on = auto && !!hostGroup;
-                            const ok = await save({ app, count: Number(count) || 0, hostGroup, auto: on ? { min: Number(min) || 0, max: Number(max) || Object.keys(picked).length, target: Number(target) || 0 } : { target: 0 }, members: Object.entries(picked).map(([agentId, address]) => ({ agentId, address: hostGroup ? address : "" })) });
+                            const ok = await save({ app, count: Number(count) || 0, hostGroup, auto: on ? { min: Number(min) || 0, max: Number(max) || Object.keys(picked).length, target: Number(target) || 0 } : { target: 0 }, members: Object.entries(picked).map(([agentId, address]) => ({ agentId, address: hostGroup ? address : "", tunnel: !!hostGroup && agents.some(a => a.id === agentId && tunnelled(a)) })) });
                             setBusy(false);
                             if (ok) onClose();
                         }}>{initial ? "Save" : "Create"}</button>
@@ -238,7 +248,7 @@ export default function Agents() {
                                         <span key={m.agentId} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1 text-xs dark:border-white/10">
                                             {nameOf(m.agentId)}
                                             {!m.online ? <Pill tone="bad">Not connected</Pill> : m.leaving ? <Pill tone="info">Finishing requests</Pill> : m.running ? <Pill tone="good">Running</Pill> : <Pill tone="muted">Stopped</Pill>}
-                                            {m.address && <span className="sg-caption font-mono">{m.address}{m.backend ? ` · ${m.backend === "healthy" ? "getting requests" : m.backend === "off" ? "out of rotation" : "failing its health check"}` : ""}</span>}
+                                            {(m.address || m.tunnel) && <span className="sg-caption font-mono">{m.tunnel ? "through the agent" : m.address}{m.backend ? ` · ${m.backend === "healthy" ? "getting requests" : m.backend === "off" ? "out of rotation" : "failing its health check"}` : ""}</span>}
                                         </span>
                                     ))}
                                 </div>
@@ -253,14 +263,19 @@ export default function Agents() {
                             <Switch aria-label={`${a.name} on`} checked={a.enabled} onChange={async () => { try { setData(await api("post", `/${a.id}`, { enabled: !a.enabled })); } catch (e) { fail(e, "Couldn't change it"); } }} />
                             <button className={small} onClick={() => remove(a)}><FiTrash2 /> Remove</button>
                         </div>}>
+                        {a.online && a.metrics?.memTotal !== undefined && <p className="sg-caption mb-2">
+                            {[a.metrics.cpu !== undefined && `CPU ${a.metrics.cpu}%${a.metrics.cores ? ` of ${a.metrics.cores} cores` : ""}`,
+                                `Memory ${size(a.metrics.memUsed || 0)} of ${size(a.metrics.memTotal)}`,
+                                a.metrics.diskTotal !== undefined && `Disk ${size(a.metrics.diskUsed || 0)} of ${size(a.metrics.diskTotal)}`].filter(Boolean).join(" · ")}</p>}
                         {a.apps.length === 0 ? <p className="sg-caption">{a.online ? "This agent offers no applications." : "The applications appear when the agent connects."}</p> : (
                             <table className="w-full">
-                                <thead><tr><th className={th}>Application</th><th className={th}>State</th><th className={th}>Says</th><th className={th} /></tr></thead>
+                                <thead><tr><th className={th}>Application</th><th className={th}>State</th><th className={th}>Says</th><th className={th}>Uses</th><th className={th} /></tr></thead>
                                 <tbody>{a.apps.map(app => (
                                     <tr key={app.name} className="border-t border-slate-200/70 dark:border-white/5">
                                         <td className={`${td} sg-subheading`}>{app.name}</td>
                                         <td className={td}>{busy(a.id, app.name) ? <Pill tone="info">Working…</Pill> : app.running === null ? <Pill tone="muted">Unknown</Pill> : app.running ? <Pill tone="good">Running</Pill> : <Pill tone="warn">Stopped</Pill>}</td>
                                         <td className={`${td} sg-caption font-mono`}>{app.status}</td>
+                                        <td className={`${td} sg-caption whitespace-nowrap`}>{uses(app.cpu, app.mem)}</td>
                                         <td className={`${td} whitespace-nowrap text-right`}>
                                             {["start", "stop", "restart"].filter(x => app.actions.includes(x)).map(x => {
                                                 const Icon = ICON[x];

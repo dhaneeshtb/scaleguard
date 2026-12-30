@@ -36,7 +36,7 @@ import (
 	"time"
 )
 
-const version = "1.2"
+const version = "1.3"
 
 var (
 	nameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
@@ -55,6 +55,8 @@ type App struct {
 	Restart []string `json:"restart,omitempty"`
 	Status  []string `json:"status,omitempty"`  // exit code 0 = running
 	Address string   `json:"address,omitempty"` // host:port where it serves, when ScaleGuard should send it requests
+	Tunnel  bool     `json:"tunnel,omitempty"`  // ScaleGuard may reach address through this agent (for a machine it cannot connect to)
+	Pidfile string   `json:"pidfile,omitempty"` // where the application writes its process id: lets its CPU and memory be read
 	Dir     string   `json:"dir,omitempty"`
 	Timeout int      `json:"timeoutSeconds,omitempty"`
 
@@ -126,6 +128,12 @@ func expand(a *App) error {
 	}
 	if a.Address != "" && !addrRe.MatchString(a.Address) {
 		return fmt.Errorf("%s: address looks like 10.0.0.5:8080", a.Name)
+	}
+	if a.Tunnel && a.Address == "" {
+		return fmt.Errorf("%s: a tunnel needs the address the application listens on, e.g. \"address\": \"127.0.0.1:8080\"", a.Name)
+	}
+	if a.Pidfile != "" && !filepath.IsAbs(a.Pidfile) {
+		return fmt.Errorf("%s: give pidfile as a full path", a.Name)
 	}
 	if a.Dir != "" && !filepath.IsAbs(a.Dir) {
 		return fmt.Errorf("%s: dir must be a full path", a.Name)
@@ -279,6 +287,10 @@ type agent struct {
 	seen    map[string]int64 // instruction id → when it expires; kept in seen.json so a restart does not forget
 	running map[string]bool  // started here, answer not sent yet: told to ScaleGuard with every poll
 	status  map[string][2]string
+
+	usage   *usage
+	tunnels map[string]context.CancelFunc // only touched by the check-in loop
+	refused map[string]bool
 }
 
 // fingerprint is how a server key is written in the join command: "sha256:" and the hash of the key.
@@ -315,10 +327,14 @@ func nonce() string {
 
 // post sends a signed message; ScaleGuard accepts it only with this agent's signature, a current time and a fresh nonce.
 func (g *agent) post(path string, msg map[string]any, into any) error {
+	return call(g.http, g.id.Server+path, g.envelope(msg), into)
+}
+
+func (g *agent) envelope(msg map[string]any) []byte {
 	msg["agentId"], msg["ts"], msg["nonce"] = g.id.AgentID, time.Now().UnixMilli(), nonce()
 	payload, _ := json.Marshal(msg)
 	body, _ := json.Marshal(map[string]string{"payload": string(payload), "sig": base64.StdEncoding.EncodeToString(ed25519.Sign(g.key, payload))})
-	return call(g.http, g.id.Server+path, body, into)
+	return body
 }
 
 func call(c *http.Client, u string, body []byte, into any) error {
@@ -344,7 +360,12 @@ func (g *agent) report() []map[string]any {
 	defer g.mu.Unlock()
 	var out []map[string]any
 	for name, a := range g.apps {
-		m := map[string]any{"name": name, "actions": a.offered(), "timeout": a.Timeout, "address": a.Address}
+		m := map[string]any{"name": name, "actions": a.offered(), "timeout": a.Timeout, "address": a.Address, "tunnel": a.Tunnel}
+		g.usage.mu.Lock()
+		for k, v := range g.usage.apps[name] {
+			m[k] = v
+		}
+		g.usage.mu.Unlock()
 		if s, ok := g.status[name]; ok {
 			m["status"], m["running"] = s[0], s[1] == "1"
 		}
@@ -406,6 +427,7 @@ func (g *agent) loop(ctx context.Context) {
 		var resp struct {
 			Instructions []Instruction `json:"instructions"`
 			Next         int           `json:"next"`
+			Tunnels      []string      `json:"tunnels"`
 		}
 		g.mu.Lock()
 		started := make([]string, 0, len(g.running))
@@ -413,7 +435,10 @@ func (g *agent) loop(ctx context.Context) {
 			started = append(started, id)
 		}
 		g.mu.Unlock()
-		if err := g.post("/agentlink/poll", map[string]any{"apps": g.report(), "version": version, "running": started}, &resp); err != nil {
+		g.usage.mu.Lock()
+		machine := g.usage.machine
+		g.usage.mu.Unlock()
+		if err := g.post("/agentlink/poll", map[string]any{"apps": g.report(), "version": version, "running": started, "metrics": machine}, &resp); err != nil {
 			log.Printf("ScaleGuard not reached: %v (trying again in %s)", err, wait)
 			wait = min(wait*2, time.Minute)
 		} else {
@@ -424,6 +449,7 @@ func (g *agent) loop(ctx context.Context) {
 				next = 3 * time.Second
 			}
 			wait = next*4/5 + time.Duration(mrand.Int63n(int64(next)*2/5+1))
+			g.setTunnels(ctx, resp.Tunnels) // only on an answer: a server that can't be reached changes nothing
 		}
 		now := time.Now()
 		g.mu.Lock()
@@ -561,12 +587,14 @@ func main() {
 	if err != nil || len(key) != ed25519.PrivateKeySize {
 		log.Fatalf("%s is damaged; delete it and enrol again", file)
 	}
-	g := &agent{id: id, key: key, apps: apps, http: c, dir: *dir, seen: map[string]int64{}, running: map[string]bool{}, status: map[string][2]string{}}
+	g := &agent{id: id, key: key, apps: apps, http: c, dir: *dir, seen: map[string]int64{}, running: map[string]bool{}, status: map[string][2]string{},
+		usage: &usage{cpuAt: map[string]cpuMark{}}, tunnels: map[string]context.CancelFunc{}, refused: map[string]bool{}}
 	if b, err := os.ReadFile(filepath.Join(*dir, "seen.json")); err == nil {
 		json.Unmarshal(b, &g.seen)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	log.Printf("connected to %s as %s", id.Server, id.AgentID)
+	go g.collect(ctx)
 	g.loop(ctx)
 }

@@ -80,6 +80,8 @@ public final class AgentStore {
         public long drainUntil, drainFrom;
         /** In a rolling restart: "" (not its turn), drain, wait. */
         public String rolling = "";
+        /** Requests reach the copy through its agent ({@link AgentTunnels}) instead of {@code address}. */
+        public boolean tunnel;
     }
 
     /** An application wanted on several machines. */
@@ -108,6 +110,8 @@ public final class AgentStore {
     static final class Live {
         volatile long seen;
         volatile List<Map<String, Object>> apps = List.of();
+        /** The machine's CPU (percent), memory and disk (bytes), as last reported. */
+        volatile Map<String, Object> metrics = Map.of();
         final Set<String> nonces = new LinkedHashSet<>();
     }
 
@@ -341,6 +345,7 @@ public final class AgentStore {
                 Member m = g.members.stream().filter(x -> x.agentId.equals(id)).findFirst().orElseGet(Member::new);
                 m.agentId = id;
                 m.address = address;
+                m.tunnel = n.path("tunnel").asBoolean(false);
                 members.add(m);
             }
             for (Member old : g.members) if (members.stream().noneMatch(m -> m.agentId.equals(old.agentId))) AppGroups.removeBackend(old.hostId);
@@ -425,7 +430,11 @@ public final class AgentStore {
 
     /** One pass over every group: at most one step each. Called every few seconds on the node that keeps the agents. */
     public synchronized void reconcile() throws Exception {
-        if (state.groups.isEmpty()) return;
+        if (state.groups.isEmpty()) {
+            AgentTunnels.keep(Set.of());
+            return;
+        }
+        Set<String> tunnels = new java.util.HashSet<>();
         State s = copy();
         long now = System.currentTimeMillis();
         boolean changed = expire(s, now);
@@ -437,15 +446,19 @@ public final class AgentStore {
             else g.note = "Paused: nothing is started or stopped.";
             // the load balancer follows: a backend is on only while its copy runs and is not being taken out
             if (!g.hostGroup.isEmpty()) for (Member m : g.members) {
-                if (m.address.isEmpty()) continue;
+                if (m.tunnel) tunnels.add(AgentTunnels.key(m.agentId, g.app));
+                // through the agent, the backend is this server's own end of the tunnel
+                String address = m.tunnel ? AgentTunnels.address(m.agentId, g.app) : m.address;
+                if (address.isEmpty()) continue;
                 boolean on = online(m.agentId) && running(m.agentId, g.app) && m.drainUntil == 0 && m.rolling.isEmpty();
                 // a copy that was just started joins only once it takes a connection: "running" comes before "listening"
                 HostGroup h = AppGroups.host(m.hostId);
-                if (on && (h == null || !h.isActive()) && !AppGroups.accepts(m.address)) on = false;
-                m.hostId = AppGroups.backend(g.hostGroup, m.hostId, m.address, on);
+                if (on && (h == null || !h.isActive()) && !(m.tunnel ? AgentTunnels.ready(m.agentId, g.app) : AppGroups.accepts(address))) on = false;
+                m.hostId = AppGroups.backend(g.hostGroup, m.hostId, address, on);
             }
             changed |= !before.equals(AgentStore.JSON.writeValueAsString(g));
         }
+        AgentTunnels.keep(tunnels);
         if (changed || s.log.size() != logged) persist(s);
     }
 
@@ -692,9 +705,16 @@ public final class AgentStore {
             m.put("timeout", Math.max(1, Math.min(3600, n.path("timeout").asInt(60))));
             String address = n.path("address").asText("");
             m.put("address", address.matches("[A-Za-z0-9.-]{1,200}:\\d{1,5}") ? address : "");
+            m.put("tunnel", n.path("tunnel").asBoolean(false));
+            number(n, "cpu", 100_000, m);
+            number(n, "mem", 1e15, m);
             apps.add(m);
         }
         l.apps = apps;
+        Map<String, Object> metrics = new LinkedHashMap<>();
+        number(p.path("metrics"), "cpu", 100, metrics);
+        for (String k : List.of("cores", "memUsed", "memTotal", "diskUsed", "diskTotal")) number(p.path("metrics"), k, 1e18, metrics);
+        l.metrics = metrics;
         long now = System.currentTimeMillis();
         State s = copy();
         boolean changed = false, busy = false;
@@ -731,7 +751,17 @@ public final class AgentStore {
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("instructions", out);
         answer.put("next", pace(busy));
+        // the applications an admin put behind a tunnel on this machine; the agent opens one only where its own apps.json allows
+        List<String> tunnels = new ArrayList<>();
+        for (Group g : s.groups) if (!g.hostGroup.isEmpty() && g.members.stream().anyMatch(m -> m.tunnel && m.agentId.equals(a.id))) tunnels.add(g.app);
+        answer.put("tunnels", tunnels);
         return answer;
+    }
+
+    /** Copies a reported number only if it is one and within reason: what an agent says is shown, never trusted. */
+    private static void number(JsonNode from, String key, double max, Map<String, Object> into) {
+        JsonNode n = from.path(key);
+        if (n.isNumber() && n.asDouble() >= 0 && n.asDouble() <= max) into.put(key, n.isIntegralNumber() ? (Object) n.asLong() : (Object) n.asDouble());
     }
 
     public synchronized void result(Agent a, JsonNode p) throws Exception {

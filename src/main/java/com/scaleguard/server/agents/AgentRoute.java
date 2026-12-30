@@ -125,6 +125,7 @@ public class AgentRoute implements RequestRoute {
             AgentStore.Live l = store.live(a.id);
             m.put("seen", l == null ? 0 : l.seen);
             m.put("apps", l == null ? List.of() : l.apps);
+            m.put("metrics", l == null || !store.online(a.id) ? Map.of() : l.metrics);
             agents.add(m);
         }
         List<AgentStore.Instruction> log = new ArrayList<>(s.log);
@@ -158,6 +159,7 @@ public class AgentRoute implements RequestRoute {
                 Map<String, Object> mm = new LinkedHashMap<>();
                 mm.put("agentId", x.agentId);
                 mm.put("address", x.address);
+                mm.put("tunnel", x.tunnel);
                 mm.put("online", on);
                 mm.put("running", up);
                 mm.put("leaving", x.drainUntil > 0 || !x.rolling.isEmpty());

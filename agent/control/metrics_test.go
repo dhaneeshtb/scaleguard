@@ -1,0 +1,54 @@
+package main
+
+import (
+	"context"
+	"testing"
+	"time"
+)
+
+func TestReadingsAreParsedAsTheSystemPrintsThem(t *testing.T) {
+	if busy, total := procStat("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4\n"); busy != 150 || total != 1000 {
+		t.Fatalf("procStat: %d of %d", busy, total)
+	}
+	if used, total := meminfo("MemTotal:       8000000 kB\nMemFree:  100 kB\nMemAvailable:   6000000 kB\n"); used != 2000000*1024 || total != 8000000*1024 {
+		t.Fatalf("meminfo: %d of %d", used, total)
+	}
+	vm := "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  100.\nPages active:  10.\nPages wired down:  5.\nPages occupied by compressor:  1.\n"
+	if got := vmStat(vm); got != 16*16384 {
+		t.Fatalf("vmStat: %d", got)
+	}
+	for in, want := range map[string]uint64{"512B": 512, "1.5MiB": 1572864, "2GB": 2e9, "10kB": 10000} {
+		if got, ok := parseSize(in); !ok || got != want {
+			t.Fatalf("parseSize(%s) = %d", in, got)
+		}
+	}
+	if _, ok := parseSize("lots"); ok {
+		t.Fatal("parseSize took a word for a size")
+	}
+}
+
+func TestCPUIsTheShareOfOneCoreSinceTheLastReading(t *testing.T) {
+	u := &usage{cpuAt: map[string]cpuMark{}}
+	t0 := time.Now()
+	if _, ok := u.percent("a", 10, t0); ok {
+		t.Fatal("one reading is not enough for a rate")
+	}
+	if p, ok := u.percent("a", 15, t0.Add(10*time.Second)); !ok || p != 50 {
+		t.Fatalf("5 CPU seconds in 10 = 50%%, got %v", p)
+	}
+	if _, ok := u.percent("a", 1, t0.Add(20*time.Second)); ok {
+		t.Fatal("a restarted application counts from zero again: no number that round")
+	}
+}
+
+func TestATunnelNeedsAnAddressAndIsOffUnlessWritten(t *testing.T) {
+	a := &App{Name: "x", Start: []string{"/bin/true"}, Tunnel: true}
+	if expand(a) == nil {
+		t.Fatal("a tunnel without an address was accepted")
+	}
+	g := &agent{apps: map[string]*App{"x": {Name: "x", Address: "127.0.0.1:1"}}, tunnels: map[string]context.CancelFunc{}, refused: map[string]bool{}}
+	g.setTunnels(context.Background(), []string{"x", "unknown"})
+	if len(g.tunnels) != 0 {
+		t.Fatal("a tunnel was opened to an application whose apps.json entry does not allow it")
+	}
+}

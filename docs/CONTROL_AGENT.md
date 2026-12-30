@@ -34,6 +34,8 @@ and stop applications is never the one that sits in their request path.
 ]}
 ```
 
+   Every key is described under [apps.json](#appsjson) below.
+
 3. Start it with the one-time key and the server's fingerprint, both in the command the page shows:
    `./scaleguard-control-agent -server https://scaleguard.example.com -token <key> -fingerprint sha256:…`
 
@@ -45,13 +47,39 @@ that is allowed to run those commands (for `systemctl` of system units, usually 
 
 ### apps.json
 
-| Key | Meaning |
-|---|---|
-| `name` | What the application is called in ScaleGuard |
-| `systemd` | Shorthand for a unit: start, stop, restart with `systemctl`, status with `systemctl is-active` |
-| `docker` | Shorthand for a container: `docker start/stop/restart`, status from `docker inspect` |
-| `start`, `stop`, `restart`, `status` | Or the commands themselves: the program by its **full path**, then its arguments. No shell is involved. `status` exits 0 when the application runs. Leave one out and that action is not offered |
-| `dir`, `timeoutSeconds` | Where the command runs, and how long it may take (default 60 seconds) |
+Everything ScaleGuard may do with an application on this machine is written here, by whoever runs the machine. The file
+is `apps.json` in the agent's folder (`~/.scaleguard-agent/`, or `-config <file>`). It must not be writable by other
+users (`chmod 644`), a misspelt key is an error rather than ignored, and the agent reads it when it starts: restart the
+agent after a change. `./scaleguard-control-agent -check` tells you what it understood.
+
+```json
+{"apps": [
+  {"name": "billing", "systemd": "billing.service", "address": "10.0.0.5:8080"},
+  {"name": "shop",    "docker": "shop-web", "address": "127.0.0.1:3000", "tunnel": true},
+  {"name": "report",
+   "start":   ["/opt/report/start.sh"],
+   "stop":    ["/opt/report/stop.sh"],
+   "restart": ["/opt/report/restart.sh"],
+   "status":  ["/opt/report/status.sh"],
+   "dir": "/opt/report", "timeoutSeconds": 120,
+   "address": "127.0.0.1:9000", "tunnel": true, "pidfile": "/opt/report/report.pid"}
+]}
+```
+
+| Key | Needed | Meaning |
+|---|---|---|
+| `name` | yes | What the application is called in ScaleGuard. Letters, digits and `. _ -`, up to 63, unique in the file |
+| `systemd` | one of these three | Shorthand for a unit: start, stop, restart with `systemctl`, status with `systemctl is-active`. Linux only |
+| `docker` | | Shorthand for a container: `docker start/stop/restart`, status from `docker inspect` |
+| `start`, `stop`, `restart`, `status` | | Or the commands themselves, each a list: the program by its **full path**, then its arguments. No shell is involved (for one, write `["/bin/sh", "-c", "…"]`). `status` exits 0 when the application runs. Leave one out and that action is not offered. Not together with `systemd` or `docker` |
+| `dir` | no | The folder the commands run in (full path) |
+| `timeoutSeconds` | no | How long a command may take before it is stopped. Default 60, 1 to 3600 |
+| `address` | no | `host:port` where the application listens. Offered on the Agents page when the application is put behind a route. Needed for `tunnel` |
+| `tunnel` | no | `true` lets ScaleGuard reach `address` through this agent's own connection, for a machine it cannot connect to (see *Through the agent*). Default `false`: nothing is ever tunnelled unless this says so |
+| `pidfile` | no | Full path of a file holding the application's process id. Lets the agent report its CPU and memory when it is neither a systemd unit nor a container |
+
+A group (several machines, or scaling by load) needs `start`, `stop` and `status`. The commands run as the user the agent
+runs as, with a bare environment (`PATH`, `HOME`, `LANG` only).
 
 ## How it is kept safe
 
@@ -116,6 +144,37 @@ It is careful on purpose: one change at a time per application; a machine where 
 minute and another is tried; and when most of a group's machines stop answering at once nothing is changed at all, because
 that is far more often the network than all of them failing together. The application needs `start`, `stop` and `status`
 in apps.json. ScaleGuard still only ever sends those action names: a group adds no new power over the machine.
+
+## Through the agent: a machine ScaleGuard cannot connect to
+
+A laptop, or a server in a private network, can be reached by nothing from outside, but its agent already connects out to
+ScaleGuard. With `"tunnel": true` and an `address` in apps.json, that connection can carry the requests too:
+
+1. In apps.json on the machine: `{"name": "shop", …, "address": "127.0.0.1:3000", "tunnel": true}`. Restart the agent.
+2. On the Agents page, **Applications on several machines → New** (or **Change**): choose the application, the route's
+   backends under **Send requests through**, tick the machine, and tick **Through the agent** (ticked for you when the
+   machine allows it).
+
+The agent then keeps a few connections to ScaleGuard waiting. ScaleGuard listens on a port of its own loopback address for
+that application and makes it the route's backend; a request sent there travels down one waiting connection, and the
+agent passes it to `address`. Nothing listens on the machine, no port is opened in its network, and there is no separate
+tunnel program to run.
+
+- **What it can reach:** only the `address` written in apps.json, and only for applications that say `"tunnel": true`.
+  ScaleGuard names the application, never an address, and an application without the flag is refused by the agent.
+- **Who can open one:** each connection starts with a message signed by the agent's key (as every agent message is), for
+  an application an admin has put behind the tunnel; anything else is refused.
+- **Limits:** each connection carries one of ScaleGuard's connections to the application at a time, so a very busy
+  application is better reached directly. In a cluster the tunnel ends on the node that keeps the agents (the master):
+  point the route's traffic at that node. An agent behind an outgoing HTTP proxy cannot open a tunnel yet.
+
+## What the machine and its applications use
+
+Every 15 seconds the agent reads, and sends with its next call: the machine's CPU (percent of all cores), memory and
+disk (of the root file system); and for each application its CPU (percent of one core) and memory, where they can be
+read: a systemd unit (from systemd's own accounting), a container (`docker stats`), or any application with a `pidfile`
+(that one process, not its children). The Agents page shows the latest values; they are not kept over time. Linux and
+macOS. What an agent reports is shown, never acted on.
 
 ## Good to know
 

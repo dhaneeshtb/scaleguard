@@ -1541,6 +1541,7 @@ paths:
                     properties:
                       agentId: { type: string }
                       address: { type: string, description: "host:port where this server reaches the copy" }
+                      tunnel: { type: boolean, description: "Reach the copy through its agent's own connection instead of address; the machine's apps.json must allow it" }
       responses:
         '200': { description: The agents overview, with groups }
   /agents/groups/{app}/restart:

@@ -90,6 +90,11 @@ public class DefaultResponseHandler {
                         com.scaleguard.server.http.h2.ProtocolPipelines.isTls(ctx.channel())));
                 return false;
             }
+            if (uri.equals(com.scaleguard.server.agents.AgentTunnels.PATH) && request instanceof FullHttpRequest fr) {
+                // a control agent offers a connection to reach its application through: signed, then no longer HTTP
+                com.scaleguard.server.agents.AgentTunnels.upgrade(ctx, fr);
+                return false;
+            }
             if (uri.equals(com.scaleguard.server.sites.SiteRoute.WEBHOOK) && request instanceof FullHttpRequest fr) {
                 // GitHub's push notice: public, authenticated by its signature over the raw body
                 handleResponse(ctx, com.scaleguard.server.sites.SiteRoute.webhook(io.netty.buffer.ByteBufUtil.getBytes(fr.content()),

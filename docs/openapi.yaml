@@ -1512,6 +1512,44 @@ paths:
       parameters: [{ $ref: '#/components/parameters/scaleguard' }]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string } } } } } }
       responses: { '200': { description: 'The overview plus token' }, '400': { description: 'What is wrong ({"message"})' } }
+  /agents/groups:
+    post:
+      tags: [Agents]
+      summary: Create or change an application group (one application kept at a set number of copies across agents)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app]
+              properties:
+                app: { type: string }
+                count: { type: integer, description: Copies to keep running; 0 to the number of members }
+                hostGroup: { type: string, description: Host group of an existing route whose backends follow the copies; empty for none }
+                paused: { type: boolean }
+                members:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      agentId: { type: string }
+                      address: { type: string, description: "host:port where this server reaches the copy" }
+      responses:
+        '200': { description: The agents overview, with groups }
+  /agents/groups/{app}/restart:
+    post:
+      tags: [Agents]
+      summary: Restart the running copies one machine at a time
+      parameters: [{ name: app, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: The agents overview }
+  /agents/groups/{app}:
+    delete:
+      tags: [Agents]
+      summary: Stop managing the application (running copies keep running; backends the group added are removed)
+      parameters: [{ name: app, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: The agents overview }
   /agents/{id}/instruct:
     post:
       tags: [Agents]

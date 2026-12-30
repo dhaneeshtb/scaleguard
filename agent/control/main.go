@@ -36,10 +36,11 @@ import (
 	"time"
 )
 
-const version = "1.1"
+const version = "1.2"
 
 var (
 	nameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
+	addrRe   = regexp.MustCompile(`^[A-Za-z0-9.-]{1,200}:\d{1,5}$`)
 	targetRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9@._:-]{0,127}$`) // a systemd unit or container: never starts with "-", so it can't be read as an option
 	actions  = []string{"start", "stop", "restart", "status"}
 )
@@ -52,7 +53,8 @@ type App struct {
 	Start   []string `json:"start,omitempty"`   // or the commands themselves, program first, no shell
 	Stop    []string `json:"stop,omitempty"`
 	Restart []string `json:"restart,omitempty"`
-	Status  []string `json:"status,omitempty"` // exit code 0 = running
+	Status  []string `json:"status,omitempty"`  // exit code 0 = running
+	Address string   `json:"address,omitempty"` // host:port where it serves, when ScaleGuard should send it requests
 	Dir     string   `json:"dir,omitempty"`
 	Timeout int      `json:"timeoutSeconds,omitempty"`
 
@@ -121,6 +123,9 @@ func expand(a *App) error {
 		if len(c) > 0 && !filepath.IsAbs(c[0]) {
 			return fmt.Errorf("%s %s: give the program's full path, not %q", a.Name, x, c[0])
 		}
+	}
+	if a.Address != "" && !addrRe.MatchString(a.Address) {
+		return fmt.Errorf("%s: address looks like 10.0.0.5:8080", a.Name)
 	}
 	if a.Dir != "" && !filepath.IsAbs(a.Dir) {
 		return fmt.Errorf("%s: dir must be a full path", a.Name)
@@ -203,6 +208,10 @@ func run(a *App, action string) (int, string) {
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		return ee.ExitCode(), text
+	}
+	// a start command that leaves the application running in the background keeps our output open: the command itself is done
+	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil {
+		return cmd.ProcessState.ExitCode(), text
 	}
 	if err != nil {
 		return 127, err.Error()
@@ -335,7 +344,7 @@ func (g *agent) report() []map[string]any {
 	defer g.mu.Unlock()
 	var out []map[string]any
 	for name, a := range g.apps {
-		m := map[string]any{"name": name, "actions": a.offered(), "timeout": a.Timeout}
+		m := map[string]any{"name": name, "actions": a.offered(), "timeout": a.Timeout, "address": a.Address}
 		if s, ok := g.status[name]; ok {
 			m["status"], m["running"] = s[0], s[1] == "1"
 		}

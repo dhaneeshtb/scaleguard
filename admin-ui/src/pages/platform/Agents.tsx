@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { FiActivity, FiCheckCircle, FiCopy, FiCpu, FiPlay, FiPlus, FiRefreshCw, FiSquare, FiTrash2 } from "react-icons/fi";
+import { FiActivity, FiCheckCircle, FiCopy, FiCpu, FiEdit2, FiLayers, FiMinus, FiPlay, FiPlus, FiRefreshCw, FiSquare, FiTrash2 } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
 import { Card, Field, PageHeader, Pill, ago, inputCls } from "../../components/ui/controls";
 import { Ask, Confirm } from "../protection/blocking";
 import { Modal, ModalCloseButton, Switch, useToast } from "../../components/ui/kit";
 
-interface App { name: string; actions: string[]; status: string; running: boolean | null }
+interface App { name: string; actions: string[]; status: string; running: boolean | null; address?: string }
+interface Member { agentId: string; address: string; online: boolean; running: boolean; leaving: boolean; backend: string }
+interface Group { app: string; count: number; hostGroup: string; paused: boolean; note: string; rolling: number; running: number; members: Member[] }
 interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; online: boolean; seen: number; apps: App[] }
 interface Instruction { id: string; agentId: string; app: string; action: string; by: string; ip: string; state: string; output: string; issued: number; done: number; exitCode: number }
-interface Overview { agents?: Agent[]; activity?: Instruction[]; token?: string; fingerprint?: string }
+interface Overview { agents?: Agent[]; activity?: Instruction[]; token?: string; fingerprint?: string; groups?: Group[]; hostGroups?: string[] }
 
 const errText = (e: any, fb: string) => e?.response?.data?.message || fb;
 const primary = "inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950 hover:brightness-110 disabled:opacity-50";
@@ -63,6 +65,70 @@ function AddAgent({ create, server, fingerprint, onClose }: { create: (name: str
     );
 }
 
+/** Create or change an application group: which application, how many copies, on which machines, behind which backends. */
+function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
+    agents: Agent[]; hostGroups: string[]; taken: string[]; initial?: Group; save: (body: any) => Promise<boolean>; onClose: () => void;
+}) {
+    const fit = (a: Agent, app: string) => a.apps.find(x => x.name === app && ["start", "stop", "status"].every(k => x.actions.includes(k)));
+    const names = Array.from(new Set(agents.flatMap(a => a.apps.filter(x => ["start", "stop", "status"].every(k => x.actions.includes(k))).map(x => x.name)))).filter(n => n === initial?.app || !taken.includes(n));
+    const [app, setApp] = useState(initial?.app || names[0] || "");
+    const [count, setCount] = useState(String(initial?.count ?? 1));
+    const [hostGroup, setHostGroup] = useState(initial?.hostGroup || "");
+    const all = (name: string) => Object.fromEntries(agents.filter(a => fit(a, name)).map(a => [a.id, fit(a, name)!.address || ""]));
+    const [picked, setPicked] = useState<Record<string, string>>(initial ? Object.fromEntries(initial.members.map(m => [m.agentId, m.address])) : all(names[0] || ""));
+    const [busy, setBusy] = useState(false);
+    const machines = agents.filter(a => fit(a, app) || picked[a.id] !== undefined);
+    const toggle = (a: Agent) => {
+        const next = { ...picked };
+        if (next[a.id] !== undefined) delete next[a.id]; else next[a.id] = fit(a, app)?.address || "";
+        setPicked(next);
+    };
+    return (
+        <Modal isOpen onClose={onClose} size="xl" dismissable={false}>
+            <ModalCloseButton onClick={onClose} />
+            <div className="space-y-4 p-6">
+                <h2 className="sg-title">{initial ? `Change ${initial.app}` : "Run an application on several machines"}</h2>
+                <p className="sg-caption">ScaleGuard keeps the number of running copies you ask for: it starts a copy on another machine when one stops or its machine goes away, and takes a copy out of the load balancer before stopping it.</p>
+                {names.length === 0 ? <p className="sg-body">No agent offers an application with start, stop and status yet. Add those three to an application in a machine's apps.json.</p> : <>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                        <Field label="Application" htmlFor="gf-app">
+                            <select id="gf-app" className={inputCls} value={app} disabled={!!initial} onChange={e => { setApp(e.target.value); setPicked(all(e.target.value)); }}>{names.map(n => <option key={n}>{n}</option>)}</select>
+                        </Field>
+                        <Field label="Copies to keep running" htmlFor="gf-count"><input id="gf-count" className={inputCls} inputMode="numeric" value={count} onChange={e => setCount(e.target.value.replace(/\D/g, ""))} /></Field>
+                        <Field label="Send requests through" htmlFor="gf-hg" hint="The backends of a route. Leave on None to only keep the copies running.">
+                            <select id="gf-hg" className={inputCls} value={hostGroup} onChange={e => setHostGroup(e.target.value)}>
+                                <option value="">None</option>{hostGroups.map(h => <option key={h}>{h}</option>)}
+                            </select>
+                        </Field>
+                    </div>
+                    <div>
+                        <div className="sg-label mb-1.5">Machines it may run on (one copy each)</div>
+                        {machines.length === 0 && <p className="sg-caption">No connected machine offers {app}.</p>}
+                        {machines.map(a => (
+                            <div key={a.id} className="flex flex-wrap items-center gap-3 border-t border-slate-200/70 py-2 first:border-t-0 dark:border-white/5">
+                                <label className="flex w-56 items-center gap-2 text-sm"><input type="checkbox" checked={picked[a.id] !== undefined} onChange={() => toggle(a)} /> {a.name}{!a.online && <Pill tone="muted">Not connected</Pill>}</label>
+                                {picked[a.id] !== undefined && hostGroup && <>
+                                    <input aria-label={`Address of ${a.name}`} className={`${inputCls} w-56 font-mono text-xs`} value={picked[a.id]} onChange={e => setPicked({ ...picked, [a.id]: e.target.value })} placeholder="10.0.0.5:8080" />
+                                    <span className="sg-caption">{fit(a, app)?.address ? `the machine says ${fit(a, app)!.address}` : "where this server reaches the copy"}</span>
+                                </>}
+                            </div>
+                        ))}
+                    </div>
+                    <div className="flex justify-end gap-3">
+                        <button className={small} onClick={onClose}>Cancel</button>
+                        <button className={primary} disabled={busy || !app || Object.keys(picked).length === 0} onClick={async () => {
+                            setBusy(true);
+                            const ok = await save({ app, count: Number(count) || 0, hostGroup, members: Object.entries(picked).map(([agentId, address]) => ({ agentId, address: hostGroup ? address : "" })) });
+                            setBusy(false);
+                            if (ok) onClose();
+                        }}>{initial ? "Save" : "Create"}</button>
+                    </div>
+                </>}
+            </div>
+        </Modal>
+    );
+}
+
 export default function Agents() {
     const { auth } = useAuth() as any;
     const toast = useToast();
@@ -71,6 +137,7 @@ export default function Agents() {
     const [data, setData] = useState<Overview | null>(null);
     const [adding, setAdding] = useState(false);
     const [ask, setAsk] = useState<Ask | null>(null);
+    const [grouping, setGrouping] = useState<Group | "new" | null>(null);
 
     const api = useCallback(async (method: "get" | "post" | "delete", path: string, body?: any) =>
         (await axios({ method, url: `${host}/agents${path}?scaleguard=true`, data: body, headers })).data as Overview, [host, headers]);
@@ -87,6 +154,8 @@ export default function Agents() {
         body: <>The agent on <b>{a.name}</b> runs the <b>{action}</b> command that machine has configured for <b>{app.name}</b>. The result appears under Activity.</>,
         run: async () => { try { setData(await api("post", `/${a.id}/instruct`, { app: app.name, action })); setAsk(null); } catch (e) { fail(e, "Couldn't send it"); } },
     });
+    const groups = data.groups || [];
+    const group = async (body: any) => { try { setData(await api("post", "/groups", body)); return true; } catch (e) { fail(e, "Couldn't save it"); return false; } };
     const remove = (a: Agent) => setAsk({
         title: `Remove ${a.name}?`, action: "Remove agent", danger: true, icon: FiTrash2, busyLabel: "Removing…",
         body: <>Its key stops working at once and it can no longer connect. The applications on that machine keep running; to connect it again, enrol it with a new key.</>,
@@ -107,6 +176,51 @@ export default function Agents() {
                             <p className="sg-caption mt-1">Add one for each machine whose applications you want to manage from here. The machine can be in a private network: the agent calls out, nothing calls in.</p>
                             <button className={`${primary} mt-5`} onClick={() => setAdding(true)}><FiPlus /> Add agent</button>
                         </div>
+                    </Card>
+                )}
+                {agents.length > 0 && (
+                    <Card title="Applications on several machines" icon={FiLayers} description="Keep a set number of copies of an application running across machines, with the load balancer following."
+                        right={<button className={small} onClick={() => setGrouping("new")}><FiPlus /> New</button>}>
+                        {groups.length === 0 && <p className="sg-caption">None yet. An application that several agents offer can be kept at a set number of copies.</p>}
+                        {groups.map(g => (
+                            <div key={g.app} className="border-t border-slate-200/70 py-3 first:border-t-0 first:pt-0 dark:border-white/5">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-2"><span className="sg-subheading">{g.app}</span>
+                                            {g.paused ? <Pill tone="muted">Paused</Pill> : g.running === g.count ? <Pill tone="good">{g.running} of {g.count} running</Pill> : <Pill tone="warn">{g.running} of {g.count} running</Pill>}
+                                            {g.rolling > 0 && <Pill tone="info">Rolling restart</Pill>}</div>
+                                        <div className="sg-caption">{g.note}{g.hostGroup ? ` Requests go through ${g.hostGroup}.` : ""}</div>
+                                    </div>
+                                    <div className="flex items-center gap-3">
+                                        <span className="sg-caption">Copies</span>
+                                        <button aria-label={`Fewer copies of ${g.app}`} className={small} disabled={g.count <= 0} onClick={() => group({ app: g.app, count: g.count - 1 })}><FiMinus /></button>
+                                        <span className="sg-subheading w-4 text-center tabular-nums">{g.count}</span>
+                                        <button aria-label={`More copies of ${g.app}`} className={small} disabled={g.count >= g.members.length} onClick={() => group({ app: g.app, count: g.count + 1 })}><FiPlus /></button>
+                                        <button className={small} disabled={g.rolling > 0 || g.running === 0} onClick={() => setAsk({
+                                            title: `Restart ${g.app} everywhere?`, action: "Rolling restart", danger: false, icon: FiRefreshCw, busyLabel: "Starting…",
+                                            body: <>The running copies are restarted one machine after another. Each is taken out of the load balancer first and put back when it runs again, so the others keep answering.</>,
+                                            run: async () => { try { setData(await api("post", `/groups/${g.app}/restart`)); setAsk(null); } catch (e) { fail(e, "Couldn't start it"); } },
+                                        })}><FiRefreshCw /> Rolling restart</button>
+                                        <button className={small} onClick={() => setGrouping(g)}><FiEdit2 /> Change</button>
+                                        <Switch aria-label={`${g.app} kept running`} checked={!g.paused} onChange={() => group({ app: g.app, paused: !g.paused })} />
+                                        <button className={small} onClick={() => setAsk({
+                                            title: `Stop managing ${g.app}?`, action: "Remove group", danger: true, icon: FiTrash2, busyLabel: "Removing…",
+                                            body: <>ScaleGuard no longer starts or stops copies of it, and the backends it added are removed. Copies that run now keep running.</>,
+                                            run: async () => { try { setData(await api("delete", `/groups/${g.app}`)); setAsk(null); } catch (e) { fail(e, "Couldn't remove it"); } },
+                                        })}><FiTrash2 /> Remove</button>
+                                    </div>
+                                </div>
+                                <div className="mt-2 flex flex-wrap gap-2">
+                                    {g.members.map(m => (
+                                        <span key={m.agentId} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1 text-xs dark:border-white/10">
+                                            {nameOf(m.agentId)}
+                                            {!m.online ? <Pill tone="bad">Not connected</Pill> : m.leaving ? <Pill tone="info">Finishing requests</Pill> : m.running ? <Pill tone="good">Running</Pill> : <Pill tone="muted">Stopped</Pill>}
+                                            {m.address && <span className="sg-caption font-mono">{m.address}{m.backend ? ` · ${m.backend === "healthy" ? "getting requests" : m.backend === "off" ? "out of rotation" : "failing its health check"}` : ""}</span>}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
                     </Card>
                 )}
                 {agents.map(a => (
@@ -160,6 +274,7 @@ export default function Agents() {
             </div>
             {adding && <AddAgent server={host} fingerprint={data.fingerprint || ""} onClose={() => { setAdding(false); load(); }}
                 create={async name => { try { const o = await api("post", "/tokens", { name }); return o.token; } catch (e) { fail(e, "Couldn't create the key"); } }} />}
+            {grouping && <GroupForm agents={agents} hostGroups={data.hostGroups || []} taken={groups.map(g => g.app)} initial={grouping === "new" ? undefined : grouping} save={group} onClose={() => setGrouping(null)} />}
             {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
         </div>
     );

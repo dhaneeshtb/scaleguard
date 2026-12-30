@@ -17,6 +17,8 @@ import java.util.Map;
  * POST   /agents/tokens            {"name"} → {"token"}: a one-time enrolment token, shown once
  * POST   /agents/{id}/instruct     {"app", "action"}: start, stop, restart or status of an application the agent offers
  * POST   /agents/{id}              {"enabled"}        DELETE /agents/{id}
+ * POST   /agents/groups            {"app", "count", "hostGroup"?, "members": [{"agentId", "address"?}], "paused"?}: an application on several machines
+ * POST   /agents/groups/{app}/restart   restart the running copies one machine after another      DELETE /agents/groups/{app}
  * </pre>
  */
 public class AgentRoute implements RequestRoute {
@@ -74,6 +76,14 @@ public class AgentRoute implements RequestRoute {
                     return r == null ? ok(overview(store)) : RequestRoutingResponse.response(r.path("status").asInt(500), r.path("body").asText("{}"));
                 });
             }
+            if (a.equals("groups")) {
+                String c = p.length > 3 ? p[3] : "";
+                if (m.equals("POST") && b.isEmpty()) store.saveGroup(in);
+                else if (m.equals("POST") && c.equals("restart")) store.rollingRestart(b);
+                else if (m.equals("DELETE") && !b.isEmpty()) store.deleteGroup(b);
+                else return err(404, "not found");
+                return ok(overview(store));
+            }
             if (a.equals("tokens") && m.equals("POST")) {
                 String token = store.newToken(in.path("name").asText(""));
                 Map<String, Object> o = overview(store);
@@ -123,6 +133,38 @@ public class AgentRoute implements RequestRoute {
         o.put("agents", agents);
         o.put("activity", log.size() > 100 ? log.subList(0, 100) : log);
         o.put("actions", AgentStore.ACTIONS);
+        List<Map<String, Object>> groups = new ArrayList<>();
+        for (AgentStore.Group g : s.groups) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("app", g.app);
+            m.put("count", g.count);
+            m.put("hostGroup", g.hostGroup);
+            m.put("paused", g.paused);
+            m.put("note", g.note);
+            m.put("rolling", g.rolling.size());
+            List<Map<String, Object>> members = new ArrayList<>();
+            int running = 0;
+            for (AgentStore.Member x : g.members) {
+                boolean on = store.online(x.agentId), up = on && store.running(x.agentId, g.app);
+                if (up) running++;
+                Map<String, Object> mm = new LinkedHashMap<>();
+                mm.put("agentId", x.agentId);
+                mm.put("address", x.address);
+                mm.put("online", on);
+                mm.put("running", up);
+                mm.put("leaving", x.drainUntil > 0 || !x.rolling.isEmpty());
+                com.scaleguard.server.http.router.HostGroup h = AppGroups.host(x.hostId);
+                mm.put("backend", h == null ? "" : !h.isActive() ? "off" : h.isReachable() ? "healthy" : "unhealthy");
+                members.add(mm);
+            }
+            m.put("running", running);
+            m.put("members", members);
+            groups.add(m);
+        }
+        o.put("groups", groups);
+        java.util.Set<String> hostGroups = new java.util.TreeSet<>();
+        com.scaleguard.server.http.router.RouteTable.getInstance().getTargetSystems().values().forEach(t -> { if (t.getHostGroupId() != null && !t.getHostGroupId().isEmpty()) hostGroups.add(t.getHostGroupId()); });
+        o.put("hostGroups", hostGroups);
         try {
             o.put("fingerprint", store.fingerprint());
         } catch (Exception e) {

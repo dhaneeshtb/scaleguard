@@ -976,6 +976,11 @@ security model: [CONTROL_AGENT.md](CONTROL_AGENT.md).
 | `POST` | `/agents/{id}` | `{"enabled"}` |
 | `DELETE` | `/agents/{id}` | Its key stops working |
 
+Application groups (one application kept at a set number of copies across agents): `POST /agents/groups`
+`{"app", "count", "hostGroup"?, "members": [{"agentId", "address"?}], "paused"?}` creates or changes one (only the fields sent
+change); `POST /agents/groups/{app}/restart` restarts the running copies one machine at a time; `DELETE /agents/groups/{app}`.
+The overview lists them under `groups` (with `running`, `note` and each member's state) and the host groups to choose from under `hostGroups`.
+
 Instruction states in `activity`: `pending`, `sent`, `running`, `done`, `expired` (never collected), `lost` (collected, never
 started), `timeout` (started, no answer). Agents themselves call `POST /agentlink/enroll`, `/agentlink/poll` (the answer carries
 `next`, the milliseconds until the next call) and `/agentlink/result` (no admin sign-in: a one-time

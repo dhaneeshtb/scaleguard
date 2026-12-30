@@ -90,6 +90,26 @@ that is allowed to run those commands (for `systemctl` of system units, usually 
 
 One action runs at a time per application. The record is kept for 90 days (the latest 300 entries).
 
+## One application on several machines
+
+On the Agents page, **Applications on several machines → New**: choose the application, how many copies to keep running, and
+the machines it may run on (one copy per machine; every machine that offers it is ticked for you). From then on ScaleGuard
+keeps that number true:
+
+- a copy stops, or its machine goes away → a copy is started on another machine of the group;
+- you lower the number → one copy is taken out of the load balancer, its requests finish (up to 15 seconds), then it is stopped;
+- **Rolling restart** → the running copies are restarted one machine at a time, each taken out first and put back when it runs again;
+- the switch pauses all of this, for maintenance by hand.
+
+To have requests follow the copies, choose the route's backends under **Send requests through** and confirm each machine's
+address (an application can say where it listens with `"address": "10.0.0.5:8080"` in apps.json; what you confirm on the
+page is what is used). A copy gets requests only while it runs, is not being taken out, and passes ScaleGuard's own health check.
+
+It is careful on purpose: one change at a time per application; a machine where a start just failed is left alone for a
+minute and another is tried; and when most of a group's machines stop answering at once nothing is changed at all, because
+that is far more often the network than all of them failing together. The application needs `start`, `stop` and `status`
+in apps.json. ScaleGuard still only ever sends those action names: a group adds no new power over the machine.
+
 ## Good to know
 
 - **Pace:** ScaleGuard tells each agent when to call next: every 3 seconds for a few agents, more slowly as there are
@@ -102,8 +122,8 @@ One action runs at a time per application. The record is kept for 90 days (the l
 - Changing ScaleGuard's admin password makes its signing key unreadable; agents then have to be enrolled again.
 - If the agent is killed while an action runs, the command it started may still finish on the machine; ScaleGuard shows
   "No answer" because nothing reported back.
-- Not there yet: opening a SafeExpose tunnel from the agent, running one application across several agents with
-  autoscaling, Windows. Updating the agent from ScaleGuard is left out on purpose: it would let the server run new code
+- Not there yet: opening a SafeExpose tunnel from the agent, changing the number of copies by load (autoscaling),
+  Windows. Updating the agent from ScaleGuard is left out on purpose: it would let the server run new code
   on the machine, which is exactly what this design rules out.
 
 Admin API: [API.md](API.md#control-agents).

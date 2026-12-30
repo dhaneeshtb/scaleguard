@@ -151,3 +151,11 @@ func TestFilesOpenToOthersAreRefused(t *testing.T) {
 		t.Error("plain HTTP to another machine was accepted")
 	}
 }
+
+func TestACommandThatLeavesSomethingRunningStillReportsItsOwnResult(t *testing.T) {
+	a := App{Name: "web", Start: []string{"/bin/sh", "-c", "sleep 30 & echo started"}, Timeout: 20}
+	code, out := run(&a, "start")
+	if code != 0 || out != "started" {
+		t.Fatalf("got %d %q", code, out)
+	}
+}

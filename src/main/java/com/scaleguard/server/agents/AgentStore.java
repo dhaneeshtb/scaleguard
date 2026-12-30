@@ -71,8 +71,30 @@ public final class AgentStore {
         public int exitCode = -1;
     }
 
+    /** One machine of a group. {@code address} is where its copy listens, as an admin approved it (what the agent says is only a suggestion). */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Member {
+        public String agentId = "", address = "", hostId = "";
+        /** When a copy being taken out may be stopped at the latest; 0 = not being taken out. */
+        public long drainUntil, drainFrom;
+        /** In a rolling restart: "" (not its turn), drain, wait. */
+        public String rolling = "";
+    }
+
+    /** An application wanted on several machines. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Group {
+        public String app = "", hostGroup = "", note = "";
+        public int count = 1;
+        public boolean paused;
+        public List<Member> members = new ArrayList<>();
+        /** Agents still to be restarted in a rolling restart, in order. */
+        public List<String> rolling = new ArrayList<>();
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class State {
+        public List<Group> groups = new ArrayList<>();
         public List<Agent> agents = new ArrayList<>();
         public List<Instruction> log = new ArrayList<>();
         /** This server's signing key (PKCS#8), sealed; and its public half as agents pin it. */
@@ -233,6 +255,14 @@ public final class AgentStore {
         State s = copy();
         if (!s.agents.removeIf(a -> a.id.equals(id))) throw new IllegalArgumentException("agent not found");
         live.remove(id);
+        for (Group g : s.groups) {
+            g.members.removeIf(m -> {
+                if (!m.agentId.equals(id)) return false;
+                AppGroups.removeBackend(m.hostId);
+                return true;
+            });
+            g.count = Math.min(g.count, g.members.size());
+        }
         persist(s);
     }
 
@@ -271,6 +301,225 @@ public final class AgentStore {
         s.log.add(i);
         persist(s);
         return i;
+    }
+
+    // ------------------------------------------------------------------ application groups
+
+    /** Creates a group or changes one (found by its application name). */
+    public synchronized void saveGroup(JsonNode in) throws Exception {
+        State s = copy();
+        String app = in.path("app").asText("");
+        if (!app.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,62}")) throw new IllegalArgumentException("choose an application");
+        Group g = s.groups.stream().filter(x -> x.app.equals(app)).findFirst().orElse(null);
+        if (g == null) {
+            g = new Group();
+            g.app = app;
+            s.groups.add(g);
+        }
+        if (in.has("hostGroup")) {
+            String hg = in.path("hostGroup").asText("").trim();
+            // only the backends of a route that exists: a group can't create backends somewhere of its own choosing
+            if (!hg.isEmpty() && com.scaleguard.server.http.router.RouteTable.getInstance().getTargetSystems().values().stream().noneMatch(t -> hg.equals(t.getHostGroupId())))
+                throw new IllegalArgumentException("no route uses the backends \"" + hg + "\"");
+            if (!hg.equals(g.hostGroup)) for (Member m : g.members) {      // its backends belonged to the old host group
+                AppGroups.removeBackend(m.hostId);
+                m.hostId = "";
+            }
+            g.hostGroup = hg;
+        }
+        if (in.has("paused")) g.paused = in.path("paused").asBoolean(false);
+        if (in.has("members")) {
+            List<Member> members = new ArrayList<>();
+            for (JsonNode n : in.path("members")) {
+                String id = n.path("agentId").asText(""), address = n.path("address").asText("").trim();
+                if (s.agents.stream().noneMatch(a -> a.id.equals(id))) throw new IllegalArgumentException("agent " + id + " not found");
+                if (!address.isEmpty() && !address.matches("[A-Za-z0-9.-]{1,200}:\\d{1,5}")) throw new IllegalArgumentException("an address looks like 10.0.0.5:8080");
+                if (members.stream().anyMatch(m -> m.agentId.equals(id))) continue;
+                Member m = g.members.stream().filter(x -> x.agentId.equals(id)).findFirst().orElseGet(Member::new);
+                m.agentId = id;
+                m.address = address;
+                members.add(m);
+            }
+            for (Member old : g.members) if (members.stream().noneMatch(m -> m.agentId.equals(old.agentId))) AppGroups.removeBackend(old.hostId);
+            g.members = members;
+        }
+        if (in.has("count")) g.count = in.path("count").asInt(1);
+        if (g.count < 0 || g.count > g.members.size()) throw new IllegalArgumentException("the number of copies is 0 to " + g.members.size() + " (one per machine in the group)");
+        persist(s);
+    }
+
+    public synchronized void deleteGroup(String app) throws Exception {
+        State s = copy();
+        Group g = s.groups.stream().filter(x -> x.app.equals(app)).findFirst().orElseThrow(() -> new IllegalArgumentException("group not found"));
+        g.members.forEach(m -> AppGroups.removeBackend(m.hostId));
+        s.groups.remove(g);
+        persist(s);
+    }
+
+    /** Restarts the running copies one machine after another, each taken out of the load balancer first. */
+    public synchronized void rollingRestart(String app) throws Exception {
+        State s = copy();
+        Group g = s.groups.stream().filter(x -> x.app.equals(app)).findFirst().orElseThrow(() -> new IllegalArgumentException("group not found"));
+        if (!g.rolling.isEmpty()) throw new IllegalArgumentException("a rolling restart is already under way");
+        for (Member m : g.members) if (online(m.agentId) && running(m.agentId, app)) g.rolling.add(m.agentId);
+        if (g.rolling.isEmpty()) throw new IllegalArgumentException("no copy is running");
+        persist(s);
+    }
+
+    private Map<String, Object> offered(String agentId, String app) {
+        Live l = live.get(agentId);
+        if (l == null) return null;
+        return l.apps.stream().filter(m -> app.equals(m.get("name"))).findFirst().orElse(null);
+    }
+
+    boolean running(String agentId, String app) {
+        Map<String, Object> o = offered(agentId, app);
+        return o != null && Boolean.TRUE.equals(o.get("running"));
+    }
+
+    private static boolean can(Map<String, Object> o, String action) {
+        return o != null && o.get("actions") instanceof List<?> l && l.contains(action);
+    }
+
+    /** One pass over every group: at most one step each. Called every few seconds on the node that keeps the agents. */
+    public synchronized void reconcile() throws Exception {
+        if (state.groups.isEmpty()) return;
+        State s = copy();
+        long now = System.currentTimeMillis();
+        boolean changed = expire(s, now);
+        int logged = s.log.size();
+        for (Group g : s.groups) {
+            String before = AgentStore.JSON.writeValueAsString(g);
+            if (!g.paused) step(s, g, now);
+            else g.note = "Paused: nothing is started or stopped.";
+            // the load balancer follows: a backend is on only while its copy runs and is not being taken out
+            if (!g.hostGroup.isEmpty()) for (Member m : g.members) {
+                if (m.address.isEmpty()) continue;
+                boolean on = online(m.agentId) && running(m.agentId, g.app) && m.drainUntil == 0 && m.rolling.isEmpty();
+                m.hostId = AppGroups.backend(g.hostGroup, m.hostId, m.address, on);
+            }
+            changed |= !before.equals(AgentStore.JSON.writeValueAsString(g));
+        }
+        if (changed || s.log.size() != logged) persist(s);
+    }
+
+    private void step(State s, Group g, long now) {
+        List<AppGroups.View> views = new ArrayList<>();
+        for (Member m : g.members) {
+            Map<String, Object> o = offered(m.agentId, g.app);
+            boolean busy = s.log.stream().anyMatch(i -> i.agentId.equals(m.agentId) && i.app.equals(g.app) && (i.state.equals("pending") || i.state.equals("sent") || i.state.equals("running")));
+            // a machine where the last start failed or got no answer is left alone for a minute
+            Instruction last = null;
+            for (Instruction i : s.log) if (i.agentId.equals(m.agentId) && i.app.equals(g.app)) last = i;
+            boolean cooling = last != null && !last.action.equals("status") && now - Math.max(last.done, last.issued) < AppGroups.COOL_MS
+                    && (last.state.equals("lost") || last.state.equals("timeout") || last.state.equals("expired") || last.state.equals("done") && last.exitCode != 0);
+            boolean on = online(m.agentId), up = running(m.agentId, g.app);
+            // what the machine reports lags an action by a moment, and an application takes a while to come up:
+            // for a short time after a start or stop that worked, go by the action
+            boolean fresh = last != null && last.state.equals("done") && last.exitCode == 0 && now - last.done < AppGroups.SETTLE_MS;
+            if (fresh && last.action.equals("start")) up = true;
+            if (fresh && last.action.equals("stop")) up = false;
+            // ...and a start that worked but left nothing running counts as a failed one
+            cooling |= !up && last != null && last.action.equals("start") && last.state.equals("done") && now - last.done < AppGroups.COOL_MS;
+            int open = AppGroups.open(m.hostId);
+            boolean drainDone = m.drainUntil > 0 && (now >= m.drainUntil || (open <= 0 && now - m.drainFrom >= AppGroups.DRAIN_MIN_MS));
+            // an action waiting for a machine that is gone holds nothing up: it is withdrawn by itself
+            views.add(new AppGroups.View(m.agentId, on, up, busy && on, can(o, "start"), can(o, "stop"), m.drainUntil > 0, drainDone, cooling));
+        }
+        // a copy that stopped by itself, or whose machine went away, is no longer being taken out
+        for (int k = 0; k < g.members.size(); k++) {
+            Member m = g.members.get(k);
+            AppGroups.View v = views.get(k);
+            if (m.drainUntil > 0 && !v.busy() && (!(v.online() && v.running()) || v.cooling())) m.drainUntil = m.drainFrom = 0;
+            if (m.drainUntil == 0 && v.draining()) views.set(k, new AppGroups.View(v.agentId(), v.online(), v.running(), v.busy(), v.canStart(), v.canStop(), false, false, v.cooling()));
+        }
+        if (!g.rolling.isEmpty()) {
+            roll(s, g, views, now);
+            return;
+        }
+        AppGroups.Step step = AppGroups.plan(g.count, views);
+        g.note = step.why();
+        Member m = step.agentId() == null ? null : g.members.stream().filter(x -> x.agentId.equals(step.agentId())).findFirst().orElse(null);
+        if (m == null) return;
+        try {
+            switch (step.kind()) {
+                case "start" -> instruct(s, m.agentId, g.app, "start");
+                case "drain" -> {
+                    if (g.hostGroup.isEmpty() || m.address.isEmpty()) instruct(s, m.agentId, g.app, "stop");     // nothing sends it requests: no need to wait
+                    else {
+                        m.drainFrom = now;
+                        m.drainUntil = now + AppGroups.DRAIN_MS;
+                    }
+                }
+                case "stop" -> instruct(s, m.agentId, g.app, "stop");      // it stays out of the load balancer until it has stopped
+                default -> { }
+            }
+        } catch (IllegalArgumentException e) {
+            g.note = e.getMessage();
+        } catch (Exception e) {
+            LOG.warn("Application groups: {} for {} could not be sent: {}", step.kind(), g.app, e.toString());
+        }
+    }
+
+    /** A rolling restart: the first machine in the list is taken out, restarted and awaited; then the next. */
+    private void roll(State s, Group g, List<AppGroups.View> views, long now) throws RuntimeException {
+        String id = g.rolling.get(0);
+        int k = -1;
+        for (int i = 0; i < g.members.size(); i++) if (g.members.get(i).agentId.equals(id)) k = i;
+        if (k < 0 || !views.get(k).online()) {          // the machine left the group or went away: go on with the others
+            if (k >= 0) g.members.get(k).rolling = "";
+            g.rolling.remove(0);
+            return;
+        }
+        Member m = g.members.get(k);
+        AppGroups.View v = views.get(k);
+        g.note = "Rolling restart: " + g.rolling.size() + " to go.";
+        try {
+            if (m.rolling.isEmpty()) {
+                m.rolling = "drain";
+                m.drainFrom = now;
+            } else if (m.rolling.equals("drain")) {
+                int open = AppGroups.open(m.hostId);
+                boolean drained = g.hostGroup.isEmpty() || m.address.isEmpty() || now - m.drainFrom >= AppGroups.DRAIN_MS || (open <= 0 && now - m.drainFrom >= AppGroups.DRAIN_MIN_MS);
+                if (drained && !v.busy()) {
+                    instruct(s, m.agentId, g.app, "restart");
+                    m.rolling = "wait";
+                    m.drainFrom = now;
+                }
+            } else if (!v.busy() && (running(m.agentId, g.app) && live.get(m.agentId).seen > lastDone(s, m.agentId, g.app) + 1000 || now - m.drainFrom > 120_000)) {     // reported running after the restart (or given up on after two minutes): next machine
+                m.rolling = "";
+                m.drainFrom = 0;
+                g.rolling.remove(0);
+            }
+        } catch (IllegalArgumentException e) {
+            g.note = "Rolling restart stopped: " + e.getMessage();
+            m.rolling = "";
+            g.rolling.clear();
+        } catch (Exception e) {
+            LOG.warn("Application groups: rolling restart of {}: {}", g.app, e.toString());
+        }
+    }
+
+    private static long lastDone(State s, String agentId, String app) {
+        long t = 0;
+        for (Instruction i : s.log) if (i.agentId.equals(agentId) && i.app.equals(app)) t = Math.max(t, Math.max(i.done, i.issued));
+        return t;
+    }
+
+    /** As {@link #instruct}, inside a pass that already holds a copy of the state. */
+    private void instruct(State s, String agentId, String app, String action) throws Exception {
+        if (!online(agentId)) throw new IllegalArgumentException("the agent is not connected");
+        ensureKey(s);
+        long now = System.currentTimeMillis();
+        Instruction i = new Instruction();
+        i.id = "in_" + random(12);
+        i.agentId = agentId;
+        i.app = app;
+        i.action = action;
+        i.by = "group " + app;
+        i.issued = now;
+        i.expires = now + INSTRUCTION_MS;
+        s.log.add(i);
     }
 
     /** Brings instruction states up to date when nobody is calling in (the page asks, the agents are gone). */
@@ -395,6 +644,8 @@ public final class AgentStore {
             m.put("status", clean(n.path("status").asText(""), 200));
             m.put("running", n.path("running").isBoolean() ? n.path("running").asBoolean() : null);
             m.put("timeout", Math.max(1, Math.min(3600, n.path("timeout").asInt(60))));
+            String address = n.path("address").asText("");
+            m.put("address", address.matches("[A-Za-z0-9.-]{1,200}:\\d{1,5}") ? address : "");
             apps.add(m);
         }
         l.apps = apps;

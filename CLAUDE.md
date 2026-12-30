@@ -173,6 +173,9 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   offered apps, nonces) is in memory on the master only: other nodes forward `/agentlink/*` and `GET /agents` with
   `MasterRouter.callMaster("agentlink", …)` (ClusterRoute). Lifecycle pending→sent→running→done | expired | lost | timeout;
   `sweep()` updates it when no agent calls. Cluster check: three nodes as in dev-tools/cluster (start.sh needs setsid: not on macOS).
+  Application groups (`AppGroups`, state in the same document): `AgentStore.reconcile()` runs every 3 s on the master, one step per
+  group; `AppGroups.plan` is the pure decision (unit-tested). Backends are real HostGroups toggled with `ConfigManager.update`;
+  the address is the admin's, never the agent's word. What an agent reports lags an action: `SETTLE_MS` goes by the action meanwhile.
 - Logging: never log per request at INFO (throughput). Throttle (see RateLimitManager) or use DEBUG.
 - HTTP/3 streams (`QuicStreamChannel`) have a `QuicStreamAddress` as remote address: get the client with
   `Http3Listener.peer(ch)`, never cast `remoteAddress()` to InetSocketAddress. `closeOnFlush` must not write a ByteBuf to a

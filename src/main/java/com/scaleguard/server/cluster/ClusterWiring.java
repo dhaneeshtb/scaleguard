@@ -104,6 +104,7 @@ public final class ClusterWiring {
         com.scaleguard.server.sites.Sites.get().start();
         try {
             com.scaleguard.server.s3proxy.S3ProxyStore.get();      // starts the SFTP listener when one is set up
+            com.scaleguard.server.agents.AppGroups.start();        // keeps applications on several machines at their wanted count
         } catch (Throwable e) {
             org.slf4j.LoggerFactory.getLogger(ClusterWiring.class).warn("S3 proxy settings could not be loaded", e);
         }

@@ -980,7 +980,7 @@ Application groups (one application kept at a set number of copies across agents
 `{"app", "count", "hostGroup"?, "newRoute"?, "members": [{"agentId", "app"?, "address"?, "tunnel"?}], "paused"?, "auto"?: {"min", "max", "target", "cpu", "memory"}}` (`newRoute`: an address such as `https://shop.example.com`, for which a route named after the application is made; a member's `app`: the copy's name on that machine when it has several, e.g. `shop.9001`; `tunnel`: requests reach that copy through its agent instead of `address`; `auto`: scale
 by load, `target` = requests in progress per copy, `cpu`/`memory` = percent of the machines running a copy, each 0 = off; `min` 0 lets it stop when idle and start on a request) creates or changes one (only the fields sent
 change); `POST /agents/groups/{app}/restart` restarts the running copies one machine at a time; `DELETE /agents/groups/{app}`.
-The overview lists them under `groups` (with `running`, `note` and each member's state) and the host groups to choose from under `hostGroups`.
+The overview lists them under `groups` (with `running`, `note` and each member's state; a tunnelled member has `tunnelUp`, whether its agent's connections are there) and the host groups to choose from under `hostGroups`.
 
 Instruction states in `activity`: `pending`, `sent`, `running`, `done`, `expired` (never collected), `lost` (collected, never
 started), `timeout` (started, no answer). Agents themselves call `POST /agentlink/enroll`, `/agentlink/poll` (the answer carries

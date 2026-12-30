@@ -67,6 +67,8 @@ public final class AgentTunnels {
         int port;
         private final ArrayDeque<Channel> agents = new ArrayDeque<>(), visitors = new ArrayDeque<>();
 
+        /** When the agent last opened a connection: under load none may be waiting although the tunnel is up. */
+        volatile long lastAgent;
         /** On a node that does not keep the agents: connections are passed to the master, for this agent's application. */
         String relayAgent;
 
@@ -76,6 +78,7 @@ public final class AgentTunnels {
 
         /** A connection the agent opened: joined to a request that is waiting for one, else kept for the next. */
         synchronized void agent(Channel a) {
+            lastAgent = System.currentTimeMillis();
             for (Channel v; (v = visitors.poll()) != null; ) {
                 if (v.isActive()) {
                     join(v, a);
@@ -377,6 +380,12 @@ public final class AgentTunnels {
     static boolean ready(String agentId, String app) {
         Tunnel t = TUNNELS.get(key(agentId, app));
         return t != null && t.waiting() > 0;
+    }
+
+    /** Whether the agent's side of the tunnel is there: a connection waiting, or one opened in the last half minute. */
+    static boolean up(String agentId, String app) {
+        Tunnel t = TUNNELS.get(key(agentId, app));
+        return t != null && (t.waiting() > 0 || System.currentTimeMillis() - t.lastAgent < 30_000);
     }
 
     /** Closes every tunnel that is not wanted any more. */

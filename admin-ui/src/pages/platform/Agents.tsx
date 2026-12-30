@@ -7,7 +7,7 @@ import { Ask, Confirm } from "../protection/blocking";
 import { Modal, ModalCloseButton, Switch, useToast } from "../../components/ui/kit";
 
 interface App { name: string; actions: string[]; status: string; running: boolean | null; address?: string; tunnel?: boolean; cpu?: number; mem?: number; of?: string }
-interface Member { agentId: string; app?: string; address: string; online: boolean; running: boolean; leaving: boolean; backend: string; tunnel?: boolean }
+interface Member { agentId: string; app?: string; address: string; online: boolean; running: boolean; leaving: boolean; backend: string; tunnel?: boolean; tunnelUp?: boolean }
 interface Group { auto?: { min: number; max: number; target: number; load: number; cpu?: number; memory?: number }; app: string; count: number; hostGroup: string; paused: boolean; note: string; rolling: number; running: number; members: Member[] }
 interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; zone?: string; online: boolean; seen: number; apps: App[]; metrics?: { cpu?: number; cores?: number; memUsed?: number; memTotal?: number; diskUsed?: number; diskTotal?: number } }
 interface Instruction { id: string; agentId: string; app: string; action: string; by: string; ip: string; state: string; output: string; issued: number; done: number; exitCode: number }
@@ -276,7 +276,7 @@ export default function Agents() {
                                         <span key={`${m.agentId}|${m.app}`} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1 text-xs dark:border-white/10">
                                             {nameOf(m.agentId)}{m.app && m.app !== g.app && <span className="sg-caption font-mono">{m.app}</span>}
                                             {!m.online ? <Pill tone="bad">Not connected</Pill> : m.leaving ? <Pill tone="info">Finishing requests</Pill> : m.running ? <Pill tone="good">Running</Pill> : <Pill tone="muted">Stopped</Pill>}
-                                            {(m.address || m.tunnel) && <span className="sg-caption font-mono">{m.tunnel ? "through the agent" : m.address}{m.backend ? ` · ${m.backend === "healthy" ? "getting requests" : m.backend === "off" ? "out of rotation" : "failing its health check"}` : ""}</span>}
+                                            {(m.address || m.tunnel) && <span className="sg-caption font-mono">{m.tunnel ? (m.tunnelUp ? "through the agent" : "through the agent (not connected)") : m.address}{m.backend ? ` · ${m.backend === "healthy" ? "getting requests" : m.backend === "off" ? "out of rotation" : "failing its health check"}` : ""}</span>}
                                         </span>
                                     ))}
                                 </div>
@@ -292,7 +292,7 @@ export default function Agents() {
                             <button className={small} onClick={() => remove(a)}><FiTrash2 /> Remove</button>
                         </div>}>
                         <label className="sg-caption mb-2 flex items-center gap-2">Place
-                            <input aria-label={`Place of ${a.name}`} className={`${inputCls} h-7 w-48 text-xs`} defaultValue={a.zone || ""} placeholder="e.g. office, aws-mumbai"
+                            <input aria-label={`Place of ${a.name}`} className={`${inputCls} h-7 max-w-[12rem] text-xs`} defaultValue={a.zone || ""} placeholder="e.g. office, aws-mumbai"
                                 onBlur={async e => { if (e.target.value.trim() !== (a.zone || "")) try { setData(await api("post", `/${a.id}`, { zone: e.target.value.trim() })); } catch (err) { fail(err, "Couldn't save it"); } }} />
                             <span>copies of an application are spread over places</span></label>
                         {a.online && a.metrics?.memTotal !== undefined && <p className="sg-caption mb-2">
@@ -301,13 +301,21 @@ export default function Agents() {
                                 a.metrics.diskTotal !== undefined && `Disk ${size(a.metrics.diskUsed || 0)} of ${size(a.metrics.diskTotal)}`].filter(Boolean).join(" · ")}</p>}
                         {a.apps.length === 0 ? <p className="sg-caption">{a.online ? "This agent offers no applications." : "The applications appear when the agent connects."}</p> : (
                             <table className="w-full">
-                                <thead><tr><th className={th}>Application</th><th className={th}>State</th><th className={th}>Says</th><th className={th}>Uses</th><th className={th} /></tr></thead>
+                                <thead><tr><th className={th}>Application</th><th className={th}>State</th><th className={th}>Says</th><th className={th}>Uses</th><th className={th}>Requests reach it</th><th className={th} /></tr></thead>
                                 <tbody>{a.apps.map(app => (
                                     <tr key={app.name} className="border-t border-slate-200/70 dark:border-white/5">
                                         <td className={`${td} sg-subheading`}>{app.name}</td>
                                         <td className={td}>{busy(a.id, app.name) ? <Pill tone="info">Working…</Pill> : app.running === null ? <Pill tone="muted">Unknown</Pill> : app.running ? <Pill tone="good">Running</Pill> : <Pill tone="warn">Stopped</Pill>}</td>
                                         <td className={`${td} sg-caption font-mono`}>{app.status}</td>
                                         <td className={`${td} sg-caption whitespace-nowrap`}>{uses(app.cpu, app.mem)}</td>
+                                        <td className={`${td} whitespace-nowrap`}>{(() => {
+                                            // how a route reaches this application, if a group put it behind one
+                                            const g = groups.find(x => x.hostGroup && x.members.some(m => m.agentId === a.id && (m.app || x.app) === app.name));
+                                            const m = g?.members.find(m => m.agentId === a.id && (m.app || g.app) === app.name);
+                                            if (m?.tunnel) return <span className="inline-flex items-center gap-2"><Pill tone={m.tunnelUp ? "good" : "warn"}>{m.tunnelUp ? "Tunnelled" : "Tunnel not connected"}</Pill><span className="sg-caption">through this agent, via {g!.hostGroup}</span></span>;
+                                            if (m) return <span className="inline-flex items-center gap-2"><Pill tone="info">Direct</Pill><span className="sg-caption font-mono">{m.address}</span></span>;
+                                            return <span className="sg-caption">{app.tunnel ? "Not behind a route (tunnel allowed)" : app.address ? "Not behind a route" : ""}</span>;
+                                        })()}</td>
                                         <td className={`${td} whitespace-nowrap text-right`}>
                                             {["start", "stop", "restart"].filter(x => app.actions.includes(x)).map(x => {
                                                 const Icon = ICON[x];

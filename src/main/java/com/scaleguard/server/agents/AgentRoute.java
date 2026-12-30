@@ -164,6 +164,7 @@ public class AgentRoute implements RequestRoute {
                 mm.put("app", AgentStore.app(g, x));
                 mm.put("address", x.address);
                 mm.put("tunnel", x.tunnel);
+                if (x.tunnel) mm.put("tunnelUp", AgentTunnels.up(x.agentId, AgentStore.app(g, x)));
                 mm.put("online", on);
                 mm.put("running", up);
                 mm.put("leaving", x.drainUntil > 0 || !x.rolling.isEmpty());

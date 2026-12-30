@@ -42,11 +42,6 @@ TOKEN=$(curl -s -X POST "$SG/signin?scaleguard=true" \
 curl -s "$SG/backends?scaleguard=true" -H "Authorization: $TOKEN"
 ```
 
-**Errors answered by ScaleGuard itself** (backend not reachable, rate limit, firewall, no sign-in) are JSON, `{"message": "..."}`,
-with the status code. A request that asks for a web page first (`Accept: text/html…`, what a browser sends when someone opens
-an address) gets a small page with the same status instead, so visitors don't see JSON; the technical message is left out of
-it. `-Dscaleguard.errorPages=false` answers everyone with JSON as before.
-
 ## Authentication
 
 ### `POST /signin`

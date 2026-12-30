@@ -181,18 +181,18 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 >
                     <FiSearch className="text-base" />
                     {!compact && <>
-                        <span className="flex-1 text-left text-sm">Search…</span>
+                        <span className="flex-1 text-left text-xs">Search…</span>
                         <span className="flex items-center gap-0.5"><span className="sg-kbd"><FiCommand className="text-2xs" /></span><span className="sg-kbd">K</span></span>
                     </>}
                 </button>
             </div>
 
             {/* Nav */}
-            <nav className="mt-2.5 flex-1 space-y-3 overflow-y-auto px-2 pb-2">
+            <nav className="mt-3 flex-1 space-y-4 overflow-y-auto px-2 pb-2">
                 {navSections.map(section => (
                     <div key={section.title}>
                         {!compact
-                            ? <p className="sg-eyebrow mb-1 px-3">{section.title}</p>
+                            ? <p className="mb-1.5 px-2.5 text-[10.5px] font-medium uppercase leading-4 tracking-[0.14em] text-slate-400 dark:text-slate-500">{section.title}</p>
                             : <div className="mx-auto mb-1 h-px w-6 bg-slate-200 dark:bg-white/10" />}
                         <div>
                             {section.links.map(link => {
@@ -202,19 +202,19 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                     <Link
                                         key={link.to}
                                         to={link.to}
-                                        className={`group relative flex items-center rounded-xl text-sm font-normal transition-colors ${compact ? "h-8 justify-center" : "h-[30px] gap-3 whitespace-nowrap px-3"} ${active
-                                            ? "text-slate-900 dark:text-white"
-                                            : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.04] dark:hover:text-white"}`}
+                                        className={`group relative flex items-center rounded-lg text-xs leading-none transition-colors ${compact ? "h-8 justify-center" : "h-[26px] gap-2.5 whitespace-nowrap px-2.5"} ${active
+                                            ? "font-medium text-slate-900 dark:text-white"
+                                            : "font-normal text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300/90 dark:hover:bg-white/[0.05] dark:hover:text-white"}`}
                                     >
                                         {active && (
                                             <motion.span
                                                 layoutId="sg-nav-active"
-                                                className="absolute inset-0 rounded-xl border border-teal-500/20 bg-gradient-to-r from-teal-400/[0.14] via-cyan-400/[0.06] to-transparent dark:border-teal-300/15"
+                                                className="absolute inset-0 rounded-lg bg-slate-900/[0.06] dark:bg-white/[0.08]"
                                                 transition={{ type: "spring", stiffness: 420, damping: 34 }}
                                             />
                                         )}
-                                        {active && <span className="absolute -left-2 top-1.5 h-4 w-[3px] rounded-r-full bg-gradient-to-b from-teal-300 to-cyan-400" />}
-                                        <Icon className={`relative text-base ${active ? "text-teal-600 dark:text-teal-300" : ""}`} />
+                                        {active && <span className="absolute -left-2 top-[5px] h-4 w-[2px] rounded-r-full bg-teal-500 dark:bg-teal-300" />}
+                                        <Icon className={`relative shrink-0 text-[15px] ${active ? "text-teal-600 dark:text-teal-300" : "text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300"}`} />
                                         {!compact && <span className="relative min-w-0 truncate">{link.label}</span>}
                                     </Link>
                                 );

@@ -164,6 +164,12 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   UI name: Storage Manager (`/storage`). Target host `s3proxy` (`S3ProxyStore.ALL`) = all shares under `/{share}/`; any other host =
   that share at `/` (REST only). `RouteTable.findTarget` takes the first route that fits a host, not the longest path.
   Checks: `S3ProxyTest`, and the AWS CLI / boto3 / sftp / scp / curl against a fake bucket, the gate itself as SFTP server and a fake FTP server.
+- Control agents (`agents/`, `agent/control` in Go, docs/CONTROL_AGENT.md): `AgentStore` holds agents, the instruction log (also the
+  audit record) and this server's sealed Ed25519 key in system_properties `agents.config`. Agents call `/agentlink/*`
+  (`AgentLinkRoute`, no admin token: one-time enrolment token, then `{"payload","sig"}` envelopes checked by `AgentStore.verify`:
+  signature, ±2 min, nonce). Admins call `/agents/*`. The server only ever names an app and one of start/stop/restart/status; the
+  command lines live in the agent's apps.json. Instruction bytes signed: `id\nagentId\napp\naction\nexpires` (same string in
+  `accept()` in agent/control/main.go). Keys cross as raw 32-byte Ed25519 (Java adds the SPKI header).
 - Logging: never log per request at INFO (throughput). Throttle (see RateLimitManager) or use DEBUG.
 - HTTP/3 streams (`QuicStreamChannel`) have a `QuicStreamAddress` as remote address: get the client with
   `Http3Listener.peer(ch)`, never cast `remoteAddress()` to InetSocketAddress. `closeOnFlush` must not write a ByteBuf to a

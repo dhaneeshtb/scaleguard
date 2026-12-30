@@ -45,6 +45,8 @@ public class RequestRoutingContexts {
         routesMap.put("functions",new com.scaleguard.server.functions.FunctionRoute());
         routesMap.put("sites",new com.scaleguard.server.sites.SiteRoute());
         routesMap.put("s3proxy",new com.scaleguard.server.s3proxy.S3ProxyRoute());
+        routesMap.put("agents",new com.scaleguard.server.agents.AgentRoute());
+        routesMap.put("agentlink",new com.scaleguard.server.agents.AgentLinkRoute());
         routesMap.put("cluster",new com.scaleguard.server.cluster.ClusterRoute());
         routesMap.put("backup",new com.scaleguard.server.cluster.BackupRoute());
         routesMap.put("history",new com.scaleguard.server.cluster.HistoryRoute());

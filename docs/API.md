@@ -963,6 +963,22 @@ of that app's clients, also accepted on create). That client then gets a token f
 requests with `Authorization: Bearer …` (`GET`/`HEAD`/`PUT`/`DELETE /{share}/{object}`, `GET /{share}?list-type=2`), with the
 key's rights. Tokens are refused over plain HTTP. S3-signed requests keep working on the same address.
 
+## Control agents
+
+Start, stop and restart applications on other machines through agents that connect out to this server. Guide and the
+security model: [CONTROL_AGENT.md](CONTROL_AGENT.md).
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/agents` | `{"agents": [{"id", "name", "hostname", "os", "enabled", "online", "seen", "apps": [{"name", "actions", "status", "running"}]}], "activity": [...]}` |
+| `POST` | `/agents/tokens` | `{"name"}` → the overview plus `"token"`: a one-time enrolment key (15 minutes, shown once) |
+| `POST` | `/agents/{id}/instruct` | `{"app", "action"}` with action `start`, `stop`, `restart` or `status`; only what the agent offers. Recorded with the admin and address |
+| `POST` | `/agents/{id}` | `{"enabled"}` |
+| `DELETE` | `/agents/{id}` | Its key stops working |
+
+Agents themselves call `POST /agentlink/enroll`, `/agentlink/poll` and `/agentlink/result` (no admin sign-in: a one-time
+token for enrolment, an Ed25519 signature of the enrolled key for the rest).
+
 ## Async engines and queue events
 
 | Method | Path | Description |

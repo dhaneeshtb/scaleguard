@@ -1499,6 +1499,38 @@ paths:
       summary: Latest 200 partner requests from the access log
       parameters: [{ name: key, in: query, schema: { type: string } }, { name: share, in: query, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
       responses: { '200': { description: 'columns and rows' } }
+  /agents:
+    get:
+      tags: [Agents]
+      summary: Control agents, the applications each offers, and recent instructions
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
+  /agents/tokens:
+    post:
+      tags: [Agents]
+      summary: Create a one-time enrolment key for a new agent (15 minutes, shown once)
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string } } } } } }
+      responses: { '200': { description: 'The overview plus token' }, '400': { description: 'What is wrong ({"message"})' } }
+  /agents/{id}/instruct:
+    post:
+      tags: [Agents]
+      summary: Ask an agent to start, stop, restart or check an application it offers
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [app, action], properties: { app: { type: string }, action: { type: string, enum: [start, stop, restart, status] } } } } } }
+      responses: { '200': { description: Queued }, '400': { description: 'Not offered, not connected, or still running' } }
+  /agents/{id}:
+    post:
+      tags: [Agents]
+      summary: Switch an agent on or off
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean } } } } } }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [Agents]
+      summary: Remove an agent; its key stops working
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: OK } }
   /cluster:
     get:
       tags: [Cluster]

@@ -54,6 +54,9 @@ jobs:
     - name: Test the load agent for other languages
       run: cd agent/proxy && go vet ./... && go test ./...
 
+    - name: Test the control agent
+      run: cd agent/control && go vet ./... && go test ./...
+
     - name: Upload JAR artifact
       if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
       uses: actions/upload-artifact@v4

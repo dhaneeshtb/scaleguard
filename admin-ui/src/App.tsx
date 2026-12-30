@@ -44,6 +44,7 @@ import History from './pages/platform/History';
 import Functions from './pages/platform/Functions';
 import Sites from './pages/platform/Sites';
 import DataSharing from './pages/platform/DataSharing';
+import Agents from './pages/platform/Agents';
 
 function App() {
   return (
@@ -91,6 +92,7 @@ function App() {
                     <Route path="/sites" element={<Sites />} />
                     <Route path="/data-sharing" element={<DataSharing />} />
                     <Route path="/storage" element={<DataSharing />} />
+                    <Route path="/agents" element={<Agents />} />
                   </Routes>
                 </Layout>
               }

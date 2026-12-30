@@ -1,0 +1,497 @@
+// The control agent: runs on a machine whose applications ScaleGuard may start, stop and restart. It connects out to
+// ScaleGuard (nothing listens here), and only ever runs what its own configuration file names: ScaleGuard can ask for
+// "restart billing", never for a command line. See docs/CONTROL_AGENT.md.
+//
+// It is a separate program from the load agent (agent/proxy) on purpose: the one that can start and stop applications is
+// never the one that sits in their request path.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+const version = "1.0"
+
+var (
+	nameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
+	targetRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9@._:-]{0,127}$`) // a systemd unit or container: never starts with "-", so it can't be read as an option
+	actions  = []string{"start", "stop", "restart", "status"}
+)
+
+// App is one application this machine lets ScaleGuard manage, as written in apps.json.
+type App struct {
+	Name    string   `json:"name"`
+	Systemd string   `json:"systemd,omitempty"` // shorthand: a systemd unit
+	Docker  string   `json:"docker,omitempty"`  // shorthand: a container
+	Start   []string `json:"start,omitempty"`   // or the commands themselves, program first, no shell
+	Stop    []string `json:"stop,omitempty"`
+	Restart []string `json:"restart,omitempty"`
+	Status  []string `json:"status,omitempty"` // exit code 0 = running
+	Dir     string   `json:"dir,omitempty"`
+	Timeout int      `json:"timeoutSeconds,omitempty"`
+
+	mu sync.Mutex
+}
+
+func (a *App) command(action string) []string {
+	switch action {
+	case "start":
+		return a.Start
+	case "stop":
+		return a.Stop
+	case "restart":
+		return a.Restart
+	case "status":
+		return a.Status
+	}
+	return nil
+}
+
+func (a *App) offered() []string {
+	var out []string
+	for _, x := range actions {
+		if len(a.command(x)) > 0 {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// expand turns the shorthands into commands and refuses anything that could run something unintended.
+func expand(a *App) error {
+	if !nameRe.MatchString(a.Name) {
+		return fmt.Errorf("app name %q: use letters, digits and . _ -", a.Name)
+	}
+	if a.Systemd != "" && a.Docker != "" {
+		return fmt.Errorf("%s: give systemd or docker, not both", a.Name)
+	}
+	for kind, target := range map[string]string{"systemctl": a.Systemd, "docker": a.Docker} {
+		if target == "" {
+			continue
+		}
+		if !targetRe.MatchString(target) {
+			return fmt.Errorf("%s: %q is not a valid name", a.Name, target)
+		}
+		if len(a.Start)+len(a.Stop)+len(a.Restart)+len(a.Status) > 0 {
+			return fmt.Errorf("%s: give either the shorthand or the commands", a.Name)
+		}
+		bin, err := exec.LookPath(kind)
+		if err != nil {
+			return fmt.Errorf("%s: %s is not installed here", a.Name, kind)
+		}
+		a.Start, a.Stop, a.Restart = []string{bin, "start", target}, []string{bin, "stop", target}, []string{bin, "restart", target}
+		if kind == "systemctl" {
+			a.Status = []string{bin, "is-active", target}
+		} else {
+			a.Status = []string{bin, "inspect", "-f", "{{.State.Running}}", target}
+		}
+	}
+	if len(a.offered()) == 0 {
+		return fmt.Errorf("%s: nothing to run (give systemd, docker, or start/stop/restart/status)", a.Name)
+	}
+	for _, x := range actions {
+		c := a.command(x)
+		// the program by its full path: what runs must not depend on a PATH someone else can change
+		if len(c) > 0 && !filepath.IsAbs(c[0]) {
+			return fmt.Errorf("%s %s: give the program's full path, not %q", a.Name, x, c[0])
+		}
+	}
+	if a.Dir != "" && !filepath.IsAbs(a.Dir) {
+		return fmt.Errorf("%s: dir must be a full path", a.Name)
+	}
+	if a.Timeout <= 0 || a.Timeout > 3600 {
+		a.Timeout = 60
+	}
+	return nil
+}
+
+// private refuses a file other users of the machine could change (or, for a secret, read).
+func private(path string, secret bool) error {
+	st, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	bad := os.FileMode(0o022)
+	if secret {
+		bad = 0o077
+	}
+	if runtime.GOOS != "windows" && st.Mode().Perm()&bad != 0 {
+		return fmt.Errorf("%s is open to other users (mode %o); run: chmod %s %s", path, st.Mode().Perm(), map[bool]string{true: "600", false: "644"}[secret], path)
+	}
+	return nil
+}
+
+func loadApps(path string) (map[string]*App, error) {
+	if err := private(path, false); err != nil {
+		return nil, err
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var f struct {
+		Apps []*App `json:"apps"`
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields() // a misspelt key must not silently mean "nothing"
+	if err := d.Decode(&f); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	apps := map[string]*App{}
+	for _, a := range f.Apps {
+		if err := expand(a); err != nil {
+			return nil, err
+		}
+		if apps[a.Name] != nil {
+			return nil, fmt.Errorf("app %s is listed twice", a.Name)
+		}
+		apps[a.Name] = a
+	}
+	if len(apps) == 0 {
+		return nil, fmt.Errorf("%s lists no apps", path)
+	}
+	return apps, nil
+}
+
+const maxOutput = 8000
+
+// run carries out one configured action: the program directly (no shell), a bare environment, a time limit, capped output.
+func run(a *App, action string) (int, string) {
+	c := a.command(action)
+	if len(c) == 0 {
+		return 126, "not offered here"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(a.Timeout)*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, c[0], c[1:]...)
+	cmd.Dir = a.Dir
+	cmd.Env = []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + os.Getenv("HOME"), "LANG=C"}
+	cmd.WaitDelay = 5 * time.Second
+	var out capped
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	text := strings.TrimSpace(out.b.String())
+	if ctx.Err() != nil {
+		return 124, text + "\n(stopped: took longer than " + fmt.Sprint(a.Timeout) + " seconds)"
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return ee.ExitCode(), text
+	}
+	if err != nil {
+		return 127, err.Error()
+	}
+	return 0, text
+}
+
+type capped struct{ b bytes.Buffer }
+
+func (c *capped) Write(p []byte) (int, error) {
+	if room := maxOutput - c.b.Len(); room > 0 {
+		c.b.Write(p[:min(room, len(p))])
+	}
+	return len(p), nil
+}
+
+// Identity is what enrolment leaves on this machine. The private key never leaves it.
+type Identity struct {
+	Server     string `json:"server"`
+	AgentID    string `json:"agentId"`
+	PrivateKey string `json:"privateKey"`
+	ServerKey  string `json:"serverKey"` // the only key instructions are accepted from
+}
+
+// Instruction is one request from ScaleGuard: which app, which of its configured actions.
+type Instruction struct {
+	ID      string `json:"id"`
+	AgentID string `json:"agentId"`
+	App     string `json:"app"`
+	Action  string `json:"action"`
+	Expires int64  `json:"expires"`
+	Sig     string `json:"sig"`
+}
+
+// accept says whether an instruction is genuine, meant for this agent, still valid and new.
+func accept(i Instruction, id Identity, now time.Time, seen map[string]int64) error {
+	key, err := base64.StdEncoding.DecodeString(id.ServerKey)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return errors.New("no server key")
+	}
+	sig, err := base64.StdEncoding.DecodeString(i.Sig)
+	if err != nil || !ed25519.Verify(key, []byte(fmt.Sprintf("%s\n%s\n%s\n%s\n%d", i.ID, i.AgentID, i.App, i.Action, i.Expires)), sig) {
+		return errors.New("signature is not the server's")
+	}
+	if i.AgentID != id.AgentID {
+		return errors.New("meant for another agent")
+	}
+	if i.Expires < now.UnixMilli() || i.Expires > now.Add(10*time.Minute).UnixMilli() {
+		return errors.New("expired")
+	}
+	if _, dup := seen[i.ID]; dup {
+		return errors.New("already carried out")
+	}
+	return nil
+}
+
+type agent struct {
+	id   Identity
+	key  ed25519.PrivateKey
+	apps map[string]*App
+	http *http.Client
+
+	mu     sync.Mutex
+	seen   map[string]int64 // instruction id → when it expires
+	status map[string][2]string
+}
+
+func nonce() string {
+	b := make([]byte, 18)
+	rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// post sends a signed message; ScaleGuard accepts it only with this agent's signature, a current time and a fresh nonce.
+func (g *agent) post(path string, msg map[string]any, into any) error {
+	msg["agentId"], msg["ts"], msg["nonce"] = g.id.AgentID, time.Now().UnixMilli(), nonce()
+	payload, _ := json.Marshal(msg)
+	body, _ := json.Marshal(map[string]string{"payload": string(payload), "sig": base64.StdEncoding.EncodeToString(ed25519.Sign(g.key, payload))})
+	return call(g.http, g.id.Server+path, body, into)
+}
+
+func call(c *http.Client, u string, body []byte, into any) error {
+	r, err := c.Post(u+"?scaleguard=true", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer r.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if r.StatusCode != 200 {
+		var e struct{ Message string }
+		json.Unmarshal(b, &e)
+		return fmt.Errorf("server answered %d %s", r.StatusCode, e.Message)
+	}
+	if into != nil {
+		return json.Unmarshal(b, into)
+	}
+	return nil
+}
+
+func (g *agent) report() []map[string]any {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var out []map[string]any
+	for name, a := range g.apps {
+		m := map[string]any{"name": name, "actions": a.offered()}
+		if s, ok := g.status[name]; ok {
+			m["status"], m["running"] = s[0], s[1] == "1"
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func (g *agent) refreshStatus() {
+	for name, a := range g.apps {
+		if len(a.Status) == 0 {
+			continue
+		}
+		a.mu.Lock()
+		code, out := run(a, "status")
+		a.mu.Unlock()
+		line, _, _ := strings.Cut(out, "\n")
+		g.mu.Lock()
+		g.status[name] = [2]string{line, map[bool]string{true: "1", false: "0"}[code == 0]}
+		g.mu.Unlock()
+	}
+}
+
+func (g *agent) carryOut(i Instruction) {
+	a := g.apps[i.App]
+	code, out := 126, "this machine does not offer "+i.Action+" for "+i.App
+	if a != nil && len(a.command(i.Action)) > 0 {
+		a.mu.Lock() // one action at a time per application
+		started := time.Now()
+		code, out = run(a, i.Action)
+		a.mu.Unlock()
+		log.Printf("%s %s: exit %d in %s (instruction %s)", i.Action, i.App, code, time.Since(started).Round(time.Millisecond), i.ID)
+	} else {
+		log.Printf("refused %s %s: not in this machine's configuration (instruction %s)", i.Action, i.App, i.ID)
+	}
+	for try := 0; try < 5; try++ {
+		if err := g.post("/agentlink/result", map[string]any{"id": i.ID, "exitCode": code, "output": out}, nil); err == nil {
+			break
+		}
+		time.Sleep(2 * time.Second)
+	}
+	go g.refreshStatus()
+}
+
+func (g *agent) loop(ctx context.Context) {
+	wait, lastStatus := 3*time.Second, time.Time{}
+	for ctx.Err() == nil {
+		if time.Since(lastStatus) > 15*time.Second {
+			g.refreshStatus()
+			lastStatus = time.Now()
+		}
+		var resp struct {
+			Instructions []Instruction `json:"instructions"`
+		}
+		if err := g.post("/agentlink/poll", map[string]any{"apps": g.report(), "version": version}, &resp); err != nil {
+			log.Printf("ScaleGuard not reached: %v (trying again in %s)", err, wait)
+			wait = min(wait*2, time.Minute)
+		} else {
+			wait = 3 * time.Second
+		}
+		now := time.Now()
+		g.mu.Lock()
+		for id, exp := range g.seen {
+			if exp < now.Add(-time.Hour).UnixMilli() {
+				delete(g.seen, id)
+			}
+		}
+		for _, i := range resp.Instructions {
+			if err := accept(i, g.id, now, g.seen); err != nil {
+				if err.Error() != "already carried out" {
+					log.Printf("ignored instruction %s: %v", i.ID, err)
+				}
+				continue
+			}
+			// shortcut: remembered in memory only; after a restart an instruction could run again within its one minute, persist if that matters
+			g.seen[i.ID] = i.Expires
+			go g.carryOut(i)
+		}
+		g.mu.Unlock()
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+	}
+}
+
+// client talks to ScaleGuard over HTTPS only (plain HTTP is allowed for a server on this same machine, for trying it out).
+func client(server, ca string) (*http.Client, error) {
+	u, err := url.Parse(server)
+	if err != nil || u.Host == "" {
+		return nil, fmt.Errorf("server must look like https://scaleguard.example.com")
+	}
+	local := u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"
+	if u.Scheme != "https" && !(u.Scheme == "http" && local) {
+		return nil, fmt.Errorf("server must be https:// (signatures protect the instructions, but only TLS keeps them private)")
+	}
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if ca != "" {
+		pem, err := os.ReadFile(ca)
+		if err != nil {
+			return nil, err
+		}
+		cfg.RootCAs = x509.NewCertPool()
+		if !cfg.RootCAs.AppendCertsFromPEM(pem) {
+			return nil, fmt.Errorf("%s holds no certificate", ca)
+		}
+	}
+	return &http.Client{Timeout: 25 * time.Second, Transport: &http.Transport{TLSClientConfig: cfg, Proxy: http.ProxyFromEnvironment}}, nil
+}
+
+// enrol makes this machine's key pair and registers the public half with the one-time token.
+func enrol(c *http.Client, server, token, file string) (Identity, error) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return Identity{}, err
+	}
+	host, _ := os.Hostname()
+	body, _ := json.Marshal(map[string]string{"token": token, "publicKey": base64.StdEncoding.EncodeToString(pub), "hostname": host, "os": runtime.GOOS + "/" + runtime.GOARCH, "version": version})
+	var resp struct{ AgentID, ServerKey string }
+	if err := call(c, server+"/agentlink/enroll", body, &resp); err != nil {
+		return Identity{}, err
+	}
+	id := Identity{Server: server, AgentID: resp.AgentID, PrivateKey: base64.StdEncoding.EncodeToString(priv), ServerKey: resp.ServerKey}
+	b, _ := json.MarshalIndent(id, "", "  ")
+	return id, os.WriteFile(file, b, 0o600)
+}
+
+func main() {
+	home, _ := os.UserHomeDir()
+	server := flag.String("server", "", "ScaleGuard's address, e.g. https://scaleguard.example.com (first start only)")
+	token := flag.String("token", "", "the one-time enrolment token from the Agents page (first start only)")
+	dir := flag.String("dir", filepath.Join(home, ".scaleguard-agent"), "where this agent keeps its identity")
+	config := flag.String("config", "", "the applications this machine offers (default: apps.json in -dir)")
+	ca := flag.String("ca", "", "a certificate file to trust for ScaleGuard, when it uses a private certificate authority")
+	check := flag.Bool("check", false, "read the configuration, print what would be offered, and stop")
+	flag.Parse()
+	log.SetFlags(log.LstdFlags | log.LUTC)
+	if *config == "" {
+		*config = filepath.Join(*dir, "apps.json")
+	}
+	apps, err := loadApps(*config)
+	if err != nil {
+		log.Fatalf("configuration: %v", err)
+	}
+	for name, a := range apps {
+		log.Printf("offers %s: %s", name, strings.Join(a.offered(), ", "))
+	}
+	if *check {
+		return
+	}
+	if err := os.MkdirAll(*dir, 0o700); err != nil {
+		log.Fatal(err)
+	}
+	file := filepath.Join(*dir, "identity.json")
+	var id Identity
+	if b, err := os.ReadFile(file); err == nil {
+		if err := private(file, true); err != nil {
+			log.Fatal(err)
+		}
+		if err := json.Unmarshal(b, &id); err != nil {
+			log.Fatalf("%s: %v", file, err)
+		}
+	} else {
+		if *server == "" || *token == "" {
+			log.Fatal("first start: give -server and -token (from the Agents page in ScaleGuard)")
+		}
+		c, err := client(strings.TrimRight(*server, "/"), *ca)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if id, err = enrol(c, strings.TrimRight(*server, "/"), *token, file); err != nil {
+			log.Fatalf("enrolment: %v", err)
+		}
+		log.Printf("enrolled as %s", id.AgentID)
+	}
+	c, err := client(id.Server, *ca)
+	if err != nil {
+		log.Fatal(err)
+	}
+	key, err := base64.StdEncoding.DecodeString(id.PrivateKey)
+	if err != nil || len(key) != ed25519.PrivateKeySize {
+		log.Fatalf("%s is damaged; delete it and enrol again", file)
+	}
+	g := &agent{id: id, key: key, apps: apps, http: c, seen: map[string]int64{}, status: map[string][2]string{}}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	log.Printf("connected to %s as %s", id.Server, id.AgentID)
+	g.loop(ctx)
+}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { FiActivity, FiCheckCircle, FiCopy, FiCpu, FiEdit2, FiLayers, FiMinus, FiPlay, FiPlus, FiRefreshCw, FiSquare, FiTrash2 } from "react-icons/fi";
 import { useAuth } from "../../contexts/AuthContext";
-import { Card, Field, PageHeader, Pill, ago, inputCls } from "../../components/ui/controls";
+import { Card, Field, PageHeader, Pill, Segmented, ago, inputCls } from "../../components/ui/controls";
 import { Ask, Confirm } from "../protection/blocking";
 import { Modal, ModalCloseButton, Switch, useToast } from "../../components/ui/kit";
 
@@ -37,6 +37,8 @@ function AddAgent({ create, server, fingerprint, onClose }: { create: (name: str
     const [name, setName] = useState("");
     const [token, setToken] = useState("");
     const [busy, setBusy] = useState(false);
+    const [platform, setPlatform] = useState("linux-amd64");
+    const mac = platform.startsWith("darwin");
     return (
         <Modal isOpen onClose={onClose} size="xl" dismissable={false}>
             <ModalCloseButton onClick={onClose} />
@@ -51,10 +53,14 @@ function AddAgent({ create, server, fingerprint, onClose }: { create: (name: str
                     </div>
                 </> : <>
                     <p className="sg-caption flex items-center gap-2"><FiCheckCircle className="text-teal-500" /> Do these three things on <b>{name}</b>. The key works once and for 15 minutes; it is not shown again.</p>
+                    <div><div className="sg-label mb-1.5">That machine runs</div>
+                        <Segmented id="ag-platform" size="sm" value={platform} onChange={setPlatform} options={[
+                            { value: "linux-amd64", label: "Linux (Intel/AMD)" }, { value: "linux-arm64", label: "Linux (ARM)" },
+                            { value: "darwin-arm64", label: "macOS (Apple silicon)" }, { value: "darwin-amd64", label: "macOS (Intel)" }]} /></div>
                     <div><div className="sg-label mb-1.5">1. Download the agent</div>
-                        <Copyable text={`curl -fLo scaleguard-control-agent ${RELEASE}/scaleguard-control-agent-\$(uname -s | tr A-Z a-z)-\$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')\nchmod +x scaleguard-control-agent     # Linux and macOS, Intel and ARM`} /></div>
+                        <Copyable text={`curl -fLo scaleguard-control-agent ${RELEASE}/scaleguard-control-agent-${platform}\nchmod +x scaleguard-control-agent`} /></div>
                     <div><div className="sg-label mb-1.5">2. Say which applications it may manage, in ~/.scaleguard-agent/apps.json</div>
-                        <Copyable text={`mkdir -p ~/.scaleguard-agent && cat > ~/.scaleguard-agent/apps.json <<'EOF'\n{"apps": [\n  {"name": "billing", "systemd": "billing.service"},\n  {"name": "shop",    "docker": "shop-web"},\n  {"name": "report",  "start": ["/opt/report/start.sh"], "stop": ["/opt/report/stop.sh"],\n                      "status": ["/opt/report/status.sh"]}\n]}\nEOF`} /></div>
+                        <Copyable text={`mkdir -p ~/.scaleguard-agent && cat > ~/.scaleguard-agent/apps.json <<'EOF'\n{"apps": [\n${mac ? "" : `  {"name": "billing", "systemd": "billing.service"},\n`}  {"name": "shop",    "docker": "shop-web"},\n  {"name": "report",  "start": ["/opt/report/start.sh"], "stop": ["/opt/report/stop.sh"],\n                      "status": ["/opt/report/status.sh"]}\n]}\nEOF`} /></div>
                     <div><div className="sg-label mb-1.5">3. Start it</div>
                         <Copyable text={`./scaleguard-control-agent -server ${server} \\\n    -token ${token} \\\n    -fingerprint ${fingerprint}`} /></div>
                     <p className="sg-caption">The fingerprint makes the agent refuse any server but this one. It appears below as soon as it connects. Start it again later with no options; to keep it running after a restart, run it as a service.</p>

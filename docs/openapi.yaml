@@ -1526,6 +1526,7 @@ paths:
                 app: { type: string }
                 count: { type: integer, description: Copies to keep running; 0 to the number of members }
                 hostGroup: { type: string, description: Host group of an existing route whose backends follow the copies; empty for none }
+                newRoute: { type: string, description: "Instead of hostGroup: an address (https://shop.example.com) for which a route named after the application is made" }
                 paused: { type: boolean }
                 auto:
                   type: object
@@ -1534,12 +1535,15 @@ paths:
                     min: { type: integer }
                     max: { type: integer }
                     target: { type: integer, description: Requests in progress one copy should have at most }
+                    cpu: { type: integer, description: Keep the CPU of the machines running a copy under this percentage; 0 for off }
+                    memory: { type: integer, description: Keep their memory under this percentage; 0 for off }
                 members:
                   type: array
                   items:
                     type: object
                     properties:
                       agentId: { type: string }
+                      app: { type: string, description: "The copy's name on that machine when it has several (shop.9001); default the group's application" }
                       address: { type: string, description: "host:port where this server reaches the copy" }
                       tunnel: { type: boolean, description: "Reach the copy through its agent's own connection instead of address; the machine's apps.json must allow it" }
       responses:

@@ -420,6 +420,11 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
    * response (serveLastGood) or with 503. Returns whether msg was handed on (else the caller releases it).
    */
   private boolean forward(RouteTarget ts, ChannelHandlerContext ctx, Object msg, com.scaleguard.server.http.cache.CachedResponse cr) {
+    // an application that scaled to no copies: the request starts one and waits for it
+    if (com.scaleguard.server.agents.AppGroups.asleep(ts.getTargetSystem().getHostGroupId())) {
+      hold(ts, ctx, msg, cr, 0);
+      return true;
+    }
     ts.setLastGoodKey(cr == null ? null : cr.getLastGoodKey());
     if (cr != null && cr.getResource() != null) ts.setCacheTtl(cr.getResource().getTtl());
     com.scaleguard.server.http.router.CircuitBreaker cb = com.scaleguard.server.http.router.CircuitBreaker.of(ts.getTargetSystem());
@@ -434,6 +439,32 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     }
     proeedToTarget(ts, ctx, msg, cr == null ? null : cr.getKey());
     return true;
+  }
+
+  /** Keeps a request (it owns msg meanwhile) until a copy of its application serves, looking twice a second for up to 30 seconds. */
+  private void hold(RouteTarget ts, ChannelHandlerContext ctx, Object msg, com.scaleguard.server.http.cache.CachedResponse cr, int tries) {
+    ctx.executor().schedule(() -> {
+      boolean handed = false;
+      try {
+        if (!ctx.channel().isActive()) return;
+        boolean asleep = com.scaleguard.server.agents.AppGroups.asleep(ts.getTargetSystem().getHostGroupId());
+        if (asleep && tries < 60) {
+          hold(ts, ctx, msg, cr, tries + 1);
+          handed = true;
+        } else if (asleep) {
+          if (current != null) current.finish(503, AccessRecord.NO_BACKEND);
+          DefaultResponseHandler.getInstance().handleFailure(ctx, "The application is starting. Try again shortly.", HttpResponseStatus.SERVICE_UNAVAILABLE,
+                  withTrace(current, java.util.Map.of("Retry-After", "5")));
+        } else {
+          handed = forward(ts, ctx, msg, cr);
+        }
+      } catch (RuntimeException e) {
+        logger.debug("A held request could not be sent on: {}", e.toString());
+        closeOnFlush(ctx.channel());
+      } finally {
+        if (!handed) io.netty.util.ReferenceCountUtil.release(msg);
+      }
+    }, 500, java.util.concurrent.TimeUnit.MILLISECONDS);
   }
 
   /** The kept-alive backend connection was opened for a request with a cache / last-good key (one response per connection). */

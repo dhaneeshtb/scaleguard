@@ -52,3 +52,20 @@ func TestATunnelNeedsAnAddressAndIsOffUnlessWritten(t *testing.T) {
 		t.Fatal("a tunnel was opened to an application whose apps.json entry does not allow it")
 	}
 }
+
+func TestPortsMakeOneCopyPerPortWithThePortFilledIn(t *testing.T) {
+	each, err := copies(&App{Name: "shop", Ports: []int{9001, 9002}, Start: []string{"/bin/run", "--port={port}"}, Address: "127.0.0.1:{port}", Pidfile: "/run/shop-{port}.pid"})
+	if err != nil || len(each) != 2 {
+		t.Fatalf("%v %v", each, err)
+	}
+	b := each[1]
+	if b.Name != "shop.9002" || b.of != "shop" || b.Start[1] != "--port=9002" || b.Address != "127.0.0.1:9002" || b.Pidfile != "/run/shop-9002.pid" {
+		t.Fatalf("%+v", b)
+	}
+	if expand(b) != nil {
+		t.Fatal("a copy is an ordinary application")
+	}
+	if _, err := copies(&App{Name: "shop", Ports: []int{9001}, Start: []string{"/bin/run"}}); err == nil {
+		t.Fatal("copies that would all be the same were accepted")
+	}
+}

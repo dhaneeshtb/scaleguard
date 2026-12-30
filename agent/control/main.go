@@ -30,13 +30,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 )
 
-const version = "1.3"
+const version = "1.4"
 
 var (
 	nameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
@@ -57,10 +58,39 @@ type App struct {
 	Address string   `json:"address,omitempty"` // host:port where it serves, when ScaleGuard should send it requests
 	Tunnel  bool     `json:"tunnel,omitempty"`  // ScaleGuard may reach address through this agent (for a machine it cannot connect to)
 	Pidfile string   `json:"pidfile,omitempty"` // where the application writes its process id: lets its CPU and memory be read
+	Ports   []int    `json:"ports,omitempty"`   // several copies on this machine: one per port, {port} in the other values stands for it
 	Dir     string   `json:"dir,omitempty"`
 	Timeout int      `json:"timeoutSeconds,omitempty"`
 
+	of string // a copy made from "ports": the name of the entry it came from
 	mu sync.Mutex
+}
+
+// copies turns an entry with "ports" into one application per port, named name.port, with {port} filled in everywhere.
+func copies(a *App) ([]*App, error) {
+	if len(a.Ports) == 0 {
+		return []*App{a}, nil
+	}
+	if !strings.Contains(strings.Join(a.Start, " ")+a.Systemd+a.Docker, "{port}") {
+		return nil, fmt.Errorf("%s: with ports, {port} must appear in start (or in the systemd or docker name), or every copy would be the same", a.Name)
+	}
+	var out []*App
+	for _, p := range a.Ports {
+		if p < 1 || p > 65535 {
+			return nil, fmt.Errorf("%s: %d is not a port", a.Name, p)
+		}
+		in := func(s string) string { return strings.ReplaceAll(s, "{port}", strconv.Itoa(p)) }
+		all := func(l []string) []string {
+			var o []string
+			for _, x := range l {
+				o = append(o, in(x))
+			}
+			return o
+		}
+		out = append(out, &App{Name: fmt.Sprintf("%s.%d", a.Name, p), of: a.Name, Systemd: in(a.Systemd), Docker: in(a.Docker), Start: all(a.Start), Stop: all(a.Stop),
+			Restart: all(a.Restart), Status: all(a.Status), Address: in(a.Address), Tunnel: a.Tunnel, Pidfile: in(a.Pidfile), Dir: in(a.Dir), Timeout: a.Timeout})
+	}
+	return out, nil
 }
 
 func (a *App) command(action string) []string {
@@ -177,14 +207,23 @@ func loadApps(path string) (map[string]*App, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	apps := map[string]*App{}
-	for _, a := range f.Apps {
-		if err := expand(a); err != nil {
+	for _, entry := range f.Apps {
+		if !nameRe.MatchString(entry.Name) {
+			return nil, fmt.Errorf("app name %q: use letters, digits and . _ -", entry.Name)
+		}
+		each, err := copies(entry)
+		if err != nil {
 			return nil, err
 		}
-		if apps[a.Name] != nil {
-			return nil, fmt.Errorf("app %s is listed twice", a.Name)
+		for _, a := range each {
+			if err := expand(a); err != nil {
+				return nil, err
+			}
+			if apps[a.Name] != nil {
+				return nil, fmt.Errorf("app %s is listed twice", a.Name)
+			}
+			apps[a.Name] = a
 		}
-		apps[a.Name] = a
 	}
 	if len(apps) == 0 {
 		return nil, fmt.Errorf("%s lists no apps", path)
@@ -361,6 +400,9 @@ func (g *agent) report() []map[string]any {
 	var out []map[string]any
 	for name, a := range g.apps {
 		m := map[string]any{"name": name, "actions": a.offered(), "timeout": a.Timeout, "address": a.Address, "tunnel": a.Tunnel}
+		if a.of != "" {
+			m["of"] = a.of
+		}
 		g.usage.mu.Lock()
 		for k, v := range g.usage.apps[name] {
 			m[k] = v

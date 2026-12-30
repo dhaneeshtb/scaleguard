@@ -74,4 +74,31 @@ public class AppGroupsTest {
         assertEquals(2, AppGroups.wanted(20, 10, 1, 8, 2, 999_999, 180_000));   // exactly at the target: as it is
         assertEquals(3, AppGroups.wanted(0, 10, 3, 8, 1, 0, 180_000));          // under the fewest: brought up
     }
+
+    @Test
+    public void theBusiestMeasurementDecidesHowManyCopies() {
+        assertEquals("requests alone", 3, AppGroups.need(50, 20, 2, 0, 0, 0, 0, false));
+        assertEquals("2 copies at 90% CPU with 60% wanted: 3", 3, AppGroups.need(0, 0, 2, 90, 60, 0, 0, false));
+        assertEquals("CPU is fine, memory is not", 4, AppGroups.need(0, 0, 3, 30, 60, 85, 70, false));
+        assertEquals("nothing measured asks for nothing", 0, AppGroups.need(0, 20, 0, 0, 60, 0, 0, false));
+        assertEquals("a request for a sleeping application asks for one", 1, AppGroups.need(0, 20, 0, 0, 0, 0, 0, true));
+        assertEquals("up at once, within the most allowed", 4, AppGroups.next(9, 0, 4, 1, 0, 1000));
+        assertEquals("down only after the wait, one at a time", 3, AppGroups.next(0, 0, 4, 3, 10, 1000));
+        assertEquals(2, AppGroups.next(0, 0, 4, 3, 1000, 1000));
+    }
+
+    @Test
+    public void copiesAreSpreadOverPlacesAndGoToTheLeastBusyMachine() {
+        AppGroups.View up = new AppGroups.View("a", true, true, false, true, true, false, false, false);
+        java.util.function.Function<String, AppGroups.View> down = id -> new AppGroups.View(id, true, false, false, true, true, false, false, false);
+        List<AppGroups.View> views = List.of(up, down.apply("b"), down.apply("c"), down.apply("d"));
+        // a and b are in the office, c and d in the cloud; c's machine is busy
+        List<AppGroups.View> o = AppGroups.order(views, List.of("a", "b", "c", "d"), List.of("office", "office", "cloud", "cloud"), List.of(10.0, 10.0, 85.0, 15.0));
+        assertEquals("the next copy goes to the place without one, on its quieter machine", "d", AppGroups.plan(2, o).agentId());
+        List<AppGroups.View> plain = AppGroups.order(views, List.of("a", "b", "c", "d"), List.of("", "", "", ""), List.of(0.0, 0.0, 0.0, 0.0));
+        assertEquals("with no places and nothing measured, the first machine in the list is still the one", "b", AppGroups.plan(2, plain).agentId());
+        AppGroups.View up2 = new AppGroups.View("c", true, true, false, true, true, false, false, false), up3 = new AppGroups.View("b", true, true, false, true, true, false, false, false);
+        List<AppGroups.View> three = AppGroups.order(List.of(up, up3, up2), List.of("a", "b", "c"), List.of("office", "office", "cloud"), List.of(0.0, 0.0, 0.0));
+        assertEquals("the copy that leaves comes from the place with the most", "b", AppGroups.plan(2, three).agentId());
+    }
 }

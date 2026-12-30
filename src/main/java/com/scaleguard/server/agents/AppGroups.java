@@ -72,10 +72,110 @@ public final class AppGroups {
      * min..max. More copies at once; fewer only one at a time, after the load has asked for fewer for {@code downMs}.
      */
     public static int wanted(double load, int target, int min, int max, int current, long lowForMs, long downMs) {
-        int need = Math.max(min, Math.min(max, (int) Math.ceil(load / Math.max(1, target) - 1e-9)));
+        return next((int) Math.ceil(load / Math.max(1, target) - 1e-9), min, max, current, lowForMs, downMs);
+    }
+
+    /**
+     * How many copies the measurements ask for, the largest of: enough for {@code target} requests in progress per copy;
+     * and, as Kubernetes does it, the running copies times how far their machines' CPU or memory is from its target.
+     * A target of 0 is not used; {@code woken} asks for at least one.
+     */
+    public static int need(double load, int target, int running, double cpu, int cpuTarget, double mem, int memTarget, boolean woken) {
+        int need = woken ? 1 : 0;
+        // the smoothed load never falls to exactly nothing: under a hundredth of a copy's worth counts as none
+        if (target > 0) need = Math.max(need, (int) Math.ceil(load / target - 0.01));
+        if (cpuTarget > 0) need = Math.max(need, (int) Math.ceil(running * cpu / cpuTarget - 1e-9));
+        if (memTarget > 0) need = Math.max(need, (int) Math.ceil(running * mem / memTarget - 1e-9));
+        return need;
+    }
+
+    /** From what is asked for to the next count: more at once, fewer one at a time and only after {@code downMs} of asking for fewer. */
+    public static int next(int ask, int min, int max, int current, long lowForMs, long downMs) {
+        int need = Math.max(min, Math.min(max, ask));
         if (need > current) return need;
         if (need < current && lowForMs >= downMs) return current - 1;
         return Math.max(min, Math.min(max, current));
+    }
+
+    /**
+     * The members in the order {@link #plan} should consider them: a new copy goes where the fewest run (by place, then
+     * by machine) and then to the least busy machine; the copy to take out is the one at the other end. With no places
+     * named and nothing measured this is the order they were given in.
+     */
+    public static List<View> order(List<View> views, List<String> machine, List<String> zone, List<Double> cpu) {
+        Map<String, Integer> perZone = new java.util.HashMap<>(), perMachine = new java.util.HashMap<>();
+        for (int i = 0; i < views.size(); i++) {
+            if (!(views.get(i).online() && views.get(i).running())) continue;
+            perZone.merge(zone.get(i), 1, Integer::sum);
+            perMachine.merge(machine.get(i), 1, Integer::sum);
+        }
+        List<Integer> idx = new ArrayList<>();
+        for (int i = 0; i < views.size(); i++) idx.add(i);
+        idx.sort(java.util.Comparator.<Integer>comparingInt(i -> perZone.getOrDefault(zone.get(i), 0))
+                .thenComparingInt(i -> perMachine.getOrDefault(machine.get(i), 0))
+                .thenComparingInt(i -> (int) (cpu.get(i) / 20)));        // in steps of 20%: small differences don't move copies around
+        List<View> out = new ArrayList<>();
+        for (int i : idx) out.add(views.get(i));
+        return out;
+    }
+
+    /** Host groups whose application has no copy serving and may be woken by a request; empty unless a group scales to zero. */
+    private static volatile Map<String, Boolean> SLEEPING = Map.of();
+    private static final Map<String, Long> WOKEN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static void sleeping(java.util.Set<String> hostGroups) {
+        if (hostGroups.isEmpty() && SLEEPING.isEmpty()) return;
+        Map<String, Boolean> m = new java.util.HashMap<>();
+        hostGroups.forEach(h -> m.put(h, true));
+        SLEEPING = m;
+    }
+
+    /**
+     * Asked for every proxied request: whether its backends are an application with no copy up that a request may
+     * wake. Then the request is noted (a copy is started) and the caller holds it. One field read when nothing sleeps.
+     */
+    public static boolean asleep(String hostGroupId) {
+        Map<String, Boolean> s = SLEEPING;
+        if (s.isEmpty() || hostGroupId == null || !s.containsKey(hostGroupId)) return false;
+        WOKEN.put(hostGroupId, System.currentTimeMillis());
+        return true;
+    }
+
+    private static final Map<String, long[]> SERVED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Requests a backend has answered since this server started; 0 when it has no backend. */
+    static long served(String hostId) {
+        HostGroup h = host(hostId);
+        return h == null ? 0 : h.getPassive().requests.sum();
+    }
+
+    /** Whether the application answered a request within {@code withinMs}, going by the total its backends have served. */
+    static boolean used(String app, long served, long now, long withinMs) {
+        long[] last = SERVED.get(app);
+        if (last == null || last[0] != served) SERVED.put(app, last = new long[]{served, last == null ? 0 : now});
+        return now - last[1] < withinMs;
+    }
+
+    static boolean woken(String hostGroup, long now) {
+        Long at = WOKEN.get(hostGroup);
+        return at != null && now - at < 10_000;
+    }
+
+    /** Makes a route at {@code url} whose backends will be the application's copies; returns its host group. */
+    static String newRoute(String name, String url) {
+        if (!url.matches("https?://[A-Za-z0-9.-]{1,200}(:\\d{1,5})?")) throw new IllegalArgumentException("an address looks like https://shop.example.com");
+        try {
+            com.fasterxml.jackson.databind.node.ObjectNode in = AgentStore.JSON.createObjectNode().put("sourceURL", url).put("name", name);
+            in.putArray("targets").add("http://127.0.0.1:9");      // the mapper wants one backend to shape the route; it is removed again below
+            com.fasterxml.jackson.databind.JsonNode made = com.scaleguard.server.http.router.QuickSystemMapper.mapSystem(in);
+            for (com.fasterxml.jackson.databind.JsonNode h : made.path("hostGroups")) removeBackend(h.path("id").asText(""));
+            return made.path("targetSystem").path("hostGroupId").asText("h-" + name);
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            String why = e.getCause() != null && e.getCause().getMessage() != null ? e.getCause().getMessage() : String.valueOf(e.getMessage());
+            throw new IllegalArgumentException(why.contains("already exists") ? "a route named " + name + " already exists: choose it under Send requests through" : "the route could not be made: " + why);
+        }
     }
 
     static void sample(String app, int open) {

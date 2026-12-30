@@ -121,6 +121,7 @@ public class AgentRoute implements RequestRoute {
             m.put("version", a.version);
             m.put("created", a.created);
             m.put("enabled", a.enabled);
+            m.put("zone", a.zone);
             m.put("online", store.online(a.id));
             AgentStore.Live l = store.live(a.id);
             m.put("seen", l == null ? 0 : l.seen);
@@ -143,21 +144,24 @@ public class AgentRoute implements RequestRoute {
             m.put("paused", g.paused);
             m.put("note", g.note);
             m.put("rolling", g.rolling.size());
-            if (g.autoTarget != 0) {
+            if (AgentStore.auto(g)) {
                 Map<String, Object> auto = new LinkedHashMap<>();
                 auto.put("min", g.autoMin);
                 auto.put("max", g.autoMax);
                 auto.put("target", g.autoTarget);
+                auto.put("cpu", g.autoCpu);
+                auto.put("memory", g.autoMem);
                 auto.put("load", Math.round(AppGroups.LOAD.getOrDefault(g.app, 0.0) * 10) / 10.0);
                 m.put("auto", auto);
             }
             List<Map<String, Object>> members = new ArrayList<>();
             int running = 0;
             for (AgentStore.Member x : g.members) {
-                boolean on = store.online(x.agentId), up = on && store.running(x.agentId, g.app);
+                boolean on = store.online(x.agentId), up = on && store.running(x.agentId, AgentStore.app(g, x));
                 if (up) running++;
                 Map<String, Object> mm = new LinkedHashMap<>();
                 mm.put("agentId", x.agentId);
+                mm.put("app", AgentStore.app(g, x));
                 mm.put("address", x.address);
                 mm.put("tunnel", x.tunnel);
                 mm.put("online", on);

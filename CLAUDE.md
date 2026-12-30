@@ -176,6 +176,10 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   Application groups (`AppGroups`, state in the same document): `AgentStore.reconcile()` runs every 3 s on the master, one step per
   group; `AppGroups.plan` is the pure decision (unit-tested). Backends are real HostGroups toggled with `ConfigManager.update`;
   the address is the admin's, never the agent's word. What an agent reports lags an action: `SETTLE_MS` goes by the action meanwhile.
+  A member is a machine or one of several copies on it (`Member.app`, from apps.json `ports`; `Member.key()` is its identity in views and
+  the rolling list). `AppGroups.need/next/order` (pure): requests, CPU and memory decide the count; copies spread over `Agent.zone`.
+  Scale to zero: `AppGroups.asleep(hostGroupId)` is asked in `ScaleGuardFrontendHandler.forward` (one field read when nothing sleeps) and
+  the request is held (`hold`) until a copy serves; the last copy stays while `HostGroup.getPassive().requests` still moves.
   Tunnel (`AgentTunnels`, agent/control/tunnel.go): for a member with `tunnel`, the backend is this server's own loopback port; a
   connection the proxy opens there is joined to a waiting agent connection (`POST /agentlink/tunnel`, signed, answered 101 in
   `DefaultResponseHandler`, then every HTTP handler leaves the pipeline). Master only. The agent dials only the `address` of an app

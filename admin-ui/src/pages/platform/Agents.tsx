@@ -6,10 +6,10 @@ import { Card, Field, PageHeader, Pill, Segmented, ago, inputCls } from "../../c
 import { Ask, Confirm } from "../protection/blocking";
 import { Modal, ModalCloseButton, Switch, useToast } from "../../components/ui/kit";
 
-interface App { name: string; actions: string[]; status: string; running: boolean | null; address?: string; tunnel?: boolean; cpu?: number; mem?: number }
-interface Member { agentId: string; address: string; online: boolean; running: boolean; leaving: boolean; backend: string; tunnel?: boolean }
-interface Group { auto?: { min: number; max: number; target: number; load: number }; app: string; count: number; hostGroup: string; paused: boolean; note: string; rolling: number; running: number; members: Member[] }
-interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; online: boolean; seen: number; apps: App[]; metrics?: { cpu?: number; cores?: number; memUsed?: number; memTotal?: number; diskUsed?: number; diskTotal?: number } }
+interface App { name: string; actions: string[]; status: string; running: boolean | null; address?: string; tunnel?: boolean; cpu?: number; mem?: number; of?: string }
+interface Member { agentId: string; app?: string; address: string; online: boolean; running: boolean; leaving: boolean; backend: string; tunnel?: boolean }
+interface Group { auto?: { min: number; max: number; target: number; load: number; cpu?: number; memory?: number }; app: string; count: number; hostGroup: string; paused: boolean; note: string; rolling: number; running: number; members: Member[] }
+interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; zone?: string; online: boolean; seen: number; apps: App[]; metrics?: { cpu?: number; cores?: number; memUsed?: number; memTotal?: number; diskUsed?: number; diskTotal?: number } }
 interface Instruction { id: string; agentId: string; app: string; action: string; by: string; ip: string; state: string; output: string; issued: number; done: number; exitCode: number }
 interface Overview { agents?: Agent[]; activity?: Instruction[]; token?: string; fingerprint?: string; groups?: Group[]; hostGroups?: string[] }
 
@@ -79,27 +79,42 @@ function AddAgent({ create, server, fingerprint, onClose }: { create: (name: str
 function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
     agents: Agent[]; hostGroups: string[]; taken: string[]; initial?: Group; save: (body: any) => Promise<boolean>; onClose: () => void;
 }) {
-    const fit = (a: Agent, app: string) => a.apps.find(x => x.name === app && ["start", "stop", "status"].every(k => x.actions.includes(k)));
-    const names = Array.from(new Set(agents.flatMap(a => a.apps.filter(x => ["start", "stop", "status"].every(k => x.actions.includes(k))).map(x => x.name)))).filter(n => n === initial?.app || !taken.includes(n));
+    const usable = (x: App) => ["start", "stop", "status"].every(k => x.actions.includes(k));
+    const groupOf = (x: App) => x.of || x.name;          // copies made from "ports" in apps.json belong to the entry they came from
+    const names = Array.from(new Set(agents.flatMap(a => a.apps.filter(usable).map(groupOf)))).filter(n => n === initial?.app || !taken.includes(n));
+    type Row = { key: string; agent: Agent; offer?: App; name: string };
+    const rowsFor = (name: string): Row[] => agents.flatMap(a => a.apps.filter(x => usable(x) && groupOf(x) === name).map(x => ({ key: `${a.id}|${x.name}`, agent: a, offer: x, name: x.name })));
     const [app, setApp] = useState(initial?.app || names[0] || "");
     const [count, setCount] = useState(String(initial?.count ?? 1));
     const [hostGroup, setHostGroup] = useState(initial?.hostGroup || "");
-    const all = (name: string) => Object.fromEntries(agents.filter(a => fit(a, name)).map(a => [a.id, fit(a, name)!.address || ""]));
-    const [picked, setPicked] = useState<Record<string, string>>(initial ? Object.fromEntries(initial.members.map(m => [m.agentId, m.address])) : all(names[0] || ""));
+    const [newRoute, setNewRoute] = useState("");
+    const all = (name: string) => Object.fromEntries(rowsFor(name).map(r => [r.key, r.offer!.address || ""]));
+    const keyOf = (m: Member) => `${m.agentId}|${m.app || initial!.app}`;
+    const [picked, setPicked] = useState<Record<string, string>>(initial ? Object.fromEntries(initial.members.map(m => [keyOf(m), m.address])) : all(names[0] || ""));
     // through the agent: offered where the machine's own apps.json allows it, and on by default there
-    const [tunnels, setTunnels] = useState<Record<string, boolean>>(initial ? Object.fromEntries(initial.members.map(m => [m.agentId, !!m.tunnel])) : {});
-    const tunnelled = (a: Agent) => tunnels[a.id] ?? !!fit(a, app)?.tunnel;
+    const [tunnels, setTunnels] = useState<Record<string, boolean>>(initial ? Object.fromEntries(initial.members.map(m => [keyOf(m), !!m.tunnel])) : {});
+    const tunnelled = (r: Row) => tunnels[r.key] ?? !!r.offer?.tunnel;
     const [auto, setAuto] = useState(!!initial?.auto);
     const [min, setMin] = useState(String(initial?.auto?.min ?? 1));
     const [max, setMax] = useState(String(initial?.auto?.max ?? ""));
-    const [target, setTarget] = useState(String(initial?.auto?.target ?? 20));
+    const [target, setTarget] = useState(String(initial?.auto ? initial.auto.target || "" : 20));
+    const [cpu, setCpu] = useState(String(initial?.auto?.cpu || ""));
+    const [memory, setMemory] = useState(String(initial?.auto?.memory || ""));
     const [busy, setBusy] = useState(false);
-    const machines = agents.filter(a => fit(a, app) || picked[a.id] !== undefined);
-    const toggle = (a: Agent) => {
+    const offered = rowsFor(app);
+    // a chosen machine that is not connected lists no applications: it stays in the list all the same
+    const rows = [...offered, ...Object.keys(picked).filter(k => !offered.some(r => r.key === k)).flatMap(k => {
+        const [id, name] = k.split("|");
+        const agent = agents.find(a => a.id === id);
+        return agent ? [{ key: k, agent, name } as Row] : [];
+    })];
+    const several = rows.some(r => r.name !== app);
+    const toggle = (r: Row) => {
         const next = { ...picked };
-        if (next[a.id] !== undefined) delete next[a.id]; else next[a.id] = fit(a, app)?.address || "";
+        if (next[r.key] !== undefined) delete next[r.key]; else next[r.key] = r.offer?.address || "";
         setPicked(next);
     };
+    const digits = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => set(e.target.value.replace(/\D/g, ""));
     return (
         <Modal isOpen onClose={onClose} size="xl" dismissable={false}>
             <ModalCloseButton onClick={onClose} />
@@ -111,47 +126,60 @@ function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
                         <Field label="Application" htmlFor="gf-app">
                             <select id="gf-app" className={inputCls} value={app} disabled={!!initial} onChange={e => { setApp(e.target.value); setPicked(all(e.target.value)); }}>{names.map(n => <option key={n}>{n}</option>)}</select>
                         </Field>
-                        <Field label="Copies to keep running" htmlFor="gf-count"><input id="gf-count" className={inputCls} inputMode="numeric" value={count} onChange={e => setCount(e.target.value.replace(/\D/g, ""))} /></Field>
+                        <Field label="Copies to keep running" htmlFor="gf-count"><input id="gf-count" className={inputCls} inputMode="numeric" value={count} onChange={digits(setCount)} /></Field>
                         <Field label="Send requests through" htmlFor="gf-hg" hint="The backends of a route. Leave on None to only keep the copies running.">
                             <select id="gf-hg" className={inputCls} value={hostGroup} onChange={e => setHostGroup(e.target.value)}>
-                                <option value="">None</option>{hostGroups.map(h => <option key={h}>{h}</option>)}
+                                <option value="">None</option>{hostGroups.map(h => <option key={h}>{h}</option>)}<option value="+new">A new address…</option>
                             </select>
                         </Field>
                     </div>
+                    {hostGroup === "+new" && <Field label="Address people will use" htmlFor="gf-route" hint={`A route named ${app} is made for it, with the copies as its backends. Change its other settings under Routes.`}>
+                        <input id="gf-route" className={`${inputCls} max-w-md font-mono text-xs`} value={newRoute} onChange={e => setNewRoute(e.target.value.trim())} placeholder="https://shop.example.com" /></Field>}
                     <div>
-                        <div className="sg-label mb-1.5">Machines it may run on (one copy each)</div>
-                        {machines.length === 0 && <p className="sg-caption">No connected machine offers {app}.</p>}
-                        {machines.map(a => (
-                            <div key={a.id} className="flex flex-wrap items-center gap-3 border-t border-slate-200/70 py-2 first:border-t-0 dark:border-white/5">
-                                <label className="flex w-56 items-center gap-2 text-sm"><input type="checkbox" checked={picked[a.id] !== undefined} onChange={() => toggle(a)} /> {a.name}{!a.online && <Pill tone="muted">Not connected</Pill>}</label>
-                                {picked[a.id] !== undefined && hostGroup && (fit(a, app)?.tunnel || tunnels[a.id]) &&
-                                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tunnelled(a)} onChange={() => setTunnels({ ...tunnels, [a.id]: !tunnelled(a) })} /> Through the agent</label>}
-                                {picked[a.id] !== undefined && hostGroup && tunnelled(a) && <span className="sg-caption">for a machine this server can't connect to: requests travel over the agent's own connection to {fit(a, app)?.address || "the application"} there</span>}
-                                {picked[a.id] !== undefined && hostGroup && !tunnelled(a) && <>
-                                    <input aria-label={`Address of ${a.name}`} className={`${inputCls} w-56 font-mono text-xs`} value={picked[a.id]} onChange={e => setPicked({ ...picked, [a.id]: e.target.value })} placeholder="10.0.0.5:8080" />
-                                    <span className="sg-caption">{fit(a, app)?.address ? `the machine says ${fit(a, app)!.address}` : "where this server reaches the copy"}</span>
+                        <div className="sg-label mb-1.5">{several ? "Copies it may run (as apps.json on each machine lists them)" : "Machines it may run on (one copy each)"}</div>
+                        {rows.length === 0 && <p className="sg-caption">No connected machine offers {app}.</p>}
+                        {rows.map(r => (
+                            <div key={r.key} className="flex flex-wrap items-center gap-3 border-t border-slate-200/70 py-2 first:border-t-0 dark:border-white/5">
+                                <label className="flex w-56 items-center gap-2 text-sm"><input type="checkbox" checked={picked[r.key] !== undefined} onChange={() => toggle(r)} /> {r.agent.name}{r.name !== app && <span className="sg-caption font-mono">{r.name}</span>}{!r.agent.online && <Pill tone="muted">Not connected</Pill>}</label>
+                                {picked[r.key] !== undefined && hostGroup && (r.offer?.tunnel || tunnels[r.key]) &&
+                                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tunnelled(r)} onChange={() => setTunnels({ ...tunnels, [r.key]: !tunnelled(r) })} /> Through the agent</label>}
+                                {picked[r.key] !== undefined && hostGroup && tunnelled(r) && <span className="sg-caption">for a machine this server can't connect to: requests travel over the agent's own connection to {r.offer?.address || "the application"} there</span>}
+                                {picked[r.key] !== undefined && hostGroup && !tunnelled(r) && <>
+                                    <input aria-label={`Address of ${r.agent.name} ${r.name}`} className={`${inputCls} w-56 font-mono text-xs`} value={picked[r.key]} onChange={e => setPicked({ ...picked, [r.key]: e.target.value })} placeholder="10.0.0.5:8080" />
+                                    <span className="sg-caption">{r.offer?.address ? `the machine says ${r.offer.address}` : "where this server reaches the copy"}</span>
                                 </>}
                             </div>
                         ))}
                     </div>
                     <div className="rounded-lg border border-slate-200 p-3 dark:border-white/10">
-                        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={auto} disabled={!hostGroup} onChange={e => setAuto(e.target.checked)} /> Change the number of copies with the load</label>
-                        {!hostGroup && <p className="sg-caption mt-1">Choose a route under Send requests through first: its requests are what is counted.</p>}
-                        {auto && hostGroup && <>
-                            <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                                <Field label="Fewest copies" htmlFor="gf-min"><input id="gf-min" className={inputCls} inputMode="numeric" value={min} onChange={e => setMin(e.target.value.replace(/\D/g, ""))} /></Field>
-                                <Field label="Most copies" htmlFor="gf-max"><input id="gf-max" className={inputCls} inputMode="numeric" value={max} placeholder={String(Object.keys(picked).length)} onChange={e => setMax(e.target.value.replace(/\D/g, ""))} /></Field>
-                                <Field label="Requests in progress per copy" htmlFor="gf-target"><input id="gf-target" className={inputCls} inputMode="numeric" value={target} onChange={e => setTarget(e.target.value.replace(/\D/g, ""))} /></Field>
+                        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} /> Change the number of copies with the load</label>
+                        {auto && <>
+                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                <Field label="Fewest copies" htmlFor="gf-min" hint={hostGroup ? "0 lets it stop when idle: the next request starts it and waits for it." : undefined}><input id="gf-min" className={inputCls} inputMode="numeric" value={min} onChange={digits(setMin)} /></Field>
+                                <Field label="Most copies" htmlFor="gf-max"><input id="gf-max" className={inputCls} inputMode="numeric" value={max} placeholder={String(Object.keys(picked).length)} onChange={digits(setMax)} /></Field>
                             </div>
-                            <p className="sg-caption mt-2">A copy is added as soon as the copies have more than this many requests in progress each. One is taken away only after three quiet minutes, one at a time.</p>
+                            <div className="sg-label mb-1.5 mt-3">Add a copy when any of these is passed (leave empty to not use one)</div>
+                            <div className="grid gap-3 sm:grid-cols-3">
+                                <Field label="Requests in progress per copy" htmlFor="gf-target" hint={hostGroup ? undefined : "Needs a route under Send requests through."}><input id="gf-target" className={inputCls} inputMode="numeric" disabled={!hostGroup} value={hostGroup ? target : ""} onChange={digits(setTarget)} /></Field>
+                                <Field label="CPU of the machines, %" htmlFor="gf-cpu"><input id="gf-cpu" className={inputCls} inputMode="numeric" value={cpu} placeholder="e.g. 70" onChange={digits(setCpu)} /></Field>
+                                <Field label="Memory of the machines, %" htmlFor="gf-mem"><input id="gf-mem" className={inputCls} inputMode="numeric" value={memory} placeholder="e.g. 80" onChange={digits(setMemory)} /></Field>
+                            </div>
+                            <p className="sg-caption mt-2">A copy is added as soon as one of them is passed. One is taken away only after three quiet minutes, one at a time. New copies go to the place with the fewest, then to the least busy machine.</p>
                         </>}
                     </div>
                     <div className="flex justify-end gap-3">
                         <button className={small} onClick={onClose}>Cancel</button>
-                        <button className={primary} disabled={busy || !app || Object.keys(picked).length === 0} onClick={async () => {
+                        <button className={primary} disabled={busy || !app || Object.keys(picked).length === 0 || (hostGroup === "+new" && !newRoute)} onClick={async () => {
                             setBusy(true);
-                            const on = auto && !!hostGroup;
-                            const ok = await save({ app, count: Number(count) || 0, hostGroup, auto: on ? { min: Number(min) || 0, max: Number(max) || Object.keys(picked).length, target: Number(target) || 0 } : { target: 0 }, members: Object.entries(picked).map(([agentId, address]) => ({ agentId, address: hostGroup ? address : "", tunnel: !!hostGroup && agents.some(a => a.id === agentId && tunnelled(a)) })) });
+                            const scale = { min: Number(min) || 0, max: Number(max) || Object.keys(picked).length, target: hostGroup ? Number(target) || 0 : 0, cpu: Number(cpu) || 0, memory: Number(memory) || 0 };
+                            const ok = await save({
+                                app, count: Number(count) || 0, ...(hostGroup === "+new" ? { newRoute } : { hostGroup }),
+                                auto: auto && (scale.target || scale.cpu || scale.memory) ? scale : { target: 0, cpu: 0, memory: 0 },
+                                members: Object.entries(picked).map(([key, address]) => {
+                                    const [agentId, name] = key.split("|"), row = rows.find(r => r.key === key);
+                                    return { agentId, app: name, address: hostGroup ? address : "", tunnel: !!hostGroup && !!row && tunnelled(row) };
+                                }),
+                            });
                             setBusy(false);
                             if (ok) onClose();
                         }}>{initial ? "Save" : "Create"}</button>
@@ -222,7 +250,7 @@ export default function Agents() {
                                         <div className="flex flex-wrap items-center gap-2"><span className="sg-subheading">{g.app}</span>
                                             {g.paused ? <Pill tone="muted">Paused</Pill> : g.running === g.count ? <Pill tone="good">{g.running} of {g.count} running</Pill> : <Pill tone="warn">{g.running} of {g.count} running</Pill>}
                                             {g.rolling > 0 && <Pill tone="info">Rolling restart</Pill>}</div>
-                                        <div className="sg-caption">{g.note}{g.hostGroup ? ` Requests go through ${g.hostGroup}.` : ""}{g.auto ? ` Scales by load, ${g.auto.min} to ${g.auto.max} copies: ${g.auto.load} requests in progress now, ${g.auto.target} wanted per copy.` : ""}</div>
+                                        <div className="sg-caption">{g.note}{g.hostGroup ? ` Requests go through ${g.hostGroup}.` : ""}{g.auto ? ` Scales by load, ${g.auto.min} to ${g.auto.max} copies${g.auto.target ? `: ${g.auto.load} requests in progress now, ${g.auto.target} wanted per copy` : ""}${g.auto.cpu ? `; CPU kept under ${g.auto.cpu}%` : ""}${g.auto.memory ? `; memory under ${g.auto.memory}%` : ""}.` : ""}</div>
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <span className="sg-caption">{g.auto ? "Copies (by load)" : "Copies"}</span>
@@ -245,8 +273,8 @@ export default function Agents() {
                                 </div>
                                 <div className="mt-2 flex flex-wrap gap-2">
                                     {g.members.map(m => (
-                                        <span key={m.agentId} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1 text-xs dark:border-white/10">
-                                            {nameOf(m.agentId)}
+                                        <span key={`${m.agentId}|${m.app}`} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1 text-xs dark:border-white/10">
+                                            {nameOf(m.agentId)}{m.app && m.app !== g.app && <span className="sg-caption font-mono">{m.app}</span>}
                                             {!m.online ? <Pill tone="bad">Not connected</Pill> : m.leaving ? <Pill tone="info">Finishing requests</Pill> : m.running ? <Pill tone="good">Running</Pill> : <Pill tone="muted">Stopped</Pill>}
                                             {(m.address || m.tunnel) && <span className="sg-caption font-mono">{m.tunnel ? "through the agent" : m.address}{m.backend ? ` · ${m.backend === "healthy" ? "getting requests" : m.backend === "off" ? "out of rotation" : "failing its health check"}` : ""}</span>}
                                         </span>
@@ -263,6 +291,10 @@ export default function Agents() {
                             <Switch aria-label={`${a.name} on`} checked={a.enabled} onChange={async () => { try { setData(await api("post", `/${a.id}`, { enabled: !a.enabled })); } catch (e) { fail(e, "Couldn't change it"); } }} />
                             <button className={small} onClick={() => remove(a)}><FiTrash2 /> Remove</button>
                         </div>}>
+                        <label className="sg-caption mb-2 flex items-center gap-2">Place
+                            <input aria-label={`Place of ${a.name}`} className={`${inputCls} h-7 w-48 text-xs`} defaultValue={a.zone || ""} placeholder="e.g. office, aws-mumbai"
+                                onBlur={async e => { if (e.target.value.trim() !== (a.zone || "")) try { setData(await api("post", `/${a.id}`, { zone: e.target.value.trim() })); } catch (err) { fail(err, "Couldn't save it"); } }} />
+                            <span>copies of an application are spread over places</span></label>
                         {a.online && a.metrics?.memTotal !== undefined && <p className="sg-caption mb-2">
                             {[a.metrics.cpu !== undefined && `CPU ${a.metrics.cpu}%${a.metrics.cores ? ` of ${a.metrics.cores} cores` : ""}`,
                                 `Memory ${size(a.metrics.memUsed || 0)} of ${size(a.metrics.memTotal)}`,

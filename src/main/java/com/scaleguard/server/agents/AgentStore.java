@@ -57,6 +57,8 @@ public final class AgentStore {
         public String id = "", name = "", publicKey = "", hostname = "", os = "", version = "";
         public long created;
         public boolean enabled = true;
+        /** Where the machine is (a site, a network, a region), as an admin named it: copies are spread over these. */
+        public String zone = "";
     }
 
     /** One instruction and what became of it: also the audit record. */
@@ -76,12 +78,28 @@ public final class AgentStore {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Member {
         public String agentId = "", address = "", hostId = "";
+        /** The application's name on that machine when it differs from the group's: one of several copies there ("shop.9001"). */
+        public String app = "";
         /** When a copy being taken out may be stopped at the latest; 0 = not being taken out. */
         public long drainUntil, drainFrom;
         /** In a rolling restart: "" (not its turn), drain, wait. */
         public String rolling = "";
         /** Requests reach the copy through its agent ({@link AgentTunnels}) instead of {@code address}. */
         public boolean tunnel;
+
+        /** What tells this member from the others: the machine, and the copy on it when it has several. */
+        String key() {
+            return app.isEmpty() ? agentId : agentId + "/" + app;
+        }
+    }
+
+    static String app(Group g, Member m) {
+        return m.app.isEmpty() ? g.app : m.app;
+    }
+
+    /** Whether the number of copies follows a measurement. */
+    static boolean auto(Group g) {
+        return g.autoTarget > 0 || g.autoCpu > 0 || g.autoMem > 0;
     }
 
     /** An application wanted on several machines. */
@@ -92,6 +110,8 @@ public final class AgentStore {
         public boolean paused;
         /** Scaling by load: keep each copy at or under autoTarget requests in progress, with autoMin..autoMax copies. autoTarget 0 = off. */
         public int autoMin, autoMax, autoTarget;
+        /** Also (or instead): keep the machines that run a copy at or under this CPU / memory percentage. 0 = off. */
+        public int autoCpu, autoMem;
         public List<Member> members = new ArrayList<>();
         /** Agents still to be restarted in a rolling restart, in order. */
         public List<String> rolling = new ArrayList<>();
@@ -255,6 +275,7 @@ public final class AgentStore {
         State s = copy();
         Agent a = s.agents.stream().filter(x -> x.id.equals(id)).findFirst().orElseThrow(() -> new IllegalArgumentException("agent not found"));
         if (in.has("enabled")) a.enabled = in.path("enabled").asBoolean(true);
+        if (in.has("zone")) a.zone = clean(in.path("zone").asText("").trim(), 40);
         persist(s);
     }
 
@@ -323,8 +344,10 @@ public final class AgentStore {
             g.app = app;
             s.groups.add(g);
         }
-        if (in.has("hostGroup")) {
-            String hg = in.path("hostGroup").asText("").trim();
+        String newRoute = in.path("newRoute").asText("").trim();
+        if (in.has("hostGroup") || !newRoute.isEmpty()) {
+            // a new address for the application: a route of that name, whose backends are the copies
+            String hg = newRoute.isEmpty() ? in.path("hostGroup").asText("").trim() : AppGroups.newRoute(app, newRoute);
             // only the backends of a route that exists: a group can't create backends somewhere of its own choosing
             if (!hg.isEmpty() && com.scaleguard.server.http.router.RouteTable.getInstance().getTargetSystems().values().stream().noneMatch(t -> hg.equals(t.getHostGroupId())))
                 throw new IllegalArgumentException("no route uses the backends \"" + hg + "\"");
@@ -338,30 +361,37 @@ public final class AgentStore {
         if (in.has("members")) {
             List<Member> members = new ArrayList<>();
             for (JsonNode n : in.path("members")) {
-                String id = n.path("agentId").asText(""), address = n.path("address").asText("").trim();
+                String id = n.path("agentId").asText(""), address = n.path("address").asText("").trim(), on = n.path("app").asText("");
+                String as = on.equals(app) ? "" : on;
+                if (!as.isEmpty() && !as.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,62}")) throw new IllegalArgumentException("that is not an application name");
                 if (s.agents.stream().noneMatch(a -> a.id.equals(id))) throw new IllegalArgumentException("agent " + id + " not found");
                 if (!address.isEmpty() && !address.matches("[A-Za-z0-9.-]{1,200}:\\d{1,5}")) throw new IllegalArgumentException("an address looks like 10.0.0.5:8080");
-                if (members.stream().anyMatch(m -> m.agentId.equals(id))) continue;
-                Member m = g.members.stream().filter(x -> x.agentId.equals(id)).findFirst().orElseGet(Member::new);
+                if (members.stream().anyMatch(m -> m.agentId.equals(id) && m.app.equals(as))) continue;
+                Member m = g.members.stream().filter(x -> x.agentId.equals(id) && x.app.equals(as)).findFirst().orElseGet(Member::new);
                 m.agentId = id;
+                m.app = as;
                 m.address = address;
                 m.tunnel = n.path("tunnel").asBoolean(false);
                 members.add(m);
             }
-            for (Member old : g.members) if (members.stream().noneMatch(m -> m.agentId.equals(old.agentId))) AppGroups.removeBackend(old.hostId);
+            for (Member old : g.members) if (members.stream().noneMatch(m -> m.key().equals(old.key()))) AppGroups.removeBackend(old.hostId);
             g.members = members;
         }
         if (in.has("count")) g.count = in.path("count").asInt(1);
         if (in.has("auto")) {
             JsonNode a = in.path("auto");
             g.autoTarget = a.path("target").asInt(0);
+            g.autoCpu = a.path("cpu").asInt(0);
+            g.autoMem = a.path("memory").asInt(0);
             g.autoMin = a.path("min").asInt(1);
             g.autoMax = a.path("max").asInt(g.members.size());
             AppGroups.LOW_SINCE.remove(g.app);
         }
-        if (g.autoTarget != 0) {
+        if (g.autoTarget != 0 || auto(g)) {
+            if (g.autoCpu < 0 || g.autoCpu > 100 || g.autoMem < 0 || g.autoMem > 100) throw new IllegalArgumentException("CPU and memory are percentages: 1 to 100, or 0 for off");
+            if (g.autoTarget == 0) { /* by CPU or memory only: no route needed */ } else
             if (g.hostGroup.isEmpty()) throw new IllegalArgumentException("scaling by load needs the route whose requests are counted: choose one under Send requests through");
-            if (g.autoTarget < 1 || g.autoTarget > 100_000) throw new IllegalArgumentException("the load per copy is 1 to 100000 requests in progress");
+            if (g.autoTarget != 0 && (g.autoTarget < 1 || g.autoTarget > 100_000)) throw new IllegalArgumentException("the load per copy is 1 to 100000 requests in progress");
             if (g.autoMin < 0 || g.autoMin > g.autoMax || g.autoMax > g.members.size()) throw new IllegalArgumentException("the fewest and most copies are 0 to " + g.members.size() + ", fewest first");
             g.count = Math.max(g.autoMin, Math.min(g.autoMax, g.count));
         }
@@ -382,7 +412,7 @@ public final class AgentStore {
         State s = copy();
         Group g = s.groups.stream().filter(x -> x.app.equals(app)).findFirst().orElseThrow(() -> new IllegalArgumentException("group not found"));
         if (!g.rolling.isEmpty()) throw new IllegalArgumentException("a rolling restart is already under way");
-        for (Member m : g.members) if (online(m.agentId) && running(m.agentId, app)) g.rolling.add(m.agentId);
+        for (Member m : g.members) if (online(m.agentId) && running(m.agentId, app(g, m))) g.rolling.add(m.key());
         if (g.rolling.isEmpty()) throw new IllegalArgumentException("no copy is running");
         persist(s);
     }
@@ -414,16 +444,38 @@ public final class AgentStore {
 
     /** Moves the wanted number of copies with the load. Not while most machines are silent: then nothing is known. */
     private void autoscale(Group g, long now) {
-        if (g.autoTarget == 0 || g.hostGroup.isEmpty() || !g.rolling.isEmpty()) return;
+        if (!auto(g) || !g.rolling.isEmpty() || (g.autoTarget > 0 && g.hostGroup.isEmpty())) return;
         long online = g.members.stream().filter(m -> online(m.agentId)).count();
         if (g.members.size() >= 2 && online * 2 < g.members.size()) return;
-        double load = AppGroups.LOAD.getOrDefault(g.app, 0.0);
-        int need = AppGroups.wanted(load, g.autoTarget, g.autoMin, g.autoMax, g.count, 1, 1);     // what the load asks for now, the wait aside
+        double load = AppGroups.LOAD.getOrDefault(g.app, 0.0), cpu = 0, mem = 0;
+        int running = 0, cpus = 0, mems = 0;
+        for (Member m : g.members) {
+            if (!online(m.agentId) || !running(m.agentId, app(g, m))) continue;
+            running++;
+            Map<String, Object> mt = live.get(m.agentId).metrics;
+            if (mt.get("cpu") instanceof Number n) {
+                cpu += n.doubleValue();
+                cpus++;
+            }
+            if (mt.get("memUsed") instanceof Number u && mt.get("memTotal") instanceof Number t && t.doubleValue() > 0) {
+                mem += 100 * u.doubleValue() / t.doubleValue();
+                mems++;
+            }
+        }
+        // a request arrived while nothing runs: one copy, at once
+        boolean woken = g.count == 0 && AppGroups.woken(g.hostGroup, now);
+        int ask = AppGroups.need(load, g.autoTarget, running, cpus == 0 ? 0 : cpu / cpus, g.autoCpu, mems == 0 ? 0 : mem / mems, g.autoMem, woken);
+        // the last copy stays while the application is in use at all, however short its requests are
+        long served = 0;
+        for (Member m : g.members) served += AppGroups.served(m.hostId);
+        if (AppGroups.used(g.app, served, now, AppGroups.DOWN_MS) && g.count > 0) ask = Math.max(ask, 1);
+        int need = AppGroups.next(ask, g.autoMin, g.autoMax, g.count, 1, 1);     // what is asked for now, the wait aside
         if (need >= g.count) AppGroups.LOW_SINCE.remove(g.app);
         long since = need < g.count ? AppGroups.LOW_SINCE.computeIfAbsent(g.app, k -> now) : now;
-        int next = AppGroups.wanted(load, g.autoTarget, g.autoMin, g.autoMax, g.count, now - since, AppGroups.DOWN_MS);
+        int next = AppGroups.next(ask, g.autoMin, g.autoMax, g.count, now - since, AppGroups.DOWN_MS);
         if (next == g.count) return;
-        LOG.info("Application group {}: {} -> {} copies ({} requests in progress, {} wanted per copy)", g.app, g.count, next, Math.round(load * 10) / 10.0, g.autoTarget);
+        LOG.info("Application group {}: {} -> {} copies ({} requests in progress, CPU {}%, memory {}%{})", g.app, g.count, next, Math.round(load * 10) / 10.0,
+                cpus == 0 ? "?" : Math.round(cpu / cpus), mems == 0 ? "?" : Math.round(mem / mems), woken ? ", woken by a request" : "");
         g.count = next;
         AppGroups.LOW_SINCE.remove(g.app);
     }
@@ -431,10 +483,11 @@ public final class AgentStore {
     /** One pass over every group: at most one step each. Called every few seconds on the node that keeps the agents. */
     public synchronized void reconcile() throws Exception {
         if (state.groups.isEmpty()) {
+            AppGroups.sleeping(Set.of());
             AgentTunnels.keep(Set.of());
             return;
         }
-        Set<String> tunnels = new java.util.HashSet<>();
+        Set<String> tunnels = new java.util.HashSet<>(), sleeping = new java.util.HashSet<>();
         State s = copy();
         long now = System.currentTimeMillis();
         boolean changed = expire(s, now);
@@ -445,34 +498,39 @@ public final class AgentStore {
             if (!g.paused) step(s, g, now);
             else g.note = "Paused: nothing is started or stopped.";
             // the load balancer follows: a backend is on only while its copy runs and is not being taken out
+            boolean serving = false;
             if (!g.hostGroup.isEmpty()) for (Member m : g.members) {
-                if (m.tunnel) tunnels.add(AgentTunnels.key(m.agentId, g.app));
+                if (m.tunnel) tunnels.add(AgentTunnels.key(m.agentId, app(g, m)));
                 // through the agent, the backend is this server's own end of the tunnel
-                String address = m.tunnel ? AgentTunnels.address(m.agentId, g.app) : m.address;
+                String address = m.tunnel ? AgentTunnels.address(m.agentId, app(g, m)) : m.address;
                 if (address.isEmpty()) continue;
-                boolean on = online(m.agentId) && running(m.agentId, g.app) && m.drainUntil == 0 && m.rolling.isEmpty();
+                boolean on = online(m.agentId) && running(m.agentId, app(g, m)) && m.drainUntil == 0 && m.rolling.isEmpty();
                 // a copy that was just started joins only once it takes a connection: "running" comes before "listening"
                 HostGroup h = AppGroups.host(m.hostId);
-                if (on && (h == null || !h.isActive()) && !(m.tunnel ? AgentTunnels.ready(m.agentId, g.app) : AppGroups.accepts(address))) on = false;
+                if (on && (h == null || !h.isActive()) && !(m.tunnel ? AgentTunnels.ready(m.agentId, app(g, m)) : AppGroups.accepts(address))) on = false;
                 m.hostId = AppGroups.backend(g.hostGroup, m.hostId, address, on);
+                serving |= on;
             }
+            // may go down to no copies: while none serves, a request is held and wakes it (AppGroups.asleep)
+            if (auto(g) && g.autoMin == 0 && !g.paused && !g.hostGroup.isEmpty() && !serving) sleeping.add(g.hostGroup);
             changed |= !before.equals(AgentStore.JSON.writeValueAsString(g));
         }
         AgentTunnels.keep(tunnels);
+        AppGroups.sleeping(sleeping);
         if (changed || s.log.size() != logged) persist(s);
     }
 
     private void step(State s, Group g, long now) {
         List<AppGroups.View> views = new ArrayList<>();
         for (Member m : g.members) {
-            Map<String, Object> o = offered(m.agentId, g.app);
-            boolean busy = s.log.stream().anyMatch(i -> i.agentId.equals(m.agentId) && i.app.equals(g.app) && (i.state.equals("pending") || i.state.equals("sent") || i.state.equals("running")));
+            Map<String, Object> o = offered(m.agentId, app(g, m));
+            boolean busy = s.log.stream().anyMatch(i -> i.agentId.equals(m.agentId) && i.app.equals(app(g, m)) && (i.state.equals("pending") || i.state.equals("sent") || i.state.equals("running")));
             // a machine where the last start failed or got no answer is left alone for a minute
             Instruction last = null;
-            for (Instruction i : s.log) if (i.agentId.equals(m.agentId) && i.app.equals(g.app)) last = i;
+            for (Instruction i : s.log) if (i.agentId.equals(m.agentId) && i.app.equals(app(g, m))) last = i;
             boolean cooling = last != null && !last.action.equals("status") && now - Math.max(last.done, last.issued) < AppGroups.COOL_MS
                     && (last.state.equals("lost") || last.state.equals("timeout") || last.state.equals("expired") || last.state.equals("done") && last.exitCode != 0);
-            boolean on = online(m.agentId), up = running(m.agentId, g.app);
+            boolean on = online(m.agentId), up = running(m.agentId, app(g, m));
             // what the machine reports lags an action by a moment, and an application takes a while to come up:
             // for a short time after a start or stop that worked, go by the action
             boolean fresh = last != null && last.state.equals("done") && last.exitCode == 0 && now - last.done < AppGroups.SETTLE_MS;
@@ -483,7 +541,7 @@ public final class AgentStore {
             int open = AppGroups.open(m.hostId);
             boolean drainDone = m.drainUntil > 0 && (now >= m.drainUntil || (open <= 0 && now - m.drainFrom >= AppGroups.DRAIN_MIN_MS));
             // an action waiting for a machine that is gone holds nothing up: it is withdrawn by itself
-            views.add(new AppGroups.View(m.agentId, on, up, busy && on, can(o, "start"), can(o, "stop"), m.drainUntil > 0, drainDone, cooling));
+            views.add(new AppGroups.View(m.key(), on, up, busy && on, can(o, "start"), can(o, "stop"), m.drainUntil > 0, drainDone, cooling));
         }
         // a copy that stopped by itself, or whose machine went away, is no longer being taken out
         for (int k = 0; k < g.members.size(); k++) {
@@ -496,21 +554,30 @@ public final class AgentStore {
             roll(s, g, views, now);
             return;
         }
-        AppGroups.Step step = AppGroups.plan(g.count, views);
+        // where the next copy goes, and which one leaves: spread over the places machines are in, then the least busy machine
+        List<String> machines = new ArrayList<>(), zones = new ArrayList<>();
+        List<Double> cpus = new ArrayList<>();
+        for (Member x : g.members) {
+            machines.add(x.agentId);
+            zones.add(s.agents.stream().filter(a -> a.id.equals(x.agentId)).map(a -> a.zone).findFirst().orElse(""));
+            Live l = live.get(x.agentId);
+            cpus.add(l != null && l.metrics.get("cpu") instanceof Number n ? n.doubleValue() : 0.0);
+        }
+        AppGroups.Step step = AppGroups.plan(g.count, AppGroups.order(views, machines, zones, cpus));
         g.note = step.why();
-        Member m = step.agentId() == null ? null : g.members.stream().filter(x -> x.agentId.equals(step.agentId())).findFirst().orElse(null);
+        Member m = step.agentId() == null ? null : g.members.stream().filter(x -> x.key().equals(step.agentId())).findFirst().orElse(null);
         if (m == null) return;
         try {
             switch (step.kind()) {
-                case "start" -> instruct(s, m.agentId, g.app, "start");
+                case "start" -> instruct(s, m.agentId, app(g, m), "start");
                 case "drain" -> {
-                    if (g.hostGroup.isEmpty() || m.address.isEmpty()) instruct(s, m.agentId, g.app, "stop");     // nothing sends it requests: no need to wait
+                    if (g.hostGroup.isEmpty() || m.address.isEmpty()) instruct(s, m.agentId, app(g, m), "stop");     // nothing sends it requests: no need to wait
                     else {
                         m.drainFrom = now;
                         m.drainUntil = now + AppGroups.DRAIN_MS;
                     }
                 }
-                case "stop" -> instruct(s, m.agentId, g.app, "stop");      // it stays out of the load balancer until it has stopped
+                case "stop" -> instruct(s, m.agentId, app(g, m), "stop");      // it stays out of the load balancer until it has stopped
                 default -> { }
             }
         } catch (IllegalArgumentException e) {
@@ -524,7 +591,7 @@ public final class AgentStore {
     private void roll(State s, Group g, List<AppGroups.View> views, long now) throws RuntimeException {
         String id = g.rolling.get(0);
         int k = -1;
-        for (int i = 0; i < g.members.size(); i++) if (g.members.get(i).agentId.equals(id)) k = i;
+        for (int i = 0; i < g.members.size(); i++) if (g.members.get(i).key().equals(id)) k = i;
         if (k < 0 || !views.get(k).online()) {          // the machine left the group or went away: go on with the others
             if (k >= 0) g.members.get(k).rolling = "";
             g.rolling.remove(0);
@@ -541,11 +608,11 @@ public final class AgentStore {
                 int open = AppGroups.open(m.hostId);
                 boolean drained = g.hostGroup.isEmpty() || m.address.isEmpty() || now - m.drainFrom >= AppGroups.DRAIN_MS || (open <= 0 && now - m.drainFrom >= AppGroups.DRAIN_MIN_MS);
                 if (drained && !v.busy()) {
-                    instruct(s, m.agentId, g.app, "restart");
+                    instruct(s, m.agentId, app(g, m), "restart");
                     m.rolling = "wait";
                     m.drainFrom = now;
                 }
-            } else if (!v.busy() && (running(m.agentId, g.app) && live.get(m.agentId).seen > lastDone(s, m.agentId, g.app) + 1000 || now - m.drainFrom > 120_000)) {     // reported running after the restart (or given up on after two minutes): next machine
+            } else if (!v.busy() && (running(m.agentId, app(g, m)) && live.get(m.agentId).seen > lastDone(s, m.agentId, app(g, m)) + 1000 || now - m.drainFrom > 120_000)) {     // reported running after the restart (or given up on after two minutes): next machine
                 m.rolling = "";
                 m.drainFrom = 0;
                 g.rolling.remove(0);
@@ -706,6 +773,8 @@ public final class AgentStore {
             String address = n.path("address").asText("");
             m.put("address", address.matches("[A-Za-z0-9.-]{1,200}:\\d{1,5}") ? address : "");
             m.put("tunnel", n.path("tunnel").asBoolean(false));
+            String of = n.path("of").asText("");
+            if (of.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,62}")) m.put("of", of);     // one of several copies of that application on the machine
             number(n, "cpu", 100_000, m);
             number(n, "mem", 1e15, m);
             apps.add(m);
@@ -753,7 +822,7 @@ public final class AgentStore {
         answer.put("next", pace(busy));
         // the applications an admin put behind a tunnel on this machine; the agent opens one only where its own apps.json allows
         List<String> tunnels = new ArrayList<>();
-        for (Group g : s.groups) if (!g.hostGroup.isEmpty() && g.members.stream().anyMatch(m -> m.tunnel && m.agentId.equals(a.id))) tunnels.add(g.app);
+        for (Group g : s.groups) if (!g.hostGroup.isEmpty()) for (Member m : g.members) if (m.tunnel && m.agentId.equals(a.id)) tunnels.add(app(g, m));
         answer.put("tunnels", tunnels);
         return answer;
     }

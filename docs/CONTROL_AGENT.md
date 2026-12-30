@@ -76,7 +76,18 @@ agent after a change. `./scaleguard-control-agent -check` tells you what it unde
 | `timeoutSeconds` | no | How long a command may take before it is stopped. Default 60, 1 to 3600 |
 | `address` | no | `host:port` where the application listens. Offered on the Agents page when the application is put behind a route. Needed for `tunnel` |
 | `tunnel` | no | `true` lets ScaleGuard reach `address` through this agent's own connection, for a machine it cannot connect to (see *Through the agent*). Default `false`: nothing is ever tunnelled unless this says so |
+| `ports` | no | Several copies of this application on the machine, one per port: `"ports": [9001, 9002]`. Each becomes its own application named `name.port` (`shop.9001`), and `{port}` in `start`, `stop`, `restart`, `status`, `systemd`, `docker`, `address`, `pidfile` and `dir` stands for its port. `{port}` must appear in `start` (or the `systemd`/`docker` name) |
 | `pidfile` | no | Full path of a file holding the application's process id. Lets the agent report its CPU and memory when it is neither a systemd unit nor a container |
+
+Several copies on one machine, each on its own port:
+
+```json
+{"name": "shop", "ports": [9001, 9002, 9003],
+ "start":  ["/opt/shop/run.sh", "--port", "{port}"],
+ "stop":   ["/opt/shop/stop.sh", "{port}"],
+ "status": ["/opt/shop/status.sh", "{port}"],
+ "address": "127.0.0.1:{port}", "pidfile": "/run/shop-{port}.pid", "tunnel": true}
+```
 
 A group (several machines, or scaling by load) needs `start`, `stop` and `status`. The commands run as the user the agent
 runs as, with a bare environment (`PATH`, `HOME`, `LANG` only).
@@ -132,6 +143,26 @@ keeps that number true:
 To have requests follow the copies, choose the route's backends under **Send requests through** and confirm each machine's
 address (an application can say where it listens with `"address": "10.0.0.5:8080"` in apps.json; what you confirm on the
 page is what is used). A copy gets requests only while it runs, is not being taken out, and passes ScaleGuard's own health check.
+
+**A new address.** Under **Send requests through**, *A new address…* makes the route for you: give the address people will
+use (`https://shop.example.com`) and a route named after the application is made, with the copies as its only backends.
+Everything else about it (certificate, firewall, sign-in) is changed under Routes like any route.
+
+**Several copies on one machine.** An application listed with `"ports"` in apps.json shows as one line per copy
+(`shop.9001`, `shop.9002`); tick the ones the group may use.
+
+**Where copies go.** Give each machine a **Place** on its card (an office, a network, a region). A new copy goes to the
+place with the fewest copies, then to the machine with the fewest, then to the least busy machine (by CPU, in steps of
+20%); the copy that is taken out comes from the other end. With no places named and nothing measured, the order of the
+list decides, as before.
+
+**By CPU and memory.** Next to requests in progress, a group can keep the CPU or the memory of the machines that run a
+copy under a percentage. As Kubernetes does it: with 2 copies at 90% CPU and 60% wanted, 3 are asked for. The largest of
+the three measurements decides. CPU and memory work without a route.
+
+**Down to none.** With *Fewest copies* 0 and a route, the application is stopped when no request was answered for the
+quiet time. The next request starts a copy and is held until it serves (up to 30 seconds, then 503 with `Retry-After`).
+Applies to ordinary and WebSocket requests, not gRPC; in a cluster, on the node that manages the groups.
 
 **By load.** Tick *Change the number of copies with the load* and give the fewest and most copies and how many requests
 in progress one copy should have at most. ScaleGuard counts the requests it has in progress to the group's copies

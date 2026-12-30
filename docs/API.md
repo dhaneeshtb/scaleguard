@@ -973,12 +973,12 @@ security model: [CONTROL_AGENT.md](CONTROL_AGENT.md).
 | `GET` | `/agents` | `{"agents": [{"id", "name", "hostname", "os", "enabled", "online", "seen", "metrics": {"cpu", "cores", "memUsed", "memTotal", "diskUsed", "diskTotal"}, "apps": [{"name", "actions", "status", "running", "address", "tunnel", "cpu", "mem"}]}], "activity": [...]}` (`metrics` and an application's `cpu`/`mem` are what the agent last reported: percent and bytes; `tunnel`: the machine allows reaching it through the agent) |
 | `POST` | `/agents/tokens` | `{"name"}` → the overview plus `"token"`: a one-time enrolment key (15 minutes, shown once). The overview's `"fingerprint"` (of this server's signing key) goes into the agent's command with it |
 | `POST` | `/agents/{id}/instruct` | `{"app", "action"}` with action `start`, `stop`, `restart` or `status`; only what the agent offers. Recorded with the admin and address |
-| `POST` | `/agents/{id}` | `{"enabled"}` |
+| `POST` | `/agents/{id}` | `{"enabled"?, "zone"?}` (`zone`: the place the machine is in; copies are spread over places) |
 | `DELETE` | `/agents/{id}` | Its key stops working |
 
 Application groups (one application kept at a set number of copies across agents): `POST /agents/groups`
-`{"app", "count", "hostGroup"?, "members": [{"agentId", "address"?, "tunnel"?}], "paused"?, "auto"?: {"min", "max", "target"}}` (`tunnel`: requests reach that copy through its agent instead of `address`; `auto`: scale
-by load, `target` = requests in progress per copy, 0 = off) creates or changes one (only the fields sent
+`{"app", "count", "hostGroup"?, "newRoute"?, "members": [{"agentId", "app"?, "address"?, "tunnel"?}], "paused"?, "auto"?: {"min", "max", "target", "cpu", "memory"}}` (`newRoute`: an address such as `https://shop.example.com`, for which a route named after the application is made; a member's `app`: the copy's name on that machine when it has several, e.g. `shop.9001`; `tunnel`: requests reach that copy through its agent instead of `address`; `auto`: scale
+by load, `target` = requests in progress per copy, `cpu`/`memory` = percent of the machines running a copy, each 0 = off; `min` 0 lets it stop when idle and start on a request) creates or changes one (only the fields sent
 change); `POST /agents/groups/{app}/restart` restarts the running copies one machine at a time; `DELETE /agents/groups/{app}`.
 The overview lists them under `groups` (with `running`, `note` and each member's state) and the host groups to choose from under `hostGroups`.
 

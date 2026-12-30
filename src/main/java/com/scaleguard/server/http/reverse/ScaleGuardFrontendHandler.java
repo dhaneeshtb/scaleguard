@@ -236,6 +236,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
       // Real client IP: X-Forwarded-For is only honoured when the peer is a trusted proxy.
       String xff = msg instanceof HttpRequest ? ((HttpRequest) msg).headers().get(InboundMessageHandler.X_FORWARDED_FOR) : null;
       inAddress = ClientIpResolver.resolve(peerIp, xff);
+      if (ErrorPage.ON && msg instanceof HttpRequest) accept = ((HttpRequest) msg).headers().get(io.netty.handler.codec.http.HttpHeaderNames.ACCEPT);
 
       if (redirectToHttps(ctx, msg, inAddress)) return;
 
@@ -439,6 +440,13 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
     }
     proeedToTarget(ts, ctx, msg, cr == null ? null : cr.getKey());
     return true;
+  }
+
+  /** The Accept header of the request being handled, kept in case it has to be answered with an error (ErrorPage). */
+  private String accept;
+
+  boolean wantsPage() {
+    return ErrorPage.wanted(accept);
   }
 
   /** The Host header for the backend: its own address as always, except behind an agent's tunnel (AgentTunnels.hostFor). */

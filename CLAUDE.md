@@ -187,6 +187,8 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   joined). `AgentStore.follow()` runs on non-masters: relays, sleeping routes, and the load report (`ClusterRoute` op `load`). The agent dials only the `address` of an app
   whose apps.json says `"tunnel": true`. Metrics (agent/control/metrics.go): machine and per-app CPU/memory with each poll, kept in `Live` only.
   Autoscaling: `AppGroups.wanted` (pure) from an EWMA of the backends' `activeConnections`, sampled 4×/s on this node only; down after `scaleguard.agents.scaleDownSeconds`.
+- Error answers: everything goes through `DefaultResponseHandler.handleFailure`. A request whose Accept starts with `text/html` gets
+  `ErrorPage.html` (the frontend keeps the request's Accept header for this); everything else the JSON. `scaleguard.errorPages=false` = JSON only.
 - Logging: never log per request at INFO (throughput). Throttle (see RateLimitManager) or use DEBUG.
 - HTTP/3 streams (`QuicStreamChannel`) have a `QuicStreamAddress` as remote address: get the client with
   `Http3Listener.peer(ch)`, never cast `remoteAddress()` to InetSocketAddress. `closeOnFlush` must not write a ByteBuf to a

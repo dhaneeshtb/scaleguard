@@ -538,12 +538,17 @@ public class DefaultResponseHandler {
     }
 
     public void handleFailure(final ChannelHandlerContext ctx, String message, HttpResponseStatus code, java.util.Map<String, String> extraHeaders) {
+        // a person opening the address in a browser gets a page; every program gets the JSON it always got
+        ScaleGuardFrontendHandler front = ErrorPage.ON && code.code() >= 400 ? ctx.pipeline().get(ScaleGuardFrontendHandler.class) : null;
+        boolean page = front != null && front.wantsPage();
         // Escape the message so quotes or newlines in exception text can't produce invalid JSON.
         String safe = new String(com.fasterxml.jackson.core.io.JsonStringEncoder.getInstance().quoteAsString(message == null ? "" : message));
-        ByteBuf content = Unpooled.copiedBuffer("{\"message\":\"" + safe + "\"}", CharsetUtil.UTF_8);
+        String reference = extraHeaders.getOrDefault("X-ScaleGuard-Incident", extraHeaders.getOrDefault("X-Trace-Id", ""));
+        ByteBuf content = Unpooled.copiedBuffer(page ? ErrorPage.html(code.code(), reference) : "{\"message\":\"" + safe + "\"}", CharsetUtil.UTF_8);
         FullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, code, content);
         extraHeaders.forEach((k, v) -> response.headers().set(k, v));
-        response.headers().set(HttpHeaderNames.CONTENT_TYPE, "application/json");
+        if (page) response.headers().set(HttpHeaderNames.CACHE_CONTROL, "no-store");
+        response.headers().set(HttpHeaderNames.CONTENT_TYPE, page ? "text/html; charset=utf-8" : "application/json");
         response.headers().set(HttpHeaderNames.CONTENT_LENGTH, content.readableBytes());
         response.headers().set(HttpHeaderNames.ACCESS_CONTROL_ALLOW_ORIGIN, "*");
         ctx.writeAndFlush(response).addListener(new ChannelFutureListener() {

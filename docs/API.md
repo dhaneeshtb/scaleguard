@@ -971,12 +971,14 @@ security model: [CONTROL_AGENT.md](CONTROL_AGENT.md).
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/agents` | `{"agents": [{"id", "name", "hostname", "os", "enabled", "online", "seen", "apps": [{"name", "actions", "status", "running"}]}], "activity": [...]}` |
-| `POST` | `/agents/tokens` | `{"name"}` → the overview plus `"token"`: a one-time enrolment key (15 minutes, shown once) |
+| `POST` | `/agents/tokens` | `{"name"}` → the overview plus `"token"`: a one-time enrolment key (15 minutes, shown once). The overview's `"fingerprint"` (of this server's signing key) goes into the agent's command with it |
 | `POST` | `/agents/{id}/instruct` | `{"app", "action"}` with action `start`, `stop`, `restart` or `status`; only what the agent offers. Recorded with the admin and address |
 | `POST` | `/agents/{id}` | `{"enabled"}` |
 | `DELETE` | `/agents/{id}` | Its key stops working |
 
-Agents themselves call `POST /agentlink/enroll`, `/agentlink/poll` and `/agentlink/result` (no admin sign-in: a one-time
+Instruction states in `activity`: `pending`, `sent`, `running`, `done`, `expired` (never collected), `lost` (collected, never
+started), `timeout` (started, no answer). Agents themselves call `POST /agentlink/enroll`, `/agentlink/poll` (the answer carries
+`next`, the milliseconds until the next call) and `/agentlink/result` (no admin sign-in: a one-time
 token for enrolment, an Ed25519 signature of the enrolled key for the rest).
 
 ## Async engines and queue events

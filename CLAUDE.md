@@ -169,7 +169,10 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   (`AgentLinkRoute`, no admin token: one-time enrolment token, then `{"payload","sig"}` envelopes checked by `AgentStore.verify`:
   signature, ±2 min, nonce). Admins call `/agents/*`. The server only ever names an app and one of start/stop/restart/status; the
   command lines live in the agent's apps.json. Instruction bytes signed: `id\nagentId\napp\naction\nexpires` (same string in
-  `accept()` in agent/control/main.go). Keys cross as raw 32-byte Ed25519 (Java adds the SPKI header).
+  `accept()` in agent/control/main.go). Keys cross as raw 32-byte Ed25519 (Java adds the SPKI header). Live state (last seen,
+  offered apps, nonces) is in memory on the master only: other nodes forward `/agentlink/*` and `GET /agents` with
+  `MasterRouter.callMaster("agentlink", …)` (ClusterRoute). Lifecycle pending→sent→running→done | expired | lost | timeout;
+  `sweep()` updates it when no agent calls. Cluster check: three nodes as in dev-tools/cluster (start.sh needs setsid: not on macOS).
 - Logging: never log per request at INFO (throughput). Throttle (see RateLimitManager) or use DEBUG.
 - HTTP/3 streams (`QuicStreamChannel`) have a `QuicStreamAddress` as remote address: get the client with
   `Http3Listener.peer(ch)`, never cast `remoteAddress()` to InetSocketAddress. `closeOnFlush` must not write a ByteBuf to a

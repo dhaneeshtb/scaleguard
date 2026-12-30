@@ -26,6 +26,21 @@ public class AgentRoute implements RequestRoute {
         return true;
     }
 
+    /** True on a cluster node that is not the master: the agents' state is kept on the master, so their calls and the overview go there. */
+    static boolean elsewhere() {
+        try {
+            return com.scaleguard.server.cluster.ClusterManager.ledgerMode() && com.scaleguard.server.cluster.ClusterManager.enabled()
+                    && !com.scaleguard.server.cluster.ClusterManager.isLeader();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** The overview as JSON, for the master to hand to another node. */
+    public static String overviewJson() throws Exception {
+        return AgentStore.JSON.writeValueAsString(overview(AgentStore.get()));
+    }
+
     static RequestRoutingResponse ok(Object o) throws Exception {
         return RequestRoutingResponse.succes(AgentStore.JSON.writeValueAsString(o));
     }
@@ -51,10 +66,18 @@ public class AgentRoute implements RequestRoute {
             return err(400, "invalid JSON");
         }
         try {
-            if (a.isEmpty() && m.equals("GET")) return ok(overview(store));
+            if (a.isEmpty() && m.equals("GET")) {
+                if (!elsewhere()) return ok(overview(store));
+                // who is connected is known on the master only
+                return RequestRoutingResponse.later(() -> {
+                    JsonNode r = com.scaleguard.server.cluster.MasterRouter.callMaster("agentlink", Map.of("op", "overview", "body", "{}"));
+                    return r == null ? ok(overview(store)) : RequestRoutingResponse.response(r.path("status").asInt(500), r.path("body").asText("{}"));
+                });
+            }
             if (a.equals("tokens") && m.equals("POST")) {
+                String token = store.newToken(in.path("name").asText(""));
                 Map<String, Object> o = overview(store);
-                o.put("token", store.newToken(in.path("name").asText("")));
+                o.put("token", token);
                 return ok(o);
             }
             if (!a.isEmpty() && b.equals("instruct") && m.equals("POST")) {
@@ -76,6 +99,7 @@ public class AgentRoute implements RequestRoute {
     }
 
     private static Map<String, Object> overview(AgentStore store) {
+        store.sweep();
         AgentStore.State s = store.state();
         List<Map<String, Object>> agents = new ArrayList<>();
         for (AgentStore.Agent a : s.agents) {
@@ -99,6 +123,11 @@ public class AgentRoute implements RequestRoute {
         o.put("agents", agents);
         o.put("activity", log.size() > 100 ? log.subList(0, 100) : log);
         o.put("actions", AgentStore.ACTIONS);
+        try {
+            o.put("fingerprint", store.fingerprint());
+        } catch (Exception e) {
+            o.put("fingerprint", "");
+        }
         return o;
     }
 }

@@ -28,6 +28,18 @@ public class AgentLinkRoute implements RequestRoute {
         String[] p = Slashes.trim(uri.split("\\?")[0]).split("/");
         String a = p.length > 1 ? p[1] : "";
         if (!method.equalsIgnoreCase("POST") || body == null || body.length() > 64 * 1024) return AgentRoute.err(400, "bad request");
+        // in a cluster one node, the master, keeps the agents: who is connected, which messages were seen, what is queued
+        if (AgentRoute.elsewhere()) {
+            return RequestRoutingResponse.later(() -> {
+                JsonNode r = com.scaleguard.server.cluster.MasterRouter.callMaster("agentlink", Map.of("op", a, "body", body));
+                return r == null ? AgentRoute.err(503, "try again") : RequestRoutingResponse.response(r.path("status").asInt(500), r.path("body").asText("{}"));
+            });
+        }
+        return local(a, body);
+    }
+
+    /** Handles an agent's call on this node. */
+    public static RequestRoutingResponse local(String a, String body) throws Exception {
         AgentStore store = AgentStore.get();
         try {
             JsonNode in = AgentStore.JSON.readTree(body);
@@ -36,7 +48,7 @@ public class AgentLinkRoute implements RequestRoute {
             String payload = in.path("payload").asText("");
             AgentStore.Agent agent = store.verify(payload, in.path("sig").asText(""));
             JsonNode msg = AgentStore.JSON.readTree(payload);
-            if (a.equals("poll")) return AgentRoute.ok(Map.of("instructions", store.poll(agent, msg)));
+            if (a.equals("poll")) return AgentRoute.ok(store.poll(agent, msg));
             store.result(agent, msg);
             return AgentRoute.ok(Map.of("ok", true));
         } catch (SecurityException e) {

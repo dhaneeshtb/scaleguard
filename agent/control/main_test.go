@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -96,6 +97,31 @@ func TestActionsAreStoppedAndTheirOutputCapped(t *testing.T) {
 	os.Setenv("SECRET_OF_THE_AGENT", "x")
 	if _, out := run(env, "start"); strings.Contains(out, "SECRET_OF_THE_AGENT") {
 		t.Error("the agent's own environment reached the application's command")
+	}
+}
+
+func TestInstructionsAreRememberedAcrossRestartsAndWrittenToTheAuditLog(t *testing.T) {
+	d := t.TempDir()
+	g := &agent{dir: d, seen: map[string]int64{"in_1": time.Now().Add(time.Minute).UnixMilli()}, running: map[string]bool{}}
+	g.saveSeen()
+	g.audit(Instruction{ID: "in_1", App: "billing", Action: "restart"}, 0, "carried out")
+	again := map[string]int64{}
+	b, _ := os.ReadFile(filepath.Join(d, "seen.json"))
+	if json.Unmarshal(b, &again); again["in_1"] == 0 {
+		t.Error("an instruction carried out before the restart was forgotten")
+	}
+	for _, f := range []string{"seen.json", "audit.log"} {
+		st, err := os.Stat(filepath.Join(d, f))
+		if err != nil || st.Mode().Perm()&0o077 != 0 {
+			t.Errorf("%s: %v, mode %v", f, err, st.Mode().Perm())
+		}
+	}
+	log, _ := os.ReadFile(filepath.Join(d, "audit.log"))
+	if !strings.Contains(string(log), `"instruction":"in_1"`) || !strings.Contains(string(log), `"exit":0`) {
+		t.Errorf("audit log: %s", log)
+	}
+	if a, b := fingerprint("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="), fingerprint("AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="); a == b || !strings.HasPrefix(a, "sha256:") {
+		t.Errorf("fingerprints %s %s", a, b)
 	}
 }
 

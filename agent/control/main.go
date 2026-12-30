@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -20,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	mrand "math/rand"
 	"net/http"
 	"net/url"
 	"os"
@@ -34,7 +36,7 @@ import (
 	"time"
 )
 
-const version = "1.0"
+const version = "1.1"
 
 var (
 	nameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
@@ -262,10 +264,38 @@ type agent struct {
 	key  ed25519.PrivateKey
 	apps map[string]*App
 	http *http.Client
+	dir  string
 
-	mu     sync.Mutex
-	seen   map[string]int64 // instruction id → when it expires
-	status map[string][2]string
+	mu      sync.Mutex
+	seen    map[string]int64 // instruction id → when it expires; kept in seen.json so a restart does not forget
+	running map[string]bool  // started here, answer not sent yet: told to ScaleGuard with every poll
+	status  map[string][2]string
+}
+
+// fingerprint is how a server key is written in the join command: "sha256:" and the hash of the key.
+func fingerprint(serverKey string) string {
+	raw, _ := base64.StdEncoding.DecodeString(serverKey)
+	sum := sha256.Sum256(raw)
+	return "sha256:" + base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+func (g *agent) saveSeen() {
+	b, _ := json.Marshal(g.seen)
+	if err := os.WriteFile(filepath.Join(g.dir, "seen.json"), b, 0o600); err != nil {
+		log.Printf("could not remember instructions across restarts: %v", err)
+	}
+}
+
+// audit keeps this machine's own record of what it was asked and what it did, whatever ScaleGuard's log says.
+func (g *agent) audit(i Instruction, exit int, note string) {
+	line, _ := json.Marshal(map[string]any{"time": time.Now().UTC().Format(time.RFC3339), "instruction": i.ID, "app": i.App, "action": i.Action, "exit": exit, "note": note})
+	f, err := os.OpenFile(filepath.Join(g.dir, "audit.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		log.Printf("audit log: %v", err)
+		return
+	}
+	defer f.Close()
+	f.Write(append(line, '\n'))
 }
 
 func nonce() string {
@@ -305,7 +335,7 @@ func (g *agent) report() []map[string]any {
 	defer g.mu.Unlock()
 	var out []map[string]any
 	for name, a := range g.apps {
-		m := map[string]any{"name": name, "actions": a.offered()}
+		m := map[string]any{"name": name, "actions": a.offered(), "timeout": a.Timeout}
 		if s, ok := g.status[name]; ok {
 			m["status"], m["running"] = s[0], s[1] == "1"
 		}
@@ -338,9 +368,16 @@ func (g *agent) carryOut(i Instruction) {
 		code, out = run(a, i.Action)
 		a.mu.Unlock()
 		log.Printf("%s %s: exit %d in %s (instruction %s)", i.Action, i.App, code, time.Since(started).Round(time.Millisecond), i.ID)
+		g.audit(i, code, "carried out")
 	} else {
 		log.Printf("refused %s %s: not in this machine's configuration (instruction %s)", i.Action, i.App, i.ID)
+		g.audit(i, code, "refused: not in this machine's configuration")
 	}
+	defer func() {
+		g.mu.Lock()
+		delete(g.running, i.ID)
+		g.mu.Unlock()
+	}()
 	for try := 0; try < 5; try++ {
 		if err := g.post("/agentlink/result", map[string]any{"id": i.ID, "exitCode": code, "output": out}, nil); err == nil {
 			break
@@ -359,30 +396,51 @@ func (g *agent) loop(ctx context.Context) {
 		}
 		var resp struct {
 			Instructions []Instruction `json:"instructions"`
+			Next         int           `json:"next"`
 		}
-		if err := g.post("/agentlink/poll", map[string]any{"apps": g.report(), "version": version}, &resp); err != nil {
+		g.mu.Lock()
+		started := make([]string, 0, len(g.running))
+		for id := range g.running {
+			started = append(started, id)
+		}
+		g.mu.Unlock()
+		if err := g.post("/agentlink/poll", map[string]any{"apps": g.report(), "version": version, "running": started}, &resp); err != nil {
 			log.Printf("ScaleGuard not reached: %v (trying again in %s)", err, wait)
 			wait = min(wait*2, time.Minute)
 		} else {
-			wait = 3 * time.Second
+			// ScaleGuard sets the pace (faster while something is running, slower when there are many agents);
+			// a random fifth either way keeps agents from all asking in the same instant
+			next := time.Duration(min(max(resp.Next, 500), 60_000)) * time.Millisecond
+			if resp.Next == 0 {
+				next = 3 * time.Second
+			}
+			wait = next*4/5 + time.Duration(mrand.Int63n(int64(next)*2/5+1))
 		}
 		now := time.Now()
 		g.mu.Lock()
+		changed := false
 		for id, exp := range g.seen {
 			if exp < now.Add(-time.Hour).UnixMilli() {
 				delete(g.seen, id)
+				changed = true
 			}
 		}
 		for _, i := range resp.Instructions {
 			if err := accept(i, g.id, now, g.seen); err != nil {
 				if err.Error() != "already carried out" {
 					log.Printf("ignored instruction %s: %v", i.ID, err)
+					g.audit(i, -1, "ignored: "+err.Error())
 				}
 				continue
 			}
-			// shortcut: remembered in memory only; after a restart an instruction could run again within its one minute, persist if that matters
+			// written down before it runs: if this agent is restarted now, the instruction is not carried out twice
 			g.seen[i.ID] = i.Expires
+			g.running[i.ID] = true
+			changed = true
 			go g.carryOut(i)
+		}
+		if changed {
+			g.saveSeen()
 		}
 		g.mu.Unlock()
 		select {
@@ -417,7 +475,7 @@ func client(server, ca string) (*http.Client, error) {
 }
 
 // enrol makes this machine's key pair and registers the public half with the one-time token.
-func enrol(c *http.Client, server, token, file string) (Identity, error) {
+func enrol(c *http.Client, server, token, want, file string) (Identity, error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return Identity{}, err
@@ -428,6 +486,10 @@ func enrol(c *http.Client, server, token, file string) (Identity, error) {
 	if err := call(c, server+"/agentlink/enroll", body, &resp); err != nil {
 		return Identity{}, err
 	}
+	// the join command says which key this server must have: a look-alike server, or something in between, is not enrolled with
+	if got := fingerprint(resp.ServerKey); got != want {
+		return Identity{}, fmt.Errorf("this is not the ScaleGuard the key was made for (its fingerprint is %s, the command said %s). Nothing was saved", got, want)
+	}
 	id := Identity{Server: server, AgentID: resp.AgentID, PrivateKey: base64.StdEncoding.EncodeToString(priv), ServerKey: resp.ServerKey}
 	b, _ := json.MarshalIndent(id, "", "  ")
 	return id, os.WriteFile(file, b, 0o600)
@@ -437,6 +499,7 @@ func main() {
 	home, _ := os.UserHomeDir()
 	server := flag.String("server", "", "ScaleGuard's address, e.g. https://scaleguard.example.com (first start only)")
 	token := flag.String("token", "", "the one-time enrolment token from the Agents page (first start only)")
+	want := flag.String("fingerprint", "", "the server's key fingerprint from the Agents page, sha256:… (first start only)")
 	dir := flag.String("dir", filepath.Join(home, ".scaleguard-agent"), "where this agent keeps its identity")
 	config := flag.String("config", "", "the applications this machine offers (default: apps.json in -dir)")
 	ca := flag.String("ca", "", "a certificate file to trust for ScaleGuard, when it uses a private certificate authority")
@@ -469,14 +532,14 @@ func main() {
 			log.Fatalf("%s: %v", file, err)
 		}
 	} else {
-		if *server == "" || *token == "" {
-			log.Fatal("first start: give -server and -token (from the Agents page in ScaleGuard)")
+		if *server == "" || *token == "" || !strings.HasPrefix(*want, "sha256:") {
+			log.Fatal("first start: give -server, -token and -fingerprint (copy the command from the Agents page in ScaleGuard)")
 		}
 		c, err := client(strings.TrimRight(*server, "/"), *ca)
 		if err != nil {
 			log.Fatal(err)
 		}
-		if id, err = enrol(c, strings.TrimRight(*server, "/"), *token, file); err != nil {
+		if id, err = enrol(c, strings.TrimRight(*server, "/"), *token, *want, file); err != nil {
 			log.Fatalf("enrolment: %v", err)
 		}
 		log.Printf("enrolled as %s", id.AgentID)
@@ -489,7 +552,10 @@ func main() {
 	if err != nil || len(key) != ed25519.PrivateKeySize {
 		log.Fatalf("%s is damaged; delete it and enrol again", file)
 	}
-	g := &agent{id: id, key: key, apps: apps, http: c, seen: map[string]int64{}, status: map[string][2]string{}}
+	g := &agent{id: id, key: key, apps: apps, http: c, dir: *dir, seen: map[string]int64{}, running: map[string]bool{}, status: map[string][2]string{}}
+	if b, err := os.ReadFile(filepath.Join(*dir, "seen.json")); err == nil {
+		json.Unmarshal(b, &g.seen)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	log.Printf("connected to %s as %s", id.Server, id.AgentID)

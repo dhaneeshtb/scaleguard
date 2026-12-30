@@ -34,7 +34,8 @@ and stop applications is never the one that sits in their request path.
 ]}
 ```
 
-3. Start it with the one-time key from the page: `./scaleguard-control-agent -server https://scaleguard.example.com -token <key>`
+3. Start it with the one-time key and the server's fingerprint, both in the command the page shows:
+   `./scaleguard-control-agent -server https://scaleguard.example.com -token <key> -fingerprint sha256:…`
 
 The key works once, for 15 minutes. After that the agent has its own identity in `~/.scaleguard-agent/identity.json`
 and is started without a key: `./scaleguard-control-agent`. Run it as a service to keep it up after a reboot, as a user
@@ -54,8 +55,10 @@ that is allowed to run those commands (for `systemctl` of system units, usually 
 
 ## How it is kept safe
 
-- **Enrolment:** a one-time key, valid 15 minutes, of which ScaleGuard keeps only a hash. The agent makes its own key
-  pair on the machine and hands over the public half; the private half never leaves the machine (`identity.json`, mode 600).
+- **Enrolment:** a one-time key, valid 15 minutes, for the one agent it was made for, of which ScaleGuard keeps only a
+  hash. The agent makes its own key pair on the machine and hands over the public half; the private half never leaves
+  the machine (`identity.json`, mode 600). The command also carries the **fingerprint** of ScaleGuard's own key: if the
+  server that answers has another key, the agent stops and saves nothing, so it cannot be enrolled with a look-alike.
 - **Every message is signed, both ways** (Ed25519). The agent signs what it sends, with the time and a number used once,
   so a copied message is refused when sent again or more than two minutes late. ScaleGuard signs every instruction with a
   key the agent pinned at enrolment, so not even something sitting in the middle of the connection can forge one.
@@ -65,17 +68,42 @@ that is allowed to run those commands (for `systemctl` of system units, usually 
   through a shell, never found through `PATH`), with a time limit and capped output. Names that could be read as command
   options are refused. The agent refuses a configuration file other users can change, and a key file others can read.
 - **HTTPS only**, except to a ScaleGuard on the same machine. For a private certificate authority, pass `-ca file.pem`.
+- **The machine keeps its own record:** every instruction carried out, refused or ignored is appended to
+  `~/.scaleguard-agent/audit.log` (readable by the agent's user only), whatever ScaleGuard's own log says. Instructions
+  already carried out are remembered across restarts of the agent (`seen.json`).
+- **Refusals are logged on the server** (wrong signature, repeated message, clock too far off, unknown agent, bad
+  enrolment key), at most ten a minute so the log can't be flooded.
 - **In ScaleGuard:** only a signed-in admin can send an instruction, only for an application and action the agent
   itself offers, and each one is recorded with who sent it, from where, and what the machine answered (Activity).
 - **Switch off or remove** an agent on the page and its key stops working at once.
 
+## What happens to an instruction
+
+| Shown as | Meaning |
+|---|---|
+| Waiting for the agent | Queued; the agent collects it on its next call |
+| Running | The agent said it started |
+| Done / Failed (code) | The machine answered; the output is kept |
+| Not collected | The agent did not call within a minute, so it was withdrawn and will not run later |
+| Not started | Collected, but the agent never said it started (it was stopped at that moment) |
+| No answer | Started, and no answer within the action's own time limit plus half a minute |
+
+One action runs at a time per application. The record is kept for 90 days (the latest 300 entries).
+
 ## Good to know
 
+- **Pace:** ScaleGuard tells each agent when to call next: every 3 seconds for a few agents, more slowly as there are
+  more (up to 30 seconds), and every second while something is running. Agents add a random fifth, and back off up to a
+  minute when ScaleGuard can't be reached, so a restart of ScaleGuard is not met by all of them at once.
+- **Cluster:** agents can call any node. One node, the master, keeps who is connected and what is queued; the others pass
+  agents' calls on to it. After a master change the new master signs with the same key and agents carry on (they retry
+  for the few seconds of the election). Verified in ledger mode with three nodes; with a Postgres-backed cluster point
+  agents at one node.
 - Changing ScaleGuard's admin password makes its signing key unreadable; agents then have to be enrolled again.
-- The agent asks ScaleGuard for work every 3 seconds, so an instruction starts within a few seconds.
-- An agent that restarts could carry out an instruction a second time if it arrives again within its one minute.
-- In a ScaleGuard cluster, point agents at one node; spreading one agent's calls over several nodes is not verified.
+- If the agent is killed while an action runs, the command it started may still finish on the machine; ScaleGuard shows
+  "No answer" because nothing reported back.
 - Not there yet: opening a SafeExpose tunnel from the agent, running one application across several agents with
-  autoscaling, Windows, and updating the agent from ScaleGuard.
+  autoscaling, Windows. Updating the agent from ScaleGuard is left out on purpose: it would let the server run new code
+  on the machine, which is exactly what this design rules out.
 
 Admin API: [API.md](API.md#control-agents).

@@ -9,7 +9,7 @@ import { Modal, ModalCloseButton, Switch, useToast } from "../../components/ui/k
 interface App { name: string; actions: string[]; status: string; running: boolean | null }
 interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; online: boolean; seen: number; apps: App[] }
 interface Instruction { id: string; agentId: string; app: string; action: string; by: string; ip: string; state: string; output: string; issued: number; done: number; exitCode: number }
-interface Overview { agents?: Agent[]; activity?: Instruction[]; token?: string }
+interface Overview { agents?: Agent[]; activity?: Instruction[]; token?: string; fingerprint?: string }
 
 const errText = (e: any, fb: string) => e?.response?.data?.message || fb;
 const primary = "inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950 hover:brightness-110 disabled:opacity-50";
@@ -31,7 +31,7 @@ function Copyable({ text }: { text: string }) {
 }
 
 /** The guide behind "Add agent": a name, then the three things to do on the other machine. The token is shown once. */
-function AddAgent({ create, server, onClose }: { create: (name: string) => Promise<string | undefined>; server: string; onClose: () => void }) {
+function AddAgent({ create, server, fingerprint, onClose }: { create: (name: string) => Promise<string | undefined>; server: string; fingerprint: string; onClose: () => void }) {
     const [name, setName] = useState("");
     const [token, setToken] = useState("");
     const [busy, setBusy] = useState(false);
@@ -54,8 +54,8 @@ function AddAgent({ create, server, onClose }: { create: (name: string) => Promi
                     <div><div className="sg-label mb-1.5">2. Say which applications it may manage, in ~/.scaleguard-agent/apps.json</div>
                         <Copyable text={`mkdir -p ~/.scaleguard-agent && cat > ~/.scaleguard-agent/apps.json <<'EOF'\n{"apps": [\n  {"name": "billing", "systemd": "billing.service"},\n  {"name": "shop",    "docker": "shop-web"},\n  {"name": "report",  "start": ["/opt/report/start.sh"], "stop": ["/opt/report/stop.sh"],\n                      "status": ["/opt/report/status.sh"]}\n]}\nEOF`} /></div>
                     <div><div className="sg-label mb-1.5">3. Start it</div>
-                        <Copyable text={`./scaleguard-control-agent -server ${server} -token ${token}`} /></div>
-                    <p className="sg-caption">It appears below as soon as it connects. Start it again later without the key; to keep it running after a restart, run it as a service.</p>
+                        <Copyable text={`./scaleguard-control-agent -server ${server} \\\n    -token ${token} \\\n    -fingerprint ${fingerprint}`} /></div>
+                    <p className="sg-caption">The fingerprint makes the agent refuse any server but this one. It appears below as soon as it connects. Start it again later with no options; to keep it running after a restart, run it as a service.</p>
                     <div className="flex justify-end"><button className={primary} onClick={onClose}>Done</button></div>
                 </>}
             </div>
@@ -81,7 +81,7 @@ export default function Agents() {
     if (!data) return null;
     const agents = data.agents || [], activity = data.activity || [];
     const nameOf = (id: string) => agents.find(a => a.id === id)?.name || id;
-    const busy = (agentId: string, app: string) => activity.some(i => i.agentId === agentId && i.app === app && (i.state === "pending" || i.state === "sent"));
+    const busy = (agentId: string, app: string) => activity.some(i => i.agentId === agentId && i.app === app && (i.state === "pending" || i.state === "sent" || i.state === "running"));
     const instruct = (a: Agent, app: App, action: string) => setAsk({
         title: `${action[0].toUpperCase() + action.slice(1)} ${app.name}?`, action: action[0].toUpperCase() + action.slice(1), danger: action !== "start", icon: ICON[action] || FiPlay, busyLabel: "Sending…",
         body: <>The agent on <b>{a.name}</b> runs the <b>{action}</b> command that machine has configured for <b>{app.name}</b>. The result appears under Activity.</>,
@@ -146,7 +146,11 @@ export default function Agents() {
                                         <td className={td}>{nameOf(i.agentId)}</td>
                                         <td className={`${td} whitespace-nowrap`}><span className="capitalize">{i.action}</span> {i.app}</td>
                                         <td className={`${td} sg-caption`}>{i.by || "admin"}{i.ip ? ` · ${i.ip}` : ""}</td>
-                                        <td className={td}>{i.state === "done" ? (i.exitCode === 0 ? <Pill tone="good">Done</Pill> : <Pill tone="bad">Failed ({i.exitCode})</Pill>) : i.state === "expired" ? <Pill tone="warn">Not carried out</Pill> : <Pill tone="info">Working…</Pill>}</td>
+                                        <td className={td}>{i.state === "done" ? (i.exitCode === 0 ? <Pill tone="good">Done</Pill> : <Pill tone="bad">Failed ({i.exitCode})</Pill>)
+                                            : i.state === "expired" ? <span title="The agent did not collect it within a minute, so it was withdrawn."><Pill tone="warn">Not collected</Pill></span>
+                                            : i.state === "lost" ? <span title="The agent collected it but never said it started."><Pill tone="bad">Not started</Pill></span>
+                                            : i.state === "timeout" ? <span title="The agent started it and did not answer within the action's time limit."><Pill tone="bad">No answer</Pill></span>
+                                            : i.state === "running" ? <Pill tone="info">Running…</Pill> : <Pill tone="info">Waiting for the agent…</Pill>}</td>
                                         <td className={`${td} sg-caption max-w-md truncate font-mono`} title={i.output}>{i.output}</td>
                                     </tr>))}</tbody>
                             </table>
@@ -154,7 +158,7 @@ export default function Agents() {
                     </Card>
                 )}
             </div>
-            {adding && <AddAgent server={host} onClose={() => { setAdding(false); load(); }}
+            {adding && <AddAgent server={host} fingerprint={data.fingerprint || ""} onClose={() => { setAdding(false); load(); }}
                 create={async name => { try { const o = await api("post", "/tokens", { name }); return o.token; } catch (e) { fail(e, "Couldn't create the key"); } }} />}
             {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
         </div>

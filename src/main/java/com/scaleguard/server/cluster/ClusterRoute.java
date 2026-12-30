@@ -66,6 +66,23 @@ public class ClusterRoute implements RequestRoute {
             ClusterManager.get().receiveRates(JSON.parse(body));
             return RequestRoutingResponse.succes("{}");
         }
+        if (post && "agentlink".equals(a)) {       // node-to-node: control agents are kept on the master (who is connected, what was seen)
+            JsonNode n = JSON.parse(body);
+            if (n == null) return error(400, "Body must be JSON.");
+            return RequestRoutingResponse.later(() -> {
+                String op = n.path("op").asText("");
+                Map<String, Object> out = new LinkedHashMap<>();
+                if (op.equals("overview")) {
+                    out.put("status", 200);
+                    out.put("body", com.scaleguard.server.agents.AgentRoute.overviewJson());
+                } else {
+                    RequestRoutingResponse r = com.scaleguard.server.agents.AgentLinkRoute.local(op, n.path("body").asText(""));
+                    out.put("status", r.getStatus());
+                    out.put("body", r.getBody());
+                }
+                return RequestRoutingResponse.succes(JSON.toString(out));
+            });
+        }
         if (post && "oauth".equals(a)) {           // node-to-node: refresh tokens are issued and redeemed on the master
             JsonNode n = JSON.parse(body);
             if (n == null) return error(400, "Body must be JSON.");

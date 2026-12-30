@@ -62,9 +62,12 @@ public final class AgentStore {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class Instruction {
         public String id = "", agentId = "", app = "", action = "", by = "", ip = "";
-        /** pending (not fetched yet), sent, done, expired */
+        /**
+         * pending (not fetched yet) → sent (fetched) → running (the agent said it started) → done; or expired (never
+         * fetched), lost (fetched, never started) and timeout (started, no answer within the action's own time limit).
+         */
         public String state = "pending", output = "";
-        public long issued, expires, done;
+        public long issued, expires, started, deadline, done;
         public int exitCode = -1;
     }
 
@@ -125,6 +128,8 @@ public final class AgentStore {
     }
 
     private void persist(State s) throws Exception {
+        long old = System.currentTimeMillis() - 90L * 24 * 3600_000;
+        s.log.removeIf(i -> i.issued < old);        // the record of what was done is kept 90 days, at most 300 entries
         while (s.log.size() > 300) s.log.remove(0);
         SystemProperty p = new SystemProperty();
         p.setId(PROP);
@@ -180,6 +185,31 @@ public final class AgentStore {
 
     // ------------------------------------------------------------------ admin side
 
+    /** What an agent is told to expect of this server's key at enrolment ("sha256:…"), so a look-alike server is refused. */
+    public synchronized String fingerprint() throws Exception {
+        if (state.serverKey == null || signer == null) {
+            State s = copy();
+            ensureKey(s);
+            persist(s);
+        }
+        return "sha256:" + Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(Base64.getDecoder().decode(state.serverKey)));
+    }
+
+    /** How often agents should ask, in milliseconds: every few seconds for a handful, slower as there are more, so a restart of this server is not met by all of them at once. */
+    int pace(boolean busy) {
+        if (busy) return 1000;
+        return Math.min(30_000, Math.max(3000, state.agents.size() * 60));
+    }
+
+    private static final java.util.concurrent.atomic.AtomicLong REJECTED = new java.util.concurrent.atomic.AtomicLong(), REJECT_WINDOW = new java.util.concurrent.atomic.AtomicLong();
+
+    /** Refused messages are worth seeing, but must not fill the log when someone hammers the endpoint: ten a minute. */
+    static void rejected(String what, String why) {
+        long minute = System.currentTimeMillis() / 60_000;
+        if (REJECT_WINDOW.getAndSet(minute) != minute) REJECTED.set(0);
+        if (REJECTED.incrementAndGet() <= 10) LOG.warn("Control agents: refused {} ({})", what, why);
+    }
+
     /** A one-time enrolment token for a new agent, valid for 15 minutes. Only its hash is kept. */
     public synchronized String newToken(String name) throws Exception {
         name = name == null ? "" : name.trim();
@@ -226,7 +256,7 @@ public final class AgentStore {
         if (!offered) throw new IllegalArgumentException("the agent does not offer " + action + " for " + app);
         long now = System.currentTimeMillis();
         expire(s, now);
-        if (s.log.stream().anyMatch(i -> i.agentId.equals(agentId) && i.app.equals(app) && (i.state.equals("pending") || i.state.equals("sent"))))
+        if (s.log.stream().anyMatch(i -> i.agentId.equals(agentId) && i.app.equals(app) && (i.state.equals("pending") || i.state.equals("sent") || i.state.equals("running"))))
             throw new IllegalArgumentException("an action for " + app + " is still running");
         ensureKey(s);
         Instruction i = new Instruction();
@@ -243,12 +273,26 @@ public final class AgentStore {
         return i;
     }
 
+    /** Brings instruction states up to date when nobody is calling in (the page asks, the agents are gone). */
+    public synchronized void sweep() {
+        State s = copy();
+        try {
+            if (expire(s, System.currentTimeMillis())) persist(s);
+        } catch (Exception e) {
+            LOG.debug("Control agents: could not save instruction states: {}", e.toString());
+        }
+    }
+
     private static boolean expire(State s, long now) {
         boolean changed = false;
         for (Instruction i : s.log) {
-            // one that was fetched gets the action's own time to report back before it counts as lost
-            if ((i.state.equals("pending") && i.expires < now) || (i.state.equals("sent") && i.expires + 10 * 60_000 < now)) {
-                i.state = "expired";
+            String to = i.state.equals("pending") && i.expires < now ? "expired"
+                    : i.state.equals("sent") && i.expires + 30_000 < now ? "lost"                  // fetched, but the agent never said it started
+                    : i.state.equals("running") && i.deadline > 0 && i.deadline < now ? "timeout"  // started, no answer in the action's own time plus a margin
+                    : null;
+            if (to != null) {
+                i.state = to;
+                i.done = now;
                 changed = true;
             }
         }
@@ -260,7 +304,10 @@ public final class AgentStore {
     /** A new agent hands in its one-time token and the public half of the key it just made. */
     public synchronized Map<String, Object> enroll(JsonNode in) throws Exception {
         Token t = tokens.remove(sha256(in.path("token").asText("")));       // gone whether or not the rest is right: one try per token
-        if (t == null || t.expires < System.currentTimeMillis()) throw new SecurityException("the enrolment token is not valid (they work once, for 15 minutes)");
+        if (t == null || t.expires < System.currentTimeMillis()) {
+            rejected("an enrolment", "token unknown, used or expired");
+            throw new SecurityException("the enrolment token is not valid (they work once, for 15 minutes)");
+        }
         String key = in.path("publicKey").asText("");
         publicKey(key);
         State s = copy();
@@ -298,7 +345,10 @@ public final class AgentStore {
         JsonNode p = JSON.readTree(payload);
         String id = p.path("agentId").asText("");
         Agent a = state.agents.stream().filter(x -> x.id.equals(id)).findFirst().orElse(null);
-        if (a == null || !a.enabled) throw new SecurityException("unknown agent");
+        if (a == null || !a.enabled) {
+            rejected("a message for " + clean(id, 40), a == null ? "no such agent" : "agent switched off");
+            throw new SecurityException("unknown agent");
+        }
         Signature v = Signature.getInstance("Ed25519");
         v.initVerify(publicKey(a.publicKey));
         v.update(payload.getBytes(StandardCharsets.UTF_8));
@@ -308,12 +358,21 @@ public final class AgentStore {
         } catch (RuntimeException | java.security.SignatureException e) {
             ok = false;
         }
-        if (!ok) throw new SecurityException("bad signature");
-        if (Math.abs(System.currentTimeMillis() - p.path("ts").asLong(0)) > SKEW_MS) throw new SecurityException("the agent's clock is too far off");
+        if (!ok) {
+            rejected("a message for " + a.name, "signature is not this agent's");
+            throw new SecurityException("bad signature");
+        }
+        if (Math.abs(System.currentTimeMillis() - p.path("ts").asLong(0)) > SKEW_MS) {
+            rejected("a message from " + a.name, "its time is more than two minutes off: check the machine's clock");
+            throw new SecurityException("the agent's clock is too far off");
+        }
         String nonce = p.path("nonce").asText("");
         Live l = live.computeIfAbsent(id, k -> new Live());
         synchronized (l.nonces) {
-            if (nonce.length() < 16 || !l.nonces.add(nonce)) throw new SecurityException("message repeated");
+            if (nonce.length() < 16 || !l.nonces.add(nonce)) {
+                rejected("a message from " + a.name, "sent twice");
+                throw new SecurityException("message repeated");
+            }
             // everything older than the allowed clock difference is refused by its time, so this many is plenty
             while (l.nonces.size() > 2000) l.nonces.remove(l.nonces.iterator().next());
         }
@@ -321,7 +380,7 @@ public final class AgentStore {
     }
 
     /** The agent reports what it manages and how each is doing, and collects what it should do. */
-    public synchronized List<Map<String, Object>> poll(Agent a, JsonNode p) throws Exception {
+    public synchronized Map<String, Object> poll(Agent a, JsonNode p) throws Exception {
         Live l = live.computeIfAbsent(a.id, k -> new Live());
         l.seen = System.currentTimeMillis();
         List<Map<String, Object>> apps = new ArrayList<>();
@@ -335,14 +394,28 @@ public final class AgentStore {
             m.put("actions", actions);
             m.put("status", clean(n.path("status").asText(""), 200));
             m.put("running", n.path("running").isBoolean() ? n.path("running").asBoolean() : null);
+            m.put("timeout", Math.max(1, Math.min(3600, n.path("timeout").asInt(60))));
             apps.add(m);
         }
         l.apps = apps;
         long now = System.currentTimeMillis();
         State s = copy();
-        boolean changed = expire(s, now);
+        boolean changed = false, busy = false;
+        // what the agent says it has started
+        for (JsonNode r : p.path("running")) {
+            for (Instruction i : s.log) {
+                if (!i.id.equals(r.asText()) || !i.agentId.equals(a.id) || !(i.state.equals("sent") || i.state.equals("pending"))) continue;
+                int limit = apps.stream().filter(m -> i.app.equals(m.get("name"))).map(m -> (Integer) m.get("timeout")).findFirst().orElse(60);
+                i.state = "running";
+                i.started = now;
+                i.deadline = now + limit * 1000L + 30_000;
+                changed = true;
+            }
+        }
+        changed |= expire(s, now);
         List<Map<String, Object>> out = new ArrayList<>();
         for (Instruction i : s.log) {
+            if (i.agentId.equals(a.id) && (i.state.equals("pending") || i.state.equals("sent") || i.state.equals("running"))) busy = true;
             if (!i.agentId.equals(a.id) || i.expires < now || !(i.state.equals("pending") || i.state.equals("sent"))) continue;
             if (i.state.equals("pending")) {
                 i.state = "sent";
@@ -358,13 +431,17 @@ public final class AgentStore {
             out.add(m);
         }
         if (changed) persist(s);
-        return out;
+        Map<String, Object> answer = new LinkedHashMap<>();
+        answer.put("instructions", out);
+        answer.put("next", pace(busy));
+        return answer;
     }
 
     public synchronized void result(Agent a, JsonNode p) throws Exception {
         State s = copy();
         Instruction i = s.log.stream().filter(x -> x.id.equals(p.path("id").asText("")) && x.agentId.equals(a.id)).findFirst().orElse(null);
         if (i == null || i.state.equals("done")) return;
+        if (i.started == 0) i.started = i.issued;
         i.state = "done";
         i.done = System.currentTimeMillis();
         i.exitCode = p.path("exitCode").asInt(-1);

@@ -472,8 +472,8 @@ function Backlinks({ rows, range }: { rows: any[]; range: Range }) {
                                     <Num><Trend cur={r.visits} prev={r.prevVisits} /></Num>
                                     <Num>{fmt(r.visitors)}</Num>
                                     <Num warn={r.visitors >= 5 && !r.readOn}>{pct(r.readOn, r.visitors)}</Num>
-                                    <td className="max-w-[16rem] py-2 pl-4 text-xs text-slate-600 dark:text-slate-300"><span className="break-all font-mono">{r.topFrom || "not sent"}</span>{r.linkingPages > 1 && <span className="text-slate-500"> +{r.linkingPages - 1} more</span>}</td>
-                                    <td className="max-w-[12rem] py-2 pl-4 text-xs text-slate-600 dark:text-slate-300"><span className="break-all font-mono">{r.topPage}</span>{r.pages > 1 && <span className="text-slate-500"> +{r.pages - 1} more</span>}</td>
+                                    <td className="max-w-[16rem] py-2 pl-4 text-xs text-slate-600 dark:text-slate-300">{r.pageRows?.length ? r.pageRows.map((p: any) => <div key={p.page + "|" + p.host + "|" + p.landing} className="py-0.5"><span className="break-all font-mono">{p.page}</span><span className="text-slate-500"> ({fmt(p.visits)})</span></div>) : <span className="break-all font-mono">{r.topFrom || "not sent"}</span>}</td>
+                                    <td className="max-w-[12rem] py-2 pl-4 text-xs text-slate-600 dark:text-slate-300">{r.pageRows?.length ? r.pageRows.map((p: any) => <div key={p.page + "|" + p.host + "|" + p.landing} className="py-0.5"><span className="break-all font-mono">{p.host}{p.landing}</span></div>) : <span className="break-all font-mono">{r.topPage}</span>}</td>
                                     <td className="whitespace-nowrap py-2 pl-3 text-right text-xs text-slate-500">{ago(r.lastSeen)}</td>
                                 </tr>
                             ))}

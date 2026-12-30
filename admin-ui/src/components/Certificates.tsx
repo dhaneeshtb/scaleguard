@@ -379,7 +379,7 @@ export default function Certificates() {
     return (
         <div className="flex flex-col">
             <div className='mb-2 flex items-center justify-between gap-2'>
-                <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">Certificates <span className="ml-1 text-xs font-medium text-slate-400">{systems.length}</span></h1>
+                <h1 className="sg-title">Certificates <span className="ml-1 text-xs font-medium text-slate-400">{systems.length}</span></h1>
                 <NewCertificate onUpdate={load} />
             </div>
             <div className="overflow-x-auto">

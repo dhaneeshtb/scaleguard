@@ -73,7 +73,7 @@ export default function AdminAudit() {
                         : !rows.length ? <p className="text-sm text-slate-500">No sign-ins {q || outcome ? "match these filters" : "in this period"}.</p>
                             : <div className="-mx-2 overflow-x-auto">
                                 <table className="w-full min-w-[860px] text-xs">
-                                    <thead><tr className="text-left text-xs text-slate-500 dark:text-slate-400">{["When", "Result", "User", "IP", "Location", "Browser", "Node", ""].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}</tr></thead>
+                                    <thead><tr className="text-left sg-caption">{["When", "Result", "User", "IP", "Location", "Browser", "Node", ""].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}</tr></thead>
                                     <tbody>
                                         {rows.map((r, i) => (
                                             <tr key={i} className="border-t border-slate-100 dark:border-white/[0.05]">

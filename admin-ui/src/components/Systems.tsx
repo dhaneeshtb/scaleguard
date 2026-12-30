@@ -175,7 +175,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
         <div className="space-y-4">
             {/* Header */}
             <div className='flex items-center justify-between'>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="sg-caption">
                     {systems.length} source {systems.length === 1 ? 'system' : 'systems'} configured
                 </p>
                 <RouterLink to='/managehost/sourcesystems/new'>
@@ -250,7 +250,7 @@ export default function Systems({ initialData, targets: initialTargets, hostGrou
 
                                 {/* Base Path */}
                                 <td className="px-4 py-2">
-                                    <code className="text-xs text-slate-500 dark:text-slate-400">{system.basePath || "/"}</code>
+                                    <code className="sg-caption">{system.basePath || "/"}</code>
                                 </td>
 
                                 {/* SSL Certificate */}

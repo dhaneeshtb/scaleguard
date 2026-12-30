@@ -83,7 +83,7 @@ function ChangeCard({ change, busy, onAct }: { change: Change; busy: boolean; on
     return (
         <section aria-label="Proposed change" className="max-w-2xl rounded-xl border border-slate-200 bg-white/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
             <div className="mb-3 flex items-center justify-between gap-3">
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Proposed change</h2>
+                <h2 className="sg-subheading">Proposed change</h2>
                 <Pill tone={s.tone}>{s.label}</Pill>
             </div>
             <Steps steps={change.steps} />
@@ -158,7 +158,7 @@ export function AssistantChat({ api, onSettings, usage, context, storageKey = CH
         <div className={`sg-card flex flex-col ${sizeCls}`}>
             <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5" aria-live="polite">
                 {!count && <div className="mx-auto max-w-xl pt-6">
-                    <h2 className="text-base font-semibold text-slate-900 dark:text-white">{heading}</h2>
+                    <h2 className="sg-heading">{heading}</h2>
                     <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{intro}</p>
                     <div className="mt-4 grid gap-2 sm:grid-cols-2">
                         {examples.map(x => <button key={x} type="button" onClick={() => send(x)} disabled={busy}
@@ -168,10 +168,10 @@ export function AssistantChat({ api, onSettings, usage, context, storageKey = CH
                 {chat?.items.map((it, i) =>
                     it.type === "user" ? <div key={i} className="flex justify-end"><p className="max-w-[85%] whitespace-pre-wrap break-words rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-900 dark:bg-white/[0.07] dark:text-white">{it.text}</p></div>
                         : it.type === "assistant" ? <div key={i} className="max-w-2xl break-words"><Prose text={it.text || ""} /></div>
-                            : it.type === "step" ? <p key={i} className="!mt-2 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400"><FiCheck aria-hidden />{it.text}</p>
+                            : it.type === "step" ? <p key={i} className="!mt-2 flex items-center gap-2 sg-caption"><FiCheck aria-hidden />{it.text}</p>
                                 : it.type === "error" ? <p key={i} role="alert" className="max-w-2xl text-sm text-rose-600 dark:text-rose-300">{it.text}</p>
                                     : it.change && <ChangeCard key={i} change={it.change} busy={busy || running} onAct={act} />)}
-                {running && <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400"><span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-300 border-t-teal-500 motion-reduce:animate-none" />Working…</p>}
+                {running && <p className="flex items-center gap-2 sg-caption"><span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-300 border-t-teal-500 motion-reduce:animate-none" />Working…</p>}
                 <div ref={end} />
             </div>
             <form onSubmit={e => { e.preventDefault(); send(text); }} className="border-t border-slate-200 p-3 dark:border-white/[0.07]">
@@ -184,7 +184,7 @@ export function AssistantChat({ api, onSettings, usage, context, storageKey = CH
                     {running ? <button type="button" onClick={() => chat && api.post(`conversations/${chat.id}/stop`, {}).catch(() => undefined)} aria-label="Stop" title="Stop" className={`${quiet} !px-2.5`}><FiSquare aria-hidden /></button>
                         : <button type="submit" disabled={busy || !text.trim()} aria-label="Send" title="Send" className={`${primary} !px-2.5`}><FiArrowUp aria-hidden /></button>}
                 </div>
-                {chat && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Answered by {chat.model}, which can be wrong.{onSettings && <> <button type="button" onClick={onSettings} className="underline">Settings</button></>}</p>}
+                {chat && <p className="mt-2 sg-caption">Answered by {chat.model}, which can be wrong.{onSettings && <> <button type="button" onClick={onSettings} className="underline">Settings</button></>}</p>}
             </form>
         </div>
     );
@@ -211,11 +211,11 @@ function History({ api }: { api: Api }) {
                             return (
                                 <li key={r.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:justify-between">
                                     <div className="min-w-0 space-y-2">
-                                        <p className="text-xs text-slate-500 dark:text-slate-400" title={new Date(r.ts).toLocaleString()}>{ago(r.ts)} · {r.user || "unknown"} from {r.ip}{r.node ? ` · ${r.node}` : ""}</p>
+                                        <p className="sg-caption" title={new Date(r.ts).toLocaleString()}>{ago(r.ts)} · {r.user || "unknown"} from {r.ip}{r.node ? ` · ${r.node}` : ""}</p>
                                         <Steps steps={r.steps} />
-                                        <p className="break-words text-xs text-slate-500 dark:text-slate-400">Asked: {r.request}</p>
+                                        <p className="break-words sg-caption">Asked: {r.request}</p>
                                         {r.error && <p className="text-xs text-rose-600 dark:text-rose-300">{r.error}</p>}
-                                        {r.undoneBy && <p className="text-xs text-slate-500 dark:text-slate-400">Undone by {r.undoneBy} {ago(r.undoneAt)}</p>}
+                                        {r.undoneBy && <p className="sg-caption">Undone by {r.undoneBy} {ago(r.undoneAt)}</p>}
                                     </div>
                                     <div className="flex shrink-0 items-start gap-2"><Pill tone={s.tone}>{s.label}</Pill>
                                         {r.status === "applied" && <button type="button" disabled={!!busy} onClick={() => undo(r.id)} className={`${quiet} !h-7`}><FiRotateCcw aria-hidden />{busy === r.id ? "Undoing…" : "Undo"}</button>}</div>
@@ -265,7 +265,7 @@ function SettingsView({ api, settings, onSaved }: { api: Api; settings: Settings
                         <input id="ai-limit" type="number" min={10000} step={10000} value={limit} onChange={e => setLimit(e.target.value)} className={inputCls} />
                     </Field>
                 </div>
-                <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                <p className="sg-caption">
                     Your questions go to {p.label}, with what the assistant looks up to answer them: route names, server addresses, traffic figures, and visitors' IP addresses and requested paths.
                     Passwords, keys, certificates, request headers and query strings are never sent.
                 </p>

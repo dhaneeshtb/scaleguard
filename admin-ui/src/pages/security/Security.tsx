@@ -249,7 +249,7 @@ function Overlay({ title, onClose, children, wide }: { title: string; onClose: (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm sm:items-center" onMouseDown={e => e.target === e.currentTarget && onClose()}>
             <div role="dialog" aria-modal="true" aria-label={title} className={`w-full ${wide ? "max-w-3xl" : "max-w-md"} rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-[#161616]`}>
                 <div className="mb-4 flex items-center justify-between gap-4">
-                    <h3 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h3>
+                    <h3 className="sg-heading">{title}</h3>
                     <button type="button" aria-label="Close" onClick={onClose} className={iconBtn}><FiX /></button>
                 </div>
                 {children}
@@ -370,7 +370,7 @@ function ClientRow({ c, onAction, editing, form }: { c: Client; onAction: (a: st
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-white">{c.name}</span>
+                        <span className="sg-subheading">{c.name}</span>
                         {!c.enabled ? <Pill tone="muted">disabled</Pill> : expired ? <Pill tone="bad">expired</Pill>
                             : c.expiry > 0 ? <Pill tone={inDays(c.expiry) <= 14 ? "warn" : "muted"}>expires in {inDays(c.expiry)}d</Pill> : <Pill tone="good">active</Pill>}
                         {c.refreshTokens ? <Pill tone="info">refresh tokens</Pill> : null}
@@ -383,7 +383,7 @@ function ClientRow({ c, onAction, editing, form }: { c: Client; onAction: (a: st
                         {c.scopes.length ? c.scopes.map(s => <span key={s} className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-2xs text-slate-600 dark:bg-white/[0.06] dark:text-slate-300">{s}</span>)
                             : <span className="text-xs text-slate-400">no scopes</span>}
                     </div>
-                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                    <p className="mt-2 sg-caption">
                         Secret {c.secretHint || "…"} · set {c.secretUpdatedAt ? when(c.secretUpdatedAt) : "earlier"}
                         {" · "}access tokens {c.accessTokenTtlSeconds ? `last ${duration(c.accessTokenTtlSeconds)}` : "default lifetime"}
                         {c.refreshTokens && c.activeRefreshTokens ? ` · ${c.activeRefreshTokens} live refresh token${c.activeRefreshTokens === 1 ? "" : "s"}` : ""}
@@ -642,7 +642,7 @@ export default function AppSecurity() {
                                     <li key={k.kid} className="flex items-center justify-between gap-2">
                                         <div className="min-w-0">
                                             <code className="block truncate font-mono text-xs text-slate-700 dark:text-slate-200">{k.kid}</code>
-                                            <p className="text-xs text-slate-500 dark:text-slate-400">created {when(k.created)}{k.retired ? ` · retired ${when(k.retired)}` : ""}</p>
+                                            <p className="sg-caption">created {when(k.created)}{k.retired ? ` · retired ${when(k.retired)}` : ""}</p>
                                         </div>
                                         {k.active ? <Pill tone="good">signing</Pill> : <Pill tone="muted">verify only</Pill>}
                                     </li>

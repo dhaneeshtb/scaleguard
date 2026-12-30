@@ -216,7 +216,7 @@ password=…`}</pre>
                                                         {n.self && <Pill tone="muted">This node</Pill>}
                                                         {!n.alive && <Pill tone="bad">Down · last seen {n.lastSeenMs == null ? "at shutdown" : `${duration(n.lastSeenMs)} ago`}</Pill>}
                                                     </p>
-                                                    <p className="truncate font-mono text-xs text-slate-500 dark:text-slate-400">{n.address}{i.version ? ` · v${i.version}` : ""}</p>
+                                                    <p className="truncate font-mono sg-caption">{n.address}{i.version ? ` · v${i.version}` : ""}</p>
                                                 </div>
                                             </div>
                                             {n.alive && (
@@ -226,7 +226,7 @@ password=…`}</pre>
                                                 </div>
                                             )}
                                         </div>
-                                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-3.5 text-xs text-slate-500 dark:text-slate-400">
+                                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-3.5 sg-caption">
                                             <span>{fmt(i.requests ?? 0)} requests</span>
                                             <span className={i.rateLimited ? "text-amber-600 dark:text-amber-300" : ""}>{fmt(i.rateLimited ?? 0)} rate-limited</span>
                                             <span className={i.wafBlocked ? "text-rose-600 dark:text-rose-300" : ""}>{fmt(i.wafBlocked ?? 0)} blocked by WAF</span>
@@ -279,7 +279,7 @@ password=…`}</pre>
                                     </tbody>
                                 </table>
                             </div>
-                            <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">{fmt(L.rows)} rows · {fmt(L.applied)} changes applied from other nodes · stored in <span className="font-mono">{L.path}</span></p>
+                            <p className="mt-4 sg-caption">{fmt(L.rows)} rows · {fmt(L.applied)} changes applied from other nodes · stored in <span className="font-mono">{L.path}</span></p>
                         </Card>
                     )}
 
@@ -317,7 +317,7 @@ password=…`}</pre>
                                 <div className="flex justify-between gap-4"><dt className="text-slate-500">Votes to win</dt><dd className="tabular-nums text-slate-800 dark:text-slate-100">{el.quorum} of {el.voters}</dd></div>
                                 {el.masterSince && <div className="flex justify-between gap-4"><dt className="text-slate-500">Master since</dt><dd className="text-slate-800 dark:text-slate-100">{ago(el.masterSince)}</dd></div>}
                             </dl>
-                            {el.lastElection && <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">{el.lastElection}</p>}
+                            {el.lastElection && <p className="mt-4 sg-caption">{el.lastElection}</p>}
                             {!view.master && <p className="mt-4 rounded-lg border border-amber-500/25 bg-amber-500/10 p-4 text-xs text-amber-700 dark:text-amber-300">No master: fewer than {el.quorum} voting nodes are reachable. Traffic is served, but configuration can't change until a majority is back.</p>}
                         </Card>
                     )}

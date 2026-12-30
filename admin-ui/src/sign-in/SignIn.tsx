@@ -128,7 +128,7 @@ export default function SignIn() {
         >
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <img src={`${process.env.PUBLIC_URL}/lb.svg`} className="h-9 w-9" alt="" />
-            <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">ScaleGuard</span>
+            <span className="sg-title">ScaleGuard</span>
           </div>
 
           <h2 className="text-[28px] font-bold tracking-tight text-slate-900 dark:text-white">Welcome back</h2>

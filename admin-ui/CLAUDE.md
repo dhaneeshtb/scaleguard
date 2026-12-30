@@ -14,6 +14,24 @@ react-router 6, axios. Built output goes to `../adminui` (`./build.sh`), served 
 - Design tokens: `tailwind.config.js` (slate is re-tinted ink, fonts Inter/JetBrains Mono), `src/index.css`
   (`sg-card`, `sg-eyebrow`, `sg-kbd`, `sg-gradient-text`, backdrop), `src/components/ui/kit.tsx` (Button, IconButton, Badge, Switch, Modal, Tooltip, Menu, `useToast`; styled by the `sg-*` rules in index.css). No component library: extend the kit instead of adding one.
 
+## Typography
+One scale (`tailwind.config.js`): 11 · 12 · 13 · 15 · 18 · 22 · 28 px, each with its line height and letter spacing. Don't pick a
+size by eye; use the role classes in `src/index.css`:
+
+| Role | Class | For |
+|---|---|---|
+| Page title | `sg-title` (18) | the page's name, once per page (PageHeader does it) |
+| Section / card title | `sg-heading` (15) | Card titles, section headers |
+| Group title | `sg-subheading` (13 semibold) | a titled group inside a card, a list item's name |
+| Body | `sg-body` (13) | text people read |
+| Caption | `sg-caption` (12 muted) | descriptions, hints, secondary lines |
+| Label | `sg-label` (12 medium) | names of fields and figures, in sentence case |
+| Figure | `sg-metric` (22) / `sg-metric-sm` (18), unit `sg-unit` | numbers; tabular so they line up |
+| Overline | `sg-eyebrow` (11 capitals) | overlines and table headers only |
+
+Capitals are for overlines and table headers, never for field or metric labels. Numbers in tables are tabular already; put
+numeric columns on the right (`text-right`). The hero name on the Overview is the only `text-2xl`.
+
 ## API usage
 Every call: `` `${auth.data.host}/<path>?scaleguard=true` `` with header `Authorization: auth.data.token`
 (`useAuth()` from `contexts/AuthContext`).

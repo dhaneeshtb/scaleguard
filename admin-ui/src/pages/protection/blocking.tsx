@@ -84,7 +84,7 @@ export function Confirm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm" onClick={onClose}>
             <div role="alertdialog" aria-modal="true" aria-labelledby="sg-confirm-title" onClick={e => e.stopPropagation()}
                 className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-slate-900">
-                <h2 id="sg-confirm-title" className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white">
+                <h2 id="sg-confirm-title" className="flex items-center gap-2 sg-heading">
                     <Icon className={ask.danger ? "text-rose-500" : "text-teal-500"} aria-hidden />{ask.title}
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{ask.body}</p>
@@ -164,7 +164,7 @@ function BlockTable({ acl, rows, stats, places, rangeLabel }: { acl: Acl; rows: 
     return (
         <div className="-mx-2 overflow-x-auto">
             <table className="w-full min-w-[760px] text-xs">
-                <thead><tr className="text-left text-xs text-slate-500 dark:text-slate-400">
+                <thead><tr className="text-left sg-caption">
                     {["IP or range", "Location", "Blocked on", "Since", `Refused${rangeLabel ? ` (${rangeLabel})` : ""}`, "Last attempt", ""].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}
                 </tr></thead>
                 <tbody>
@@ -305,7 +305,7 @@ export default function BlockedIps() {
                     <Card title="Also refused" description={`Clients refused in the last ${range} that aren't on a list by their own address: inside a blocked range, refused by a route's allow-list, or since unblocked.`}>
                         <div className="-mx-2 overflow-x-auto">
                             <table className="w-full min-w-[640px] text-xs">
-                                <thead><tr className="text-left text-xs text-slate-500 dark:text-slate-400">{["Client", "Location", "Routes tried", "Refused", "Last attempt", ""].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}</tr></thead>
+                                <thead><tr className="text-left sg-caption">{["Client", "Location", "Routes tried", "Refused", "Last attempt", ""].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}</tr></thead>
                                 <tbody>
                                     {unlisted.map((c: any) => (
                                         <tr key={c.ip} className="border-t border-slate-100 dark:border-white/[0.05]">

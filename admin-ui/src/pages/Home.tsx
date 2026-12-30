@@ -111,11 +111,11 @@ function Home() {
                                 )}
                             </div>
 
-                            <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">{greeting()}, {auth?.data?.username || 'admin'}</p>
-                            <h1 className="break-words text-xl font-bold leading-tight tracking-tight text-slate-900 dark:text-white">
+                            <p className="sg-caption mt-3">{greeting()}, {auth?.data?.username || 'admin'}</p>
+                            <h1 className="break-words text-2xl font-semibold text-slate-900 dark:text-white">
                                 <span className="inline-block pr-1 pb-1 dark:bg-gradient-to-r dark:from-white dark:via-teal-100 dark:to-cyan-300 dark:bg-clip-text dark:text-transparent">{hostname}</span>
                             </h1>
-                            <p className="mt-0.5 max-w-md text-xs text-slate-500 dark:text-slate-400">
+                            <p className="sg-body mt-1 max-w-md">
                                 One control plane for routing, upstream balancing, TLS and DNS — watching every route in real time.
                             </p>
 
@@ -135,7 +135,7 @@ function Home() {
                                     >
                                         <div className="flex items-center gap-2">
                                             <Icon className={`text-xs ${c.tint}`} />
-                                            <span className="text-2xs font-medium text-slate-500 dark:text-slate-400">{c.label}</span>
+                                            <span className="sg-label">{c.label}</span>
                                         </div>
                                         {loading
                                             ? <div className="mt-2 h-6 w-10 animate-pulse rounded bg-slate-200 dark:bg-white/[0.06]" />
@@ -191,8 +191,8 @@ function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }
     return (
         <div className="flex items-end justify-between gap-4 px-1">
             <div className="flex flex-wrap items-baseline gap-x-2">
-                <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">{title}</h2>
-                {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>}
+                <h2 className="sg-heading">{title}</h2>
+                {subtitle && <p className="sg-caption">{subtitle}</p>}
             </div>
         </div>
     );
@@ -216,7 +216,7 @@ function AnimatedNumber({ value }: { value: number }) {
         return () => cancelAnimationFrame(raf);
     }, [value]);
 
-    return <p className="text-lg leading-tight font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white">{displayed.toLocaleString()}</p>;
+    return <p className="sg-metric-sm mt-0.5">{displayed.toLocaleString()}</p>;
 }
 
 export default Home;

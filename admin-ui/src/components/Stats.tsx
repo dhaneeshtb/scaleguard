@@ -42,15 +42,15 @@ export function StatsKPIs({ stats, loading }: { stats: StatEntry[]; loading?: bo
           >
             <div className={`pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-gradient-to-br ${c.accent} opacity-[0.08] blur-2xl transition-opacity group-hover:opacity-20`} />
             <div className="flex items-center justify-between">
-              <span className="sg-eyebrow">{c.label}</span>
+              <span className="sg-label">{c.label}</span>
               <Icon className={`text-base ${c.tint}`} />
             </div>
             {loading ? (
               <div className="mt-2 h-5 w-24 animate-pulse rounded-md bg-slate-200/70 dark:bg-white/[0.05]" />
             ) : (
-              <p className="mt-2 flex items-baseline gap-1 text-xl font-semibold leading-none tracking-tight text-slate-900 dark:text-white tabular-nums">
+              <p className="sg-metric mt-1 flex items-baseline gap-1">
                 {c.value}
-                {c.unit && <span className="text-sm font-medium text-slate-400">{c.unit}</span>}
+                {c.unit && <span className="sg-unit">{c.unit}</span>}
               </p>
             )}
             <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-200/70 dark:bg-white/[0.05]">
@@ -74,8 +74,8 @@ export function RouteTable({ stats, loading }: { stats: StatEntry[]; loading?: b
     <div className="sg-card h-full overflow-hidden">
       <div className="flex items-center justify-between px-4 pb-3 pt-3.5">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Route performance</h3>
-          <p className="text-2xs text-slate-500 dark:text-slate-400">Sorted by request volume</p>
+          <h3 className="sg-heading">Route performance</h3>
+          <p className="sg-caption">Sorted by request volume</p>
         </div>
         <div className="hidden items-center gap-4 text-2xs text-slate-500 sm:flex">
           <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-400" /> &lt; 200 ms</span>
@@ -99,7 +99,7 @@ export function RouteTable({ stats, loading }: { stats: StatEntry[]; loading?: b
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead>
-              <tr className="border-y border-slate-200/70 text-2xs uppercase tracking-[0.12em] text-slate-500 dark:border-white/[0.05] dark:text-slate-400">
+              <tr className="border-y border-slate-200/70 text-slate-500 dark:border-white/[0.05] dark:text-slate-400">
                 <th className="px-4 py-2 font-semibold">Route</th>
                 <th className="px-4 py-2 text-right font-semibold">Requests</th>
                 <th className="px-4 py-2 text-right font-semibold">Min</th>

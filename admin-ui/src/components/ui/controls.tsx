@@ -18,10 +18,10 @@ export function PageHeader({ icon: Icon, eyebrow, title, description, actions }:
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-400 to-violet-500 text-slate-950 shadow-glow"><Icon className="text-base" /></span>
                 <div className="min-w-0">
                     <div className="flex flex-wrap items-baseline gap-x-2">
-                        <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">{title}</h1>
+                        <h1 className="sg-title">{title}</h1>
                         <span className="sg-eyebrow">{eyebrow}</span>
                     </div>
-                    <p className="text-xs leading-snug text-slate-500 dark:text-slate-400">{description}</p>
+                    <p className="sg-caption max-w-3xl">{description}</p>
                 </div>
             </div>
             {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
@@ -39,8 +39,8 @@ export function Card({ title, description, icon: Icon, right, children, classNam
                     <div className="flex items-start gap-4">
                         {Icon && <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300"><Icon className="text-base" /></span>}
                         <div className="min-w-0">
-                            {title && <h2 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h2>}
-                            {description && <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{description}</p>}
+                            {title && <h2 className="sg-heading">{title}</h2>}
+                            {description && <p className="sg-caption mt-0.5 max-w-3xl">{description}</p>}
                         </div>
                     </div>
                     {right}
@@ -54,10 +54,10 @@ export function Card({ title, description, icon: Icon, right, children, classNam
 export function Field({ label, hint, error, htmlFor, children }: { label: string; hint?: React.ReactNode; error?: string; htmlFor?: string; children: React.ReactNode }) {
     return (
         <div className="min-w-0">
-            <label htmlFor={htmlFor} className="mb-2 block text-xs font-medium text-slate-700 dark:text-slate-300">{label}</label>
+            <label htmlFor={htmlFor} className="sg-label mb-1.5 block">{label}</label>
             {children}
             {error ? <p className="mt-2 text-xs text-rose-500 dark:text-rose-300">{error}</p>
-                : hint ? <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{hint}</p> : null}
+                : hint ? <p className="sg-caption mt-1.5">{hint}</p> : null}
         </div>
     );
 }
@@ -69,7 +69,7 @@ export function ToggleRow({ id, label, description, checked, onChange, disabled 
         <label htmlFor={id} className={`flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white/60 px-3 py-2 transition-colors dark:border-white/10 dark:bg-white/[0.02] ${disabled ? "opacity-60" : "cursor-pointer hover:border-teal-400/40"}`}>
             <span className="min-w-0">
                 <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">{label}</span>
-                {description && <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{description}</span>}
+                {description && <span className="mt-0.5 block sg-caption">{description}</span>}
             </span>
             <Switch id={id} checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} className="mt-0.5" />
         </label>
@@ -100,8 +100,8 @@ export function Stat({ label, value, tone }: { label: string; value: React.React
     const c = tone === "good" ? "text-emerald-600 dark:text-emerald-300" : tone === "bad" ? "text-rose-600 dark:text-rose-300" : tone === "warn" ? "text-amber-600 dark:text-amber-300" : "text-slate-900 dark:text-white";
     return (
         <div className="rounded-xl border border-slate-200 bg-white/60 px-3 py-2 dark:border-white/[0.07] dark:bg-white/[0.02]">
-            <p className="sg-eyebrow">{label}</p>
-            <p className={`text-lg font-semibold tabular-nums tracking-tight ${c}`}>{value}</p>
+            <p className="sg-label">{label}</p>
+            <p className={`sg-metric-sm ${c}`}>{value}</p>
         </div>
     );
 }

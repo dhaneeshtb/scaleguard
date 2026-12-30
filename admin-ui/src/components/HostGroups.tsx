@@ -57,7 +57,7 @@ export default function HostGroups({ initialData, targets: initialTargets, sourc
             {/* Header */}
             <div className='flex items-center justify-between mb-4'>
                 <div className="flex items-center gap-4">
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                    <span className="sg-caption">
                         {grouped.size} {grouped.size === 1 ? 'group' : 'groups'} · {totalHosts} {totalHosts === 1 ? 'instance' : 'instances'}
                     </span>
                     {totalHosts > 0 && (

@@ -84,13 +84,13 @@ function Field({ label, required, hint, error, children, htmlFor, span = 1 }: {
 }) {
     return (
         <div className={`min-w-0 ${span === 2 ? "sm:col-span-2" : ""}`}>
-            <label htmlFor={htmlFor} className="mb-2 flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label htmlFor={htmlFor} className="mb-2 flex items-center gap-1 sg-label">
                 {label}{required && <span className="text-rose-400">*</span>}
             </label>
             {children}
             {error
                 ? <p className="mt-2 flex items-center gap-1 text-xs text-rose-500 dark:text-rose-300"><FiAlertCircle className="shrink-0" />{error}</p>
-                : hint ? <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{hint}</p> : null}
+                : hint ? <p className="mt-2 sg-caption">{hint}</p> : null}
         </div>
     );
 }
@@ -128,7 +128,7 @@ function Toggle({ id, label, description, checked, onChange, disabled, badge }: 
         <label htmlFor={id} className={`flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white/60 p-4 transition-colors dark:border-white/10 dark:bg-white/[0.02] sm:col-span-2 ${disabled ? "cursor-not-allowed opacity-55" : "cursor-pointer hover:border-teal-400/40"}`}>
             <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800 dark:text-slate-100">{label}{badge}</span>
-                {description && <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{description}</span>}
+                {description && <span className="mt-0.5 block sg-caption">{description}</span>}
             </span>
             <Switch id={id} checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} className="mt-0.5" />
         </label>
@@ -155,7 +155,7 @@ function CaptchaKeys() {
     const keep = saved?.secretSaved && saved.provider === f.provider;
     return (
         <div className="grid min-w-0 gap-4 rounded-xl border border-slate-200 p-4 dark:border-white/10 sm:col-span-2 sm:grid-cols-2">
-            <p className="text-xs text-slate-500 dark:text-slate-400 sm:col-span-2">
+            <p className="sg-caption sm:col-span-2">
                 <span className="font-medium text-slate-800 dark:text-slate-100">CAPTCHA keys, shared by all routes.</span> Create them in your account at the provider and add this route's host name there.
                 {saved && !saved.secretSaved && " Until they are saved, visitors get the puzzle instead."}
             </p>
@@ -235,7 +235,7 @@ function CrawlerFields({ value, onChange, host, token }: { value: any; onChange:
     const blocked = CRAWLER_KINDS.filter(k => value?.[k.key] === "block");
     const robots = blocked.flatMap(k => known.filter(c => c.category === k.category).map(c => `User-agent: ${c.name}`)).concat(blocked.length ? ["Disallow: /"] : []).join("\n");
     return (<>
-        <p className="col-span-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Search engines such as Google and Bing have no switch here: they are never blocked, so the site keeps its place in search results.</p>
+        <p className="col-span-2 sg-caption">Search engines such as Google and Bing have no switch here: they are never blocked, so the site keeps its place in search results.</p>
         {CRAWLER_KINDS.map(k => (
             <Field key={k.key} label={k.label} htmlFor={`f-crawl-${k.key}`} span={2} hint={k.hint}>
                 <Segmented id={`f-crawl-${k.key}`} value={value?.[k.key] === "block" ? "block" : "allow"} onChange={v => onChange({ aiTraining: "allow", aiSearch: "allow", aiAssistants: "allow", seoTools: "allow", ...(value || {}), [k.key]: v })}
@@ -285,8 +285,8 @@ function Section({ id, icon: Icon, title, description, children, collapsible, de
         <div className="flex items-start gap-4">
             <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300"><Icon className="text-base" /></span>
             <div className="min-w-0 flex-1 text-left">
-                <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white">{title}{badge}</h2>
-                {description && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{description}</p>}
+                <h2 className="flex items-center gap-2 sg-heading">{title}{badge}</h2>
+                {description && <p className="mt-0.5 sg-caption">{description}</p>}
             </div>
             {collapsible && <FiChevronDown className={`mt-2 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />}
         </div>
@@ -374,7 +374,7 @@ export function CacheRulesEditor({ id, value, onChange }: { id: string; value: a
     return (
         <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-slate-500 dark:text-slate-400">{rules.length} rule{rules.length === 1 ? "" : "s"} · first match wins</span>
+                <span className="sg-caption">{rules.length} rule{rules.length === 1 ? "" : "s"} · first match wins</span>
                 <div role="radiogroup" aria-label="Edit cache rules as" className="inline-flex rounded-lg border border-slate-200 bg-slate-100/70 p-0.5 text-xs font-semibold dark:border-white/10 dark:bg-white/[0.03]">
                     {(["form", "json"] as const).map(m => (
                         <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => m === "json" ? toJson() : toForm()}
@@ -393,7 +393,7 @@ export function CacheRulesEditor({ id, value, onChange }: { id: string; value: a
                         className={`${inputCls} ${jsonErr ? "border-rose-400/70" : okBorder} !h-auto min-h-[160px] w-full resize-y py-2 font-mono text-xs leading-[1.55]`} />
                     {jsonErr
                         ? <p className="mt-1 text-xs text-rose-500">{jsonErr} Changes apply once it's valid.</p>
-                        : <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Fields: <code>pattern</code>, <code>method</code> (<code>*</code> = any), <code>ttl</code> (seconds), <code>cached</code>, <code>keyLookupHeaders</code>, <code>collapse</code>, <code>async</code>.</p>}
+                        : <p className="mt-1 sg-caption">Fields: <code>pattern</code>, <code>method</code> (<code>*</code> = any), <code>ttl</code> (seconds), <code>cached</code>, <code>keyLookupHeaders</code>, <code>collapse</code>, <code>async</code>.</p>}
                 </div>
             ) : (
                 <>
@@ -447,8 +447,8 @@ export function CacheRulesEditor({ id, value, onChange }: { id: string; value: a
                                         onBlur={e => { const l = headerList(e.target.value); put(i, { keyLookupHeaders: l.length ? l : undefined }); setHeaderDraft(d => { const n = { ...d }; delete n[i]; return n; }); }}
                                         className={`${inputCls} ${okBorder} h-10 w-full font-mono text-xs`} />
                                 </label>
-                                {!cached && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Not cached: the rule only picks calls for “Serve last good response”.</p>}
-                                {extra.length > 0 && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Also set in JSON: {extra.map(k => <code key={k} className="mr-1">{k}</code>)}</p>}
+                                {!cached && <p className="mt-2 sg-caption">Not cached: the rule only picks calls for “Serve last good response”.</p>}
+                                {extra.length > 0 && <p className="mt-2 sg-caption">Also set in JSON: {extra.map(k => <code key={k} className="mr-1">{k}</code>)}</p>}
                             </div>
                         );
                     })}
@@ -517,7 +517,7 @@ function PickList({ items, value, onChange, label, searchPlaceholder, empty }: {
                                         ? "border-teal-400/60 bg-teal-400/[0.07] ring-1 ring-teal-400/30" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:hover:border-white/20 dark:hover:bg-white/[0.03]"}`}>
                                     <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-teal-500 bg-teal-500 text-white" : "border-slate-300 dark:border-white/20"}`}>{selected && <FiCheck className="text-2xs" />}</span>
                                     <span className="min-w-0 flex-1">
-                                        <span className="block text-sm font-semibold text-slate-900 dark:text-white">{i.title}</span>
+                                        <span className="block sg-subheading">{i.title}</span>
                                         {(i.sub || busy === i.key) && <span className="block font-mono text-xs text-slate-500 [overflow-wrap:anywhere]">{busy === i.key ? "Connecting…" : i.sub}</span>}
                                     </span>
                                 </button>
@@ -1079,7 +1079,7 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
         return (
             <div className="mx-auto max-w-lg py-20 text-center">
                 <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-500"><FiAlertCircle /></div>
-                <p className="text-base font-semibold text-slate-900 dark:text-white">{loadError}</p>
+                <p className="sg-heading">{loadError}</p>
                 <RouterLink to="/home" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-teal-600 dark:text-teal-300"><FiArrowLeft /> Back to overview</RouterLink>
             </div>
         );
@@ -1309,8 +1309,8 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                                     <input type="radio" id={`f-signin-${c.value}`} name="f-signin-mode" className="mt-1 accent-teal-500" checked={signInMode === c.value} onChange={() => setSignInMode(c.value)} />
                                     <span className="min-w-0">
                                         <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">{c.label}</span>
-                                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{c.what}</span>
-                                        <span className="mt-1 block text-xs leading-relaxed text-slate-500 dark:text-slate-400"><span className="font-medium text-slate-700 dark:text-slate-300">Use it when:</span> {c.when}</span>
+                                        <span className="mt-0.5 block sg-caption">{c.what}</span>
+                                        <span className="mt-1 block sg-caption"><span className="font-medium text-slate-700 dark:text-slate-300">Use it when:</span> {c.when}</span>
                                     </span>
                                 </label>
                             ))}
@@ -1661,10 +1661,10 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                         <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${meta.tint} text-slate-950 shadow-glow`}><Icon className="text-base" /></span>
                         <div className="min-w-0">
                             <p className="sg-eyebrow">{isNew ? `New ${meta.noun.toLowerCase()}` : meta.noun}</p>
-                            <h1 className="truncate text-lg font-bold tracking-tight text-slate-900 dark:text-white">{title}</h1>
+                            <h1 className="truncate sg-title">{title}</h1>
                         </div>
                     </div>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{meta.blurb}</p>
+                    <p className="mt-1 sg-caption">{meta.blurb}</p>
                 </div>
                 {!isNew && <span className="max-w-full self-start truncate rounded-lg sm:self-auto border border-slate-200 px-3 py-1 font-mono text-2xs text-slate-500 dark:border-white/10 dark:text-slate-400" title={id}>ID {id}</span>}
             </div>

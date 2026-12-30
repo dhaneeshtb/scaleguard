@@ -146,7 +146,7 @@ export function Kpi({ label, value, sub, tone }: { label: string; value: string;
         <div className="sg-card p-5">
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
             <p className={`mt-1 text-xl font-bold tracking-tight ${c}`}>{value}</p>
-            {sub && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{sub}</p>}
+            {sub && <p className="mt-0.5 sg-caption">{sub}</p>}
         </div>
     );
 }
@@ -243,7 +243,7 @@ export function TopTable({ title, rows, cols, empty = "No data." }: { title: str
             {!rows?.length ? <p className="text-sm text-slate-500">{empty}</p> : (
                 <table className="w-full table-fixed text-sm">
                     <thead>
-                        <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
+                        <tr className="text-left sg-caption">
                             {cols.map((c, i) => <th key={c.label} className={`pb-2 font-medium ${c.num ? "text-right" : ""} ${i === 0 ? "w-[46%]" : ""}`}>{c.label}</th>)}
                         </tr>
                     </thead>
@@ -381,7 +381,7 @@ function Logs({ host, headers, range, route, node, acl }: { host: string; header
                 <div className="-mx-2 overflow-x-auto">
                     <table className="w-full min-w-[980px] text-xs">
                         <thead>
-                            <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
+                            <tr className="text-left sg-caption">
                                 {["Time", "Request", "Status", "Duration", "Route", "Backend", "Client", "Location"].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}
                             </tr>
                         </thead>
@@ -468,7 +468,7 @@ function SqlConsole({ host, headers, node }: { host: string; headers: any; node:
                     onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); run(); } }}
                     className={`${inputCls} h-auto py-2 font-mono text-xs leading-relaxed`} />
                 <div className="mt-4 flex items-center justify-between gap-4">
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{res ? `${fmt(res.rows.length)} row${res.rows.length === 1 ? "" : "s"}${res.truncated ? " (first 1,000)" : ""} · ${res.ms} ms` : "Columns: ts, trace_id, client_ip, method, host, path, query, protocol, route_id, route_name, backend, status, grpc_status, bytes_in, bytes_out, duration_ms, outcome, waf_rule, user_agent, referer, tls, node, gateway_ms, connect_ms, server_ms, server_gc"}</p>
+                    <p className="sg-caption">{res ? `${fmt(res.rows.length)} row${res.rows.length === 1 ? "" : "s"}${res.truncated ? " (first 1,000)" : ""} · ${res.ms} ms` : "Columns: ts, trace_id, client_ip, method, host, path, query, protocol, route_id, route_name, backend, status, grpc_status, bytes_in, bytes_out, duration_ms, outcome, waf_rule, user_agent, referer, tls, node, gateway_ms, connect_ms, server_ms, server_gc"}</p>
                     <button onClick={run} disabled={busy || !sql.trim()} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-xs font-semibold text-slate-950 disabled:opacity-50"><FiPlay aria-hidden />{busy ? "Running…" : "Run"}</button>
                 </div>
                 {err && <pre className="mt-4 whitespace-pre-wrap rounded-xl border border-rose-300/50 bg-rose-50 p-4 font-mono text-xs text-rose-700 dark:border-rose-400/20 dark:bg-rose-500/10 dark:text-rose-300">{err}</pre>}
@@ -589,7 +589,7 @@ function Replication({ repl, self }: { repl: any; self: string }) {
                     </table>
                 </div>
             )}
-            <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">This node: <span className="font-mono">{self}</span>. The dashboards show all nodes; use the node picker to see one node's requests.</p>
+            <p className="mt-4 sg-caption">This node: <span className="font-mono">{self}</span>. The dashboards show all nodes; use the node picker to see one node's requests.</p>
         </Card>
     );
 }

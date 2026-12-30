@@ -33,7 +33,7 @@ export default function DnsZones({ domains, busy, setupHint, onAdd, onDelete, on
                         <li key={d.id} className="flex items-start justify-between gap-4 py-2">
                             <div className="min-w-0">
                                 <div className="flex items-center gap-2"><span className="font-mono text-sm font-medium text-slate-900 dark:text-white">{String(d.name).replace(/\.$/, "")}</span><Pill tone="info">Served</Pill></div>
-                                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{delegationHint(d.name)}</p>
+                                <p className="mt-1 sg-caption">{delegationHint(d.name)}</p>
                             </div>
                             <div className="flex shrink-0 items-center gap-1">
                                 <button type="button" onClick={() => onTest(String(d.name).replace(/\.$/, ""))} className="rounded-lg px-3 py-2 text-xs font-semibold text-teal-600 hover:bg-teal-400/10 dark:text-teal-300">Test</button>

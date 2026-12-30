@@ -81,8 +81,8 @@ export default function Insights({ insights, loading }: { insights: Insight[]; l
                         <HiSparkles className="text-base" />
                     </span>
                     <div>
-                        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Insights</h3>
-                        <p className="text-2xs text-slate-500 dark:text-slate-400">The most urgent recommendations</p>
+                        <h3 className="sg-heading">Insights</h3>
+                        <p className="sg-caption">The most urgent recommendations</p>
                     </div>
                 </div>
                 <Link to="/insights" className="text-xs font-semibold text-teal-700 hover:underline dark:text-teal-300">See all</Link>
@@ -102,8 +102,8 @@ export default function Insights({ insights, loading }: { insights: Insight[]; l
                                     <Icon className="text-sm" />
                                 </span>
                                 <div className="min-w-0">
-                                    <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{ins.title}</p>
-                                    <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{ins.detail}</p>
+                                    <p className="sg-subheading truncate">{ins.title}</p>
+                                    <p className="sg-caption mt-0.5">{ins.detail}</p>
                                 </div>
                             </motion.div>
                         );

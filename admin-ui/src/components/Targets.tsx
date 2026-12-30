@@ -52,7 +52,7 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
         <div className="space-y-4">
             {/* Header */}
             <div className='flex items-center justify-between'>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="sg-caption">
                     {systems.length} target {systems.length === 1 ? 'upstream' : 'upstreams'} configured
                 </p>
                 <RouterLink to='/managehost/targetsystems/new'>
@@ -107,7 +107,7 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
 
                                 {/* Base Path */}
                                 <td className="px-4 py-2">
-                                    <code className="text-xs text-slate-500 dark:text-slate-400">{system.basePath || "/"}</code>
+                                    <code className="sg-caption">{system.basePath || "/"}</code>
                                 </td>
 
                                 {/* Host Group */}
@@ -160,7 +160,7 @@ export default function Targets({ initialData, sources: initialSources, hostGrou
                                             <label className="flex items-center justify-between gap-4">
                                                 <span>
                                                     <span className="block text-sm font-medium text-slate-800 dark:text-white">Enable caching</span>
-                                                    <span className="block text-xs text-slate-500 dark:text-slate-400">Only URLs that match a rule below are cached.</span>
+                                                    <span className="block sg-caption">Only URLs that match a rule below are cached.</span>
                                                 </span>
                                                 <Switch checked={!!cacheEdit?.enableCache} onChange={e => setCacheEdit(c => c && { ...c, enableCache: e.target.checked })} />
                                             </label>

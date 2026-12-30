@@ -22,7 +22,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
         <li className="flex gap-4">
             <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-400/15 text-xs font-bold text-teal-700 dark:text-teal-300">{n}</span>
             <div className="min-w-0 flex-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                <p className="text-sm font-semibold text-slate-900 dark:text-white">{title}</p>
+                <p className="sg-subheading">{title}</p>
                 {children}
             </div>
         </li>

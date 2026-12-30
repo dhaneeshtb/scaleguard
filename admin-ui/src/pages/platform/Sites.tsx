@@ -153,7 +153,7 @@ export default function Sites() {
                                     {data.sites.map(s => (
                                         <button key={s.id} type="button" onClick={() => setParams({ id: s.id })} className="flex w-full flex-wrap items-center justify-between gap-4 py-2 text-left">
                                             <span className="min-w-0">
-                                                <span className="block truncate text-base font-semibold text-slate-900 dark:text-white">{s.name}</span>
+                                                <span className="block truncate sg-heading">{s.name}</span>
                                                 <span className="block truncate text-xs text-slate-500">{s.routes[0] ? urlOf(s.routes[0]) : "No address yet"} · {s.repo ? `${s.repo} · ${s.branch}` : "Uploaded"}</span>
                                             </span>
                                             <span className="flex shrink-0 items-center gap-2"><SiteStatus site={s} /><Pill tone="muted">{s.storage === "s3" ? "S3" : "This server"}</Pill></span>

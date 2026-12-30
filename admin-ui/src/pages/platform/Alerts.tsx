@@ -103,7 +103,7 @@ function ChannelRow({ c, call, onView, onEdit }: { c: Channel; call: Call; onVie
                 {c.type === "email" ? <FiMail className="mt-1 shrink-0 text-slate-400" aria-hidden /> : <FiSend className="mt-1 shrink-0 text-slate-400" aria-hidden />}
                 <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium">{c.name}{failed ? <Pill tone="bad">Not delivering</Pill> : <Pill tone="good"><FiCheck aria-hidden />Working</Pill>}</p>
-                    <p className="break-words text-xs text-slate-500 dark:text-slate-400">{c.type === "email" ? `${c.to} through ${c.host}` : c.hint}{c.delivery && ` · last message ${ago(c.delivery.ts)}`}</p>
+                    <p className="break-words sg-caption">{c.type === "email" ? `${c.to} through ${c.host}` : c.hint}{c.delivery && ` · last message ${ago(c.delivery.ts)}`}</p>
                     {failed && <p className="mt-1 break-words text-xs text-rose-600 dark:text-rose-300">{failed}</p>}
                     {note && <p role="status" className="mt-1 text-xs text-slate-600 dark:text-slate-300">{note}</p>}
                 </div>
@@ -176,7 +176,7 @@ export default function Alerts() {
                     <ul>{view.recent.map((e, i) => (
                         <li key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-slate-100 py-2 text-sm first:border-0 dark:border-white/[0.05]">
                             <Pill tone={e.kind === "ended" ? "good" : e.kind === "ongoing" ? "warn" : "bad"}>{e.kind === "ended" ? "Resolved" : e.kind === "ongoing" ? "Still open" : "Problem"}</Pill>
-                            <span className="min-w-0 flex-1 basis-60"><span className="font-medium">{e.title}</span>{e.detail && <span className="block text-xs text-slate-500 dark:text-slate-400">{e.detail}</span>}</span>
+                            <span className="min-w-0 flex-1 basis-60"><span className="font-medium">{e.title}</span>{e.detail && <span className="block sg-caption">{e.detail}</span>}</span>
                             <time className="text-xs text-slate-500" title={new Date(e.ts).toLocaleString()}>{ago(e.ts)}</time>
                         </li>))}</ul>
                 </Card>}

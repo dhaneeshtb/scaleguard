@@ -77,7 +77,7 @@ function TypePicker({ value, onChange }: { value: string; onChange: (v: string) 
                                 </span>
                                 {active && <FiCheckCircle className="text-teal-500 text-sm" />}
                             </span>
-                            <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                            <span className="mt-0.5 block sg-caption">
                                 {t.description}
                             </span>
                         </span>
@@ -114,7 +114,7 @@ function EngineRow({
                     </span>
                 </div>
                 {engine.description && (
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{engine.description}</p>
+                    <p className="mt-0.5 sg-caption">{engine.description}</p>
                 )}
                 <code className="mt-2 inline-block rounded-lg bg-slate-100 px-3 py-1 font-mono text-xs text-slate-500 dark:bg-white/[0.05] dark:text-slate-400">
                     {connUrl(engine)}
@@ -245,7 +245,7 @@ export default function AsyncEngines() {
             {/* ── How it works callout ─────────────────────────────────── */}
             <div className="mb-4 flex gap-4 rounded-2xl border border-slate-200/70 bg-white/50 p-4 dark:border-white/[0.06] dark:bg-white/[0.02]">
                 <FiInfo className="mt-0.5 shrink-0 text-base text-teal-500" />
-                <div className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                <div className="sg-caption">
                     <span className="font-semibold text-slate-700 dark:text-slate-200">How async delivery works: </span>
                     ScaleGuard receives a request → puts it on the engine's queue → replies <code className="rounded bg-slate-100 px-1 font-mono dark:bg-white/[0.05]">202 Accepted</code> → the engine delivers it to the backend asynchronously.
                     Use <span className="font-medium text-slate-600 dark:text-slate-300">Embedded</span> for simple in-process queuing (single node) or <span className="font-medium text-slate-600 dark:text-slate-300">Kafka</span> for distributed, durable, high-throughput delivery.

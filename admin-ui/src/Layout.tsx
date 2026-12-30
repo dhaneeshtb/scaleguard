@@ -333,7 +333,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                                 }
                                 header={
                                     <div className="mb-1 border-b border-slate-200 px-3 pb-2.5 pt-1.5 dark:border-white/[0.07]">
-                                        <p className="text-sm font-semibold text-slate-900 dark:text-white">{username}</p>
+                                        <p className="sg-subheading">{username}</p>
                                         <p className="text-2xs text-slate-500">Administrator</p>
                                     </div>
                                 }

@@ -38,7 +38,7 @@ const PAGES: [string, string, string][] = [
     ["setup:certificate", "/certificates", "Certificates"], ["setup:firewall", "/firewall", "Firewall"], ["setup:ratelimit", "/ratelimit", "Rate limiting"], ["setup:alerts", "/alerts", "Alerts"], ["setup:analytics", "/analytics", "Analytics"], ["setup:crawl", "/seo", "SEO & AEO"], ["setup:", "/managehost", "Traffic setup"],
 ];
 const msg = (e: any, d: string) => e?.response?.data?.message || (e?.response ? d : "Can't reach ScaleGuard.");
-const muted = "text-xs text-slate-500 dark:text-slate-400";
+const muted = "sg-caption";
 
 export default function Insights() {
     const { auth } = useAuth() as any;
@@ -118,7 +118,7 @@ export default function Insights() {
                                 {findings.map(f => (
                                     <li key={f.key} className="py-3 first:pt-0 last:pb-0">
                                         <div className="flex flex-wrap items-center gap-2"><Pill tone={SEVERITY[f.severity].tone}>{SEVERITY[f.severity].label}</Pill><span className={muted}>{KIND[f.kind] || f.kind} · since {ago(f.since)}</span></div>
-                                        <h3 className="mt-1.5 break-words text-sm font-semibold text-slate-900 dark:text-white">{f.title}</h3>
+                                        <h3 className="mt-1.5 break-words sg-subheading">{f.title}</h3>
                                         <p className="mt-0.5 break-words text-sm text-slate-600 dark:text-slate-300">{f.detail}</p>
                                         {f.cause && <p className="mt-1.5 flex gap-2 break-words text-xs text-slate-600 dark:text-slate-300"><FiCpu className="mt-0.5 shrink-0 text-teal-500" aria-label="AI" /><span>{f.cause} {f.advice}</span></p>}
                                         <div className="mt-2 flex flex-wrap gap-2">
@@ -156,7 +156,7 @@ export default function Insights() {
             </div>}
             {plan && <Modal isOpen onClose={() => !busy && setPlan(null)}>
                 <div className="p-5">
-                    <h2 className="break-words text-base font-semibold text-slate-900 dark:text-white">{plan.title}</h2>
+                    <h2 className="break-words sg-heading">{plan.title}</h2>
                     <p className="mb-3 mt-1 text-sm text-slate-600 dark:text-slate-300">This is what changes when you press Apply:</p>
                     <Steps steps={plan.steps} />
                     {plan.title.startsWith("Block attacks on") && <p className={`mt-3 ${muted}`}>Requests the firewall takes for attacks get 403 from now on. If real visitors are refused, undo it under Applied from here.</p>}
@@ -208,19 +208,19 @@ function Report({ c, aiOn, busy, preview }: { c: Check; aiOn: boolean; busy: boo
                 {items.length > 0 && <ul className="divide-y divide-slate-200 dark:divide-white/[0.06]">{items.map((i, n) => (
                     <li key={n} className="py-3 first:pt-0 last:pb-0">
                         <div className="flex flex-wrap items-center gap-2"><Pill tone={SEVERITY[i.severity].tone}>{SEVERITY[i.severity].label}</Pill><span className={muted}>{i.route || "Whole system"}</span></div>
-                        <h3 className="mt-1.5 break-words text-sm font-semibold text-slate-900 dark:text-white">{i.title}</h3>
+                        <h3 className="mt-1.5 break-words sg-subheading">{i.title}</h3>
                         <p className="mt-0.5 break-words text-sm text-slate-600 dark:text-slate-300">{i.what}</p>
                         {i.fix && <p className="mt-1 break-words text-sm text-slate-800 dark:text-slate-100"><span className="font-medium">What to do:</span> {i.fix}</p>}
                         {fixes(i.facts.map(x => facts[x - 1]).filter(Boolean))}
                         {evidence(i.facts.map(x => facts[x - 1]).filter(Boolean), false)}
                     </li>))}</ul>}
                 {rest.length > 0 && <div className={items.length ? "mt-4" : ""}>
-                    {items.length > 0 && <h3 className="text-xs font-medium text-slate-700 dark:text-slate-300">Also counted</h3>}
+                    {items.length > 0 && <h3 className="sg-label">Also counted</h3>}
                     {evidence(rest)}
                 </div>}
                 {!!c.more && <p className={`mt-3 ${muted}`}>{c.more} less urgent figures aren't shown.</p>}
                 {!!c.capacity?.length && <div className="mt-5">
-                    <h3 className="mb-1 text-sm font-semibold text-slate-900 dark:text-white">Servers per route</h3>
+                    <h3 className="mb-1 sg-subheading">Servers per route</h3>
                     <div className="overflow-x-auto"><table className="w-full text-left text-xs tabular-nums text-slate-600 dark:text-slate-300">
                         <thead className="text-slate-500 dark:text-slate-400"><tr>{["Route", "Servers", "Busiest hour", "CPU", "Memory", "Advice"].map(h => <th key={h} scope="col" className="whitespace-nowrap py-1.5 pr-4 font-medium">{h}</th>)}</tr></thead>
                         <tbody>{c.capacity.map((x, n) => <tr key={n} className="border-t border-slate-200 dark:border-white/[0.06]">

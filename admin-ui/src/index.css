@@ -85,8 +85,14 @@ html.sg-compact { font-size: 14px; }
 html.sg-compact .leading-relaxed { line-height: 1.45; }
 html.sg-compact .sg-card { border-radius: 10px; }
 /* one table style for every page */
-html.sg-compact main th { padding-top: 6px; padding-bottom: 6px; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+html.sg-compact main th { padding-top: 6px; padding-bottom: 6px; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 html.sg-compact main td { padding-top: 6px; padding-bottom: 6px; }
+/* figures line up under each other in every table, and anything in capitals has the one overline look */
+html.sg-compact main td, html.sg-compact main th { font-variant-numeric: tabular-nums; }
+html.sg-compact main .uppercase:not(.sg-keep) { font-size: 11px; line-height: 16px; letter-spacing: .06em; }
+/* headings sit tight above what they head; body text gets room to read */
+html.sg-compact main h1, html.sg-compact main h2, html.sg-compact main h3 { text-wrap: balance; }
+html.sg-compact main p { text-wrap: pretty; }
 html.sg-compact main .max-w-6xl { max-width: none; } /* every page uses the full width */
 
 @layer components {
@@ -98,8 +104,19 @@ html.sg-compact main .max-w-6xl { max-width: none; } /* every page uses the full
   .dark .sg-card {
     box-shadow: 0 1px 0 0 rgba(255,255,255,.03) inset, 0 24px 48px -28px rgba(0,0,0,.9);
   }
+  /* ---- Type roles: what a piece of text is, not how big it should look. One role, one size, weight and colour. ---- */
+  .sg-title      { @apply text-lg font-semibold text-slate-900 dark:text-white; }                  /* the page's name */
+  .sg-heading    { @apply text-base font-semibold text-slate-900 dark:text-white; }                /* a section or card */
+  .sg-subheading { @apply text-sm font-semibold text-slate-900 dark:text-white; }                  /* a group inside a card */
+  .sg-body       { @apply text-sm font-normal text-slate-700 dark:text-slate-300; }                /* what people read */
+  .sg-caption    { @apply text-xs font-normal text-slate-500 dark:text-slate-400; }                /* explanations, hints, secondary lines */
+  .sg-label      { @apply text-xs font-medium text-slate-600 dark:text-slate-400; }                /* names of fields and figures: sentence case */
+  .sg-metric     { @apply text-xl font-semibold text-slate-900 dark:text-white; font-variant-numeric: tabular-nums; }   /* a figure */
+  .sg-metric-sm  { @apply text-lg font-semibold text-slate-900 dark:text-white; font-variant-numeric: tabular-nums; }   /* a figure in a row of several */
+  .sg-unit       { @apply text-xs font-medium text-slate-500 dark:text-slate-400; }                /* ms, %, /min beside a figure */
+  /* capitals only for overlines and table headers: always this size and spacing */
   .sg-eyebrow {
-    @apply text-2xs font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400;
+    @apply text-2xs font-semibold uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400;
   }
   .sg-gradient-text {
     @apply bg-clip-text text-transparent bg-gradient-to-r from-teal-300 via-cyan-300 to-teal-200;

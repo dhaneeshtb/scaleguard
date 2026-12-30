@@ -208,7 +208,7 @@ export default function Functions() {
                         {overview.functions.map(f => (
                             <button key={f.id} type="button" onClick={() => setParams({ id: f.id })} className="flex w-full items-center justify-between gap-4 py-2 text-left">
                                 <span className="min-w-0">
-                                    <span className="block truncate text-base font-semibold text-slate-900 dark:text-white">{f.name}</span>
+                                    <span className="block truncate sg-heading">{f.name}</span>
                                     <span className="block truncate text-xs text-slate-500">{f.description || "No description"} · {f.methods.length ? f.methods.join(", ") : "any method"}</span>
                                 </span>
                                 <span className="flex shrink-0 items-center gap-2">
@@ -446,7 +446,7 @@ function CodeChat({ code, onCode, runs, host, headers }: { code: string; onCode:
             <h3 className="flex items-center gap-2 border-b border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 dark:border-white/10 dark:text-slate-200"><HiSparkles className="text-teal-500" aria-hidden />Assistant</h3>
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
                 {!items.length && <>
-                    <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">Say what the function should do. The code on the left is rewritten, and nothing is saved until you press Save.</p>
+                    <p className="sg-caption">Say what the function should do. The code on the left is rewritten, and nothing is saved until you press Save.</p>
                     <div className="grid gap-2">{examples.map(x => <button key={x} type="button" disabled={busy} onClick={() => send(x)}
                         className="rounded-lg border border-slate-200 px-3 py-1.5 text-left text-xs text-slate-700 hover:border-teal-400/60 dark:border-white/10 dark:text-slate-200">{x}</button>)}</div>
                 </>}
@@ -461,7 +461,7 @@ function CodeChat({ code, onCode, runs, host, headers }: { code: string; onCode:
                         {it.error && <p role="alert" className="break-words text-rose-600 dark:text-rose-300">{it.after !== undefined ? "It doesn't compile yet: " : ""}{it.error}</p>}
                         {noKey && it.error && i === items.length - 1 && <Link className="underline" to="/assistant">Add an AI key on the Assistant page</Link>}
                     </div>)}
-                {busy && <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400"><span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-300 border-t-teal-500 motion-reduce:animate-none" />Writing…</p>}
+                {busy && <p className="flex items-center gap-2 sg-caption"><span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-300 border-t-teal-500 motion-reduce:animate-none" />Writing…</p>}
             </div>
             <form onSubmit={e => { e.preventDefault(); send(text); }} className="flex items-end gap-2 border-t border-slate-200 p-2 dark:border-white/10">
                 <textarea aria-label="Ask the assistant about this code" rows={Math.min(4, text.split("\n").length)} maxLength={2000} value={text} onChange={e => setText(e.target.value)}

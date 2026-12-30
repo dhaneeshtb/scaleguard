@@ -40,7 +40,7 @@ function DockerDiscoveryCard() {
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                     <FiBox className="shrink-0 text-cyan-500 dark:text-cyan-300" />
-                    <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Docker discovery</h2>
+                    <h2 className="sg-subheading">Docker discovery</h2>
                 </div>
                 {status?.enabled && status.checkedAt ? (
                     <span className="text-2xs text-slate-500 dark:text-slate-400">checked {new Date(status.checkedAt).toLocaleTimeString()}</span>
@@ -48,7 +48,7 @@ function DockerDiscoveryCard() {
             </div>
 
             {!status && !failed && <div className="mt-3 h-12 animate-pulse rounded bg-slate-200 dark:bg-white/[0.06]" />}
-            {failed && !status && <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Could not read Docker discovery status.</p>}
+            {failed && !status && <p className="mt-3 sg-caption">Could not read Docker discovery status.</p>}
             {failed && status && (
                 <p className="mt-3 flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300">
                     <FiAlertTriangle className="mt-0.5 shrink-0" />
@@ -57,7 +57,7 @@ function DockerDiscoveryCard() {
             )}
 
             {status && !status.enabled && (
-                <p className="mt-3 flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-3 flex items-start gap-2 sg-caption">
                     <FiInfo className="mt-0.5 shrink-0" />
                     <span className="min-w-0 break-words">Discovery is off. Start ScaleGuard with <code className="break-all">-Dscaleguard.docker=true</code> to route containers labelled <code className="break-all">scaleguard.host</code>.</span>
                 </p>
@@ -75,7 +75,7 @@ function DockerDiscoveryCard() {
                     <div>
                         <p className="sg-eyebrow mb-1">Routes ({routes.length})</p>
                         {routes.length === 0
-                            ? <p className="text-xs text-slate-500 dark:text-slate-400">No labelled containers are running.</p>
+                            ? <p className="sg-caption">No labelled containers are running.</p>
                             : <ul className="space-y-2">
                                 {routes.map((r, i) => {
                                     const { containers, servers } = lists(r);

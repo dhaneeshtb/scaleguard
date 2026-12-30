@@ -45,7 +45,7 @@ export default function DnsSettings({ onSaved }: { onSaved: () => void }) {
 
     return (
         <div className="space-y-4">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="sg-caption">
                 These settings are stored once and replicated: every connected node applies them and restarts its DNS server briefly. Leave a field blank to use its default.
             </p>
             {error && <p className="text-xs text-rose-500 dark:text-rose-300">{error}</p>}

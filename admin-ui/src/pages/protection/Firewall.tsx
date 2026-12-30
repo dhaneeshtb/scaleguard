@@ -172,7 +172,7 @@ function PolicyCard({ route, draft, setDraft, ruleSets }: { route: RouteRow; dra
                     <div className="flex flex-wrap items-center justify-between gap-4">
                         <span className="min-w-0 flex-1">
                             <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">When rules match</span>
-                            <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{MODE_HELP[draft.mode] || MODE_HELP.block}</span>
+                            <span className="mt-0.5 block sg-caption">{MODE_HELP[draft.mode] || MODE_HELP.block}</span>
                         </span>
                         <Segmented id="waf-mode" value={draft.mode} onChange={v => setDraft({ ...draft, mode: v, anomalyThreshold: draft.anomalyThreshold || 5, paranoiaLevel: draft.paranoiaLevel || 1 })}
                             options={[{ value: "block", label: "Block on match", tone: "danger" }, { value: "anomaly", label: "Anomaly scoring", tone: "danger" }, { value: "detect", label: "Detect only", tone: "warn" }]} />
@@ -195,10 +195,10 @@ function PolicyCard({ route, draft, setDraft, ruleSets }: { route: RouteRow; dra
                 <div className={`rounded-xl border border-slate-200 bg-white/60 p-4 dark:border-white/10 dark:bg-white/[0.02] ${draft.enabled ? "" : "pointer-events-none opacity-50"}`}>
                     <p className="text-sm font-medium text-slate-800 dark:text-slate-100">Imported rule sets</p>
                     {ruleSets.length === 0 ? (
-                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">None yet. Import the OWASP Core Rule Set below to add a few hundred more rules.</p>
+                        <p className="mt-0.5 sg-caption">None yet. Import the OWASP Core Rule Set below to add a few hundred more rules.</p>
                     ) : (
                         <>
-                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Run alongside the built-in rules on this route{draft.mode === "anomaly" ? `; ${activeRules} rule${activeRules === 1 ? "" : "s"} active at paranoia level ${pl}.` : ". Anomaly scoring is recommended with CRS."}</p>
+                            <p className="mt-0.5 sg-caption">Run alongside the built-in rules on this route{draft.mode === "anomaly" ? `; ${activeRules} rule${activeRules === 1 ? "" : "s"} active at paranoia level ${pl}.` : ". Anomaly scoring is recommended with CRS."}</p>
                             <ul className="mt-2 space-y-2">
                                 {ruleSets.map(rs => (
                                     <li key={rs.name}>
@@ -260,7 +260,7 @@ function RuleSetsCard({ sets, onChanged }: { sets: RuleSetInfo[]; onChanged: (v:
                         <li key={s.name} className="flex flex-wrap items-center justify-between gap-4 px-4 py-2">
                             <div className="min-w-0">
                                 <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{s.name}</p>
-                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                <p className="sg-caption">
                                     {fmt(s.rules)} rules · {Object.entries(s.byParanoia).map(([k, v]) => `PL${k}: ${v}`).join(" · ")} · imported {ago(s.importedAt)}
                                     {skippedTotal(s.skipped) > 0 && <> · <span title={Object.entries(s.skipped).map(([k, v]) => `${v} × ${k}`).join("\n")} className="cursor-help underline decoration-dotted">{skippedTotal(s.skipped)} skipped</span></>}
                                 </p>
@@ -279,7 +279,7 @@ function RuleSetsCard({ sets, onChanged }: { sets: RuleSetInfo[]; onChanged: (v:
                 <button onClick={upload} disabled={busy || !files.length || !name.trim()} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-xs font-semibold text-slate-950 disabled:opacity-40">
                     <FiUploadCloud aria-hidden />{busy ? "Importing…" : "Import"}</button>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="mt-2 sg-caption">
                 Download a release from <a className="font-semibold text-teal-600 underline dark:text-teal-300" href="https://github.com/coreruleset/coreruleset/releases" target="_blank" rel="noreferrer">coreruleset/releases</a> and select every <span className="font-mono">rules/REQUEST-*.conf</span> and <span className="font-mono">rules/*.data</span> file. Re-importing a set with the same name replaces it.
                 Chained rules and libinjection checks aren't supported and are skipped; the built-in rules cover those attacks.
             </p>
@@ -360,7 +360,7 @@ function RulesCard({ rules, draft, setDraft }: { rules: Rule[]; draft: Policy; s
                                                         {r.ruleSet && <Pill tone="muted">PL{r.paranoia} · {r.severity}</Pill>}
                                                         {r.ruleSet && (r.paranoia || 1) > (draft.paranoiaLevel || 1) && <span className="text-2xs font-normal text-slate-400">not active at PL{draft.paranoiaLevel || 1}</span>}
                                                     </span>
-                                                    <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{r.description}</span>
+                                                    <span className="mt-0.5 block sg-caption">{r.description}</span>
                                                     <span className="mt-1 block font-mono text-2xs text-slate-400">{r.id} · checks {r.targets.map(t => TARGETS.find(x => x.id === t)?.label || t).join(", ")}</span>
                                                 </label>
                                                 <Segmented id={`act-${r.id}`} size="sm" value={s.action} onChange={v => update(r, { action: v })}
@@ -566,7 +566,7 @@ function TestCard({ routeId, draft }: { routeId: string; draft: Policy }) {
                                             {cfg.title}
                                         </span>
                                     </div>
-                                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{cfg.sub}</p>
+                                    <p className="mt-0.5 sg-caption">{cfg.sub}</p>
                                 </div>
                             </div>
 

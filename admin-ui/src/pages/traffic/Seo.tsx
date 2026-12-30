@@ -145,7 +145,7 @@ function RoutePicker({ auth, onChange }: { auth: any; onChange: () => void }) {
                     <li key={s.id} className="flex items-center justify-between gap-4 py-2">
                         <label htmlFor={`seo-${s.id}`} className="min-w-0 cursor-pointer">
                             <span className="block break-words text-sm font-medium text-slate-800 dark:text-slate-100">{s.name || s.host}</span>
-                            <span className="block break-all font-mono text-xs text-slate-500 dark:text-slate-400">{s.scheme}://{s.host}{s.basePath && s.basePath !== "/" ? s.basePath : ""}</span>
+                            <span className="block break-all font-mono sg-caption">{s.scheme}://{s.host}{s.basePath && s.basePath !== "/" ? s.basePath : ""}</span>
                         </label>
                         <Switch id={`seo-${s.id}`} aria-label={`Analyse SEO & AEO for ${s.name || s.host}`} checked={isOn(s)} disabled={busy} onChange={e => change([s], e.target.checked)} />
                     </li>))}</ul>
@@ -238,7 +238,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead>
-                                <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
+                                <tr className="text-left sg-caption">
                                     <th className="pb-2 font-medium">Crawler</th>
                                     <th className="pb-2 font-medium">Kind</th>
                                     {["Requests", "IPs", "Pages", "Redirects", "Not found", "5xx", "p95", "Last seen"].map(h => <th key={h} className="pb-2 text-right font-medium">{h}</th>)}
@@ -321,7 +321,7 @@ function Report({ d, range, routeHosts, onPlatform, goals, onGoals, audit }: {
                     { label: "Visits", num: true, render: (r: any) => fmt(r.visits) }]} />
             </div>
 
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="sg-caption">
                 Crawlers are recognised by their user agent; visitors by the page that linked to you (the referrer) or ChatGPT's <code>utm_source</code>.
                 Clicks from Google's AI Overviews arrive as Google search, and apps that send no referrer count as direct visits.
             </p>
@@ -377,7 +377,7 @@ function PagePath({ host, path, note }: { host?: string; path: string; note?: st
         <span className="block min-w-0" title={`${host || ""}${path}${note ? `\n${note}` : ""}`}>
             {host && <span className="block text-2xs text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{host}</span>}
             <span className="block font-mono text-xs text-slate-800 [overflow-wrap:anywhere] dark:text-slate-100">{path}</span>
-            {note && <span className="block text-xs text-slate-500 dark:text-slate-400">{note}</span>}
+            {note && <span className="block sg-caption">{note}</span>}
         </span>
     );
 }
@@ -391,7 +391,7 @@ function Focus({ rows, range }: { rows: any[]; range: Range }) {
                     {groups.map(({ s, rows }) => (
                         <div key={s.key} className="rounded-xl border border-slate-200 p-4 dark:border-white/[0.07]">
                             <div className="mb-1 flex items-center justify-between gap-2"><Pill tone={s.tone}>{s.label}</Pill><span className="text-xs text-slate-500">{fmt(rows.length)} {rows.length === 1 ? "page" : "pages"}</span></div>
-                            <p className="mb-4 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{s.what}</p>
+                            <p className="mb-4 sg-caption">{s.what}</p>
                             <ul className="space-y-2">
                                 {rows.slice(0, 5).map(r => (
                                     <li key={r.host + r.path} className="flex items-start justify-between gap-4 text-xs">
@@ -415,7 +415,7 @@ function Platforms({ rows, range, onPick }: { rows: any[]; range: Range; onPick:
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
-                            <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
+                            <tr className="text-left sg-caption">
                                 <th className="pb-2 font-medium">Platform</th>
                                 {["Search crawls", "AI crawls", "AI live fetches", "Data to crawlers", "Visits", "Crawls per visit", `vs previous ${range}`, "Visitors", "Pages", "Crawl errors"].map(h => <th key={h} className="pb-2 pl-3 text-right font-medium">{h}</th>)}
                             </tr>
@@ -455,7 +455,7 @@ function Backlinks({ rows, range }: { rows: any[]; range: Range }) {
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
-                            <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
+                            <tr className="text-left sg-caption">
                                 <th scope="col" className="pb-2 font-medium">Website</th>
                                 {["Visits", "Share", `vs previous ${range}`, "Visitors", "Read on"].map(h => <th scope="col" key={h} className="pb-2 pl-3 text-right font-medium">{h}</th>)}
                                 <th scope="col" className="pb-2 pl-4 font-medium">Links from</th>
@@ -480,7 +480,7 @@ function Backlinks({ rows, range }: { rows: any[]; range: Range }) {
                         </tbody>
                     </table>
                 </div>
-                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">A referrer is whatever the browser sends, so it can be made up: a website with one visit and nobody reading on is often referrer spam. Some sites and apps send none, and their visits can't be counted here.</p>
+                <p className="mt-3 sg-caption">A referrer is whatever the browser sends, so it can be made up: a website with one visit and nobody reading on is often referrer spam. Some sites and apps send none, and their visits can't be counted here.</p>
             </>)}
         </Card>
     );
@@ -515,7 +515,7 @@ function ContentTable({ rows, sections, range }: { rows: any[]; sections: any[];
                 <div className="overflow-x-auto">
                     <table className="w-full table-fixed text-sm">
                         <thead>
-                            <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
+                            <tr className="text-left sg-caption">
                                 <th className="w-[30%] pb-2 font-medium">{view === "pages" ? "Page" : "Section"}</th>
                                 {view === "sections" && <th className="pb-2 pl-3 text-right font-medium">Pages</th>}
                                 {[["Search crawls", "Googlebot, Bingbot, …"], ["AI crawls", "AI search indexes and training crawlers"], ["AI live", "Fetched by an AI assistant for someone's question right now"],
@@ -587,7 +587,7 @@ function Leads({ l, goals, onGoals, range }: { l: any; goals: string; onGoals: (
                         </div>
                         {!rows.length ? <p className="text-sm text-slate-500">No visitors from search engines or AI assistants in this time range.</p> : (
                             <table className="w-full text-sm">
-                                <thead><tr className="text-left text-xs text-slate-500 dark:text-slate-400">
+                                <thead><tr className="text-left sg-caption">
                                     <th className="pb-2 font-medium">Source</th>
                                     {["Visitors", "Leads", "Conversion"].map(h => <th key={h} className="pb-2 pl-3 text-right font-medium">{h}</th>)}
                                 </tr></thead>
@@ -728,7 +728,7 @@ function Keywords({ rows, pages }: { rows: any[]; pages: number }) {
     return (
         <div className="rounded-xl border border-slate-200 p-4 dark:border-white/[0.07]">
             <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Keywords <span className="text-xs font-normal text-slate-500">ranked by relevance, from {fmt(pages)} checked page{pages === 1 ? "" : "s"}</span></p>
-            <p className="mb-4 mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="mb-4 mt-0.5 sg-caption">
                 What the site tells search engines and AI it's about. A word or phrase scores by where it appears on each page (title 5, H1 4, URL 3, description 3, each body use 1 up to 10), summed over pages; the top one is 100.
                 Search engines don't share the queries people type, so this is the site's own wording, not search rankings.
             </p>
@@ -874,7 +874,7 @@ function PathList({ title, hint, rows, total }: { title: string; hint: string; r
     return (
         <div className="rounded-xl border border-slate-200 p-4 dark:border-white/[0.07]">
             <div className="mb-1 flex items-center justify-between gap-2"><span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</span><span className="text-xs text-slate-500">{fmt(total)}</span></div>
-            <p className="mb-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{hint}</p>
+            <p className="mb-2 sg-caption">{hint}</p>
             {!rows.length ? <p className="text-xs text-emerald-700 dark:text-emerald-300">None.</p> : (
                 <ul className="space-y-2">
                     {(all ? rows : rows.slice(0, 8)).map(r => (

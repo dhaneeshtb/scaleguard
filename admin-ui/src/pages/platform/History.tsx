@@ -93,7 +93,7 @@ export default function History() {
                             {changes?.map(c => (
                                 <li key={`${c.node}${c.to}`} className="py-3 first:pt-0">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <p className="text-xs text-slate-500 dark:text-slate-400" title={new Date(c.ts).toLocaleString()}>{new Date(c.ts).toLocaleString()} · {ago(c.ts)}{severalNodes && <> · <span className="font-mono">{c.node}</span></>}</p>
+                                        <p className="sg-caption" title={new Date(c.ts).toLocaleString()}>{new Date(c.ts).toLocaleString()} · {ago(c.ts)}{severalNodes && <> · <span className="font-mono">{c.node}</span></>}</p>
                                         <div className="flex gap-2">
                                             <Button size="sm" variant="outline" isDisabled={busy}
                                                 onClick={() => plan("Undo this change", { to: c.before, rows: c.items.map(({ table, key }) => ({ table, key })) })}>Undo this</Button>
@@ -131,14 +131,14 @@ export default function History() {
                             <Button size="sm" variant="outline" leftIcon={<FiUploadCloud />} isDisabled={busy} onClick={() => input.current?.click()}>Preview a file…</Button>
                         </div>
                         <input ref={input} type="file" accept=".json,application/json" className="sr-only" aria-label="Configuration file" tabIndex={-1} onChange={e => pick(e.target.files?.[0])} />
-                        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Anything the file leaves out of a section is removed. The file can hold header values such as API keys.</p>
+                        <p className="mt-3 sg-caption">Anything the file leaves out of a section is removed. The file can hold header values such as API keys.</p>
                     </Card>
                 </div>
             </div>
             {preview && (
                 <Modal isOpen onClose={() => !busy && setPreview(null)} size="lg">
                     <div className="p-5">
-                        <h2 className="text-base font-semibold text-slate-900 dark:text-white">{preview.title}</h2>
+                        <h2 className="sg-heading">{preview.title}</h2>
                         <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                             {preview.changes.length === 0 ? "Nothing would change: the configuration is already like that." : `${preview.changes.length} change${preview.changes.length > 1 ? "s" : ""} would be made, on every node at once. Nothing has changed yet.`}
                         </p>

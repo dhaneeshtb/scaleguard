@@ -25,7 +25,7 @@ const primary = "inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r
 const small = "inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-teal-600 disabled:opacity-50 dark:hover:text-teal-300";
 const row = "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-200/70 py-3 first:border-t-0 first:pt-0 dark:border-white/5";
 const mono = "font-mono text-xs text-slate-600 dark:text-slate-300";
-const empty = "text-xs text-slate-500 dark:text-slate-400";
+const empty = "sg-caption";
 const readable = (path: string) => { try { return decodeURIComponent(path); } catch { return path; } };
 const size = (b: number) => b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${Math.round(b / 1024)} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`;
 
@@ -143,7 +143,7 @@ function KeyAccess({ api, k, clients, sftpOn, saved, shares, rights, signIn }: {
     return (
         <div className="mb-3 w-full space-y-3 rounded-xl border border-slate-200 p-4 dark:border-white/10">
             <div>
-                <div className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-300">Associate with storage systems</div>
+                <div className="mb-2 sg-label">Associate with storage systems</div>
                 {shares.length === 0 && <p className={empty}>No storage system yet. Add one with the button at the top; this key can be chosen in its last step.</p>}
                 <div className="space-y-1.5">
                     {shares.map(s => (
@@ -194,7 +194,7 @@ function NewOAuth({ o, endpoint, share, onClose }: { o: NonNullable<Overview["oa
         + `curl -H "Authorization: Bearer TOKEN" ${endpoint}/${share}`;
     return (
         <div className="mb-4 rounded-xl border border-teal-500/40 bg-teal-500/10 p-4">
-            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white"><FiCheckCircle className="text-teal-500" /> OAuth credentials for {o.label}. Copy them now: the secret is not shown again.</div>
+            <div className="mb-2 flex items-center gap-2 sg-subheading"><FiCheckCircle className="text-teal-500" /> OAuth credentials for {o.label}. Copy them now: the secret is not shown again.</div>
             <pre className="overflow-x-auto rounded-lg bg-slate-950/90 p-3 font-mono text-xs leading-relaxed text-slate-100">{text}</pre>
             {o.otherApp?.length > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">These addresses ask for another app's tokens and were left as they are: {o.otherApp.join(", ")}</p>}
             <div className="mt-3 flex gap-4">
@@ -236,7 +236,7 @@ function NewKey({ o, endpoint, onClose }: { o: Overview; endpoint: string; onClo
     const text = `Endpoint:   ${endpoint}\nBucket:     ${Object.keys(o.key!.grants).join(", ")}\nAccess key: ${o.key!.id}\nSecret key: ${o.secret}\n\naws s3 ls s3://${share}/ --endpoint-url ${endpoint}\ncurl -u ${o.key!.id}:${o.secret} ${endpoint}/${share}/`;
     return (
         <div className="mb-4 rounded-xl border border-teal-500/40 bg-teal-500/10 p-4">
-            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white"><FiCheckCircle className="text-teal-500" /> Key for {o.key!.label} created. Copy it now: the secret is not shown again.</div>
+            <div className="mb-2 flex items-center gap-2 sg-subheading"><FiCheckCircle className="text-teal-500" /> Key for {o.key!.label} created. Copy it now: the secret is not shown again.</div>
             <pre className="overflow-x-auto rounded-lg bg-slate-950/90 p-3 font-mono text-xs leading-relaxed text-slate-100">{text}</pre>
             <div className="mt-3 flex gap-4">
                 <button className={small} onClick={() => navigator.clipboard.writeText(text).then(() => toast({ title: "Copied", status: "success" }))}><FiCopy /> Copy</button>
@@ -295,7 +295,7 @@ function Credentials({ m, sftpPort }: { m: Made; sftpPort: number }) {
     if (!text) return null;
     return (
         <div className="rounded-xl border border-teal-500/40 bg-teal-500/10 p-4">
-            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white"><FiCheckCircle className="text-teal-500" /> Copy these now and send them to the partner. The secrets are not shown again.</div>
+            <div className="mb-2 flex items-center gap-2 sg-subheading"><FiCheckCircle className="text-teal-500" /> Copy these now and send them to the partner. The secrets are not shown again.</div>
             <Copyable text={text.trimEnd()} />
         </div>
     );
@@ -544,7 +544,7 @@ function StorageDetail({ api, data, share, onChange, back, ask, go }: { api: Api
                 {all.map(e => <div key={e.sourceId} className={row}><span className={mono}>{e.url}/{share.name}</span><span className={empty}>the address for all storage systems (also for S3 tools)</span></div>)}
                 {own.length + all.length === 0 && <p className={empty}>No route yet, so nobody can reach it over the web. Associate one below.</p>}
                 <div className="mt-4 border-t border-slate-200/70 pt-4 dark:border-white/5">
-                    <div className="mb-2 text-xs font-medium text-slate-700 dark:text-slate-300">Associate a route with this storage system</div>
+                    <div className="mb-2 sg-label">Associate a route with this storage system</div>
                     <div className="flex flex-wrap items-end gap-3">
                         <Field label="An existing route" htmlFor="sd-existing">
                             <select id="sd-existing" className={`${inputCls} w-72`} value={existing} onChange={e => setExisting(e.target.value)} disabled={!data.routes?.length}>
@@ -580,7 +580,7 @@ function StorageDetail({ api, data, share, onChange, back, ask, go }: { api: Api
                 )}
                 <div className="mt-4 grid gap-3 border-t border-slate-200/70 pt-4 dark:border-white/5 sm:grid-cols-[1fr_auto]">
                     <div className="space-y-2">
-                        <div className="text-xs font-medium text-slate-700 dark:text-slate-300">Associate an access key with this storage system</div>
+                        <div className="sg-label">Associate an access key with this storage system</div>
                         <div className="flex flex-wrap gap-3">
                             <select aria-label="Give access to" className={`${inputCls} w-56`} value={grantTo} onChange={e => setGrantTo(e.target.value)}>
                                 <option value="">Create a new access key</option>{others.map(k => <option key={k.id} value={k.id}>Associate existing key: {k.label}</option>)}

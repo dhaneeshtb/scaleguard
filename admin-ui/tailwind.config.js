@@ -4,15 +4,17 @@ module.exports = {
   content: ["./src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
-      // The console's type scale: 11 caption · 12 help · 13 body · 14 card title · 18 page title · 20 figures. The console
-      // shrinks the rem (.sg-compact), so these floors apply there; at 16px rem they are Tailwind's defaults.
+      // The type scale. Five working sizes with clear steps between them (12 · 13 · 15 · 18 · 22), each with its own line
+      // height and letter spacing. The px floors keep them the same in the compact console, where rem is 12px. Use the
+      // roles in index.css (sg-title, sg-heading, sg-body, sg-label, sg-caption, sg-metric) instead of picking sizes by eye.
       fontSize: {
-        '2xs': ['11px', { lineHeight: '16px' }],
-        xs:   ['max(0.75rem, 12px)', { lineHeight: '1.3333' }],
-        sm:   ['max(0.875rem, 13px)', { lineHeight: '1.4286' }],
-        base: ['max(1rem, 14px)', { lineHeight: '1.5' }],
-        lg:   ['max(1.125rem, 18px)', { lineHeight: '1.5556' }],
-        xl:   ['max(1.25rem, 20px)', { lineHeight: '1.4' }],
+        '2xs': ['11px', { lineHeight: '16px', letterSpacing: '0.01em' }],                       // overlines, table headers, pills
+        xs:   ['max(0.75rem, 12px)', { lineHeight: '1.3333' }],                                  // captions, labels
+        sm:   ['max(0.875rem, 13px)', { lineHeight: '1.5385' }],                                 // body
+        base: ['max(1rem, 15px)', { lineHeight: '1.4667', letterSpacing: '-0.005em' }],          // section and card titles
+        lg:   ['max(1.125rem, 18px)', { lineHeight: '1.4444', letterSpacing: '-0.012em' }],      // page titles
+        xl:   ['max(1.375rem, 22px)', { lineHeight: '1.2727', letterSpacing: '-0.018em' }],      // key numbers
+        '2xl': ['max(1.75rem, 28px)', { lineHeight: '1.2143', letterSpacing: '-0.022em' }],      // the one headline number or name
       },
       maxWidth: { xs: '320px', sm: '384px', md: '448px', lg: '512px', xl: '576px', '2xl': '672px', '3xl': '768px', '6xl': '1152px' },
       fontFamily: {

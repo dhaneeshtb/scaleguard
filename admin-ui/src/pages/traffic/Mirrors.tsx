@@ -56,7 +56,7 @@ function MirrorCard({ m, act, api, headers }: { m: Mirror; act: (m: Mirror, acti
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-semibold text-slate-900 dark:text-white">{m.name}</h3>
+                        <h3 className="sg-heading">{m.name}</h3>
                         {!m.configured ? <Pill tone="warn">Removed from target</Pill>
                             : m.enabled === false ? <Pill tone="muted">Disabled</Pill>
                             : m.paused ? <Pill tone="warn">Paused</Pill>

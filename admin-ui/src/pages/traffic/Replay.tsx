@@ -195,7 +195,7 @@ export default function Replay() {
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[760px] text-xs">
                             <thead>
-                                <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
+                                <tr className="text-left sg-caption">
                                     {["Name", "Route / pattern", "Captured", "Started", "Status", ""].map(h => <th key={h} className="px-2 pb-2 font-medium">{h}</th>)}
                                 </tr>
                             </thead>

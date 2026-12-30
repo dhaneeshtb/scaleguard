@@ -70,7 +70,7 @@ public class SeoAnalyticsTest {
             assertEquals(3L, ((Number) blog.get("linkingPages")).longValue());
             assertEquals(1L, ((Number) blog.get("prevVisits")).longValue());
             assertFalse("the linking page is shown without its query", b.toString().contains("secret") || b.toString().contains("id=7"));
-            assertEquals("news.test", b.get(1).get("domain"));
+            List<Map<String, Object>> blogPages = (List<Map<String, Object>>) blog.get("pageRows"); assertEquals("every linking page is listed, not just the top one", 3, blogPages.size()); assertTrue(blogPages.stream().anyMatch(p -> "http://blog.test/other".equals(p.get("page")) && "/".equals(p.get("landing")))); assertTrue(blogPages.stream().anyMatch(p -> "https://www.blog.test/best-tools".equals(p.get("page")) && "/pricing".equals(p.get("landing")) && 1L == ((Number) p.get("visits")).longValue())); assertEquals("news.test", b.get(1).get("domain"));
             assertEquals("https://news.test/item", b.get(1).get("topFrom"));
             assertEquals("new this period", 0L, ((Number) b.get(1).get("prevVisits")).longValue());
         }

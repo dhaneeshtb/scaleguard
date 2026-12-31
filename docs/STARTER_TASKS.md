@@ -18,7 +18,6 @@ Paths starting with `…/` are under `src/main/java/com/scaleguard/server/`. Tes
 | Task | Skills | Start in | Done when |
 |---|---|---|---|
 | **[Test passive health checks](https://github.com/dhaneeshtb/scaleguard/issues/42)**, which take failing backends out of rotation | Java | `…/http/router/PassiveHealthManager.java` | Ejection after repeated failures and the return afterwards are covered without long sleeps |
-| **[A native Windows start script](https://github.com/dhaneeshtb/scaleguard/issues/44)** | PowerShell | `dev.sh`, `install.sh` | `.\dev.ps1` does what `./dev.sh` does on a clean Windows machine |
 | **[Admin UI: show what Docker discovery found](https://github.com/dhaneeshtb/scaleguard/issues/45)** | React, TypeScript | `GET /docker` ([guide](DOCKER.md)), `admin-ui/src/pages/` | A card lists the routes made from labels and the containers that were skipped, and fits a phone screen |
 | **[Recognise more devices and browsers in Analytics](https://github.com/dhaneeshtb/scaleguard/issues/46)** | SQL, Java | `…/analytics/Devices.java`, `DevicesTest` | Each new kind has a real User-Agent in the test |
 | **[Bot check: let DuckDuckBot through by its published addresses](https://github.com/dhaneeshtb/scaleguard/issues/47)** | Java | `…/analytics/Crawlers.java`, `CrawlersTest` | DuckDuckBot passes from its own addresses and is refused from others |

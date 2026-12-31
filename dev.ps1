@@ -1,112 +1,88 @@
 <#
 .SYNOPSIS
-  ScaleGuard local development launcher (Windows / PowerShell).
+  Build ScaleGuard from this checkout and run it for development (Windows / PowerShell). What dev.sh does elsewhere.
 
 .DESCRIPTION
-  PowerShell counterpart of dev.sh: loads .env, installs frontend
-  dependencies, builds the backend (skipping tests), starts it, waits for
-  the health check, then runs the admin UI dev server. Press Ctrl+C to
-  stop both.
+  .\dev.ps1        build what is missing, then run on http://localhost:8080/adminui/
+  .\dev.ps1 -Ui    rebuild the admin UI too (after changing admin-ui\)
 
-.EXAMPLE
-  .\dev.ps1
-  .\dev.ps1 -FrontendOnly
-  .\dev.ps1 -SkipBuild
+  Settings, certificates and databases go to .\.dev-home, never to your user folder's .scaleguard, so a development
+  run cannot touch a real installation. Delete .dev-home to start clean. DEV_PORT and DEV_HTTPS_PORT change the ports.
+
+  If Windows refuses to run the script: powershell -ExecutionPolicy Bypass -File .\dev.ps1
 #>
 [CmdletBinding()]
-param(
-    [switch]$FrontendOnly,
-    [switch]$SkipBuild,
-    [switch]$Help
-)
+param([switch]$Ui)
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-if ($Help) {
-    Get-Help $PSCommandPath -Detailed
-    exit 0
+function Stop-With($Message) {
+    Write-Host "dev.ps1: $Message" -ForegroundColor Red
+    exit 1
 }
 
-# Load .env (KEY=value lines) into the environment, like dev.sh does.
-if (Test-Path '.env') {
-    Get-Content '.env' | ForEach-Object {
-        if ($_ -match '^\s*([^#=]+)=(.*)$') {
-            [Environment]::SetEnvironmentVariable($Matches[1].Trim(), $Matches[2].Trim(), 'Process')
-        }
-    }
+function Need($Name, $Hint) {
+    if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) { Stop-With "$Name is required ($Hint)" }
 }
 
-$env:SERVER_PORT = if ($env:SERVER_PORT) { $env:SERVER_PORT } else { '8080' }
-$env:FRONTEND_PORT = if ($env:FRONTEND_PORT) { $env:FRONTEND_PORT } else { '5173' }
-
-function Require-Command($Name, $Hint) {
-    if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
-        Write-Error "$Name not found. $Hint"
-        exit 1
-    }
+# a program that ends with an error must stop the script, as "set -e" does in dev.sh
+function Check($What) {
+    if ($LASTEXITCODE -ne 0) { Stop-With "$What failed" }
 }
 
-Require-Command 'node' 'Install Node.js 20+ from https://nodejs.org'
-Require-Command 'npm' 'Install Node.js 20+ from https://nodejs.org'
+if ($env:JAVA_HOME) { $env:PATH = "$env:JAVA_HOME\bin;$env:PATH" }
+Need java 'Java 25, for example from https://adoptium.net'
+Need mvn 'https://maven.apache.org'
 
-Write-Host 'Installing frontend dependencies (admin-ui)...'
-Push-Location 'admin-ui'
-try { npm install } finally { Pop-Location }
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+# java prints its version on the error stream; through cmd so PowerShell does not take that for a failure
+$first = cmd /c 'java -version 2>&1' | Select-Object -First 1
+$major = 0
+if ("$first" -match 'version "(\d+)') { $major = [int]$Matches[1] }
+if ($major -lt 25) { Stop-With "Java 25 or newer is required, found $first" }
 
-$backend = $null
-try {
-    if (-not $FrontendOnly) {
-        Require-Command 'java' 'Install a JDK 25 and make sure java is on PATH.'
-        $javaVersion = (java -version 2>&1 | Select-Object -First 1)
-        Write-Host "Java: $javaVersion"
-
-        if (-not $SkipBuild) {
-            Write-Host 'Building backend (skipping tests)...'
-            if (Test-Path '.\mvnw.cmd') { .\mvnw.cmd package -DskipTests }
-            else { Require-Command 'mvn' 'Install Maven or add the Maven wrapper.'; mvn package -DskipTests }
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        }
-
-        $jar = Get-ChildItem 'target\*.jar' -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -notmatch 'sources|javadoc' } |
-            Select-Object -First 1
-        if (-not $jar) {
-            Write-Error 'No backend jar found in target\. Run without -SkipBuild first.'
-            exit 1
-        }
-
-        Write-Host "Starting backend on port $env:SERVER_PORT..."
-        $backend = Start-Process java -ArgumentList @('-jar', $jar.FullName) -NoNewWindow -PassThru
-
-        $healthUrl = "http://localhost:$env:SERVER_PORT/actuator/health"
-        Write-Host "Waiting for backend health check at $healthUrl ..."
-        $deadline = (Get-Date).AddSeconds(120)
-        while ((Get-Date) -lt $deadline) {
-            if ($backend.HasExited) {
-                Write-Error "Backend exited early with code $($backend.ExitCode)."
-                exit $backend.ExitCode
-            }
-            try {
-                $response = Invoke-WebRequest -Uri $healthUrl -UseBasicParsing -TimeoutSec 2
-                if ($response.StatusCode -eq 200) { break }
-            } catch {
-                Start-Sleep -Seconds 2
-            }
-        }
-    }
-
-    Write-Host "Starting admin UI on port $env:FRONTEND_PORT (Ctrl+C stops everything)..."
+if ($Ui -or -not (Test-Path 'adminui\index.html')) {
+    Need npm 'Node.js 22, https://nodejs.org'
+    Write-Host 'Building the admin UI...'
     Push-Location 'admin-ui'
     try {
-        npm run dev -- --port $env:FRONTEND_PORT
+        # the steps of admin-ui/build.sh, which needs a Unix shell
+        if (-not (Test-Path 'node_modules')) { npm ci --no-audit --no-fund; Check 'npm ci' }
+        $env:PUBLIC_URL = '/adminui'
+        $env:GENERATE_SOURCEMAP = 'false'
+        npm run build
+        Check 'The admin UI build'
     } finally {
         Pop-Location
     }
-} finally {
-    if ($backend -and -not $backend.HasExited) {
-        Write-Host 'Stopping backend...'
-        Stop-Process -Id $backend.Id -Force -ErrorAction SilentlyContinue
-    }
+    New-Item -ItemType Directory -Force -Path 'adminui' | Out-Null
+    if (Test-Path 'adminui\static') { Remove-Item -Recurse -Force 'adminui\static' }
+    Copy-Item -Recurse -Force 'admin-ui\build\*' 'adminui\'
 }
+
+Write-Host 'Building the server...'
+mvn -q -B package -DskipTests
+Check 'The server build'
+
+New-Item -ItemType Directory -Force -Path '.dev-home' | Out-Null
+$passwordFile = '.dev-home\admin-password'
+if (-not (Test-Path $passwordFile) -or (Get-Item $passwordFile).Length -eq 0) {
+    $bytes = New-Object byte[] 9
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    [System.IO.File]::WriteAllText((Join-Path $PWD $passwordFile), (($bytes | ForEach-Object { $_.ToString('x2') }) -join ''))
+}
+$password = (Get-Content $passwordFile -Raw).Trim()
+$port = if ($env:DEV_PORT) { $env:DEV_PORT } else { '8080' }
+$httpsPort = if ($env:DEV_HTTPS_PORT) { $env:DEV_HTTPS_PORT } else { '8443' }
+
+Write-Host ''
+Write-Host "  Admin UI  http://localhost:$port/adminui/"
+Write-Host "  Sign in   admin / $password"
+Write-Host '  Stop      Ctrl+C'
+Write-Host ''
+
+$env:SCALEGUARD_ADMIN_USER = 'admin'
+$env:SCALEGUARD_ADMIN_PASSWORD = $password
+# each -D option in quotes: PowerShell would split one that has a dot in its name
+java "-Duser.home=$PWD\.dev-home" "-Dport=$port" "-Dsport=$httpsPort" -jar 'target\scaleguard-1.0-SNAPSHOT.jar'
+exit $LASTEXITCODE

@@ -21,7 +21,7 @@ It builds the UI and the server, starts them, and prints the address and a passw
 dependencies, so it takes a few minutes; after that it's well under a minute. Everything it stores goes to `.dev-home/` in the
 checkout, never to a real installation in `~/.scaleguard`. No Docker, database or certificate is needed.
 
-Windows: use WSL. A native script is a [starter task](docs/STARTER_TASKS.md).
+Windows: `.\dev.ps1` in PowerShell does the same (`.\dev.ps1 -Ui` to rebuild the admin UI). WSL with `./dev.sh` works too.
 
 ### Work on the admin UI
 

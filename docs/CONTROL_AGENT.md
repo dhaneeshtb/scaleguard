@@ -43,6 +43,11 @@ The key works once, for 15 minutes. After that the agent has its own identity in
 and is started without a key: `./scaleguard-control-agent`. Run it as a service to keep it up after a reboot, as a user
 that is allowed to run those commands (for `systemctl` of system units, usually root or a sudo-free polkit rule).
 
+**As a service.** After it has enrolled, `./scaleguard-control-agent -install` (agent 1.8 or newer) makes it start with the
+machine and restart if it stops: a systemd unit on Linux (system-wide when run with `sudo`, running as the user who
+called `sudo`; otherwise that user's own unit), a launch agent on macOS. `-uninstall` stops and removes it. Neither
+touches the agent's folder. Give `-dir` with both if the agent does not use the default folder.
+
 `./scaleguard-control-agent -check` reads the configuration, prints what it would offer and stops.
 
 ### apps.json

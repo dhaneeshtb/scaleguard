@@ -37,7 +37,7 @@ import (
 	"time"
 )
 
-const version = "1.7"
+const version = "1.8"
 
 var (
 	nameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
@@ -635,8 +635,18 @@ func main() {
 	config := flag.String("config", "", "the applications this machine offers (default: apps.json in -dir)")
 	ca := flag.String("ca", "", "a certificate file to trust for ScaleGuard, when it uses a private certificate authority")
 	check := flag.Bool("check", false, "read the configuration, print what would be offered, and stop")
+	install := flag.Bool("install", false, "keep this agent running as a service of this machine (after it has enrolled), and stop")
+	uninstall := flag.Bool("uninstall", false, "remove that service, and stop")
 	flag.Parse()
 	log.SetFlags(log.LstdFlags | log.LUTC)
+	if *install || *uninstall {
+		said, err := manageService(*install, *dir)
+		if err != nil {
+			log.Fatalf("service: %v", err)
+		}
+		fmt.Println(said)
+		return
+	}
 	if *config == "" {
 		*config = filepath.Join(*dir, "apps.json")
 	}

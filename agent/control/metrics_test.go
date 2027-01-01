@@ -84,3 +84,23 @@ func TestAnActionIsStoppedWhenScaleGuardWithdrawsIt(t *testing.T) {
 		t.Fatalf("an action nobody stops runs as before, got %d", code)
 	}
 }
+
+func TestTheServiceStartsThisAgentFromItsOwnFolderAsTheRightUser(t *testing.T) {
+	s, err := serviceFor("linux", true, "/opt/sg/agent", "/home/ann/.scaleguard-agent", "/root", "ann", "0")
+	if err != nil || s.path != "/etc/systemd/system/scaleguard-agent.service" || !strings.Contains(s.content, `ExecStart="/opt/sg/agent" -dir "/home/ann/.scaleguard-agent"`) ||
+		!strings.Contains(s.content, "User=ann\n") || !strings.Contains(s.content, "Restart=always") || s.enable[1][1] != "enable" {
+		t.Fatalf("%v %+v", err, s)
+	}
+	s, _ = serviceFor("linux", false, "/x/agent", "/home/bob/a b", "/home/bob", "bob", "1000")
+	if s.path != "/home/bob/.config/systemd/user/scaleguard-agent.service" || strings.Contains(s.content, "User=") || s.enable[0][1] != "--user" || !strings.Contains(s.content, `-dir "/home/bob/a b"`) {
+		t.Fatalf("without root it is the user's own service, with no User line: %+v", s)
+	}
+	s, _ = serviceFor("darwin", false, "/Users/a/agent & co", "/Users/a/.scaleguard-agent", "/Users/a", "a", "501")
+	if !strings.HasSuffix(s.path, "Library/LaunchAgents/in.scaleguard.control-agent.plist") || !strings.Contains(s.content, "<string>/Users/a/agent &amp; co</string>") ||
+		s.enable[0][2] != "gui/501" || s.disable[0][2] != "gui/501/in.scaleguard.control-agent" {
+		t.Fatalf("%+v", s)
+	}
+	if _, err := serviceFor("windows", false, "a", "b", "c", "d", "1"); err == nil {
+		t.Fatal("a system without support must say so, not pretend")
+	}
+}

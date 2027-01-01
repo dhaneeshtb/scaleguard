@@ -130,6 +130,16 @@ answer is lost, it still holds a key ScaleGuard accepts and simply finishes the 
 endpoint it calls, and the tunnel connections it holds open are closed at once rather than when it next calls.
 Switching it back on restores it with the same key; after **Remove** the machine has to be enrolled again.
 
+**Approving new agents.** With **New agents need approval** switched on (Agents page, off by default), a machine that
+enrols shows up as *Waiting for approval*: it can be seen, with what it offers, but nothing is sent to it, it is given no
+tunnel and its copies get no requests until an admin presses **Approve**. Agents enrolled before the switch was turned
+on are not affected.
+
+**Stopping an action.** **Cancel** next to a waiting or running action in the Activity list. One the agent has not
+collected is withdrawn. One it is carrying out is ended by the agent on its next call (the command is stopped, exit
+code 130) and shown as *Cancelled*. For an application in a group, a cancelled action counts like a failed one: that
+machine is left alone for a minute.
+
 ## What happens to an instruction
 
 | Shown as | Meaning |

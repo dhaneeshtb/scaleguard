@@ -37,7 +37,7 @@ import (
 	"time"
 )
 
-const version = "1.6"
+const version = "1.7"
 
 var (
 	nameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
@@ -240,11 +240,16 @@ const maxOutput = 8000
 
 // run carries out one configured action: the program directly (no shell), a bare environment, a time limit, capped output.
 func run(a *App, action string) (int, string) {
+	return runUntil(context.Background(), a, action)
+}
+
+// runUntil is run, ended early when stop is cancelled (ScaleGuard withdrew the action): exit code 130.
+func runUntil(stop context.Context, a *App, action string) (int, string) {
 	c := a.command(action)
 	if len(c) == 0 {
 		return 126, "not offered here"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(a.Timeout)*time.Second)
+	ctx, cancel := context.WithTimeout(stop, time.Duration(a.Timeout)*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c[0], c[1:]...)
 	cmd.Dir = a.Dir
@@ -254,6 +259,9 @@ func run(a *App, action string) (int, string) {
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
 	text := strings.TrimSpace(out.b.String())
+	if stop.Err() != nil {
+		return 130, strings.TrimSpace(text + "\n(stopped: cancelled from ScaleGuard)")
+	}
 	if ctx.Err() != nil {
 		return 124, text + "\n(stopped: took longer than " + fmt.Sprint(a.Timeout) + " seconds)"
 	}
@@ -334,9 +342,11 @@ type agent struct {
 	running map[string]bool  // started here, answer not sent yet: told to ScaleGuard with every poll
 	status  map[string][2]string
 
-	usage   *usage
-	tunnels map[string]context.CancelFunc // only touched by the check-in loop
-	refused map[string]bool
+	cancels   map[string]context.CancelFunc // actions being carried out, by instruction id
+	cancelled map[string]bool               // asked to stop before they began
+	usage     *usage
+	tunnels   map[string]context.CancelFunc // only touched by the check-in loop
+	refused   map[string]bool
 }
 
 // fingerprint is how a server key is written in the join command: "sha256:" and the hash of the key.
@@ -450,7 +460,16 @@ func (g *agent) carryOut(i Instruction) {
 	if a != nil && len(a.command(i.Action)) > 0 {
 		a.mu.Lock() // one action at a time per application
 		started := time.Now()
-		code, out = run(a, i.Action)
+		stop, cancel := context.WithCancel(context.Background())
+		g.mu.Lock()
+		g.cancels[i.ID] = cancel
+		withdrawn := g.cancelled[i.ID] // asked to stop while it waited for the application's previous action
+		g.mu.Unlock()
+		if withdrawn {
+			cancel()
+		}
+		code, out = runUntil(stop, a, i.Action)
+		cancel()
 		a.mu.Unlock()
 		log.Printf("%s %s: exit %d in %s (instruction %s)", i.Action, i.App, code, time.Since(started).Round(time.Millisecond), i.ID)
 		g.audit(i, code, "carried out")
@@ -461,6 +480,8 @@ func (g *agent) carryOut(i Instruction) {
 	defer func() {
 		g.mu.Lock()
 		delete(g.running, i.ID)
+		delete(g.cancels, i.ID)
+		delete(g.cancelled, i.ID)
 		g.mu.Unlock()
 	}()
 	for try := 0; try < 5; try++ {
@@ -484,6 +505,7 @@ func (g *agent) loop(ctx context.Context) {
 			Next         int           `json:"next"`
 			Tunnels      []string      `json:"tunnels"`
 			Rotate       bool          `json:"rotate"`
+			Cancel       []string      `json:"cancel"`
 		}
 		if g.id.NextPrivateKey != "" { // a key change that was interrupted: finish it before anything else
 			if err := g.rotate(); err != nil {
@@ -524,6 +546,14 @@ func (g *agent) loop(ctx context.Context) {
 			if exp < now.Add(-time.Hour).UnixMilli() {
 				delete(g.seen, id)
 				changed = true
+			}
+		}
+		for _, id := range resp.Cancel { // only what this agent was given and has not finished
+			if g.running[id] {
+				g.cancelled[id] = true
+				if stop := g.cancels[id]; stop != nil {
+					stop()
+				}
 			}
 		}
 		for _, i := range resp.Instructions {
@@ -654,7 +684,8 @@ func main() {
 		log.Fatalf("%s is damaged; delete it and enrol again", file)
 	}
 	g := &agent{id: id, key: key, apps: apps, http: c, dir: *dir, seen: map[string]int64{}, running: map[string]bool{}, status: map[string][2]string{},
-		usage: &usage{cpuAt: map[string]cpuMark{}}, tunnels: map[string]context.CancelFunc{}, refused: map[string]bool{}}
+		usage: &usage{cpuAt: map[string]cpuMark{}}, tunnels: map[string]context.CancelFunc{}, refused: map[string]bool{},
+		cancels: map[string]context.CancelFunc{}, cancelled: map[string]bool{}}
 	if b, err := os.ReadFile(filepath.Join(*dir, "seen.json")); err == nil {
 		json.Unmarshal(b, &g.seen)
 	}

@@ -63,6 +63,11 @@ public final class AgentStore {
          * new one arrives; from then on only the new one is ({@code keyChanged} says when).
          */
         public boolean rotate;
+        /**
+         * False for an agent that enrolled while new agents need approval and has not been approved: it may call in (so
+         * it can be seen), but is sent nothing and is given no tunnel. Agents from before this existed are approved.
+         */
+        public boolean approved = true;
         public String nextKey = "";
         public long keyChanged;
         /** Where the machine is (a site, a network, a region), as an admin named it: copies are spread over these. */
@@ -80,6 +85,8 @@ public final class AgentStore {
         public String state = "pending", output = "";
         public long issued, expires, started, deadline, done;
         public int exitCode = -1;
+        /** An admin asked for it to be stopped; the agent is told with its next call. */
+        public boolean cancel;
     }
 
     /** One machine of a group. {@code address} is where its copy listens, as an admin approved it (what the agent says is only a suggestion). */
@@ -136,6 +143,8 @@ public final class AgentStore {
         public List<Group> groups = new ArrayList<>();
         public List<Agent> agents = new ArrayList<>();
         public List<Instruction> log = new ArrayList<>();
+        /** New agents wait for an admin's approval before anything is sent to them. Off unless switched on. */
+        public boolean approval;
         /** This server's signing key (PKCS#8), sealed; and its public half as agents pin it. */
         public String sealed, serverKey;
     }
@@ -298,6 +307,31 @@ public final class AgentStore {
         return signed(newKey, (agentId + "\n" + newKey).getBytes(StandardCharsets.UTF_8), proof);
     }
 
+    /** Whether anything may be sent to this agent: false only while it waits for approval. */
+    boolean approved(String id) {
+        return state.agents.stream().noneMatch(a -> a.id.equals(id) && !a.approved);
+    }
+
+    /** Whether new agents have to be approved. */
+    public synchronized void setApproval(boolean on) throws Exception {
+        State s = copy();
+        s.approval = on;
+        persist(s);
+    }
+
+    /**
+     * An admin stops an action. One that was not collected yet is simply withdrawn; one the agent has is stopped by the
+     * agent when it next calls (it ends the command and reports). Asking twice, or for one that is over, changes nothing.
+     */
+    public synchronized void cancel(String instructionId) throws Exception {
+        State s = copy();
+        Instruction i = s.log.stream().filter(x -> x.id.equals(instructionId)).findFirst().orElseThrow(() -> new IllegalArgumentException("action not found"));
+        if (!(i.state.equals("pending") || i.state.equals("sent") || i.state.equals("running")) || i.cancel) return;
+        i.cancel = true;
+        expire(s, System.currentTimeMillis());
+        persist(s);
+    }
+
     /** An admin asks an agent to change its key. The agent is told with its next call; nothing changes until it answers. */
     public synchronized void requestRotation(String id) throws Exception {
         State s = copy();
@@ -364,6 +398,7 @@ public final class AgentStore {
             if (l != null) l.seen = 0;      // not connected as far as anything here is concerned: its backends go out of rotation on the next pass
         }
         if (in.has("zone")) a.zone = clean(in.path("zone").asText("").trim(), 40);
+        if (in.path("approved").asBoolean(false)) a.approved = true;       // one way: to take it back, switch the agent off or remove it
         persist(s);
     }
 
@@ -397,6 +432,7 @@ public final class AgentStore {
         State s = copy();
         Agent a = s.agents.stream().filter(x -> x.id.equals(agentId)).findFirst().orElseThrow(() -> new IllegalArgumentException("agent not found"));
         if (!a.enabled) throw new IllegalArgumentException("this agent is switched off");
+        if (!a.approved) throw new IllegalArgumentException("this agent is waiting for approval");
         if (!online(agentId)) throw new IllegalArgumentException("the agent is not connected");
         if (!ACTIONS.contains(action)) throw new IllegalArgumentException("actions are " + String.join(", ", ACTIONS));
         boolean offered = live.get(agentId).apps.stream().anyMatch(m -> app.equals(m.get("name")) && m.get("actions") instanceof List<?> l && l.contains(action));
@@ -644,7 +680,7 @@ public final class AgentStore {
                     AgentTunnels.origin(m.agentId, app(g, m), m.origin, m.hostHeader);
                 }
                 if (address.isEmpty()) continue;
-                boolean on = online(m.agentId) && running(m.agentId, app(g, m)) && m.drainUntil == 0 && m.rolling.isEmpty();
+                boolean on = online(m.agentId) && approved(m.agentId) && running(m.agentId, app(g, m)) && m.drainUntil == 0 && m.rolling.isEmpty();
                 // a copy that was just started joins only once it takes a connection: "running" comes before "listening"
                 HostGroup h = AppGroups.host(m.hostId);
                 if (on && (h == null || !h.isActive()) && !(m.tunnel ? AgentTunnels.ready(m.agentId, app(g, m)) : AppGroups.accepts(address))) on = false;
@@ -669,8 +705,8 @@ public final class AgentStore {
             Instruction last = null;
             for (Instruction i : s.log) if (i.agentId.equals(m.agentId) && i.app.equals(app(g, m))) last = i;
             boolean cooling = last != null && !last.action.equals("status") && now - Math.max(last.done, last.issued) < AppGroups.COOL_MS
-                    && (last.state.equals("lost") || last.state.equals("timeout") || last.state.equals("expired") || last.state.equals("done") && last.exitCode != 0);
-            boolean on = online(m.agentId), up = running(m.agentId, app(g, m));
+                    && (last.state.equals("lost") || last.state.equals("timeout") || last.state.equals("expired") || last.state.equals("cancelled") || last.state.equals("done") && last.exitCode != 0);
+            boolean on = online(m.agentId) && approved(m.agentId), up = running(m.agentId, app(g, m));
             // what the machine reports lags an action by a moment, and an application takes a while to come up:
             // for a short time after a start or stop that worked, go by the action
             boolean fresh = last != null && last.state.equals("done") && last.exitCode == 0 && now - last.done < AppGroups.SETTLE_MS;
@@ -775,6 +811,7 @@ public final class AgentStore {
     /** As {@link #instruct}, inside a pass that already holds a copy of the state. */
     private void instruct(State s, String agentId, String app, String action) throws Exception {
         if (!online(agentId)) throw new IllegalArgumentException("the agent is not connected");
+        if (s.agents.stream().anyMatch(a -> a.id.equals(agentId) && !a.approved)) throw new IllegalArgumentException("the agent is waiting for approval");
         ensureKey(s);
         long now = System.currentTimeMillis();
         Instruction i = new Instruction();
@@ -801,7 +838,8 @@ public final class AgentStore {
     private static boolean expire(State s, long now) {
         boolean changed = false;
         for (Instruction i : s.log) {
-            String to = i.state.equals("pending") && i.expires < now ? "expired"
+            String to = i.cancel && i.state.equals("pending") ? "cancelled"                        // never collected: nothing to stop
+                    : i.state.equals("pending") && i.expires < now ? "expired"
                     : i.state.equals("sent") && i.expires + 30_000 < now ? "lost"                  // fetched, but the agent never said it started
                     : i.state.equals("running") && i.deadline > 0 && i.deadline < now ? "timeout"  // started, no answer in the action's own time plus a margin
                     : null;
@@ -835,6 +873,7 @@ public final class AgentStore {
         a.os = clean(in.path("os").asText(""), 40);
         a.version = clean(in.path("version").asText(""), 40);
         a.created = System.currentTimeMillis();
+        a.approved = !s.approval;
         s.agents.add(a);
         persist(s);
         Map<String, Object> o = new LinkedHashMap<>();
@@ -937,7 +976,7 @@ public final class AgentStore {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Instruction i : s.log) {
             if (i.agentId.equals(a.id) && (i.state.equals("pending") || i.state.equals("sent") || i.state.equals("running"))) busy = true;
-            if (!i.agentId.equals(a.id) || i.expires < now || !(i.state.equals("pending") || i.state.equals("sent"))) continue;
+            if (!i.agentId.equals(a.id) || i.expires < now || i.cancel || !a.approved || !(i.state.equals("pending") || i.state.equals("sent"))) continue;
             if (i.state.equals("pending")) {
                 i.state = "sent";
                 changed = true;
@@ -957,8 +996,12 @@ public final class AgentStore {
         answer.put("next", pace(busy));
         // the applications an admin put behind a tunnel on this machine; the agent opens one only where its own apps.json allows
         List<String> tunnels = new ArrayList<>();
-        for (Group g : s.groups) if (!g.hostGroup.isEmpty()) for (Member m : g.members) if (m.tunnel && m.agentId.equals(a.id)) tunnels.add(app(g, m));
+        if (a.approved) for (Group g : s.groups) if (!g.hostGroup.isEmpty()) for (Member m : g.members) if (m.tunnel && m.agentId.equals(a.id)) tunnels.add(app(g, m));
         answer.put("tunnels", tunnels);
+        // actions an admin asked to stop: the agent stops the ones it is running and answers for them as usual
+        List<String> stop = new ArrayList<>();
+        for (Instruction i : s.log) if (i.cancel && i.agentId.equals(a.id) && (i.state.equals("sent") || i.state.equals("running"))) stop.add(i.id);
+        if (!stop.isEmpty()) answer.put("cancel", stop);
         if (a.rotate) answer.put("rotate", true);
         return answer;
     }
@@ -972,9 +1015,9 @@ public final class AgentStore {
     public synchronized void result(Agent a, JsonNode p) throws Exception {
         State s = copy();
         Instruction i = s.log.stream().filter(x -> x.id.equals(p.path("id").asText("")) && x.agentId.equals(a.id)).findFirst().orElse(null);
-        if (i == null || i.state.equals("done")) return;
+        if (i == null || i.state.equals("done") || i.state.equals("cancelled")) return;
         if (i.started == 0) i.started = i.issued;
-        i.state = "done";
+        i.state = i.cancel ? "cancelled" : "done";
         i.done = System.currentTimeMillis();
         i.exitCode = p.path("exitCode").asInt(-1);
         i.output = clean(p.path("output").asText(""), 8000);

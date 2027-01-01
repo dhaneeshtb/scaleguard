@@ -90,6 +90,14 @@ public class AgentRoute implements RequestRoute {
                 o.put("token", token);
                 return ok(o);
             }
+            if (a.equals("settings") && m.equals("POST")) {
+                if (in.has("approval")) store.setApproval(in.path("approval").asBoolean(false));
+                return ok(overview(store));
+            }
+            if (a.equals("instructions") && p.length > 3 && p[3].equals("cancel") && m.equals("POST")) {
+                store.cancel(b);
+                return ok(overview(store));
+            }
             if (!a.isEmpty() && b.equals("rotate") && m.equals("POST")) {
                 store.requestRotation(a);
                 return ok(overview(store));
@@ -126,6 +134,7 @@ public class AgentRoute implements RequestRoute {
             m.put("created", a.created);
             m.put("enabled", a.enabled);
             m.put("zone", a.zone);
+            m.put("approved", a.approved);
             m.put("keyChanged", a.keyChanged);
             m.put("rotating", a.rotate || !a.nextKey.isEmpty());
             m.put("online", store.online(a.id));
@@ -141,6 +150,7 @@ public class AgentRoute implements RequestRoute {
         o.put("agents", agents);
         o.put("activity", log.size() > 100 ? log.subList(0, 100) : log);
         o.put("actions", AgentStore.ACTIONS);
+        o.put("approval", s.approval);
         List<Map<String, Object>> groups = new ArrayList<>();
         for (AgentStore.Group g : s.groups) {
             Map<String, Object> m = new LinkedHashMap<>();

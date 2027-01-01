@@ -9,9 +9,9 @@ import { Modal, ModalCloseButton, Switch, useToast } from "../../components/ui/k
 interface App { name: string; actions: string[]; status: string; running: boolean | null; address?: string; tunnel?: boolean; cpu?: number; mem?: number; of?: string }
 interface Member { agentId: string; app?: string; address: string; online: boolean; running: boolean; leaving: boolean; backend: string; tunnel?: boolean; tunnelUp?: boolean }
 interface Group { auto?: { min: number; max: number; target: number; load: number; cpu?: number; memory?: number }; app: string; count: number; hostGroup: string; paused: boolean; note: string; rolling: number; running: number; members: Member[] }
-interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; zone?: string; keyChanged?: number; rotating?: boolean; online: boolean; seen: number; apps: App[]; metrics?: { cpu?: number; cores?: number; memUsed?: number; memTotal?: number; diskUsed?: number; diskTotal?: number } }
-interface Instruction { id: string; agentId: string; app: string; action: string; by: string; ip: string; state: string; output: string; issued: number; done: number; exitCode: number }
-interface Overview { agents?: Agent[]; activity?: Instruction[]; token?: string; fingerprint?: string; groups?: Group[]; hostGroups?: string[] }
+interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; approved?: boolean; zone?: string; keyChanged?: number; rotating?: boolean; online: boolean; seen: number; apps: App[]; metrics?: { cpu?: number; cores?: number; memUsed?: number; memTotal?: number; diskUsed?: number; diskTotal?: number } }
+interface Instruction { id: string; agentId: string; app: string; action: string; by: string; ip: string; state: string; output: string; issued: number; done: number; exitCode: number; cancel?: boolean }
+interface Overview { approval?: boolean; agents?: Agent[]; activity?: Instruction[]; token?: string; fingerprint?: string; groups?: Group[]; hostGroups?: string[] }
 
 const errText = (e: any, fb: string) => e?.response?.data?.message || fb;
 const primary = "inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950 hover:brightness-110 disabled:opacity-50";
@@ -227,7 +227,10 @@ export default function Agents() {
         <div>
             <PageHeader icon={FiCpu} eyebrow="Platform" title="Agents"
                 description="Start, stop and restart applications on other machines. Each machine runs an agent that connects out to this server and only carries out the commands its own configuration allows."
-                actions={<button className={primary} onClick={() => setAdding(true)}><FiPlus /> Add agent</button>} />
+                actions={<div className="flex items-center gap-4">
+                    <label className="flex items-center gap-2 text-xs text-slate-500" title="A newly enrolled agent can be seen here, but nothing is sent to it and it gets no tunnel until you approve it.">
+                        <Switch aria-label="New agents need approval" checked={!!data.approval} onChange={async () => { try { setData(await api("post", "/settings", { approval: !data.approval })); } catch (e) { fail(e, "Couldn't change it"); } }} /> New agents need approval</label>
+                    <button className={primary} onClick={() => setAdding(true)}><FiPlus /> Add agent</button></div>} />
             <div className="space-y-4">
                 {agents.length === 0 && (
                     <Card>
@@ -287,7 +290,8 @@ export default function Agents() {
                 {agents.map(a => (
                     <Card key={a.id} title={a.name} description={`${a.hostname || "unknown machine"} · ${a.os}${a.online ? "" : a.seen ? ` · last seen ${ago(a.seen)}` : " · never connected"}`}
                         right={<div className="flex items-center gap-4">
-                            {!a.enabled ? <Pill tone="muted">Switched off</Pill> : a.online ? <Pill tone="good">Connected</Pill> : <Pill tone="bad">Not connected</Pill>}
+                            {!a.enabled ? <Pill tone="muted">Switched off</Pill> : a.approved === false ? <Pill tone="warn">Waiting for approval</Pill> : a.online ? <Pill tone="good">Connected</Pill> : <Pill tone="bad">Not connected</Pill>}
+                            {a.approved === false && a.enabled && <button className={small} onClick={async () => { try { setData(await api("post", `/${a.id}`, { approved: true })); } catch (e) { fail(e, "Couldn't approve it"); } }}><FiCheckCircle /> Approve</button>}
                             <Switch aria-label={`${a.name} on`} checked={a.enabled} onChange={async () => { try { setData(await api("post", `/${a.id}`, { enabled: !a.enabled })); } catch (e) { fail(e, "Couldn't change it"); } }} />
                             <button className={small} disabled={!a.enabled || a.rotating} title={a.rotating ? "Waiting for the agent to answer (needs agent 1.6 or newer)" : a.keyChanged ? `Key changed ${ago(a.keyChanged)}` : "The key it enrolled with"}
                                 onClick={() => setAsk({
@@ -348,7 +352,9 @@ export default function Agents() {
                                             : i.state === "expired" ? <span title="The agent did not collect it within a minute, so it was withdrawn."><Pill tone="warn">Not collected</Pill></span>
                                             : i.state === "lost" ? <span title="The agent collected it but never said it started."><Pill tone="bad">Not started</Pill></span>
                                             : i.state === "timeout" ? <span title="The agent started it and did not answer within the action's time limit."><Pill tone="bad">No answer</Pill></span>
-                                            : i.state === "running" ? <Pill tone="info">Running…</Pill> : <Pill tone="info">Waiting for the agent…</Pill>}</td>
+                                            : i.state === "cancelled" ? <span title="An admin stopped it."><Pill tone="muted">Cancelled</Pill></span>
+                                            : <span className="inline-flex items-center gap-3">{i.state === "running" ? <Pill tone="info">{i.cancel ? "Stopping…" : "Running…"}</Pill> : <Pill tone="info">{i.cancel ? "Stopping…" : "Waiting for the agent…"}</Pill>}
+                                                {!i.cancel && <button className={small} onClick={async () => { try { setData(await api("post", `/instructions/${i.id}/cancel`)); } catch (e) { fail(e, "Couldn't cancel it"); } }}>Cancel</button>}</span>}</td>
                                         <td className={`${td} sg-caption max-w-md truncate font-mono`} title={i.output}>{i.output}</td>
                                     </tr>))}</tbody>
                             </table>

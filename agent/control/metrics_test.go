@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -67,5 +68,19 @@ func TestPortsMakeOneCopyPerPortWithThePortFilledIn(t *testing.T) {
 	}
 	if _, err := copies(&App{Name: "shop", Ports: []int{9001}, Start: []string{"/bin/run"}}); err == nil {
 		t.Fatal("copies that would all be the same were accepted")
+	}
+}
+
+func TestAnActionIsStoppedWhenScaleGuardWithdrawsIt(t *testing.T) {
+	a := &App{Name: "x", Start: []string{"/bin/sleep", "30"}, Timeout: 60}
+	stop, cancel := context.WithCancel(context.Background())
+	go func() { time.Sleep(300 * time.Millisecond); cancel() }()
+	began := time.Now()
+	code, out := runUntil(stop, a, "start")
+	if code != 130 || time.Since(began) > 10*time.Second || !strings.Contains(out, "cancelled") {
+		t.Fatalf("exit %d after %s: %q", code, time.Since(began), out)
+	}
+	if code, _ := run(&App{Name: "y", Start: []string{"/usr/bin/true"}, Timeout: 5}, "start"); code != 0 {
+		t.Fatalf("an action nobody stops runs as before, got %d", code)
 	}
 }

@@ -504,7 +504,7 @@ public final class AgentTunnels {
                 JsonNode in = AgentStore.JSON.readTree(req.content().toString(StandardCharsets.UTF_8));
                 String payload = in.path("payload").asText("");
                 AgentStore.Agent a = AgentStore.get().verify(payload, in.path("sig").asText(""));
-                found = TUNNELS.get(key(a.id, AgentStore.JSON.readTree(payload).path("app").asText("")));
+                found = a.approved ? TUNNELS.get(key(a.id, AgentStore.JSON.readTree(payload).path("app").asText(""))) : null;
                 status = found == null ? 404 : 101;
             }
         } catch (SecurityException e) {

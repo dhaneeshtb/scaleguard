@@ -1563,6 +1563,27 @@ paths:
       parameters: [{ name: app, in: path, required: true, schema: { type: string } }]
       responses:
         '200': { description: The agents overview }
+  /agents/settings:
+    post:
+      tags: [Agents]
+      summary: Settings for all agents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approval: { type: boolean, description: New agents wait for approval before anything is sent to them. Default false }
+      responses:
+        '200': { description: The agents overview }
+  /agents/instructions/{id}/cancel:
+    post:
+      tags: [Agents]
+      summary: Stop an action that is waiting or running
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The agents overview }
   /agents/{id}/rotate:
     post:
       tags: [Agents]

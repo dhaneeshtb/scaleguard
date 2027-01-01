@@ -47,6 +47,27 @@ public final class TrafficReplayer {
         return SKIP.contains(lower) || lower.startsWith(":") || lower.startsWith("x-http2-");
     }
 
+    /**
+     * Where recorded requests may be sent: host names, or host:port, separated by commas
+     * ({@code -Dscaleguard.traffic.replayTargets}). Empty, the default, allows any address, as before.
+     */
+    static final String TARGETS = System.getProperty("scaleguard.traffic.replayTargets", "");
+
+    static boolean allowed(URI target, String list) {
+        if (list == null || list.isBlank()) return true;
+        String host = String.valueOf(target.getHost()).toLowerCase(java.util.Locale.ROOT);
+        int port = target.getPort() > 0 ? target.getPort() : "https".equalsIgnoreCase(target.getScheme()) ? 443 : 80;
+        for (String entry : list.split(",")) {
+            String e = entry.trim().toLowerCase(java.util.Locale.ROOT);
+            if (e.equals(host) || e.equals(host + ":" + port)) return true;
+        }
+        return false;
+    }
+
+    static String refusal(URI target) {
+        return "Recorded requests may not be sent to " + target.getHost() + ": it is not in this server's list of replay targets (scaleguard.traffic.replayTargets).";
+    }
+
     public record Options(String recordingId, URI target, int concurrency, Set<String> ignoreFields,
                           Map<String, String> setHeaders, Set<String> methods, int timeoutSeconds) {}
 

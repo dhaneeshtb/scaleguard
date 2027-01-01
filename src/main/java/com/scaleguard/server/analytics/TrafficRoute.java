@@ -151,7 +151,7 @@ public class TrafficRoute implements RequestRoute {
         if (maxBody < 0 || maxBody > 16 << 20) return error("maxBodyBytes must be between 0 and 16777216.");
         long maxRequests = n.path("maxRequests").asLong(100_000);
         if (maxRequests < 0) return error("maxRequests must be 0 (no limit) or more.");
-        String id = TrafficRecorder.start(name, text(n, "routeId"), text(n, "pattern"), text(n, "methods"), maxBody, maxRequests);
+        String id = TrafficRecorder.start(name, text(n, "routeId"), text(n, "pattern"), text(n, "methods"), maxBody, maxRequests, n.path("redact").asBoolean(false));
         return ok(Map.of("id", id));
     }
 
@@ -167,6 +167,7 @@ public class TrafficRoute implements RequestRoute {
         if (target.getHost() == null || !Set.of("http", "https").contains(String.valueOf(target.getScheme()).toLowerCase())) {
             return error("target must be a URL like http://new-server:8080");
         }
+        if (!TrafficReplayer.allowed(target, TrafficReplayer.TARGETS)) return error(TrafficReplayer.refusal(target));
         int concurrency = n.path("concurrency").asInt(4);
         if (concurrency < 1 || concurrency > 64) return error("concurrency must be between 1 and 64.");
         int timeout = n.path("timeoutSeconds").asInt(30);
@@ -185,7 +186,7 @@ public class TrafficRoute implements RequestRoute {
     private static Map<String, Object> overview() throws Exception {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("recorder", TrafficRecorder.stats());
-        m.put("recordings", rows("SELECT r.id, r.name, r.route_id, r.pattern, r.methods, r.max_body, r.max_requests, r.started_ms, r.stopped_ms,"
+        m.put("recordings", rows("SELECT r.id, r.name, r.route_id, r.pattern, r.methods, r.max_body, r.max_requests, r.started_ms, r.stopped_ms, coalesce(r.redact, false) AS redact,"
                 + " (SELECT count(*) FROM traffic_captures c WHERE c.recording_id = r.id) AS captures"
                 + " FROM traffic_recordings r ORDER BY r.started_ms DESC"));
         List<Map<String, Object>> replays = rows("SELECT * FROM traffic_replays ORDER BY started_ms DESC LIMIT 50");
@@ -282,6 +283,7 @@ public class TrafficRoute implements RequestRoute {
         JsonNode n = JSON.parse(body == null || body.isBlank() ? "{}" : body);
         URI target = target(n);
         if (target == null) return error("target must be a URL like http://new-server:8080");
+        if (!TrafficReplayer.allowed(target, TrafficReplayer.TARGETS)) return error(TrafficReplayer.refusal(target));
         int timeout = n.path("timeoutSeconds").asInt(30);
         if (timeout < 1 || timeout > 600) return error("timeoutSeconds must be between 1 and 600.");
         Map<String, Object> out = TrafficReplayer.sendOne(id, seq, target, n, timeout);

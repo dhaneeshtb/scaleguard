@@ -611,8 +611,10 @@ a recording stays until deleted. Recording is per node: a node records the traff
 
 | Method | Path | Description |
 |---|---|---|
+Two server settings: `-Dscaleguard.traffic.retentionDays=N` removes the stored requests of stopped recordings after N days (default 0: kept until the recording is deleted), and `-Dscaleguard.traffic.replayTargets=host,host:port` limits where recorded requests may be sent (default: anywhere).
+
 | `GET` | `/traffic` | Recordings (with `captures` counts), the last 50 replays, recorder stats (`active`, `queuedBytes`, `dropped`) |
-| `POST` | `/traffic/recordings` | Start: `{"name", "routeId"?, "pattern"? (regex on the path), "methods"? ("GET,POST"), "maxBodyBytes"? (default 1 MiB, ≤ 16 MiB), "maxRequests"? (default 100,000; 0 = no limit)}` → `{"id"}` |
+| `POST` | `/traffic/recordings` | Start: `{"name", "routeId"?, "pattern"? (regex on the path), "methods"? ("GET,POST"), "redact"? (true stores `[redacted]` for the values of credential headers such as Authorization and Cookie, and of query, form and JSON fields named like a password, token, secret or key; default false), "maxBodyBytes"? (default 1 MiB, ≤ 16 MiB), "maxRequests"? (default 100,000; 0 = no limit)}` → `{"id"}` |
 | `POST` | `/traffic/recordings/{id}/stop` | Stop recording (it also stops by itself at `maxRequests`) |
 | `DELETE` | `/traffic/recordings/{id}` | Delete it with its captures and replays |
 | `GET` | `/traffic/recordings/{id}/captures` | Captured exchanges, oldest first after `after` (seq), or newest first with `order=desc` before `before` (seq); `limit` (≤ 500). Bodies as text, or `{"base64"}` when not UTF-8. Filters: `q` (text in the path), `client` (an IP prefix, or part of a city, region or country name, or a country code), `method`, `status` (`404` or `5xx`). `summary=true` leaves out headers and bodies (adds `req_bytes`, `resp_bytes`); `count=true` returns `{"total"}` instead |

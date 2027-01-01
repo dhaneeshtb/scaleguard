@@ -8,7 +8,7 @@ import { useToast } from "../../components/ui/kit";
 
 interface Recording {
     id: string; name: string; route_id: string | null; pattern: string | null; methods: string;
-    max_body: number; max_requests: number; started_ms: number; stopped_ms: number | null; captures: number;
+    max_body: number; max_requests: number; started_ms: number; stopped_ms: number | null; captures: number; redact?: boolean;
 }
 interface ReplayRun {
     id: string; recording_id: string; target: string; started_ms: number; finished_ms: number | null; state: string;
@@ -64,7 +64,7 @@ export default function Replay() {
     const [view, setView] = useState<View | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [routes, setRoutes] = useState<RouteRow[]>([]);
-    const [rec, setRec] = useState({ name: "", routeId: "", pattern: "", methods: "", maxBodyKb: 1024, maxRequests: 100000 });
+    const [rec, setRec] = useState({ name: "", routeId: "", pattern: "", methods: "", maxBodyKb: 1024, maxRequests: 100000, redact: true });
     const [replayFor, setReplayFor] = useState<Recording | null>(null);
     const [rp, setRp] = useState({ target: "", methods: "GET", ignoreFields: "", setHeaders: "", concurrency: 4 });
     const [busy, setBusy] = useState(false);
@@ -124,7 +124,7 @@ export default function Replay() {
 
     const startRecording = () => act(() => axios.post(api("/recordings"), {
         name: rec.name.trim(), routeId: rec.routeId || undefined, pattern: rec.pattern.trim() || undefined,
-        methods: rec.methods.trim() || undefined, maxBodyBytes: Math.round(rec.maxBodyKb * 1024), maxRequests: rec.maxRequests,
+        methods: rec.methods.trim() || undefined, maxBodyBytes: Math.round(rec.maxBodyKb * 1024), maxRequests: rec.maxRequests, redact: rec.redact,
     }, { headers }).then(() => setRec(r => ({ ...r, name: "" }))), "Recording started");
 
     const startReplay = () => {
@@ -185,6 +185,11 @@ export default function Replay() {
                         <input id="rec-max" type="number" min={0} className={inputCls} value={rec.maxRequests} onChange={e => setRec({ ...rec, maxRequests: Number(e.target.value) })} />
                     </Field>
                 </div>
+                <label className="mt-4 flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-1" checked={rec.redact} onChange={e => setRec({ ...rec, redact: e.target.checked })} />
+                    <span>Leave out passwords, tokens and cookies
+                        <span className="sg-caption block">Their values are stored as [redacted]. A replay then needs its own credentials under "Set headers", and fields that held one differ from the recorded answer: list them under fields to ignore.</span></span>
+                </label>
                 <div className="mt-4 flex justify-end">
                     <button type="button" className={primary} disabled={busy || !rec.name.trim()} onClick={startRecording}><FiCircle /> Start recording</button>
                 </div>

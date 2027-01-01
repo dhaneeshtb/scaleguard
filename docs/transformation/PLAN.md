@@ -50,6 +50,12 @@ Not planned: mutual TLS (ADR 5), Windows (no test machine).
 
 ## B: replay safeguards
 
+**Built** (1 January 2027), each as an option so that nothing existing changes: a recording started with `redact`
+(ticked by default on the Record & replay page; off by default for API callers, whose replays rely on recorded
+credentials) stores `[redacted]` for credentials; `-Dscaleguard.traffic.retentionDays` removes old stored requests;
+`-Dscaleguard.traffic.replayTargets` limits where replays may go. Replays from the page already default to GET only.
+Left: compressed bodies are not looked into; nothing is encrypted at rest.
+
 | Slice | Acceptance |
 |---|---|
 | B1 Redaction | New recordings drop `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization` and configured headers and JSON fields before anything is stored; a test stores a request with each and finds none in `traffic_captures` or the logs. Existing recordings are unchanged and marked as unredacted |

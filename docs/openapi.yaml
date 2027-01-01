@@ -1061,6 +1061,7 @@ paths:
                 pattern: { type: string, description: Regular expression searched in the request path }
                 methods: { type: string, example: "GET,POST" }
                 maxBodyBytes: { type: integer, default: 1048576, maximum: 16777216 }
+                redact: { type: boolean, default: false, description: "Store [redacted] in place of credentials (Authorization, Cookie and similar headers; query, form and JSON fields named like a password, token, secret or key)" }
                 maxRequests: { type: integer, format: int64, default: 100000, description: 0 = no limit }
       responses: { '200': { description: '{"id"}' }, '400': { $ref: '#/components/responses/BadRequest' } }
   /traffic/recordings/{id}/stop:

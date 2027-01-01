@@ -105,7 +105,7 @@ public final class TrafficMirror {
                 continue;
             }
             if (headers == null) {   // copied once, shared by every mirror of this request
-                headers = TrafficRecorder.headersJson(req.headers());
+                headers = TrafficRecorder.headersJson(req.headers(), false);   // a mirrored request is sent on as it came
                 ByteBuf b = req instanceof FullHttpRequest f ? f.content() : null;
                 body = new byte[b == null ? 0 : b.readableBytes()];
                 if (b != null) b.getBytes(b.readerIndex(), body);

@@ -57,9 +57,12 @@ public final class TrafficRecorder {
         final long maxRequests;
         final long startedMs;
         final AtomicLong seq;
+        /** Credentials are left out of what is stored (see {@link Redaction}). */
+        final boolean redact;
 
         Session(String id, String name, String routeId, String pattern, Set<String> methods, int maxBody, long maxRequests,
-                long startedMs, long seq) {
+                long startedMs, long seq, boolean redact) {
+            this.redact = redact;
             this.id = id;
             this.name = name;
             this.routeId = routeId;
@@ -83,7 +86,9 @@ public final class TrafficRecorder {
         final Session session;
         final long seq;
         final String uri, reqHeaders;
-        final byte[] reqBody;
+        final String reqType, reqEncoding;
+        String respType, respEncoding;
+        byte[] reqBody;
         final boolean reqTruncated;
         int status;
         String respHeaders;            // null = no backend response seen
@@ -93,8 +98,10 @@ public final class TrafficRecorder {
         Capture(Session s, long seq, HttpRequest req) {
             this.session = s;
             this.seq = seq;
-            this.uri = req.uri();
-            this.reqHeaders = headersJson(req.headers());
+            this.uri = s.redact ? Redaction.uri(req.uri()) : req.uri();
+            this.reqHeaders = headersJson(req.headers(), s.redact);
+            this.reqType = s.redact ? req.headers().get("Content-Type") : null;
+            this.reqEncoding = s.redact ? req.headers().get("Content-Encoding") : null;
             ByteBuf b = req instanceof FullHttpRequest f ? f.content() : null;
             int n = b == null ? 0 : b.readableBytes();
             this.reqTruncated = n > s.maxBody;
@@ -104,7 +111,11 @@ public final class TrafficRecorder {
 
         public void head(HttpResponse r) {
             status = r.status().code();
-            respHeaders = headersJson(r.headers());
+            respHeaders = headersJson(r.headers(), session.redact);
+            if (session.redact) {
+                respType = r.headers().get("Content-Type");
+                respEncoding = r.headers().get("Content-Encoding");
+            }
             respBody = new ByteArrayOutputStream();
         }
 
@@ -126,9 +137,9 @@ public final class TrafficRecorder {
         }
     }
 
-    static String headersJson(HttpHeaders h) {
+    static String headersJson(HttpHeaders h, boolean redact) {
         List<List<String>> out = new ArrayList<>(h.size());
-        h.iteratorAsString().forEachRemaining(e -> out.add(List.of(e.getKey(), e.getValue())));
+        h.iteratorAsString().forEachRemaining(e -> out.add(List.of(e.getKey(), redact ? Redaction.header(e.getKey(), e.getValue()) : e.getValue())));
         return JSON.toString(out);
     }
 
@@ -183,6 +194,8 @@ public final class TrafficRecorder {
                               resp_truncated BOOLEAN, duration_ms DOUBLE, backend VARCHAR)""");
                     // the client's IP, so a capture shows where it came from (located through ip_geo); added in 2.0
                     s.execute("ALTER TABLE traffic_captures ADD COLUMN IF NOT EXISTS client_ip VARCHAR");
+                    // whether credentials are left out of what the recording stores; recordings from before have none of this
+                    s.execute("ALTER TABLE traffic_recordings ADD COLUMN IF NOT EXISTS redact BOOLEAN");
                     s.execute("""
                             CREATE TABLE IF NOT EXISTS traffic_replays (id VARCHAR, recording_id VARCHAR, target VARCHAR,
                               options VARCHAR, started_ms BIGINT, finished_ms BIGINT, state VARCHAR, total BIGINT,
@@ -218,11 +231,11 @@ public final class TrafficRecorder {
             List<Session> out = new ArrayList<>();
             try (Statement s = db.createStatement(); ResultSet rs = s.executeQuery(
                     "SELECT r.id, r.name, r.route_id, r.pattern, r.methods, r.max_body, r.max_requests, r.started_ms,"
-                            + " (SELECT coalesce(max(seq), 0) FROM traffic_captures c WHERE c.recording_id = r.id)"
+                            + " (SELECT coalesce(max(seq), 0) FROM traffic_captures c WHERE c.recording_id = r.id), coalesce(r.redact, false)"
                             + " FROM traffic_recordings r WHERE r.stopped_ms IS NULL")) {
                 while (rs.next()) {
                     out.add(new Session(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                            methodSet(rs.getString(5)), rs.getInt(6), rs.getLong(7), rs.getLong(8), rs.getLong(9)));
+                            methodSet(rs.getString(5)), rs.getInt(6), rs.getLong(7), rs.getLong(8), rs.getLong(9), rs.getBoolean(10)));
                 }
             }
             return out;
@@ -238,12 +251,13 @@ public final class TrafficRecorder {
     }
 
     /** Starts a recording; returns its id. Validates the pattern. */
-    static String start(String name, String routeId, String pattern, String methods, int maxBody, long maxRequests) throws SQLException {
+    static String start(String name, String routeId, String pattern, String methods, int maxBody, long maxRequests, boolean redact) throws SQLException {
         requireStarted();
         if (pattern != null && !pattern.isEmpty()) Pattern.compile(pattern);   // throws PatternSyntaxException → 400
         String id = java.util.UUID.randomUUID().toString().substring(0, 8);
         AccessLogStore.getInstance().withDb(db -> {
-            try (PreparedStatement ps = db.prepareStatement("INSERT INTO traffic_recordings VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)")) {
+            try (PreparedStatement ps = db.prepareStatement("INSERT INTO traffic_recordings (id, name, route_id, pattern, methods, max_body, max_requests, started_ms, stopped_ms, redact)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)")) {
                 ps.setString(1, id);
                 ps.setString(2, name);
                 ps.setString(3, routeId);
@@ -252,6 +266,7 @@ public final class TrafficRecorder {
                 ps.setInt(6, maxBody);
                 ps.setLong(7, maxRequests);
                 ps.setLong(8, System.currentTimeMillis());
+                ps.setBoolean(9, redact);
                 ps.executeUpdate();
             }
             return null;
@@ -309,10 +324,32 @@ public final class TrafficRecorder {
         return Map.of("active", sessions.size(), "queuedBytes", Math.max(0, queuedBytes.get()), "dropped", dropped.sum());
     }
 
+    /** Days a stopped recording's requests are kept; 0 (the default) = until the recording is deleted. */
+    static final int RETENTION_DAYS = Math.max(0, Integer.getInteger("scaleguard.traffic.retentionDays", 0));
+    private static long lastPrune;
+
+    /** Once an hour: removes the stored requests of stopped recordings that are older than the retention. */
+    static int prune(long now, int days) throws SQLException {
+        if (days <= 0) return 0;
+        return AccessLogStore.getInstance().withDb(db -> {
+            try (PreparedStatement ps = db.prepareStatement("DELETE FROM traffic_captures WHERE ts_ms < ?"
+                    + " AND recording_id IN (SELECT id FROM traffic_recordings WHERE stopped_ms IS NOT NULL)")) {
+                ps.setLong(1, now - days * 86_400_000L);
+                return ps.executeUpdate();
+            }
+        });
+    }
+
     private static void writerLoop() {
         while (true) {
             try {
                 drain();
+                long now = System.currentTimeMillis();
+                if (RETENTION_DAYS > 0 && now - lastPrune > 3_600_000) {
+                    lastPrune = now;
+                    int n = prune(now, RETENTION_DAYS);
+                    if (n > 0) LOG.info("Traffic recordings: {} stored requests older than {} days removed", n, RETENTION_DAYS);
+                }
                 Thread.sleep(500);
             } catch (InterruptedException e) {
                 return;
@@ -337,6 +374,11 @@ public final class TrafficRecorder {
                         "INSERT INTO traffic_captures VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
                     for (AccessRecord a : batch) {
                         Capture c = a.capture;
+                        byte[] resp = c.respBody.toByteArray();
+                        if (c.session.redact) {         // here, on the writer thread: nothing of it costs the request
+                            c.reqBody = Redaction.body(c.reqBody, c.reqType, c.reqEncoding);
+                            resp = Redaction.body(resp, c.respType, c.respEncoding);
+                        }
                         ps.setString(1, c.session.id);
                         ps.setLong(2, c.seq);
                         ps.setLong(3, a.tsMillis);
@@ -349,7 +391,7 @@ public final class TrafficRecorder {
                         ps.setBoolean(10, c.reqTruncated);
                         ps.setShort(11, (short) c.status);
                         ps.setString(12, c.respHeaders);
-                        ps.setBytes(13, c.respBody.toByteArray());
+                        ps.setBytes(13, resp);
                         ps.setBoolean(14, c.respTruncated);
                         ps.setDouble(15, a.durationMs);
                         ps.setString(16, a.backend);

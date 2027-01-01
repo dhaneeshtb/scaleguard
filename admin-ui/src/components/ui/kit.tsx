@@ -59,7 +59,7 @@ export function useDisclosure() {
 const FOCUSABLE = "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
 let openDialogs = 0;
 
-function Panel({ onClose, size, dismissable, children }: { onClose: () => void; size: "md" | "lg" | "xl"; dismissable: boolean; children: React.ReactNode }) {
+function Panel({ onClose, size, dismissable, children }: { onClose: () => void; size: "md" | "lg" | "xl" | "2xl"; dismissable: boolean; children: React.ReactNode }) {
     const box = useRef<HTMLDivElement>(null);
     const pressed = useRef<EventTarget | null>(null);
 
@@ -99,7 +99,7 @@ function Panel({ onClose, size, dismissable, children }: { onClose: () => void; 
             className="fixed inset-0 z-[1400] flex overflow-auto bg-black/50 p-4 backdrop-blur">
             <motion.div ref={box} role="dialog" aria-modal="true" tabIndex={-1}
                 initial={{ y: 16 }} animate={{ y: 0 }} exit={{ y: 16 }} transition={{ duration: 0.2, ease: "easeOut" }}
-                className={`relative m-auto flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-slate-700 dark:bg-slate-900 ${size === "xl" ? "max-w-[36rem]" : size === "lg" ? "max-w-[32rem]" : "max-w-[28rem]"}`}>
+                className={`relative m-auto flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-slate-700 dark:bg-slate-900 ${size === "2xl" ? "max-w-[48rem]" : size === "xl" ? "max-w-[36rem]" : size === "lg" ? "max-w-[32rem]" : "max-w-[28rem]"}`}>
                 {children}
             </motion.div>
         </motion.div>
@@ -108,7 +108,7 @@ function Panel({ onClose, size, dismissable, children }: { onClose: () => void; 
 
 /** `dismissable={false}`: neither Escape nor a click outside closes it. */
 export function Modal({ isOpen, onClose, size = "md", dismissable = true, children }: {
-    isOpen: boolean; onClose: () => void; size?: "md" | "lg" | "xl"; dismissable?: boolean; children: React.ReactNode;
+    isOpen: boolean; onClose: () => void; size?: "md" | "lg" | "xl" | "2xl"; dismissable?: boolean; children: React.ReactNode;
 }) {
     return createPortal(
         <AnimatePresence>{isOpen && <Panel onClose={onClose} size={size} dismissable={dismissable}>{children}</Panel>}</AnimatePresence>,

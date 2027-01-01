@@ -43,7 +43,7 @@ function AddAgent({ create, server, fingerprint, onClose }: { create: (name: str
     const [platform, setPlatform] = useState("linux-amd64");
     const mac = platform.startsWith("darwin");
     return (
-        <Modal isOpen onClose={onClose} size="xl" dismissable={false}>
+        <Modal isOpen onClose={onClose} size="2xl" dismissable={false}>
             <ModalCloseButton onClick={onClose} />
             <div className="space-y-4 p-6">
                 <h2 className="sg-title">Add an agent</h2>
@@ -119,7 +119,7 @@ function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
     };
     const digits = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => set(e.target.value.replace(/\D/g, ""));
     return (
-        <Modal isOpen onClose={onClose} size="xl" dismissable={false}>
+        <Modal isOpen onClose={onClose} size="2xl" dismissable={false}>
             <ModalCloseButton onClick={onClose} />
             <div className="space-y-4 p-6">
                 <h2 className="sg-title">{initial ? `Change ${initial.app}` : "Run an application on several machines"}</h2>
@@ -156,7 +156,7 @@ function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
                     </div>
                     {hostGroup && <div className="rounded-lg border border-slate-200 p-3 dark:border-white/10">
                         <label className="flex flex-wrap items-center gap-2 text-sm"><input type="checkbox" checked={heal} onChange={e => setHeal(e.target.checked)} /> Restart a copy that stops answering, after
-                            <input aria-label="Seconds without an answer" className={`${inputCls} h-7 w-16 text-xs`} inputMode="numeric" disabled={!heal} value={healAfter} onChange={digits(setHealAfter)} /> seconds</label>
+                            <input aria-label="Seconds without an answer" className={`${inputCls} h-7 text-xs`} style={{ width: "4.5rem" }} inputMode="numeric" disabled={!heal} value={healAfter} onChange={digits(setHealAfter)} /> seconds</label>
                         <p className="sg-caption mt-1">A copy that is running but takes no connection (or fails the health check set on its backend) for that long is restarted, at most once every five minutes per copy. A copy that stops, or whose machine goes away, is always replaced.</p>
                     </div>}
                     <div className="rounded-lg border border-slate-200 p-3 dark:border-white/10">
@@ -374,7 +374,7 @@ export default function Agents() {
             {adding && <AddAgent server={host} fingerprint={data.fingerprint || ""} onClose={() => { setAdding(false); load(); }}
                 create={async name => { try { const o = await api("post", "/tokens", { name }); return o.token; } catch (e) { fail(e, "Couldn't create the key"); } }} />}
             {grouping && <GroupForm agents={agents} hostGroups={data.hostGroups || []} taken={groups.map(g => g.app)} initial={grouping === "new" ? undefined : grouping} save={group} onClose={() => setGrouping(null)} />}
-            {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
+            {ask && <Confirm ask={ask} onClose={() => setAsk(null)} wide />}
         </div>
     );
 }

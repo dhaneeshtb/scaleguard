@@ -71,7 +71,7 @@ function ttlLabel(s: number) {
     return s % 86400 === 0 ? `${s / 86400} day${s > 86400 ? "s" : ""}` : `${s / 3600} hour${s > 3600 ? "s" : ""}`;
 }
 
-export function Confirm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
+export function Confirm({ ask, onClose, wide }: { ask: Ask; onClose: () => void; wide?: boolean }) {
     const Icon = ask.icon || FiSlash;
     const [busy, setBusy] = useState(false);
     useEffect(() => {
@@ -83,7 +83,7 @@ export function Confirm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
     return createPortal(
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm" onClick={onClose}>
             <div role="alertdialog" aria-modal="true" aria-labelledby="sg-confirm-title" onClick={e => e.stopPropagation()}
-                className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-slate-900">
+                className={`w-full ${wide ? "max-w-xl" : "max-w-md"} rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-slate-900`}>
                 <h2 id="sg-confirm-title" className="flex items-center gap-2 sg-heading">
                     <Icon className={ask.danger ? "text-rose-500" : "text-teal-500"} aria-hidden />{ask.title}
                 </h2>

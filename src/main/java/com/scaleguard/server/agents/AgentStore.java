@@ -105,6 +105,8 @@ public final class AgentStore {
         public int tunnelPort;
         /** Where the tunnelled application listens on its own machine, as its agent said: used only to put its redirects right. */
         public String origin = "";
+        /** When this copy was last restarted for not answering. */
+        public long healed;
         /** The Host header the application asked for in its apps.json; empty = the visitor's. */
         public String hostHeader = "";
 
@@ -133,6 +135,9 @@ public final class AgentStore {
         public int autoMin, autoMax, autoTarget;
         /** Also (or instead): keep the machines that run a copy at or under this CPU / memory percentage. 0 = off. */
         public int autoCpu, autoMem;
+        /** Restart a copy that runs but has not passed its health check for this many seconds; 0 = off. {@code healedAt}: the last such restart. */
+        public int heal;
+        public long healedAt;
         public List<Member> members = new ArrayList<>();
         /** Agents still to be restarted in a rolling restart, in order. */
         public List<String> rolling = new ArrayList<>();
@@ -502,6 +507,10 @@ public final class AgentStore {
             for (Member old : g.members) if (members.stream().noneMatch(m -> m.key().equals(old.key()))) AppGroups.removeBackend(old.hostId);
             g.members = members;
         }
+        if (in.has("heal")) {
+            g.heal = in.path("heal").asInt(0);
+            if (g.heal != 0 && (g.heal < 10 || g.heal > 3600)) throw new IllegalArgumentException("a copy is restarted after 10 to 3600 seconds of not answering, or 0 for never");
+        }
         if (in.has("count")) g.count = in.path("count").asInt(1);
         if (in.has("auto")) {
             JsonNode a = in.path("auto");
@@ -742,6 +751,7 @@ public final class AgentStore {
         AppGroups.Step step = AppGroups.plan(g.count, AppGroups.order(views, machines, zones, cpus));
         g.note = step.why();
         Member m = step.agentId() == null ? null : g.members.stream().filter(x -> x.key().equals(step.agentId())).findFirst().orElse(null);
+        if (m == null && step.kind().equals("none") && g.heal > 0 && !g.hostGroup.isEmpty()) heal(s, g, views, now);
         if (m == null) return;
         try {
             switch (step.kind()) {
@@ -760,6 +770,31 @@ public final class AgentStore {
             g.note = e.getMessage();
         } catch (Exception e) {
             LOG.warn("Application groups: {} for {} could not be sent: {}", step.kind(), g.app, e.toString());
+        }
+    }
+
+    /** A copy that runs but does not answer is restarted (or stopped, and then started again by the ordinary repair). */
+    private void heal(State s, Group g, List<AppGroups.View> views, long now) {
+        List<Long> failing = new ArrayList<>(), since = new ArrayList<>();
+        for (Member x : g.members) {
+            // a tunnel whose agent connections are gone fails the check too, and restarting the application would not help
+            boolean tunnelDown = x.tunnel && !AgentTunnels.up(x.agentId, app(g, x));
+            failing.add(AppGroups.failingFor(g.app + "\n" + x.key(), !tunnelDown && AppGroups.failing(x.hostId, x.address, x.tunnel), now));
+            since.add(now - x.healed);
+        }
+        String key = AppGroups.toHeal(views, failing, since, g.heal * 1000L, now - g.healedAt);
+        Member m = key == null ? null : g.members.stream().filter(x -> x.key().equals(key)).findFirst().orElse(null);
+        if (m == null) return;
+        try {
+            instruct(s, m.agentId, app(g, m), can(offered(m.agentId, app(g, m)), "restart") ? "restart" : "stop");
+            s.log.get(s.log.size() - 1).by = "group " + g.app + " (healing)";
+            m.healed = g.healedAt = now;
+            g.note = "Restarting a copy that has not answered for " + g.heal + " seconds.";
+            LOG.info("Application group {}: restarting the copy on {} because it has not answered its health check for {} s", g.app, m.agentId, g.heal);
+        } catch (IllegalArgumentException e) {
+            g.note = e.getMessage();
+        } catch (Exception e) {
+            LOG.warn("Application groups: healing {} could not be sent: {}", g.app, e.toString());
         }
     }
 

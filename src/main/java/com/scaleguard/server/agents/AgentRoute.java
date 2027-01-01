@@ -222,6 +222,8 @@ public class AgentRoute implements RequestRoute {
             m.put("hostGroup", g.hostGroup);
             m.put("paused", g.paused);
             m.put("note", g.note);
+            m.put("heal", g.heal);
+            m.put("healedAt", g.healedAt);
             m.put("rolling", g.rolling.size());
             if (AgentStore.auto(g)) {
                 Map<String, Object> auto = new LinkedHashMap<>();

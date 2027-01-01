@@ -184,6 +184,9 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   the rolling list). `AppGroups.need/next/order` (pure): requests, CPU and memory decide the count; copies spread over `Agent.zone`.
   Scale to zero: `AppGroups.asleep(hostGroupId)` is asked in `ScaleGuardFrontendHandler.forward` (one field read when nothing sleeps) and
   the request is held (`hold`) until a copy serves; the last copy stays while `HostGroup.getPassive().requests` still moves.
+  Healing (`Group.heal` seconds, `AppGroups.toHeal` pure, `AgentStore.heal`): a copy that runs but does not answer is restarted, one at a
+  time, the same copy at most every 5 min. A group's backends have no health check unless one is set on the route, so `AppGroups.failing`
+  tries a TCP connect itself (tunnel members: the backend's health only).
   Tunnel (`AgentTunnels`, agent/control/tunnel.go): for a member with `tunnel`, the backend is this server's own loopback port; a
   connection the proxy opens there is joined to a waiting agent connection (`POST /agentlink/tunnel`, signed, answered 101 in
   `DefaultResponseHandler`, then every HTTP handler leaves the pipeline). Agent connections end on the master; other nodes listen on the

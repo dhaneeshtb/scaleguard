@@ -8,7 +8,7 @@ import { Modal, ModalCloseButton, Switch, useToast } from "../../components/ui/k
 
 interface App { name: string; actions: string[]; status: string; running: boolean | null; address?: string; tunnel?: boolean; cpu?: number; mem?: number; of?: string }
 interface Member { agentId: string; app?: string; address: string; online: boolean; running: boolean; leaving: boolean; backend: string; tunnel?: boolean; tunnelUp?: boolean }
-interface Group { auto?: { min: number; max: number; target: number; load: number; cpu?: number; memory?: number }; app: string; count: number; hostGroup: string; paused: boolean; note: string; rolling: number; running: number; members: Member[] }
+interface Group { heal?: number; auto?: { min: number; max: number; target: number; load: number; cpu?: number; memory?: number }; app: string; count: number; hostGroup: string; paused: boolean; note: string; rolling: number; running: number; members: Member[] }
 interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; approved?: boolean; zone?: string; keyChanged?: number; rotating?: boolean; online: boolean; seen: number; apps: App[]; metrics?: { cpu?: number; cores?: number; memUsed?: number; memTotal?: number; diskUsed?: number; diskTotal?: number } }
 interface Instruction { id: string; agentId: string; app: string; action: string; by: string; ip: string; state: string; output: string; issued: number; done: number; exitCode: number; cancel?: boolean }
 interface Overview { approval?: boolean; agents?: Agent[]; activity?: Instruction[]; token?: string; fingerprint?: string; groups?: Group[]; hostGroups?: string[] }
@@ -98,6 +98,9 @@ function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
     const [min, setMin] = useState(String(initial?.auto?.min ?? 1));
     const [max, setMax] = useState(String(initial?.auto?.max ?? ""));
     const [target, setTarget] = useState(String(initial?.auto ? initial.auto.target || "" : 20));
+    // restart a copy that stops answering: on for a new group that has a route, as it was left for an existing one
+    const [heal, setHeal] = useState(initial ? !!initial.heal : true);
+    const [healAfter, setHealAfter] = useState(String(initial?.heal || 30));
     const [cpu, setCpu] = useState(String(initial?.auto?.cpu || ""));
     const [memory, setMemory] = useState(String(initial?.auto?.memory || ""));
     const [busy, setBusy] = useState(false);
@@ -151,6 +154,11 @@ function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
                             </div>
                         ))}
                     </div>
+                    {hostGroup && <div className="rounded-lg border border-slate-200 p-3 dark:border-white/10">
+                        <label className="flex flex-wrap items-center gap-2 text-sm"><input type="checkbox" checked={heal} onChange={e => setHeal(e.target.checked)} /> Restart a copy that stops answering, after
+                            <input aria-label="Seconds without an answer" className={`${inputCls} h-7 w-16 text-xs`} inputMode="numeric" disabled={!heal} value={healAfter} onChange={digits(setHealAfter)} /> seconds</label>
+                        <p className="sg-caption mt-1">A copy that is running but takes no connection (or fails the health check set on its backend) for that long is restarted, at most once every five minutes per copy. A copy that stops, or whose machine goes away, is always replaced.</p>
+                    </div>}
                     <div className="rounded-lg border border-slate-200 p-3 dark:border-white/10">
                         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} /> Change the number of copies with the load</label>
                         {auto && <>
@@ -174,6 +182,7 @@ function GroupForm({ agents, hostGroups, taken, initial, save, onClose }: {
                             const scale = { min: Number(min) || 0, max: Number(max) || Object.keys(picked).length, target: hostGroup ? Number(target) || 0 : 0, cpu: Number(cpu) || 0, memory: Number(memory) || 0 };
                             const ok = await save({
                                 app, count: Number(count) || 0, ...(hostGroup === "+new" ? { newRoute } : { hostGroup }),
+                                heal: hostGroup && heal ? Math.max(10, Number(healAfter) || 30) : 0,
                                 auto: auto && (scale.target || scale.cpu || scale.memory) ? scale : { target: 0, cpu: 0, memory: 0 },
                                 members: Object.entries(picked).map(([key, address]) => {
                                     const [agentId, name] = key.split("|"), row = rows.find(r => r.key === key);
@@ -253,7 +262,7 @@ export default function Agents() {
                                         <div className="flex flex-wrap items-center gap-2"><span className="sg-subheading">{g.app}</span>
                                             {g.paused ? <Pill tone="muted">Paused</Pill> : g.running === g.count ? <Pill tone="good">{g.running} of {g.count} running</Pill> : <Pill tone="warn">{g.running} of {g.count} running</Pill>}
                                             {g.rolling > 0 && <Pill tone="info">Rolling restart</Pill>}</div>
-                                        <div className="sg-caption">{g.note}{g.hostGroup ? ` Requests go through ${g.hostGroup}.` : ""}{g.auto ? ` Scales by load, ${g.auto.min} to ${g.auto.max} copies${g.auto.target ? `: ${g.auto.load} requests in progress now, ${g.auto.target} wanted per copy` : ""}${g.auto.cpu ? `; CPU kept under ${g.auto.cpu}%` : ""}${g.auto.memory ? `; memory under ${g.auto.memory}%` : ""}.` : ""}</div>
+                                        <div className="sg-caption">{g.note}{g.hostGroup ? ` Requests go through ${g.hostGroup}.` : ""}{g.heal ? ` A copy that stops answering for ${g.heal} s is restarted.` : ""}{g.auto ? ` Scales by load, ${g.auto.min} to ${g.auto.max} copies${g.auto.target ? `: ${g.auto.load} requests in progress now, ${g.auto.target} wanted per copy` : ""}${g.auto.cpu ? `; CPU kept under ${g.auto.cpu}%` : ""}${g.auto.memory ? `; memory under ${g.auto.memory}%` : ""}.` : ""}</div>
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <span className="sg-caption">{g.auto ? "Copies (by load)" : "Copies"}</span>

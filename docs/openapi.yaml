@@ -1527,6 +1527,7 @@ paths:
                 app: { type: string }
                 count: { type: integer, description: Copies to keep running; 0 to the number of members }
                 hostGroup: { type: string, description: Host group of an existing route whose backends follow the copies; empty for none }
+                heal: { type: integer, description: "Restart a copy that is running but has failed the route's health check for this many seconds (10 to 3600); 0 for off. At most once every five minutes per copy" }
                 newRoute: { type: string, description: "Instead of hostGroup: an address (https://shop.example.com) for which a route named after the application is made" }
                 paused: { type: boolean }
                 auto:

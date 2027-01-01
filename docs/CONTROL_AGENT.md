@@ -173,6 +173,22 @@ To have requests follow the copies, choose the route's backends under **Send req
 address (an application can say where it listens with `"address": "10.0.0.5:8080"` in apps.json; what you confirm on the
 page is what is used). A copy gets requests only while it runs, is not being taken out, and passes ScaleGuard's own health check.
 
+**Healing.** Three things are put right without anyone asking:
+
+- a copy that stops is started again, on the same machine or, if that fails, on another of the group;
+- a machine that goes away has its copy started elsewhere;
+- with *Restart a copy that stops answering* (on for a new group with a route; set per group), a copy that is still
+  running but has not answered for the set number of seconds is restarted (with its `restart` command, or stopped and
+  started again when it has none). "Not answered" means: it fails the health check set on its backend under Routes, if
+  there is one; otherwise ScaleGuard tries a connection to its address every few seconds and it refuses. A copy behind
+  a tunnel can't be tried that way, so there it goes by the health check, or by requests that failed.
+
+Healing is careful in the same way as the rest: nothing while another action runs or most machines are unreachable,
+one copy at a time, the same copy at most once in five minutes and a group at most once a minute, so copies that all
+fail because of something they share are not restarted in a loop. A tunnel whose agent connections are gone is not
+taken for a broken application. Each restart is in the Activity list, by "group … (healing)". A health check with a
+path on the route (Routes → the target) notices a hung application that a plain connection test would not.
+
 **A new address.** Under **Send requests through**, *A new address…* makes the route for you: give the address people will
 use (`https://shop.example.com`) and a route named after the application is made, with the copies as its only backends.
 Everything else about it (certificate, firewall, sign-in) is changed under Routes like any route.

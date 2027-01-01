@@ -119,6 +119,49 @@ public final class AppGroups {
         return out;
     }
 
+    /** A copy is restarted for not answering at most this often, and one group has at most one such restart a minute. */
+    static final long HEAL_GAP_MS = 300_000, HEAL_GROUP_GAP_MS = 60_000;
+    private static final Map<String, Long> FAILING = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Whether a copy that should be serving is not answering right now. With a health check set on its backend (Routes),
+     * that check decides. Without one, a backend has no check of its own, so the copy is tried here: a connection to
+     * its address. Through a tunnel that can't be done (the address is this server's own end), so failed requests decide.
+     */
+    static boolean failing(String hostId, String address, boolean tunnel) {
+        HostGroup h = host(hostId);
+        if (h == null || !h.isActive()) return false;
+        if (h.getHealth() != null && !h.getHealth().isBlank()) return !h.isActivelyHealthy();
+        return tunnel ? !h.isReachable() : !accepts(address);
+    }
+
+    /** How long a copy has been failing without a break; 0 = it is fine (or was, at the last look). */
+    static long failingFor(String key, boolean failing, long now) {
+        if (!failing) {
+            FAILING.remove(key);
+            return 0;
+        }
+        return now - FAILING.computeIfAbsent(key, k -> now) + 1;
+    }
+
+    /**
+     * The copy to restart because it runs but has not answered for {@code healMs}: the first such one, and only when
+     * nothing else is going on, that copy was not restarted for this in the last five minutes and the group not in the
+     * last minute. So a copy that stays broken is tried again every five minutes, never in a loop, and copies that all
+     * fail together (a database they share is down) are not all restarted at once. Null = nothing to heal.
+     */
+    public static String toHeal(List<View> views, List<Long> failingForMs, List<Long> sinceHealedMs, long healMs, long sinceGroupHealMs) {
+        if (healMs <= 0 || sinceGroupHealMs < HEAL_GROUP_GAP_MS) return null;
+        long online = views.stream().filter(View::online).count();
+        if (views.size() >= 2 && online * 2 < views.size()) return null;
+        if (views.stream().anyMatch(v -> v.busy() || v.draining())) return null;
+        for (int i = 0; i < views.size(); i++) {
+            View v = views.get(i);
+            if (v.online() && v.running() && v.canStop() && !v.cooling() && failingForMs.get(i) >= healMs && sinceHealedMs.get(i) >= HEAL_GAP_MS) return v.agentId();
+        }
+        return null;
+    }
+
     /** Host groups whose application has no copy serving and may be woken by a request; empty unless a group scales to zero. */
     private static volatile Map<String, Boolean> SLEEPING = Map.of();
     private static final Map<String, Long> WOKEN = new java.util.concurrent.ConcurrentHashMap<>();

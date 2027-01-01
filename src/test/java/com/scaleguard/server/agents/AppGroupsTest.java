@@ -7,6 +7,7 @@ import org.junit.Test;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 public class AppGroupsTest {
 
@@ -100,5 +101,24 @@ public class AppGroupsTest {
         AppGroups.View up2 = new AppGroups.View("c", true, true, false, true, true, false, false, false), up3 = new AppGroups.View("b", true, true, false, true, true, false, false, false);
         List<AppGroups.View> three = AppGroups.order(List.of(up, up3, up2), List.of("a", "b", "c"), List.of("office", "office", "cloud"), List.of(0.0, 0.0, 0.0));
         assertEquals("the copy that leaves comes from the place with the most", "b", AppGroups.plan(2, three).agentId());
+    }
+
+    @Test
+    public void aCopyThatStopsAnsweringIsRestartedButNeverInALoop() {
+        AppGroups.View ok = new AppGroups.View("a", true, true, false, true, true, false, false, false), hung = new AppGroups.View("b", true, true, false, true, true, false, false, false);
+        List<AppGroups.View> v = List.of(ok, hung);
+        long never = Long.MAX_VALUE / 2;
+        assertEquals("b", AppGroups.toHeal(v, List.of(0L, 31_000L), List.of(never, never), 30_000, never));
+        assertNull("not long enough yet", AppGroups.toHeal(v, List.of(0L, 20_000L), List.of(never, never), 30_000, never));
+        assertNull("switched off for the group", AppGroups.toHeal(v, List.of(0L, 31_000L), List.of(never, never), 0, never));
+        assertNull("restarted for this two minutes ago: left alone for five", AppGroups.toHeal(v, List.of(0L, 31_000L), List.of(never, 120_000L), 30_000, never));
+        assertNull("another copy of the group was restarted seconds ago", AppGroups.toHeal(v, List.of(31_000L, 31_000L), List.of(never, never), 30_000, 10_000));
+        assertEquals("all failing together: still only one at a time", "a", AppGroups.toHeal(v, List.of(31_000L, 31_000L), List.of(never, never), 30_000, never));
+        AppGroups.View busy = new AppGroups.View("a", true, true, true, true, true, false, false, false);
+        assertNull("something else is going on", AppGroups.toHeal(List.of(busy, hung), List.of(0L, 31_000L), List.of(never, never), 30_000, never));
+        AppGroups.View gone = new AppGroups.View("c", false, false, false, true, true, false, false, false);
+        assertNull("most machines unreachable: nothing is touched", AppGroups.toHeal(List.of(hung, gone, gone), List.of(31_000L, 0L, 0L), List.of(never, never, never), 30_000, never));
+        AppGroups.View noStop = new AppGroups.View("b", true, true, false, true, false, false, false, false);
+        assertNull("a copy that can't be stopped from here can't be restarted", AppGroups.toHeal(List.of(ok, noStop), List.of(0L, 31_000L), List.of(never, never), 30_000, never));
     }
 }

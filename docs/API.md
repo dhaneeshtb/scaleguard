@@ -973,6 +973,7 @@ security model: [CONTROL_AGENT.md](CONTROL_AGENT.md).
 | `GET` | `/agents` | `{"agents": [{"id", "name", "hostname", "os", "enabled", "online", "seen", "metrics": {"cpu", "cores", "memUsed", "memTotal", "diskUsed", "diskTotal"}, "apps": [{"name", "actions", "status", "running", "address", "tunnel", "cpu", "mem"}]}], "activity": [...]}` (`metrics` and an application's `cpu`/`mem` are what the agent last reported: percent and bytes; `tunnel`: the machine allows reaching it through the agent) |
 | `POST` | `/agents/tokens` | `{"name"}` → the overview plus `"token"`: a one-time enrolment key (15 minutes, shown once). The overview's `"fingerprint"` (of this server's signing key) goes into the agent's command with it |
 | `POST` | `/agents/{id}/instruct` | `{"app", "action"}` with action `start`, `stop`, `restart` or `status`; only what the agent offers. Recorded with the admin and address |
+| `POST` | `/agents/{id}/rotate` | Asks the agent to change its key. It does so with its next call; the overview shows `rotating` until it has, then `keyChanged` |
 | `POST` | `/agents/{id}` | `{"enabled"?, "zone"?}` (`zone`: the place the machine is in; copies are spread over places) |
 | `DELETE` | `/agents/{id}` | Its key stops working |
 
@@ -984,7 +985,7 @@ The overview lists them under `groups` (with `running`, `note` and each member's
 
 Instruction states in `activity`: `pending`, `sent`, `running`, `done`, `expired` (never collected), `lost` (collected, never
 started), `timeout` (started, no answer). Agents themselves call `POST /agentlink/enroll`, `/agentlink/poll` (the answer carries
-`next`, the milliseconds until the next call, and `tunnels`, the applications to keep a tunnel open for), `/agentlink/result` and `/agentlink/tunnel` (a signed `{"payload", "sig"}` with `app`; answered `101` on HTTP/1.1, after which the connection carries the application's bytes). Between cluster nodes: `POST /agentlink/relay` (signed in as a node; a connection for a tunnelled application, handed to the node that holds the agent's connections) and `POST /cluster/agentlink` with `op: "load"` (what a node's proxy sees of the application groups) (no admin sign-in: a one-time
+`next`, the milliseconds until the next call, and `tunnels`, the applications to keep a tunnel open for), `/agentlink/result`, `/agentlink/rotate` (a new key, `{"newKey", "proof"}`, in a message signed with the current one) and `/agentlink/tunnel` (a signed `{"payload", "sig"}` with `app`; answered `101` on HTTP/1.1, after which the connection carries the application's bytes). Between cluster nodes: `POST /agentlink/relay` (signed in as a node; a connection for a tunnelled application, handed to the node that holds the agent's connections) and `POST /cluster/agentlink` with `op: "load"` (what a node's proxy sees of the application groups) (no admin sign-in: a one-time
 token for enrolment, an Ed25519 signature of the enrolled key for the rest).
 
 ## Async engines and queue events

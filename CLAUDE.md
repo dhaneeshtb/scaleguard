@@ -173,6 +173,10 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   offered apps, nonces) is in memory on the master only: other nodes forward `/agentlink/*` and `GET /agents` with
   `MasterRouter.callMaster("agentlink", …)` (ClusterRoute). Lifecycle pending→sent→running→done | expired | lost | timeout;
   `sweep()` updates it when no agent calls. Cluster check: three nodes as in dev-tools/cluster (start.sh needs setsid: not on macOS).
+  Key change (`AgentStore.requestRotation/offerKey/adopt`, agent/control/rotate.go): the agent saves a new key, offers it signed with the
+  current one (`/agentlink/rotate`), and uses it only once accepted and saved as its own; `verify` takes either key (`signedBy`) until the
+  first message signed with the new one, then `adopt` drops the old. Switching off or removing an agent closes its tunnel connections
+  at once (`AgentTunnels.drop`) and marks it not seen.
   Application groups (`AppGroups`, state in the same document): `AgentStore.reconcile()` runs every 3 s on the master, one step per
   group; `AppGroups.plan` is the pure decision (unit-tested). Backends are real HostGroups toggled with `ConfigManager.update`;
   the address is the admin's, never the agent's word. What an agent reports lags an action: `SETTLE_MS` goes by the action meanwhile.

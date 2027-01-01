@@ -37,7 +37,7 @@ import (
 	"time"
 )
 
-const version = "1.5"
+const version = "1.6"
 
 var (
 	nameRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
@@ -286,6 +286,8 @@ type Identity struct {
 	AgentID    string `json:"agentId"`
 	PrivateKey string `json:"privateKey"`
 	ServerKey  string `json:"serverKey"` // the only key instructions are accepted from
+	// a key change under way: made and saved, not yet ours (see rotate.go)
+	NextPrivateKey string `json:"nextPrivateKey,omitempty"`
 }
 
 // Instruction is one request from ScaleGuard: which app, which of its configured actions.
@@ -377,7 +379,10 @@ func (g *agent) post(path string, msg map[string]any, into any) error {
 func (g *agent) envelope(msg map[string]any) []byte {
 	msg["agentId"], msg["ts"], msg["nonce"] = g.id.AgentID, time.Now().UnixMilli(), nonce()
 	payload, _ := json.Marshal(msg)
-	body, _ := json.Marshal(map[string]string{"payload": string(payload), "sig": base64.StdEncoding.EncodeToString(ed25519.Sign(g.key, payload))})
+	g.mu.Lock()
+	key := g.key
+	g.mu.Unlock()
+	body, _ := json.Marshal(map[string]string{"payload": string(payload), "sig": base64.StdEncoding.EncodeToString(ed25519.Sign(key, payload))})
 	return body
 }
 
@@ -478,6 +483,12 @@ func (g *agent) loop(ctx context.Context) {
 			Instructions []Instruction `json:"instructions"`
 			Next         int           `json:"next"`
 			Tunnels      []string      `json:"tunnels"`
+			Rotate       bool          `json:"rotate"`
+		}
+		if g.id.NextPrivateKey != "" { // a key change that was interrupted: finish it before anything else
+			if err := g.rotate(); err != nil {
+				log.Printf("key change not finished yet: %v", err)
+			}
 		}
 		g.mu.Lock()
 		started := make([]string, 0, len(g.running))
@@ -500,6 +511,11 @@ func (g *agent) loop(ctx context.Context) {
 			}
 			wait = next*4/5 + time.Duration(mrand.Int63n(int64(next)*2/5+1))
 			g.setTunnels(ctx, resp.Tunnels) // only on an answer: a server that can't be reached changes nothing
+			if resp.Rotate {
+				if err := g.rotate(); err != nil {
+					log.Printf("key change not finished yet: %v", err)
+				}
+			}
 		}
 		now := time.Now()
 		g.mu.Lock()

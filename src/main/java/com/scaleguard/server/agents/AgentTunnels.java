@@ -66,6 +66,8 @@ public final class AgentTunnels {
         Channel listener;
         int port;
         private final ArrayDeque<Channel> agents = new ArrayDeque<>(), visitors = new ArrayDeque<>();
+        /** Every connection the agent has open for this application, waiting or carrying a request. */
+        private final Set<Channel> open = ConcurrentHashMap.newKeySet();
 
         /** Where the application listens on its own machine ("127.0.0.1:3790"): what its redirects may name. */
         volatile String origin = "";
@@ -83,6 +85,7 @@ public final class AgentTunnels {
         /** A connection the agent opened: joined to a request that is waiting for one, else kept for the next. */
         synchronized void agent(Channel a) {
             lastAgent = System.currentTimeMillis();
+            open.add(a);
             for (Channel v; (v = visitors.poll()) != null; ) {
                 if (v.isActive()) {
                     join(v, a);
@@ -115,7 +118,16 @@ public final class AgentTunnels {
             }, 10, TimeUnit.SECONDS);
         }
 
+        /** Closes what the agent holds open here: it was switched off, removed, or changed its key. The listener stays. */
+        synchronized void dropAgent() {
+            open.forEach(Channel::close);
+            open.clear();
+            agents.clear();
+            lastAgent = 0;
+        }
+
         synchronized void gone(Channel c) {
+            open.remove(c);
             agents.remove(c);
             visitors.remove(c);
         }
@@ -438,6 +450,11 @@ public final class AgentTunnels {
     static boolean up(String agentId, String app) {
         Tunnel t = TUNNELS.get(key(agentId, app));
         return t != null && (t.waiting() > 0 || System.currentTimeMillis() - t.lastAgent < 30_000);
+    }
+
+    /** Closes every tunnel connection of one agent, at once. */
+    static void drop(String agentId) {
+        TUNNELS.forEach((k, t) -> { if (k.startsWith(agentId + "\n")) t.dropAgent(); });
     }
 
     /** Closes every tunnel that is not wanted any more. */

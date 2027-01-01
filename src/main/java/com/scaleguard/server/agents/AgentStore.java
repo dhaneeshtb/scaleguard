@@ -57,6 +57,14 @@ public final class AgentStore {
         public String id = "", name = "", publicKey = "", hostname = "", os = "", version = "";
         public long created;
         public boolean enabled = true;
+        /**
+         * Changing the agent's key: {@code rotate} = an admin asked and the agent has not answered yet; {@code nextKey} =
+         * the key the agent offered, signed with its current one. Both keys are accepted until a message signed with the
+         * new one arrives; from then on only the new one is ({@code keyChanged} says when).
+         */
+        public boolean rotate;
+        public String nextKey = "";
+        public long keyChanged;
         /** Where the machine is (a site, a network, a region), as an admin named it: copies are spread over these. */
         public String zone = "";
     }
@@ -265,6 +273,74 @@ public final class AgentStore {
         if (REJECTED.incrementAndGet() <= 10) LOG.warn("Control agents: refused {} ({})", what, why);
     }
 
+    // ------------------------------------------------------------------ changing an agent's key
+
+    private static boolean signed(String key, byte[] message, String sig) {
+        try {
+            Signature v = Signature.getInstance("Ed25519");
+            v.initVerify(publicKey(key));
+            v.update(message);
+            return v.verify(Base64.getDecoder().decode(sig));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Which of an agent's keys signed a message: "current", "next" (the one it is changing to), or null for neither. */
+    static String signedBy(String payload, String sig, String current, String next) {
+        byte[] message = payload.getBytes(StandardCharsets.UTF_8);
+        if (signed(current, message, sig)) return "current";
+        return next != null && !next.isEmpty() && signed(next, message, sig) ? "next" : null;
+    }
+
+    /** What an agent signs with its new key to show it holds it: its id and the new public key. */
+    static boolean holds(String agentId, String newKey, String proof) {
+        return signed(newKey, (agentId + "\n" + newKey).getBytes(StandardCharsets.UTF_8), proof);
+    }
+
+    /** An admin asks an agent to change its key. The agent is told with its next call; nothing changes until it answers. */
+    public synchronized void requestRotation(String id) throws Exception {
+        State s = copy();
+        Agent a = s.agents.stream().filter(x -> x.id.equals(id)).findFirst().orElseThrow(() -> new IllegalArgumentException("agent not found"));
+        if (!a.enabled) throw new IllegalArgumentException("this agent is switched off");
+        a.rotate = true;
+        persist(s);
+    }
+
+    /**
+     * The agent offers a new key, in a message signed with its current one, and shows it holds the new one. The current
+     * key keeps working: if the agent never gets to use the new one (it crashed, the answer was lost), nothing is broken.
+     */
+    public synchronized void offerKey(Agent who, JsonNode p) throws Exception {
+        String key = p.path("newKey").asText("");
+        publicKey(key);
+        State s = copy();
+        Agent a = s.agents.stream().filter(x -> x.id.equals(who.id)).findFirst().orElseThrow(() -> new SecurityException("unknown agent"));
+        if (key.equals(a.publicKey)) return;                    // it is already its key: said twice
+        if (!holds(a.id, key, p.path("proof").asText(""))) {
+            rejected("a new key from " + a.name, "it does not hold that key");
+            throw new SecurityException("not accepted");
+        }
+        a.nextKey = key;
+        a.rotate = false;
+        persist(s);
+    }
+
+    /** The first message signed with the new key: it is the agent's key from now on, and the old one is refused. */
+    private synchronized Agent adopt(String id) throws Exception {
+        State s = copy();
+        Agent a = s.agents.stream().filter(x -> x.id.equals(id)).findFirst().orElse(null);
+        if (a == null || a.nextKey.isEmpty()) return a;
+        a.publicKey = a.nextKey;
+        a.nextKey = "";
+        a.rotate = false;
+        a.keyChanged = System.currentTimeMillis();
+        persist(s);
+        AgentTunnels.drop(id);          // connections opened with the old key are closed; the agent opens new ones
+        LOG.info("Control agents: {} now uses its new key", a.name);
+        return a;
+    }
+
     /** A one-time enrolment token for a new agent, valid for 15 minutes. Only its hash is kept. */
     public synchronized String newToken(String name) throws Exception {
         name = name == null ? "" : name.trim();
@@ -281,6 +357,12 @@ public final class AgentStore {
         State s = copy();
         Agent a = s.agents.stream().filter(x -> x.id.equals(id)).findFirst().orElseThrow(() -> new IllegalArgumentException("agent not found"));
         if (in.has("enabled")) a.enabled = in.path("enabled").asBoolean(true);
+        // switched off: what it still holds open is closed now, not when it next calls
+        if (!a.enabled) {
+            AgentTunnels.drop(id);
+            Live l = live.get(id);
+            if (l != null) l.seen = 0;      // not connected as far as anything here is concerned: its backends go out of rotation on the next pass
+        }
         if (in.has("zone")) a.zone = clean(in.path("zone").asText("").trim(), 40);
         persist(s);
     }
@@ -289,6 +371,7 @@ public final class AgentStore {
         State s = copy();
         if (!s.agents.removeIf(a -> a.id.equals(id))) throw new IllegalArgumentException("agent not found");
         live.remove(id);
+        AgentTunnels.drop(id);
         for (Group g : s.groups) {
             g.members.removeIf(m -> {
                 if (!m.agentId.equals(id)) return false;
@@ -781,15 +864,8 @@ public final class AgentStore {
             rejected("a message for " + clean(id, 40), a == null ? "no such agent" : "agent switched off");
             throw new SecurityException("unknown agent");
         }
-        Signature v = Signature.getInstance("Ed25519");
-        v.initVerify(publicKey(a.publicKey));
-        v.update(payload.getBytes(StandardCharsets.UTF_8));
-        boolean ok;
-        try {
-            ok = v.verify(Base64.getDecoder().decode(sig));
-        } catch (RuntimeException | java.security.SignatureException e) {
-            ok = false;
-        }
+        String by = signedBy(payload, sig, a.publicKey, a.nextKey);
+        boolean ok = by != null;
         if (!ok) {
             rejected("a message for " + a.name, "signature is not this agent's");
             throw new SecurityException("bad signature");
@@ -808,7 +884,7 @@ public final class AgentStore {
             // everything older than the allowed clock difference is refused by its time, so this many is plenty
             while (l.nonces.size() > 2000) l.nonces.remove(l.nonces.iterator().next());
         }
-        return a;
+        return by.equals("next") ? adopt(id) : a;
     }
 
     /** The agent reports what it manages and how each is doing, and collects what it should do. */
@@ -883,6 +959,7 @@ public final class AgentStore {
         List<String> tunnels = new ArrayList<>();
         for (Group g : s.groups) if (!g.hostGroup.isEmpty()) for (Member m : g.members) if (m.tunnel && m.agentId.equals(a.id)) tunnels.add(app(g, m));
         answer.put("tunnels", tunnels);
+        if (a.rotate) answer.put("rotate", true);
         return answer;
     }
 

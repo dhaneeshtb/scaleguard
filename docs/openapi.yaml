@@ -1562,6 +1562,14 @@ paths:
       parameters: [{ name: app, in: path, required: true, schema: { type: string } }]
       responses:
         '200': { description: The agents overview }
+  /agents/{id}/rotate:
+    post:
+      tags: [Agents]
+      summary: Ask an agent to change its key (it does so with its next call; its old key is refused once it uses the new one)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The agents overview }
   /agents/{id}/instruct:
     post:
       tags: [Agents]

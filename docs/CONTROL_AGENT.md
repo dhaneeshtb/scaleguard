@@ -117,6 +117,19 @@ runs as, with a bare environment (`PATH`, `HOME`, `LANG` only).
   itself offers, and each one is recorded with who sent it, from where, and what the machine answered (Activity).
 - **Switch off or remove** an agent on the page and its key stops working at once.
 
+## Changing a key, and taking access away
+
+**A new key.** On an agent's card, **New key** asks the agent to replace its key (agent 1.6 or newer). Nothing is done on
+the machine by hand. With its next call the agent makes a new key, writes it down, and offers it in a message signed
+with its current key, with proof that it holds the new one. Both keys are accepted until the agent's first message
+signed with the new one; from that message on the old key is refused, and the agent's tunnel connections are closed so
+that they are opened again with the new key. The order makes it safe to interrupt: if the agent stops half-way, or an
+answer is lost, it still holds a key ScaleGuard accepts and simply finishes the change on its next call.
+
+**Taking access away.** Switching an agent off, or removing it, is immediate: its next message is refused whichever
+endpoint it calls, and the tunnel connections it holds open are closed at once rather than when it next calls.
+Switching it back on restores it with the same key; after **Remove** the machine has to be enrolled again.
+
 ## What happens to an instruction
 
 | Shown as | Meaning |

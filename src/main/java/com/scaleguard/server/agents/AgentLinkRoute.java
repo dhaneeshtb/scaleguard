@@ -14,6 +14,7 @@ import java.util.Map;
  * POST /agentlink/enroll   {"token", "publicKey", "hostname", "os", "version"} → {"agentId", "serverKey"}
  * POST /agentlink/poll     {"payload", "sig"}; payload = {"agentId", "ts", "nonce", "apps": [...]} → {"instructions": [...]}
  * POST /agentlink/result   {"payload", "sig"}; payload = {"agentId", "ts", "nonce", "id", "exitCode", "output"}
+ * POST /agentlink/rotate   {"payload", "sig"}; payload = {"agentId", "ts", "nonce", "newKey", "proof"}: a new key, offered with the current one
  * </pre>
  */
 public class AgentLinkRoute implements RequestRoute {
@@ -44,11 +45,15 @@ public class AgentLinkRoute implements RequestRoute {
         try {
             JsonNode in = AgentStore.JSON.readTree(body);
             if (a.equals("enroll")) return AgentRoute.ok(store.enroll(in));
-            if (!a.equals("poll") && !a.equals("result")) return AgentRoute.err(404, "not found");
+            if (!a.equals("poll") && !a.equals("result") && !a.equals("rotate")) return AgentRoute.err(404, "not found");
             String payload = in.path("payload").asText("");
             AgentStore.Agent agent = store.verify(payload, in.path("sig").asText(""));
             JsonNode msg = AgentStore.JSON.readTree(payload);
             if (a.equals("poll")) return AgentRoute.ok(store.poll(agent, msg));
+            if (a.equals("rotate")) {
+                store.offerKey(agent, msg);
+                return AgentRoute.ok(Map.of("ok", true));
+            }
             store.result(agent, msg);
             return AgentRoute.ok(Map.of("ok", true));
         } catch (SecurityException e) {

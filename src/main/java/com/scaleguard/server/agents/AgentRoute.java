@@ -90,6 +90,10 @@ public class AgentRoute implements RequestRoute {
                 o.put("token", token);
                 return ok(o);
             }
+            if (!a.isEmpty() && b.equals("rotate") && m.equals("POST")) {
+                store.requestRotation(a);
+                return ok(overview(store));
+            }
             if (!a.isEmpty() && b.equals("instruct") && m.equals("POST")) {
                 store.instruct(a, in.path("app").asText(""), in.path("action").asText(""), caller.user(), caller.ip());
                 return ok(overview(store));
@@ -122,6 +126,8 @@ public class AgentRoute implements RequestRoute {
             m.put("created", a.created);
             m.put("enabled", a.enabled);
             m.put("zone", a.zone);
+            m.put("keyChanged", a.keyChanged);
+            m.put("rotating", a.rotate || !a.nextKey.isEmpty());
             m.put("online", store.online(a.id));
             AgentStore.Live l = store.live(a.id);
             m.put("seen", l == null ? 0 : l.seen);

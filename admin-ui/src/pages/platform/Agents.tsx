@@ -9,7 +9,7 @@ import { Modal, ModalCloseButton, Switch, useToast } from "../../components/ui/k
 interface App { name: string; actions: string[]; status: string; running: boolean | null; address?: string; tunnel?: boolean; cpu?: number; mem?: number; of?: string }
 interface Member { agentId: string; app?: string; address: string; online: boolean; running: boolean; leaving: boolean; backend: string; tunnel?: boolean; tunnelUp?: boolean }
 interface Group { auto?: { min: number; max: number; target: number; load: number; cpu?: number; memory?: number }; app: string; count: number; hostGroup: string; paused: boolean; note: string; rolling: number; running: number; members: Member[] }
-interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; zone?: string; online: boolean; seen: number; apps: App[]; metrics?: { cpu?: number; cores?: number; memUsed?: number; memTotal?: number; diskUsed?: number; diskTotal?: number } }
+interface Agent { id: string; name: string; hostname: string; os: string; version: string; created: number; enabled: boolean; zone?: string; keyChanged?: number; rotating?: boolean; online: boolean; seen: number; apps: App[]; metrics?: { cpu?: number; cores?: number; memUsed?: number; memTotal?: number; diskUsed?: number; diskTotal?: number } }
 interface Instruction { id: string; agentId: string; app: string; action: string; by: string; ip: string; state: string; output: string; issued: number; done: number; exitCode: number }
 interface Overview { agents?: Agent[]; activity?: Instruction[]; token?: string; fingerprint?: string; groups?: Group[]; hostGroups?: string[] }
 
@@ -289,6 +289,12 @@ export default function Agents() {
                         right={<div className="flex items-center gap-4">
                             {!a.enabled ? <Pill tone="muted">Switched off</Pill> : a.online ? <Pill tone="good">Connected</Pill> : <Pill tone="bad">Not connected</Pill>}
                             <Switch aria-label={`${a.name} on`} checked={a.enabled} onChange={async () => { try { setData(await api("post", `/${a.id}`, { enabled: !a.enabled })); } catch (e) { fail(e, "Couldn't change it"); } }} />
+                            <button className={small} disabled={!a.enabled || a.rotating} title={a.rotating ? "Waiting for the agent to answer (needs agent 1.6 or newer)" : a.keyChanged ? `Key changed ${ago(a.keyChanged)}` : "The key it enrolled with"}
+                                onClick={() => setAsk({
+                                    title: `Give ${a.name} a new key?`, action: "New key", danger: false, icon: FiRefreshCw, busyLabel: "Asking…",
+                                    body: <>The agent makes a new key on its machine with its next call and starts using it; from then on its old key is refused. Nothing has to be done on the machine, and running applications are not touched. Needs agent 1.6 or newer.</>,
+                                    run: async () => { try { setData(await api("post", `/${a.id}/rotate`)); setAsk(null); } catch (e) { fail(e, "Couldn't ask for it"); } },
+                                })}><FiRefreshCw /> {a.rotating ? "Changing key…" : "New key"}</button>
                             <button className={small} onClick={() => remove(a)}><FiTrash2 /> Remove</button>
                         </div>}>
                         <label className="sg-caption mb-2 flex items-center gap-2">Place

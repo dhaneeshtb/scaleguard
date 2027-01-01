@@ -120,6 +120,69 @@ public class AgentRoute implements RequestRoute {
         return err(404, "not found");
     }
 
+    /**
+     * Agents, application groups and tunnels for {@code /metrics}, in the Prometheus text format. Only the node that
+     * keeps the agents knows who is connected, so the others add nothing (rather than report every agent as gone).
+     */
+    public static void metrics(StringBuilder sb) {
+        if (elsewhere() || AgentStore.get().state().agents.isEmpty()) return;
+        sb.append(metricsText(overview(AgentStore.get())));
+    }
+
+    private static String label(Object v) {
+        return String.valueOf(v).replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ");
+    }
+
+    @SuppressWarnings("unchecked")
+    static String metricsText(Map<String, Object> o) {
+        StringBuilder up = new StringBuilder(), use = new StringBuilder(), copies = new StringBuilder(), tunnels = new StringBuilder();
+        Map<String, String> names = new LinkedHashMap<>();
+        for (Map<String, Object> a : (List<Map<String, Object>>) o.get("agents")) {
+            String l = "{agent=\"" + label(a.get("name")) + "\"}";
+            names.put(String.valueOf(a.get("id")), label(a.get("name")));
+            up.append("scaleguard_agent_connected").append(l).append(' ').append(Boolean.TRUE.equals(a.get("online")) ? 1 : 0).append('\n');
+            Map<String, Object> m = (Map<String, Object>) a.get("metrics");
+            for (String[] k : new String[][]{{"cpu", "scaleguard_agent_cpu_percent"}, {"memUsed", "scaleguard_agent_memory_used_bytes"}, {"memTotal", "scaleguard_agent_memory_total_bytes"},
+                    {"diskUsed", "scaleguard_agent_disk_used_bytes"}, {"diskTotal", "scaleguard_agent_disk_total_bytes"}})
+                if (m.get(k[0]) instanceof Number n) use.append(k[1]).append(l).append(' ').append(n).append('\n');
+        }
+        for (Map<String, Object> g : (List<Map<String, Object>>) o.get("groups")) {
+            String app = label(g.get("app"));
+            copies.append("scaleguard_app_copies{app=\"").append(app).append("\",state=\"wanted\"} ").append(g.get("count")).append('\n');
+            copies.append("scaleguard_app_copies{app=\"").append(app).append("\",state=\"running\"} ").append(g.get("running")).append('\n');
+            for (Map<String, Object> m : (List<Map<String, Object>>) g.get("members"))
+                if (Boolean.TRUE.equals(m.get("tunnel"))) tunnels.append("scaleguard_agent_tunnel_connected{agent=\"").append(names.getOrDefault(String.valueOf(m.get("agentId")), "?"))
+                        .append("\",app=\"").append(label(m.get("app"))).append("\"} ").append(Boolean.TRUE.equals(m.get("tunnelUp")) ? 1 : 0).append('\n');
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("# HELP scaleguard_agent_connected Whether a control agent has called in lately\n# TYPE scaleguard_agent_connected gauge\n").append(up).append('\n');
+        if (use.length() > 0) sb.append("# HELP scaleguard_agent_cpu_percent What an agent's machine last reported: CPU percent, memory and disk in bytes\n# TYPE scaleguard_agent_cpu_percent gauge\n").append(use).append('\n');
+        if (copies.length() > 0) sb.append("# HELP scaleguard_app_copies Copies of an application kept running across agents\n# TYPE scaleguard_app_copies gauge\n").append(copies).append('\n');
+        if (tunnels.length() > 0) sb.append("# HELP scaleguard_agent_tunnel_connected Whether an agent holds its tunnel connections for an application\n# TYPE scaleguard_agent_tunnel_connected gauge\n").append(tunnels).append('\n');
+        return sb.toString();
+    }
+
+    /** What the agents rule of Alerts reports: an agent that was connected and stopped calling, and a tunnel whose agent connections are gone. */
+    public static List<String[]> problems() {
+        List<String[]> out = new ArrayList<>();
+        if (elsewhere()) return out;
+        AgentStore store = AgentStore.get();
+        AgentStore.State s = store.state();
+        Map<String, String> names = new LinkedHashMap<>();
+        for (AgentStore.Agent a : s.agents) {
+            names.put(a.id, a.name);
+            AgentStore.Live l = store.live(a.id);
+            // one that never called since this server started is not reported: it may simply not be in use
+            if (a.enabled && a.approved && l != null && l.seen > 0 && !store.online(a.id))
+                out.add(new String[]{"agent:" + a.id, "Agent " + a.name + " stopped calling in", "Its machine, its network or the agent program may be down. Applications it runs are not being looked after."});
+        }
+        for (AgentStore.Group g : s.groups) for (AgentStore.Member m : g.members)
+            if (m.tunnel && !g.hostGroup.isEmpty() && store.online(m.agentId) && store.running(m.agentId, AgentStore.app(g, m)) && !AgentTunnels.up(m.agentId, AgentStore.app(g, m)))
+                out.add(new String[]{"tunnel:" + m.key() + ":" + g.app, "Tunnel to " + AgentStore.app(g, m) + " on " + names.getOrDefault(m.agentId, "an agent") + " is down",
+                        "The agent is connected but holds no tunnel connection, so requests for the application can't reach it. Check that its apps.json allows the tunnel."});
+        return out;
+    }
+
     private static Map<String, Object> overview(AgentStore store) {
         store.sweep();
         AgentStore.State s = store.state();

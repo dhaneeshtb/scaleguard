@@ -28,6 +28,11 @@ public class MetricsHandler {
         appendRouteCountMetrics(sb);
         appendRouteStatsMetrics(sb);
         appendHostHealthMetrics(sb);
+        try {
+            com.scaleguard.server.agents.AgentRoute.metrics(sb);
+        } catch (RuntimeException e) {
+            // the agents' figures are an extra: the metrics above are never held back by them
+        }
 
         return sb.toString();
     }

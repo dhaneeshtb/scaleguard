@@ -156,6 +156,11 @@ public final class AlertWatcher {
                         n + " failed attempts in 10 minutes. See Admin sign-ins for the addresses.", 0));
             }
             case "undo" -> undone(now);
+            case "agent" -> {
+                List<Problem> out = new ArrayList<>();
+                for (String[] p : com.scaleguard.server.agents.AgentRoute.problems()) out.add(new Problem(p[0], p[1], p[2], DOWN_MS));
+                yield out;
+            }
             default -> nodes();
         };
     }

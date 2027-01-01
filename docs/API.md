@@ -173,6 +173,7 @@ with the same view: `{"channels", "rules", "open", "recent", "analytics"}`.
 | `attack` | This many requests were blocked in 5 minutes by the firewall, rate limits or IP blocks. Needs request analytics | `blocked` (500) |
 | `signin` | This many sign-ins to the admin console failed in 10 minutes | `failures` (5) |
 | `node` | A cluster node has been unreachable for a minute | – |
+| `agent` | A control agent that was connected has not called in for a minute, or a tunnel to one of its applications has no connection | – |
 | `undo` | A change was [undone automatically](#configuration-history-preview-and-automatic-undo) in the last hour | – |
 
 - **Messages.** Checked every 30 seconds; everything that changed in a round is one message. A problem counts as over once it
@@ -1027,7 +1028,7 @@ No auth.
 |---|---|---|
 | `GET` | `/health` | `{"status": "healthy"}` |
 | `GET` | `/healthz` | Uptime, route counts, reachable hosts, memory, cache, enabled protocols (`protocols.http3.udpPorts`). `503` if no backend is reachable |
-| `GET` | `/metrics` | Prometheus text format |
+| `GET` | `/metrics` | Prometheus text format. With control agents: `scaleguard_agent_connected{agent}`, `scaleguard_agent_cpu_percent`, `scaleguard_agent_memory_used_bytes` / `_total_bytes`, `scaleguard_agent_disk_used_bytes` / `_total_bytes`, `scaleguard_app_copies{app,state="wanted"\|"running"}`, `scaleguard_agent_tunnel_connected{agent,app}` (on the node that keeps the agents) |
 | `GET` | `/stats` | Per-route request counts and response times |
 | `GET` | `/info` | Version |
 | `GET` | `/adminui/` | Admin UI |

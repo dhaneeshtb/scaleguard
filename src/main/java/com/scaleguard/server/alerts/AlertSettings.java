@@ -38,6 +38,7 @@ public final class AlertSettings {
         RULES.put("attack", new Limit("blocked", 500, 10, 1_000_000));
         RULES.put("signin", new Limit("failures", 5, 1, 1000));
         RULES.put("node", null);
+        RULES.put("agent", null);
         RULES.put("undo", null);
     }
 

@@ -29,6 +29,7 @@ const RULES: { id: string; label: string; text: string; traffic?: boolean; limit
     { id: "attack", label: "Possible attack", text: "Many requests blocked by the firewall, rate limits or IP blocks in 5 minutes.", traffic: true, limit: { field: "blocked", before: "From", after: "blocked", min: 10, max: 1000000 } },
     { id: "signin", label: "Failed admin sign-ins", text: "Someone may be guessing the password of this console. Counted over 10 minutes.", limit: { field: "failures", before: "From", after: "failures", min: 1, max: 1000 } },
     { id: "node", label: "Cluster node offline", text: "Another ScaleGuard server in the cluster can't be reached for a minute." },
+    { id: "agent", label: "Agent or tunnel down", text: "A control agent that was connected stopped calling in for a minute, or a tunnel to one of its applications has no connection." },
     { id: "undo", label: "Change undone automatically", text: "ScaleGuard took back a configuration change because requests got worse after it. Turn that on in Configuration history." },
 ];
 

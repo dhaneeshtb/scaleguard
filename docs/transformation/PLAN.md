@@ -73,6 +73,10 @@ upgraded from today signs in exactly as before.
 
 ## D: observability
 
+**Partly built** (1 January 2027): agents, application groups and tunnels in `/metrics`, and an alert rule (`agent`)
+for an agent that stops calling in or a tunnel without connections. Left: metric history for machines, latency
+percentiles in `/metrics`, alert grouping.
+
 Machine and application metric history (bounded, in the analytics database), agents and tunnels in `/metrics`,
 latency percentiles in `/metrics`, alert rules for "agent gone" and "tunnel down", alert grouping. Acceptance: kill
 a test application, see one alert and one recovery, and the history around it.

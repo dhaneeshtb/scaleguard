@@ -21,6 +21,22 @@ Why this order and not the roadmap's: the private network (roadmap phase 2) is t
 and nothing else needs it. Replay safeguards and the signing key are small and close weaknesses that exist today
 ([RISKS.md](RISKS.md), findings 1, 3, 4). Phase 3 is largely built already; what remains depends on a decision.
 
+## Status on 1 January 2027
+
+| Done and on main | Waiting, and for what |
+|---|---|
+| A1 key change and immediate revocation | **A0 baseline and versioned tags**: a machine and load to measure on; a yes to changing how releases are tagged |
+| A3 approval for new agents | **A2 state in tables**: not needed at today's size and a risky migration; worth doing only when the number of agents calls for it |
+| A4 install as a service | **A6 signed self-update**: where the release signing key is kept is the owner's call |
+| A5 cancel an action | **C users, roles, signing key**: ADR 2; the key is also the cluster's and the secret store's ([RISKS](RISKS.md), finding 1) |
+| B replay safeguards | **D, the rest**: metric history, percentiles, alert grouping |
+| D agents in `/metrics`, alert rule | **E workloads**: ADR 3 |
+| | **F private network**: ADR 4 and two Linux machines on separate networks |
+| | **G repair**: after C and D |
+
+Everything done is an option that is off unless used, except two deliberate changes: switching an agent off now takes
+effect at once, and the alert rule `agent` is on by default like the other rules (it only sends where a channel is set up).
+
 ## A0: before anything is built
 
 - Accept or reject each decision record.

@@ -52,6 +52,8 @@ public final class ReputationLists {
     public static final class Feed {
         public String name = "", url = "";
         public int hours = 24;
+        /** Off = kept, with its saved copy, but not fetched and not used. */
+        public boolean on = true;
     }
 
     /** What this node knows about a list. */
@@ -59,6 +61,8 @@ public final class ReputationLists {
         volatile IpRanges ranges = IpRanges.EMPTY;
         volatile long fetchedAt, triedAt;
         volatile String error = "";
+        volatile boolean wanted;        // an admin asked for it to be fetched now
+        final LongAdder refused = new LongAdder();
     }
 
     private static volatile List<Feed> feeds = List.of();
@@ -84,6 +88,13 @@ public final class ReputationLists {
         if (r.isEmpty() || !r.contains(clientIp)) return false;
         if (AccessLists.get().isExempt(clientIp) || ClientIpResolver.isTrusted(clientIp)) return false;
         refused.increment();
+        for (Feed f : feeds) {          // which list it was, for the admin: only on a refusal, never for a request that is served
+            Status s = STATUS.get(f.url);
+            if (f.on && s != null && s.ranges.contains(clientIp)) {
+                s.refused.increment();
+                break;
+            }
+        }
         return true;
     }
 
@@ -105,6 +116,7 @@ public final class ReputationLists {
         f.name = n.path("name").asText("");
         f.url = n.path("url").asText("");
         f.hours = n.path("hours").asInt(24);
+        f.on = n.path("on").asBoolean(true);
         return f;
     }
 
@@ -123,14 +135,14 @@ public final class ReputationLists {
         IpRanges.Builder b = new IpRanges.Builder();
         for (Feed f : feeds) {
             Status s = STATUS.get(f.url);
-            if (s != null) b.addAll(s.ranges);
+            if (f.on && s != null) b.addAll(s.ranges);
         }
         all = b.build();
     }
 
     private static void save(List<Feed> next) throws Exception {
         ArrayNode a = JSON.array();
-        for (Feed f : next) a.addObject().put("name", f.name).put("url", f.url).put("hours", f.hours);
+        for (Feed f : next) a.addObject().put("name", f.name).put("url", f.url).put("hours", f.hours).put("on", f.on);
         long now = System.currentTimeMillis();
         SystemProperty p = new SystemProperty();
         p.setId(PROPERTY);
@@ -143,9 +155,18 @@ public final class ReputationLists {
         apply(next);
     }
 
-    /** Adds a list, or changes the name or schedule of one already there (found by its address). */
+    /**
+     * Adds a list, or changes one already there (found by its address): only what is given changes, so
+     * {@code {"url", "on": false}} pauses a list and {@code {"url", "hours": 6}} changes how often it is fetched.
+     */
     public static synchronized void add(JsonNode n) throws Exception {
         Feed f = feed(n);
+        Feed had = feeds.stream().filter(x -> x.url.equals(n.path("url").asText("").trim())).findFirst().orElse(null);
+        if (had != null) {
+            if (!n.has("name") || n.path("name").asText("").isBlank()) f.name = had.name;
+            if (!n.has("hours")) f.hours = had.hours;
+            if (!n.has("on")) f.on = had.on;
+        }
         f.url = f.url.trim();
         f.name = f.name.trim();
         URI u;
@@ -160,11 +181,15 @@ public final class ReputationLists {
         if (f.name.length() > 60) throw new IllegalArgumentException("Give the list a shorter name.");
         if (f.hours < 1 || f.hours > 720) throw new IllegalArgumentException("A list is fetched every 1 to 720 hours.");
         List<Feed> next = new ArrayList<>(feeds);
-        next.removeIf(x -> x.url.equals(f.url));
-        if (next.size() >= MAX_LISTS) throw new IllegalArgumentException("At most " + MAX_LISTS + " lists.");
-        next.add(f);
+        int at = -1;
+        for (int i = 0; i < next.size(); i++) if (next.get(i).url.equals(f.url)) at = i;
+        if (at >= 0) next.set(at, f);           // a changed list keeps its place
+        else {
+            if (next.size() >= MAX_LISTS) throw new IllegalArgumentException("At most " + MAX_LISTS + " lists.");
+            next.add(f);
+        }
         save(next);
-        refreshSoon();
+        if (had == null) refresh(f.url);
     }
 
     public static synchronized boolean remove(String url) throws Exception {
@@ -266,7 +291,9 @@ public final class ReputationLists {
                         Status s = STATUS.get(f.url);
                         if (s == null) continue;
                         boolean due = time - s.fetchedAt >= f.hours * 3_600_000L && time - s.triedAt >= 600_000;     // a failed fetch is tried again after ten minutes
-                        if (now || due) fetch(f);
+                        boolean asked = s.wanted;
+                        s.wanted = false;
+                        if (f.on && (now || due || asked)) fetch(f);
                     }
                     for (int i = 0; i < 30 && !soon; i++) Thread.sleep(1000);
                 } catch (InterruptedException e) {
@@ -289,6 +316,9 @@ public final class ReputationLists {
             l.put("name", f.name);
             l.put("url", f.url);
             l.put("hours", f.hours);
+            l.put("on", f.on);
+            l.put("refused", s == null ? 0 : s.refused.sum());
+            l.put("nextFetch", s == null || !f.on ? 0 : Math.max(s.fetchedAt + f.hours * 3_600_000L, s.error.isEmpty() ? 0 : s.triedAt + 600_000));
             l.put("entries", s == null ? 0 : s.ranges.entries);
             l.put("skipped", s == null ? 0 : s.ranges.skipped);
             l.put("fetchedAt", s == null ? 0 : s.fetchedAt);
@@ -298,6 +328,55 @@ public final class ReputationLists {
         m.put("lists", lists);
         m.put("ranges", all.size());
         m.put("refused", refused.sum());
+        return m;
+    }
+
+    /** Fetch one list now (or all of them with {@link #refreshSoon}). */
+    public static void refresh(String url) {
+        Status s = STATUS.get(url);
+        if (s != null) {
+            s.wanted = true;
+            soon = true;
+        }
+    }
+
+    /**
+     * What is in a list, from its saved copy: the lines that contain {@code q} (all of them when empty), at most
+     * {@code limit}, and how many matched in all. Reads a file: call it off the I/O threads.
+     */
+    public static Map<String, Object> entries(String url, String q, int limit) throws Exception {
+        if (feeds.stream().noneMatch(f -> f.url.equals(url))) throw new IllegalArgumentException("No such list.");
+        List<String> shown = new ArrayList<>();
+        int matched = 0;
+        Path p = file(url);
+        if (Files.isRegularFile(p)) {
+            try (BufferedReader r = Files.newBufferedReader(p, StandardCharsets.UTF_8)) {
+                for (String line; (line = r.readLine()) != null; ) {
+                    if (q != null && !q.isEmpty() && !line.contains(q)) continue;
+                    if (matched++ < limit) shown.add(line.length() > 200 ? line.substring(0, 200) : line);
+                }
+            }
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("matched", matched);
+        m.put("entries", shown);
+        return m;
+    }
+
+    /** Which lists an address is on, and whether it would be refused (it is not when exempt or a trusted proxy). */
+    public static Map<String, Object> check(String ip) {
+        List<String> on = new ArrayList<>();
+        for (Feed f : feeds) {
+            Status s = STATUS.get(f.url);
+            if (s != null && s.ranges.contains(ip)) on.add(f.name + (f.on ? "" : " (switched off)"));
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ip", ip);
+        m.put("valid", IpRanges.ipv4(ip) >= 0);
+        m.put("lists", on);
+        boolean spared = AccessLists.get().isExempt(ip) || ClientIpResolver.isTrusted(ip);
+        m.put("refused", all.contains(ip) && !spared);
+        m.put("spared", all.contains(ip) && spared);
         return m;
     }
 

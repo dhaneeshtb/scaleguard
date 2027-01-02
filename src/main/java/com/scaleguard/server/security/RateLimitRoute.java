@@ -31,13 +31,47 @@ public class RateLimitRoute implements RequestRoute {
         return true;
     }
 
+    /** The list and address look-ups take their question in the query string; every other call here goes by the path alone. */
+    @Override
+    public boolean receivesQueryString() {
+        return true;
+    }
+
     @Override
     public RequestRoutingResponse handle(String method, String uri, String body) throws Exception {
         RateLimitManager rl = RateLimitManager.getInstance();
+        String[] parts = Slashes.trim(uri.split("\\?")[0]).split("/");
+        if ("get".equalsIgnoreCase(method) && parts.length == 3 && "feeds".equals(parts[1])) {
+            // GET /ratelimit/feeds/entries?url=…&q=203.0&limit=200   what is in a list (from its saved copy)
+            // GET /ratelimit/feeds/check?ip=203.0.113.7              which lists an address is on
+            Map<String, String> q = new LinkedHashMap<>();
+            String query = uri.contains("?") ? uri.substring(uri.indexOf('?') + 1) : "";
+            for (String kv : query.split("&")) {
+                int eq = kv.indexOf('=');
+                if (eq > 0) q.put(kv.substring(0, eq), java.net.URLDecoder.decode(kv.substring(eq + 1), java.nio.charset.StandardCharsets.UTF_8));
+            }
+            if ("check".equals(parts[2])) return RequestRoutingResponse.succes(JSON.toString(ReputationLists.check(q.getOrDefault("ip", "").trim())));
+            if ("entries".equals(parts[2])) {
+                int limit;
+                try {
+                    limit = Math.max(1, Math.min(1000, Integer.parseInt(q.getOrDefault("limit", "200"))));
+                } catch (NumberFormatException e) {
+                    limit = 200;
+                }
+                int max = limit;
+                return RequestRoutingResponse.later(() -> {
+                    try {
+                        return RequestRoutingResponse.succes(JSON.toString(ReputationLists.entries(q.getOrDefault("url", ""), q.getOrDefault("q", "").trim(), max)));
+                    } catch (IllegalArgumentException e) {
+                        return RequestRoutingResponse.response(404, JSON.toString(Map.of("message", e.getMessage())));
+                    }
+                });
+            }
+            return RequestRoutingResponse.response(404, "{}");
+        }
         if ("get".equalsIgnoreCase(method)) {
             return RequestRoutingResponse.succes(JSON.toString(view(rl)));
         }
-        String[] parts = Slashes.trim(uri.split("\\?")[0]).split("/");
         if ("post".equalsIgnoreCase(method) && parts.length == 2 && "routeaccess".equals(parts[1])) {
             // POST /ratelimit/routeaccess   {"route":"<source id>","ip":"203.0.113.7","deny":true|false}
             JsonNode n = JSON.parse(body);
@@ -65,7 +99,8 @@ public class RateLimitRoute implements RequestRoute {
                 if (parts.length == 3 && "remove".equals(parts[2])) {
                     if (!ReputationLists.remove(n.path("url").asText(""))) return RequestRoutingResponse.response(404, JSON.toString(Map.of("message", "No such list.")));
                 } else if (parts.length == 3 && "refresh".equals(parts[2])) {
-                    ReputationLists.refreshSoon();
+                    if (n.hasNonNull("url")) ReputationLists.refresh(n.get("url").asText());     // one list, or all of them
+                    else ReputationLists.refreshSoon();
                 } else if (parts.length == 2) {
                     ReputationLists.add(n);
                 } else {

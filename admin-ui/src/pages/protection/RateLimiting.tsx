@@ -5,7 +5,7 @@ import { FiActivity, FiAlertTriangle, FiGlobe, FiLayers, FiServer, FiSliders, Fi
 import { useAuth } from "../../contexts/AuthContext";
 import { updateSource } from "../../components/sourceupdate";
 import { Card, Field, PageHeader, Pill, SaveBar, Segmented, Stat, ToggleRow, ago, fmt, inputCls } from "../../components/ui/controls";
-import { useToast } from "../../components/ui/kit";
+import { Switch, useToast } from "../../components/ui/kit";
 
 type ClusterMode = "local" | "shared" | "divided" | "strict";
 interface Settings { enabled: boolean; perMinute: number; burstSeconds: number; trustedProxies: string; clusterMode?: ClusterMode }
@@ -14,7 +14,8 @@ interface RouteRow { id: string; name: string; host: string; rateLimit: number |
 interface AclEntry { value: string; note: string | null; addedAt: number; expiresAt: number | null }
 interface Access { blocked: AclEntry[]; exempt: AclEntry[]; blockedRequests: number; recentlyBlocked: { client: string; requests: number; lastSecondsAgo: number }[] }
 interface View { settings: Settings; stats: { allowed: number; rejected: number; trackedClients: number; limitedClients: LimitedClient[]; cluster?: boolean; clusterNodes?: number }; routes: RouteRow[]; access?: Access; protect?: Protect; feeds?: Feeds }
-interface Feeds { lists: { name: string; url: string; hours: number; entries: number; skipped: number; fetchedAt: number; error: string }[]; ranges: number; refused: number }
+interface FeedList { name: string; url: string; hours: number; on: boolean; entries: number; skipped: number; fetchedAt: number; nextFetch: number; refused: number; error: string }
+interface Feeds { lists: FeedList[]; ranges: number; refused: number }
 interface Protect { autoBlock: boolean; strikes: number; windowSeconds: number; blockSeconds: number; maxBlockSeconds: number; slowClients: boolean; headerSeconds: number; bodySeconds: number; maxConnsPerIp: number; automaticBlocks: number; connectionsRefused: number; slowClientsClosed: number }
 
 const CLUSTER_HELP: Record<ClusterMode, string> = {
@@ -332,18 +333,10 @@ function FeedsCard({ feeds, onChanged }: { feeds: Feeds; onChanged: (v: View) =>
         <Card icon={FiGlobe} title="Reputation lists" description="Published lists of addresses that many others have seen attacking. An address on one is refused on its first request, before it has done anything here. None is used until you add one; exempt addresses, trusted proxies and private networks are never refused by a list.">
             {feeds.lists.length > 0 && (
                 <div className="mb-4 space-y-2">
-                    {feeds.lists.map(l => (
-                        <div key={l.url} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 dark:border-white/10">
-                            <div className="min-w-0">
-                                <div className="text-sm font-medium text-slate-800 dark:text-slate-100">{l.name} {l.error ? <Pill tone="warn">Last fetch failed</Pill> : l.fetchedAt ? <Pill tone="good">{fmt(l.entries)} entries</Pill> : <Pill tone="muted">Fetching…</Pill>}</div>
-                                <div className="truncate font-mono text-[11.5px] text-slate-500">{l.url}</div>
-                                <div className="text-[12.5px] text-slate-500">{l.fetchedAt ? `Fetched ${ago(l.fetchedAt)}, again every ${l.hours} h.` : "Not fetched yet."}{l.error ? ` ${l.error}; the last good copy stays in use.` : ""}</div>
-                            </div>
-                            <button type="button" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-rose-600 disabled:opacity-40" disabled={busy} onClick={() => call("/remove", { url: l.url })}><FiTrash2 /> Remove</button>
-                        </div>
-                    ))}
+                    {feeds.lists.map(l => <FeedRow key={l.url} l={l} busy={busy} call={call} host={host} token={token} />)}
                     <p className="text-[12.5px] text-slate-500">{fmt(feeds.ranges)} addresses and ranges in use · {fmt(feeds.refused)} requests refused since the server started.
-                        <button type="button" className="ml-2 font-semibold text-teal-600 hover:underline disabled:opacity-40 dark:text-teal-300" disabled={busy} onClick={() => call("/refresh", {})}>Fetch again now</button></p>
+                        <button type="button" className="ml-2 font-semibold text-teal-600 hover:underline disabled:opacity-40 dark:text-teal-300" disabled={busy} onClick={() => call("/refresh", {})}>Fetch all again now</button></p>
+                    <CheckAddress host={host} token={token} />
                 </div>
             )}
             {unused.length > 0 && (
@@ -365,6 +358,76 @@ function FeedsCard({ feeds, onChanged }: { feeds: Feeds; onChanged: (v: View) =>
             {error && <p className="mt-2 text-[12.5px] text-rose-600 dark:text-rose-300">{error}</p>}
             <p className="mt-2 text-[12.5px] text-slate-500">Any plain list works: one IPv4 address or range (203.0.113.0/24) per line.</p>
         </Card>
+    );
+}
+
+const linkBtn = "inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-teal-600 disabled:opacity-40 dark:hover:text-teal-300";
+const fetchIn = (t: number) => { const m = Math.round((t - Date.now()) / 60000); return m <= 0 ? "any moment" : m < 90 ? `in ${m} min` : `in ${Math.round(m / 60)} h`; };
+
+/** One reputation list: on or off, its name, how often it is fetched, what it did, and what is in it. */
+function FeedRow({ l, busy, call, host, token }: { l: FeedList; busy: boolean; call: (path: string, body: any) => Promise<boolean>; host: string; token: string }) {
+    const [open, setOpen] = useState(false);
+    const [q, setQ] = useState("");
+    const [found, setFound] = useState<{ matched: number; entries: string[] } | null>(null);
+    useEffect(() => {
+        if (!open) return;
+        const t = setTimeout(() => {
+            axios.get(`${host}/ratelimit/feeds/entries?scaleguard=true&url=${encodeURIComponent(l.url)}&q=${encodeURIComponent(q.trim())}&limit=200`, { headers: { Authorization: token } })
+                .then(r => setFound(r.data)).catch(() => setFound({ matched: 0, entries: [] }));
+        }, 250);
+        return () => clearTimeout(t);
+    }, [open, q, l.url, l.fetchedAt, host, token]);
+    return (
+        <div className="rounded-xl border border-slate-200 px-3 py-2 dark:border-white/10">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                    <Switch aria-label={`Use ${l.name}`} checked={l.on} onChange={() => call("", { url: l.url, on: !l.on })} />
+                    <input key={l.name} aria-label={`Name of ${l.url}`} defaultValue={l.name} disabled={busy} className="min-w-0 rounded bg-transparent text-sm font-medium text-slate-800 outline-none focus:ring-1 focus:ring-teal-400 dark:text-slate-100"
+                        onBlur={e => { const v = e.target.value.trim(); if (v && v !== l.name) call("", { url: l.url, name: v }); }} />
+                    {!l.on ? <Pill tone="muted">Off</Pill> : l.error ? <Pill tone="warn">Last fetch failed</Pill> : l.fetchedAt ? <Pill tone="good">{fmt(l.entries)} entries</Pill> : <Pill tone="muted">Fetching…</Pill>}
+                </div>
+                <div className="flex flex-wrap items-center gap-4">
+                    <label className="flex items-center gap-1.5 text-xs text-slate-500">Fetch every
+                        <input key={l.hours} aria-label={`Hours between fetches of ${l.name}`} type="number" min={1} max={720} defaultValue={l.hours} disabled={busy} className={`${inputCls} h-7 font-mono text-xs`} style={{ width: "4.5rem" }}
+                            onBlur={e => { const v = Number(e.target.value); if (v && v !== l.hours) call("", { url: l.url, hours: v }); }} /> h</label>
+                    <button type="button" className={linkBtn} disabled={busy || !l.on} onClick={() => call("/refresh", { url: l.url })}>Fetch now</button>
+                    <button type="button" className={linkBtn} onClick={() => setOpen(!open)}><FiSearch /> {open ? "Hide entries" : "View entries"}</button>
+                    <button type="button" className={`${linkBtn} hover:!text-rose-600`} disabled={busy} onClick={() => call("/remove", { url: l.url })}><FiTrash2 /> Remove</button>
+                </div>
+            </div>
+            <div className="mt-1 truncate font-mono text-[11.5px] text-slate-500">{l.url}</div>
+            <div className="text-[12.5px] text-slate-500">
+                {l.fetchedAt ? `Fetched ${ago(l.fetchedAt)}` : "Not fetched yet"}{l.on && l.nextFetch ? `, next ${fetchIn(l.nextFetch)}` : ""}
+                {l.skipped ? ` · ${fmt(l.skipped)} lines left out (IPv6, private ranges or not an address)` : ""} · {fmt(l.refused)} requests refused
+                {l.error ? <span className="text-amber-600 dark:text-amber-300"> · {l.error}; the last good copy stays in use</span> : null}
+            </div>
+            {open && (
+                <div className="mt-2 rounded-lg bg-slate-100/70 p-2 dark:bg-white/[0.03]">
+                    <input aria-label={`Search ${l.name}`} className={`${inputCls} h-8 font-mono text-xs`} placeholder="Search the list, for example 203.0.113" value={q} onChange={e => setQ(e.target.value)} />
+                    {found && <>
+                        <div className="mt-1.5 text-[12.5px] text-slate-500">{found.matched === 0 ? "Nothing matches." : `${fmt(found.matched)} ${q.trim() ? "match" : "in the list"}${found.matched > found.entries.length ? `, the first ${found.entries.length} shown` : ""}.`}</div>
+                        <pre className="mt-1 max-h-56 overflow-auto font-mono text-[11.5px] leading-relaxed text-slate-700 dark:text-slate-300">{found.entries.join("\n")}</pre>
+                    </>}
+                </div>
+            )}
+        </div>
+    );
+}
+
+/** Is this address on a list? For answering "why was this visitor refused". */
+function CheckAddress({ host, token }: { host: string; token: string }) {
+    const [ip, setIp] = useState("");
+    const [res, setRes] = useState<{ ip: string; valid: boolean; lists: string[]; refused: boolean; spared: boolean } | null>(null);
+    const check = () => axios.get(`${host}/ratelimit/feeds/check?scaleguard=true&ip=${encodeURIComponent(ip.trim())}`, { headers: { Authorization: token } }).then(r => setRes(r.data)).catch(() => setRes(null));
+    return (
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+            <input aria-label="Address to look up" className={`${inputCls} h-8 font-mono text-xs`} style={{ width: "14rem" }} placeholder="Is 203.0.113.7 on a list?" value={ip}
+                onChange={e => { setIp(e.target.value); setRes(null); }} onKeyDown={e => { if (e.key === "Enter" && ip.trim()) check(); }} />
+            <button type="button" className={linkBtn} disabled={!ip.trim()} onClick={check}><FiSearch /> Look up</button>
+            {res && <span className="text-[12.5px] text-slate-600 dark:text-slate-300">
+                {!res.valid ? "That is not an IPv4 address." : res.lists.length === 0 ? `${res.ip} is on no list.` : `${res.ip} is on ${res.lists.join(", ")}.`}
+                {res.refused ? " It is refused." : res.spared ? " It is not refused, because it is exempt or a trusted proxy." : ""}</span>}
+        </div>
     );
 }
 

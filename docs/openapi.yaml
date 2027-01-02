@@ -880,7 +880,26 @@ paths:
                 name: { type: string }
                 url: { type: string, description: "http(s) address of a plain text list: one IPv4 address or CIDR range per line, comments allowed" }
                 hours: { type: integer, default: 24, description: How often it is fetched, 1 to 720 }
+                on: { type: boolean, default: true, description: "Off keeps the list and its saved copy but neither fetches nor uses it" }
       responses: { '200': { description: The rate limiting overview, with feeds }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /ratelimit/feeds/entries:
+    get:
+      tags: [Rate limiting]
+      summary: What is in a reputation list, from its saved copy
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: url, in: query, required: true, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string }, description: Only lines containing this text }
+        - { name: limit, in: query, schema: { type: integer, default: 200, maximum: 1000 } }
+      responses: { '200': { description: '{"matched", "entries": [...]}' }, '404': { description: No such list } }
+  /ratelimit/feeds/check:
+    get:
+      tags: [Rate limiting]
+      summary: Which reputation lists an address is on, and whether it is refused
+      parameters:
+        - { $ref: '#/components/parameters/scaleguard' }
+        - { name: ip, in: query, required: true, schema: { type: string } }
+      responses: { '200': { description: '{"ip", "valid", "lists": [...], "refused", "spared"}' } }
   /ratelimit/feeds/remove:
     post:
       tags: [Rate limiting]

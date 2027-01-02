@@ -1,7 +1,7 @@
 # ScaleGuard — agent guide
 
 Load balancer / reverse proxy with auto-TLS (ACME), authoritative DNS, WAF, rate limiting, SSH tunnels,
-async (Kafka/embedded) delivery and a React admin UI. Single fat JAR, Netty 4.2, Java **21** (README's "11+" is outdated).
+async (Kafka/embedded) delivery and a React admin UI. Single fat JAR, Netty 4.2, Java **25** (`pom.xml`; the README's one "Java 11+" is about the separate SafeExpose client).
 Read this first; it's written to save you from re-discovering the codebase.
 
 ## Layout

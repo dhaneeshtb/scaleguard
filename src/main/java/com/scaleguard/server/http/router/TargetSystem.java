@@ -70,7 +70,13 @@ public class TargetSystem {
   private Integer keepaliveConnections;
   public Integer getKeepaliveConnections() { return keepaliveConnections; }
   public void setKeepaliveConnections(Integer v) { this.keepaliveConnections = v; }
-  public int keepaliveConnections() { return keepaliveConnections == null ? 0 : Math.clamp(keepaliveConnections, 0, 1000); }
+  /**
+   * Server connections kept open for the next HTTP/2 or HTTP/3 request (nginx "keepalive"). Not set (null, or -1 as the
+   * console sends it) = the default ({@code -Dscaleguard.keepaliveConnections}, 32); 0 = a new connection for every
+   * such request, as it was before.
+   */
+  static final int DEFAULT_KEEPALIVE = Math.clamp(Integer.getInteger("scaleguard.keepaliveConnections", 32), 0, 1000);
+  public int keepaliveConnections() { return keepaliveConnections == null || keepaliveConnections < 0 ? DEFAULT_KEEPALIVE : Math.clamp(keepaliveConnections, 0, 1000); }
 
   /** What is wrong with these settings, in words for the admin, or null. */
   public String problem() {

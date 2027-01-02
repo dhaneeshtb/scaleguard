@@ -250,7 +250,7 @@ another host) gets `421 Misdirected Request`, which makes clients retry on a fre
 | `lbStrategy` | `ROUND_ROBIN` \| `LEAST_CONNECTIONS` \| `WEIGHTED` \| `ACTIVE_STANDBY` \| `LEAST_LOADED` \| `SESSION_AFFINITY` | Default `ROUND_ROBIN`. `LEAST_LOADED` needs [load reports](#load-reports) |
 | `affinityKey` | `ip` \| `cookie` \| `header:NAME` | How `SESSION_AFFINITY` recognises a visitor. Default `ip`. See [below](#session-affinity-and-slow-start) |
 | `slowStartSeconds` | integer | A new or returning server gets back to its full share over this time (at most 3600). `-1` = off (default). nginx `slow_start` |
-| `keepaliveConnections` | integer | Idle connections kept open per server and processor core (at most 1000), reused by HTTP/2 and HTTP/3 clients. Every such request opens its own otherwise. `-1` = off (default). nginx `keepalive`. See [below](#reusing-server-connections) |
+| `keepaliveConnections` | integer | Idle connections kept open per server and processor core (at most 1000), reused by HTTP/2 and HTTP/3 clients. Not set or `-1` = the default, 32 (`-Dscaleguard.keepaliveConnections`); `0` = none, every such request opens its own. nginx `keepalive`. See [below](#reusing-server-connections) |
 | `enableCache`, `cachedResources` | boolean, list | Response caching (`cachedResources[].ttl` in seconds). `cachedResources[].collapse: true` sends one request to the backend when many clients miss the same item at once; the others wait for its answer, 5 seconds at most, per node |
 | `includeHeaders` / `excludeHeaders` | object | Headers to add to / remove from proxied requests |
 | `connectTimeoutMs` | integer | Connect timeout per backend. `-1` = default (`scaleguard.connectTimeoutMs`, 5000). nginx `proxy_connect_timeout` |
@@ -300,8 +300,12 @@ is let back in after failing starts at 10% of its usual share and grows to all o
 ### Reusing server connections
 
 An HTTP/1.1 client keeps one connection through ScaleGuard to a server. Over HTTP/2 and HTTP/3 a browser sends many requests at
-once, and each opens its own connection to the server and closes it again. With `keepaliveConnections` (try 32) up to that many stay open per server
+once; without reuse each would open its own connection to the server and close it again. Up to `keepaliveConnections` (32 unless set) stay open per server
 and processor core and serve the next requests, which saves connecting, and the TLS handshake for `https` servers.
+
+When a server closes its connection (its own keep-alive ran out, or it answered with `Connection: close`), the visitor's connection
+stays open and their next request opens a new one to the server; only an answer that ends by the server closing still closes the
+visitor's. `-Dscaleguard.keepClientOnBackendClose=false` closes the visitor's connection whenever the server's closes, as before.
 
 - Requests with a body, and methods other than `GET`, `HEAD` and `OPTIONS`, always open a new connection: a server may close an idle one just as
   it is used, and only these can safely be sent again. That happens on its own, once.
@@ -462,7 +466,7 @@ Gateway-wide IP access lists (IPv4/IPv6 addresses and CIDR ranges), shared by al
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/ratelimit/protect` | Protection against floods; only what is given changes, everything is off by default: `{"autoBlock", "strikes" (30), "windowSeconds" (60), "blockSeconds" (300), "maxBlockSeconds" (86400), "slowClients", "headerSeconds" (30), "bodySeconds" (60), "maxConnsPerIp" (0 = no cap)}`. `autoBlock`: an address refused `strikes` times within the window (rate limit or firewall) goes on the blocked list for `blockSeconds`, doubling each time up to the maximum; never an exempt address or a trusted proxy. `slowClients`: a connection whose request headers take longer than `headerSeconds`, or whose body pauses longer than `bodySeconds`, is closed (HTTP/1.1 only). `GET /ratelimit` returns the settings and counters under `protect` |
+| `POST` | `/ratelimit/protect` | Protection against floods; only what is given changes, everything is off by default: `{"autoBlock", "strikes" (30), "windowSeconds" (60), "blockSeconds" (300), "maxBlockSeconds" (86400), "slowClients", "headerSeconds" (30), "bodySeconds" (60), "maxConnsPerIp" (0 = no cap), "maxConns" (0 = no limit, all addresses together), "idleSeconds" (0 = never; a connection with no request under way and none being answered is closed after this long)}`. `autoBlock`: an address refused `strikes` times within the window (rate limit or firewall) goes on the blocked list for `blockSeconds`, doubling each time up to the maximum; never an exempt address or a trusted proxy. `slowClients`: a connection whose request headers take longer than `headerSeconds`, or whose body pauses longer than `bodySeconds`, is closed (HTTP/1.1 only). `GET /ratelimit` returns the settings and counters under `protect` |
 | `POST` | `/ratelimit/feeds` | Reputation lists: `{"name", "url", "hours"? (24), "on"? (true)}` adds a published list of attacking addresses (plain text, one IPv4 address or CIDR range per line), or changes one by its `url`: only what is given changes, so `{"url", "on": false}` switches a list off (kept with its saved copy, not fetched, not used) and `{"url", "hours": 6}` changes how often it is fetched. An address on a list is refused with 403 on its first request (routed traffic only; never an exempt address or a trusted proxy; private and reserved ranges in a list are ignored). `POST /ratelimit/feeds/remove` `{"url"}`, `POST /ratelimit/feeds/refresh` (`{"url"}` for one list, empty for all). `GET /ratelimit/feeds/entries?url=&q=&limit=` shows what is in a list (`matched`, `entries`; `q` filters), `GET /ratelimit/feeds/check?ip=` says which lists an address is on and whether it is refused. None is set by default. `GET /ratelimit` returns them under `feeds`: `lists` (`on`, `hours`, `entries`, `skipped`, `fetchedAt`, `nextFetch`, `refused`, `error`), `ranges`, `refused`. Each node fetches for itself and keeps the last good copy on disk |
 | `POST` | `/ratelimit/access` | Add entries: `{"list": "blocked" \| "exempt", "values": "203.0.113.7, 198.51.100.0/24", "note": "…", "ttlSeconds": 3600}` |
 | `POST` | `/ratelimit/access/remove` | Remove one: `{"list": "blocked" \| "exempt", "value": "198.51.100.0/24"}` |

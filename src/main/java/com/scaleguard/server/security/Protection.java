@@ -42,6 +42,10 @@ public final class Protection {
         public int headerSeconds = 30, bodySeconds = 60;
         /** Open connections one address may hold; 0 = no cap. */
         public int maxConnsPerIp;
+        /** A connection with no request under way is closed after this many seconds (nginx keepalive_timeout); 0 = never. */
+        public int idleSeconds;
+        /** Open connections in all; further ones are refused. 0 = no limit. */
+        public int maxConns;
     }
 
     private static volatile Settings settings = new Settings();
@@ -166,6 +170,24 @@ public final class Protection {
         slowClosed.increment();
     }
 
+    private static final AtomicInteger ALL = new AtomicInteger();
+    private static final LongAdder idleClosed = new LongAdder();
+
+    /** A connection opens (counted while any connection setting is on): false when that is one more than allowed in all. */
+    public static boolean openedOne(int max) {
+        if (ALL.incrementAndGet() <= max || max <= 0) return true;
+        refusedConnections.increment();
+        return false;
+    }
+
+    public static void closedOne() {
+        ALL.decrementAndGet();
+    }
+
+    public static void idleClosed() {
+        idleClosed.increment();
+    }
+
     // ------------------------------------------------------------------ settings
 
     public static synchronized void reload() {
@@ -197,6 +219,9 @@ public final class Protection {
         s.headerSeconds = num(n, "headerSeconds", from.headerSeconds, 5, 600, "The time to send a request's headers (seconds)");
         s.bodySeconds = num(n, "bodySeconds", from.bodySeconds, 5, 3600, "The pause allowed inside a request body (seconds)");
         s.maxConnsPerIp = num(n, "maxConnsPerIp", from.maxConnsPerIp, 0, 1_000_000, "Connections per address");
+        s.idleSeconds = num(n, "idleSeconds", from.idleSeconds, 0, 86_400, "The idle time (seconds)");
+        if (s.idleSeconds != 0 && s.idleSeconds < 5) throw new IllegalArgumentException("The idle time is 5 seconds or more, or 0 for never.");
+        s.maxConns = num(n, "maxConns", from.maxConns, 0, 10_000_000, "Connections in all");
         return s;
     }
 
@@ -207,7 +232,7 @@ public final class Protection {
         p.setId(PROPERTY);
         p.setName(PROPERTY);
         p.setGroupname("ratelimit");
-        p.setValue(((ObjectNode) JSON.parse(JSON.toString(view(s)))).without(List.of("automaticBlocks", "connectionsRefused", "slowClientsClosed")).toString());
+        p.setValue(((ObjectNode) JSON.parse(JSON.toString(view(s)))).without(List.of("automaticBlocks", "connectionsRefused", "slowClientsClosed", "openConnections", "idleClosed")).toString());
         p.setMts(now);
         p.setUts(now);
         SystemPropertyDB.getInstance().save(List.of(p));
@@ -229,6 +254,10 @@ public final class Protection {
         m.put("headerSeconds", s.headerSeconds);
         m.put("bodySeconds", s.bodySeconds);
         m.put("maxConnsPerIp", s.maxConnsPerIp);
+        m.put("idleSeconds", s.idleSeconds);
+        m.put("maxConns", s.maxConns);
+        m.put("openConnections", ALL.get());
+        m.put("idleClosed", idleClosed.sum());
         m.put("automaticBlocks", blocks.sum());
         m.put("connectionsRefused", refusedConnections.sum());
         m.put("slowClientsClosed", slowClosed.sum());

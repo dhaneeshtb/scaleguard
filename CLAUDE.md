@@ -117,6 +117,11 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
 - IP access lists: `AccessLists` (gateway-wide `blocked` / `exempt`, stored as JSON in `ratelimit.blocked` / `ratelimit.exempt`,
   reloaded with the `system_properties/ratelimit` cluster scope) and `SourceSystem.ipAllow/ipDeny`. Checked in the frontend and
   `GrpcProxyHandler` for routed traffic only (never the admin API); exempt is checked inside `RateLimitManager.check`.
+- Connections: a server closing ITS connection no longer closes the visitor's when the last answer ended by its own length
+  (`ScaleGuardBackendHandler.ownLength`; the hop-by-hop `Connection: close` is not passed on). Server connections are reused for
+  HTTP/2 and HTTP/3 requests by default (`TargetSystem.keepaliveConnections`: null or -1 = 32, 0 = none). With 24 routes or more,
+  `RouteTable.findTarget` looks only at the routes of the request's host (`byHost`, rebuilt on change and every second) and falls
+  back to the whole list on a miss, so the list always has the last word. Test backends need a large accept queue for bursts.
 - Flood protection (`security/Protection`, settings JSON in `ratelimit.protect`, all off by default): `Protection.refused(ip)` is called
   only where a routed request is refused (429, firewall 403) and, after enough of them, adds an expiring entry to the blocked list from
   its own thread (`AccessLists.add` writes the database). `SlowClientGuard` is added at connection init only when switched on: header

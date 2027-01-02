@@ -16,7 +16,7 @@ interface Access { blocked: AclEntry[]; exempt: AclEntry[]; blockedRequests: num
 interface View { settings: Settings; stats: { allowed: number; rejected: number; trackedClients: number; limitedClients: LimitedClient[]; cluster?: boolean; clusterNodes?: number }; routes: RouteRow[]; access?: Access; protect?: Protect; feeds?: Feeds }
 interface FeedList { name: string; url: string; hours: number; on: boolean; entries: number; skipped: number; fetchedAt: number; nextFetch: number; refused: number; error: string }
 interface Feeds { lists: FeedList[]; ranges: number; refused: number }
-interface Protect { autoBlock: boolean; strikes: number; windowSeconds: number; blockSeconds: number; maxBlockSeconds: number; slowClients: boolean; headerSeconds: number; bodySeconds: number; maxConnsPerIp: number; automaticBlocks: number; connectionsRefused: number; slowClientsClosed: number }
+interface Protect { autoBlock: boolean; strikes: number; windowSeconds: number; blockSeconds: number; maxBlockSeconds: number; slowClients: boolean; headerSeconds: number; bodySeconds: number; maxConnsPerIp: number; idleSeconds: number; maxConns: number; openConnections: number; idleClosed: number; automaticBlocks: number; connectionsRefused: number; slowClientsClosed: number }
 
 const CLUSTER_HELP: Record<ClusterMode, string> = {
     shared: "One budget for the whole cluster: nodes tell each other what every client spent, so a client gets the limit once no matter which node it reaches.",
@@ -471,9 +471,13 @@ function ProtectCard({ protect, onChanged }: { protect: Protect; onChanged: (v: 
                 </div>
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pl-1">
                     {num("maxConnsPerIp", "Connections one address may hold open", "(0 = no cap)", false)}
+                    {num("maxConns", "and all addresses together", "(0 = no limit)", false)}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pl-1">
+                    {num("idleSeconds", "Close a connection nobody has used for", "seconds (0 = never; 75 is usual)", false)}
                 </div>
                 {error && <p className="text-[12.5px] text-rose-600 dark:text-rose-300">{error}</p>}
-                <p className="text-[12.5px] text-slate-500">Since the server started: {fmt(protect.automaticBlocks)} automatic blocks · {fmt(protect.slowClientsClosed)} slow clients cut off · {fmt(protect.connectionsRefused)} connections over the cap refused.</p>
+                <p className="text-[12.5px] text-slate-500">Since the server started: {fmt(protect.automaticBlocks)} automatic blocks · {fmt(protect.slowClientsClosed)} slow clients cut off · {fmt(protect.connectionsRefused)} connections over a cap refused · {fmt(protect.idleClosed)} idle connections closed.</p>
             </div>
         </Card>
     );

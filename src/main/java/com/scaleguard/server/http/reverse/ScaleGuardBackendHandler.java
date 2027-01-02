@@ -53,6 +53,16 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
     private int streamStatus;
     /** Streaming: the server leaves the connection open after this response. */
     private boolean reusable;
+    /** -Dscaleguard.keepClientOnBackendClose=false: close a visitor's connection whenever its server connection closes, as before. */
+    static final boolean KEEP_CLIENT = !"false".equalsIgnoreCase(System.getProperty("scaleguard.keepClientOnBackendClose"));
+    /** The last answer said where it ends (a length, chunks, or a status without a body), so it did not need the connection closed to end it. */
+    private boolean ownLength;
+
+    static boolean ownLength(io.netty.handler.codec.http.HttpResponse head) {
+        int code = head.status().code();
+        return io.netty.handler.codec.http.HttpUtil.isContentLengthSet(head) || io.netty.handler.codec.http.HttpUtil.isTransferEncodingChunked(head)
+                || code == 204 || code == 304;
+    }
     /** Streaming: a head was written in this read batch and needs a flush; a read was already requested. */
     private boolean pendingFlush, readRequested;
     /** Response-time stats for this connection's route and backend (fixed for its lifetime), looked up once. */
@@ -266,6 +276,15 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
             streamStatus = head.status().code();
             midResponse = true;
             reusable = streamStatus >= 200 && io.netty.handler.codec.http.HttpUtil.isKeepAlive(head);
+            ownLength = KEEP_CLIENT && ownLength(head);
+            if (ownLength && !reusable && streamStatus >= 200) {
+                // The server is closing ITS connection after this answer. That is between it and us: the visitor's
+                // connection is another one and stays, so it is not told to close (and an HTTP/1.0 answer of known
+                // length is passed on as 1.1, which is what lets a connection be kept).
+                head.headers().remove(HttpHeaderNames.CONNECTION);
+                head.headers().remove("Keep-Alive");
+                if (!head.protocolVersion().isKeepAliveDefault()) head.setProtocolVersion(io.netty.handler.codec.http.HttpVersion.HTTP_1_1);
+            }
             inboundChannel.write(head);
             pendingFlush = true;
         }
@@ -375,6 +394,10 @@ public class ScaleGuardBackendHandler extends ChannelInboundHandlerAdapter {
             return;
         }
         if (timedOut) return;   // after a 504 the client connection stays usable
+        // The server closed a connection nothing was owed on (its own keep-alive ran out, or it said it would close):
+        // the visitor keeps theirs, and their next request opens a new one to the server. Only when the last answer
+        // ended where its own length said; one that ends by closing must still close the visitor's connection.
+        if (ownLength && !midResponse) return;
         // An HTTP/2 or HTTP/3 stream carries only this request and its codec ends it after the last body bytes (HTTP/3:
         // a FIN once QUIC has really sent them). Closing it here reset the stream and dropped what QUIC hadn't sent yet,
         // so big pages arrived cut off. Only a response broken off midway closes the client stream.

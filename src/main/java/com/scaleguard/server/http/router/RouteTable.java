@@ -160,7 +160,7 @@ public class RouteTable {
     return false;
   }
 
-  private boolean isIntersectMaps(Map<String,List<String>> sm,Map<String,List<String>> rm){
+  private static boolean isIntersectMaps(Map<String,List<String>> sm,Map<String,List<String>> rm){
     if(rm!=null && sm!=null){
       return rm.entrySet().stream().anyMatch((entry) ->
 
@@ -221,7 +221,19 @@ public class RouteTable {
   /** Hot path (every request): plain loops, no streams, no per-route string building, no allocation until a match. */
   public RouteTarget findTarget(String inHost, String inPort, String inPath, Map<String, List<String>> requestKeys){
     List<SourceSystem> routes = sourceSystsems;
-    SourceSystem ss = null, fallback = null;
+    // with many routes, only those of the request's host are looked at; the result is the one the whole list would give
+    List<SourceSystem> ofHost = routes.size() < INDEX_FROM || inHost == null ? routes : ofHost(routes, inHost);
+    SourceSystem ss = match(ofHost, inHost, inPort, inPath, requestKeys);
+    if (ss == null && ofHost != routes) ss = match(routes, inHost, inPort, inPath, requestKeys);   // the index may lag a change by a moment: the list has the last word
+    if(ss!=null && ss.getTarget()!=null && !ss.getTarget().isEmpty()){
+      TargetSystem ts =  targetSystemMap.get(ss.getTarget());
+      return new RouteTarget(ss,ts);
+    }
+    return null;
+  }
+
+  static SourceSystem match(List<SourceSystem> routes, String inHost, String inPort, String inPath, Map<String, List<String>> requestKeys) {
+    SourceSystem fallback = null;
     for (SourceSystem s : routes) {
       if (!sameHostPort(inHost, inPort, s.getHost(), s.getPort())) continue;
       String base = s.getBasePath();
@@ -229,17 +241,47 @@ public class RouteTable {
       if (!(base.equalsIgnoreCase(inPath) || inPath.startsWith(base))) continue;
       Map<String, List<String>> keys = s.getKeyLookupMap();
       if (keys != null && !keys.isEmpty()) {
-        if (isIntersectMaps(requestKeys, keys)) { ss = s; break; }
+        if (isIntersectMaps(requestKeys, keys)) return s;
       } else if (fallback == null) {
         fallback = s;
       }
     }
-    if (ss == null) ss = fallback;
-    if(ss!=null && ss.getTarget()!=null && !ss.getTarget().isEmpty()){
-      TargetSystem ts =  targetSystemMap.get(ss.getTarget());
-      return new RouteTarget(ss,ts);
+    return fallback;
+  }
+
+  /** From this many routes on, requests find their route through an index by host name instead of going through them all. */
+  static final int INDEX_FROM = 24;
+
+  /** Routes by host name (lower case, no port), each list in the order of the route list. Rebuilt when the list changes, and at least every second. */
+  private record HostIndex(List<SourceSystem> of, int size, long builtNanos, Map<String, List<SourceSystem>> byHost) {}
+
+  private volatile HostIndex hostIndex;
+
+  /** A host as the index knows it: without ":port", lower case. No new string for the usual "example.com". */
+  static String hostKey(String host) {
+    int colon = host.indexOf(':');
+    String h = colon < 0 ? host : host.substring(0, colon);
+    for (int i = 0, n = h.length(); i < n; i++) {
+      char c = h.charAt(i);
+      if (c >= 'A' && c <= 'Z') return h.toLowerCase(java.util.Locale.ROOT);
     }
-    return null;
+    return h;
+  }
+
+  static Map<String, List<SourceSystem>> byHost(List<SourceSystem> routes) {
+    Map<String, List<SourceSystem>> m = new HashMap<>();
+    for (SourceSystem s : routes) if (s.getHost() != null) m.computeIfAbsent(hostKey(s.getHost()), k -> new ArrayList<>()).add(s);
+    return m;
+  }
+
+  private List<SourceSystem> ofHost(List<SourceSystem> routes, String inHost) {
+    HostIndex ix = hostIndex;
+    long now = System.nanoTime();
+    if (ix == null || ix.of != routes || ix.size != routes.size() || now - ix.builtNanos > 1_000_000_000L) {
+      hostIndex = ix = new HostIndex(routes, routes.size(), now, byHost(routes));
+    }
+    List<SourceSystem> l = ix.byHost.get(hostKey(inHost));
+    return l == null ? List.of() : l;
   }
 
   /** The HTTPS route that wants http:// visitors of this host and path sent to it, or null. */

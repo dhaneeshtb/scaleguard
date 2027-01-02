@@ -218,7 +218,7 @@ components:
         lbStrategy: { type: string, enum: [ROUND_ROBIN, LEAST_CONNECTIONS, WEIGHTED, ACTIVE_STANDBY, LEAST_LOADED, SESSION_AFFINITY] }
         affinityKey: { type: string, default: ip, description: "SESSION_AFFINITY: ip, cookie or header:NAME" }
         slowStartSeconds: { type: integer, maximum: 3600, description: "-1 = off (default)" }
-        keepaliveConnections: { type: integer, maximum: 1000, description: "Idle connections kept per server and processor core for HTTP/2 and HTTP/3 clients; not set or -1 = the default (32), 0 = none" }
+        keepaliveConnections: { type: integer, maximum: 1000, description: "Idle connections kept per server and processor core for HTTP/2 and HTTP/3 clients; not set or -1 = the default (512), 0 = none" }
         enableCache: { type: boolean }
         cachedResources: { type: array, items: { type: object, properties: { pattern: { type: string }, method: { type: string }, ttl: { type: integer }, cached: { type: boolean }, keyLookupHeaders: { type: array, items: { type: string } }, collapse: { type: boolean, default: false, description: "Send identical requests that miss together to the backend once" } } } }
         includeHeaders: { type: object, additionalProperties: { type: string } }

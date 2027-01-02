@@ -46,11 +46,16 @@ public final class ProtocolPipelines {
                 .build();
     }
 
+    /** A TLS connection: its SslHandler, or the handler that becomes one once the client has named the host it wants. */
+    private static boolean tls(ChannelPipeline p) {
+        return p.get(io.netty.handler.ssl.SslHandler.class) != null || p.get(com.scaleguard.server.http.reverse.SSLServerInitializer.TLS) != null;
+    }
+
     /** HTTP/1.1 handlers, appended to the pipeline. {@code cors} matches the previous per-listener behaviour. */
     public static void configureHttp1(ChannelPipeline p, int port, boolean cors) {
         p.addLast("http1-codec", new HttpServerCodec());
         com.scaleguard.server.http.reverse.SlowClientGuard.http1(p);
-        if (p.get(io.netty.handler.ssl.SslHandler.class) != null && com.scaleguard.server.http.h3.Http3Listener.listening(port)) {
+        if (tls(p) && com.scaleguard.server.http.h3.Http3Listener.listening(port)) {
             p.addLast("alt-svc", new com.scaleguard.server.http.h3.AltSvcHandler(port));   // TLS: advertise HTTP/3
         }
         p.addLast("http1-aggregator", new HttpObjectAggregator(maxBodyBytes()));
@@ -59,12 +64,18 @@ public final class ProtocolPipelines {
     }
 
     /** HTTP/2 connection handlers, appended to the pipeline. */
+    private static final boolean FLUSH_BATCH = !"false".equalsIgnoreCase(System.getProperty("scaleguard.http2.flushBatch"));
+
     public static void configureHttp2(ChannelPipeline p, int port, boolean tls) {
         com.scaleguard.server.http.reverse.SlowClientGuard.standDown(p);
         Http2Settings settings = Http2Settings.defaultSettings()
                 .maxConcurrentStreams(Integer.getInteger("scaleguard.http2.maxConcurrentStreams", 250))
                 .initialWindowSize(1 << 20)          // 1 MiB per stream: fewer WINDOW_UPDATE round trips for uploads
                 .maxHeaderListSize(64 * 1024L);
+        // Each stream flushes the connection when its answer is ready. Answers that become ready in the same turn of
+        // the I/O thread then leave as one encrypted record and one send, in place of one each (what nginx does too).
+        // Nothing waits for a timer: the send happens at the end of that turn. -Dscaleguard.http2.flushBatch=false = as before.
+        if (FLUSH_BATCH) p.addLast("h2-flush", new io.netty.handler.flush.FlushConsolidationHandler(256, true));
         p.addLast("h2-codec", Http2FrameCodecBuilder.forServer()
                 .initialSettings(settings)
                 .validateHeaders(true)
@@ -91,9 +102,18 @@ public final class ProtocolPipelines {
 
     /** True when the channel (or, for an HTTP/2 stream, its connection) is TLS. */
     public static boolean isTls(Channel ch) {
+        // asked several times per request, and a connection never changes its answer: look once
+        Boolean known = ch.attr(IS_TLS).get();
+        if (known == null) ch.attr(IS_TLS).set(known = lookTls(ch));
+        return known;
+    }
+
+    private static final io.netty.util.AttributeKey<Boolean> IS_TLS = io.netty.util.AttributeKey.valueOf("sg.tls");
+
+    private static boolean lookTls(Channel ch) {
         if (com.scaleguard.server.http.h3.Http3Listener.isHttp3(ch)) return true;   // QUIC is always TLS 1.3
-        if (ch.pipeline().get(io.netty.handler.ssl.SslHandler.class) != null) return true;
+        if (tls(ch.pipeline())) return true;
         Channel parent = ch.parent();
-        return parent != null && parent.pipeline().get(io.netty.handler.ssl.SslHandler.class) != null;
+        return parent != null && tls(parent.pipeline());
     }
 }

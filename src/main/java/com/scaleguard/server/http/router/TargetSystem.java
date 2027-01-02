@@ -72,10 +72,12 @@ public class TargetSystem {
   public void setKeepaliveConnections(Integer v) { this.keepaliveConnections = v; }
   /**
    * Server connections kept open for the next HTTP/2 or HTTP/3 request (nginx "keepalive"). Not set (null, or -1 as the
-   * console sends it) = the default ({@code -Dscaleguard.keepaliveConnections}, 32); 0 = a new connection for every
-   * such request, as it was before.
+   * console sends it) = the default ({@code -Dscaleguard.keepaliveConnections}, 512); 0 = a new connection for every
+   * such request, as it was before. This is how many may WAIT, per server and I/O thread, not how many are opened: that follows
+   * the requests under way at once. With fewer places than that, every answer beyond them closes its connection and the next
+   * request opens one (measured: 32 places and 200 HTTP/2 requests at once gave half the throughput of 512).
    */
-  static final int DEFAULT_KEEPALIVE = Math.clamp(Integer.getInteger("scaleguard.keepaliveConnections", 32), 0, 1000);
+  static final int DEFAULT_KEEPALIVE = Math.clamp(Integer.getInteger("scaleguard.keepaliveConnections", 512), 0, 1000);
   public int keepaliveConnections() { return keepaliveConnections == null || keepaliveConnections < 0 ? DEFAULT_KEEPALIVE : Math.clamp(keepaliveConnections, 0, 1000); }
 
   /** What is wrong with these settings, in words for the admin, or null. */

@@ -47,7 +47,15 @@ public final class AlpnHandler extends ChannelInboundHandlerAdapter {
                 return;
             }
             SslHandler ssl = ctx.pipeline().get(SslHandler.class);
-            String proto = ssl == null ? null : ssl.engine().getApplicationProtocol();
+            // the native engine answers through Netty's accessor, Java's through its own method
+            String proto = ssl == null ? null : ssl.applicationProtocol();
+            if (proto == null && ssl != null) {
+                try {
+                    proto = ssl.engine().getApplicationProtocol();
+                } catch (UnsupportedOperationException none) {
+                    // the native engine without a protocol chosen: HTTP/1.1
+                }
+            }
             if ("h2".equals(proto)) {
                 ProtocolPipelines.configureHttp2(ctx.pipeline(), port, true);
             } else {

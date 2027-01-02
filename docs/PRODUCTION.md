@@ -81,6 +81,8 @@ as `-D` flags, not as environment variables.
 | Analytics replication between nodes | `-Dscaleguard.analytics.replicate=false` | on |
 | HTTP/3 (QUIC, UDP) | `-Dscaleguard.http3=false` | on |
 | HTTP/2 | `-Dscaleguard.http2=false` | on |
+| Native TLS engine (BoringSSL) for HTTPS ports and https servers | `-Dscaleguard.tls.engine=jdk` (or `SCALEGUARD_TLS_ENGINE=jdk`) uses Java's own TLS, as before. Also used by itself where there is no library for the platform; the log says which at start: `TLS engine: native` or `TLS engine: Java` | on |
+| Sending HTTP/2 answers that are ready together in one go | `-Dscaleguard.http2.flushBatch=false` | on |
 | DuckDB response cache on disk | `SCALEGUARD_CACHE_BACKEND=memory` | duckdb |
 | SafeExpose SSH server (port 2222) | `-Dscaleguard.ssh=false`. In Docker you can also publish it locally only: `SCALEGUARD_SSH_PUBLISH=127.0.0.1:2222` | on |
 | Interactive SSH shell (tunnels keep working) | `-Dscaleguard.ssh.shell=false` | on |

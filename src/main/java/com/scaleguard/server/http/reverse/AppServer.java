@@ -44,6 +44,7 @@ public class AppServer implements Server{
     private static final int CPU = Runtime.getRuntime().availableProcessors();
 
     static {
+        ServerTls.choose();     // -Dscaleguard.tls.engine=jdk, before anything builds a TLS context
         // Buffer leak detection captures a stack trace for sampled buffers, which costs a few percent of
         // throughput on the proxy path. Off by default; turn it on to debug with
         // -Dio.netty.leakDetection.level=SIMPLE (or ADVANCED / PARANOID).

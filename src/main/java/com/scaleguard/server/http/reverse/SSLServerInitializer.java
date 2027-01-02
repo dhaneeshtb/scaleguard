@@ -15,6 +15,9 @@ import javax.net.ssl.SSLParameters;
  */
 public class SSLServerInitializer extends ChannelInitializer<Channel> {
 
+    /** The pipeline name of the TLS handler, whichever engine is behind it. */
+    public static final String TLS = "tls";
+
     private final int port;
 
     public SSLServerInitializer(int port) {
@@ -36,9 +39,23 @@ public class SSLServerInitializer extends ChannelInitializer<Channel> {
 
     @Override
     protected void initChannel(Channel ch) {
+        boolean h2 = ProtocolPipelines.http2Enabled();
+        io.netty.channel.ChannelHandler tls = ServerTls.handler(port);     // the native library, when there is one
+        if (tls == null) tls = new SslHandler(javaEngine(h2));
+        ProxyProtocol.addTo(ch.pipeline());
+        SlowClientGuard.addTo(ch.pipeline());     // nothing unless protection against slow clients or a connection cap is on
+        ch.pipeline().addLast(TLS, tls);
+        if (h2) {
+            ch.pipeline().addLast("alpn", new AlpnHandler(port));
+        } else {
+            ProtocolPipelines.configureHttp1(ch.pipeline(), port, false);
+        }
+    }
+
+    /** Java's own TLS: certificates by name through ScaleGuardKeyManager. */
+    private SSLEngine javaEngine(boolean h2) {
         SSLEngine engine = ScaleGuardSSLContext.get().createSSLEngine();
         engine.setUseClientMode(false);
-        boolean h2 = ProtocolPipelines.http2Enabled();
         if (h2) {
             SSLParameters params = engine.getSSLParameters();
             params.setApplicationProtocols(new String[]{"h2", "http/1.1"});
@@ -54,13 +71,6 @@ public class SSLServerInitializer extends ChannelInitializer<Channel> {
                 return "";   // no ALPN: plain HTTP/1.1
             });
         }
-        ProxyProtocol.addTo(ch.pipeline());
-        SlowClientGuard.addTo(ch.pipeline());     // nothing unless protection against slow clients or a connection cap is on
-        ch.pipeline().addLast("tls", new SslHandler(engine));
-        if (h2) {
-            ch.pipeline().addLast("alpn", new AlpnHandler(port));
-        } else {
-            ProtocolPipelines.configureHttp1(ch.pipeline(), port, false);
-        }
+        return engine;
     }
 }

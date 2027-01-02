@@ -73,7 +73,7 @@ Full reference: `docs/API.md` + `docs/openapi.yaml` (OpenAPI 3.0). **Update both
 - Notable keys: `port`/`sport` (HTTP/HTTPS, default 80/443), `scaleguard.transport` (auto|io_uring|epoll|kqueue|nio),
   `scaleguard.acceptors`, `scaleguard.ioThreads` (default = cores), `scaleguard.rateLimit` (first-run default, per min), `scaleguard.adminRateLimit` (3000/min),
   `scaleguard.trustedProxies`, `scaleguard.http2` (default true), `scaleguard.http2.maxConcurrentStreams` (250),
-  `scaleguard.http3` (default true) + `scaleguard.http3.{retry,maxStreams,idleTimeoutSeconds,congestion,sockets}`,
+  `scaleguard.tls.engine` (jdk = Java TLS), `scaleguard.http2.flushBatch`, `scaleguard.http3` (default true) + `scaleguard.http3.{retry,maxStreams,idleTimeoutSeconds,congestion,sockets}`,
   `scaleguard.analytics` (false disables) + `.path/.retentionDays/.threads/.memory/.queue/.flushMs/.batch/.writerPriority/.replicate/.replicateMs`, `scaleguard.traceHeaders`,
   `scaleguard.nodeName`, `scaleguard.cluster` (false opts out), `scaleguard.cluster.{mode,peers,dr,quorum,advertise,pollMs,heartbeatMs,nodeTimeoutMs,rateSyncMs,strictRateSyncMs}`,
   `scaleguard.ledger.{path,baseline,testHooks}`,
@@ -119,9 +119,18 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   `GrpcProxyHandler` for routed traffic only (never the admin API); exempt is checked inside `RateLimitManager.check`.
 - Connections: a server closing ITS connection no longer closes the visitor's when the last answer ended by its own length
   (`ScaleGuardBackendHandler.ownLength`; the hop-by-hop `Connection: close` is not passed on). Server connections are reused for
-  HTTP/2 and HTTP/3 requests by default (`TargetSystem.keepaliveConnections`: null or -1 = 32, 0 = none). With 24 routes or more,
+  HTTP/2 and HTTP/3 requests by default (`TargetSystem.keepaliveConnections`: null or -1 = 512 waiting per server and I/O thread, 0 = none; too few for the requests under way at once means a connection opened and closed per request: 32 halved HTTP/2 throughput at 200 at once). With 24 routes or more,
   `RouteTable.findTarget` looks only at the routes of the request's host (`byHost`, rebuilt on change and every second) and falls
   back to the whole list on a miss, so the list always has the last word. Test backends need a large accept queue for bursts.
+- TLS engine: `ServerTls` puts a `SniHandler` named "tls" on HTTPS connections when netty-tcnative (BoringSSL) loads; it becomes the
+  `SslHandler` (same name) once the client has named its host, with one `SslContext` per certificate and per "HTTP/2 allowed"
+  (weak map by `CertificateInfo`, so a renewed certificate gets a new one). `-Dscaleguard.tls.engine=jdk` (sets
+  `io.netty.handler.ssl.noOpenSsl` in `ServerTls.choose`) or a platform without the library keeps the Java engine in
+  `SSLServerInitializer.javaEngine`. With the library present every `SslContextBuilder` without a provider is native too (backends).
+  Before the handshake ends there is no `SslHandler` in the pipeline: ask `ProtocolPipelines.isTls` (cached per channel), and read the
+  chosen protocol with `SslHandler.applicationProtocol()` first (AlpnHandler). Keep `tcnative.version` at what Netty's own pom names.
+  Measuring against NGINX: scratch `linux/bench.sh` style, inside Linux (Docker needs `--security-opt seccomp=unconfined` for io_uring),
+  CPU µs per request from /proc, alternate the two, and take the SECOND 10 s reading: Java is still warming after a minute of load.
 - Flood protection (`security/Protection`, settings JSON in `ratelimit.protect`, all off by default): `Protection.refused(ip)` is called
   only where a routed request is refused (429, firewall 403) and, after enough of them, adds an expiring entry to the blocked list from
   its own thread (`AccessLists.add` writes the database). `SlowClientGuard` is added at connection init only when switched on: header

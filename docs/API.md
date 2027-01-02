@@ -250,7 +250,7 @@ another host) gets `421 Misdirected Request`, which makes clients retry on a fre
 | `lbStrategy` | `ROUND_ROBIN` \| `LEAST_CONNECTIONS` \| `WEIGHTED` \| `ACTIVE_STANDBY` \| `LEAST_LOADED` \| `SESSION_AFFINITY` | Default `ROUND_ROBIN`. `LEAST_LOADED` needs [load reports](#load-reports) |
 | `affinityKey` | `ip` \| `cookie` \| `header:NAME` | How `SESSION_AFFINITY` recognises a visitor. Default `ip`. See [below](#session-affinity-and-slow-start) |
 | `slowStartSeconds` | integer | A new or returning server gets back to its full share over this time (at most 3600). `-1` = off (default). nginx `slow_start` |
-| `keepaliveConnections` | integer | Idle connections kept open per server and processor core (at most 1000), reused by HTTP/2 and HTTP/3 clients. Not set or `-1` = the default, 32 (`-Dscaleguard.keepaliveConnections`); `0` = none, every such request opens its own. nginx `keepalive`. See [below](#reusing-server-connections) |
+| `keepaliveConnections` | integer | Idle connections kept open per server and processor core (at most 1000), reused by HTTP/2 and HTTP/3 clients. Not set or `-1` = the default, 512 (`-Dscaleguard.keepaliveConnections`); `0` = none, every such request opens its own. nginx `keepalive`. See [below](#reusing-server-connections) |
 | `enableCache`, `cachedResources` | boolean, list | Response caching (`cachedResources[].ttl` in seconds). `cachedResources[].collapse: true` sends one request to the backend when many clients miss the same item at once; the others wait for its answer, 5 seconds at most, per node |
 | `includeHeaders` / `excludeHeaders` | object | Headers to add to / remove from proxied requests |
 | `connectTimeoutMs` | integer | Connect timeout per backend. `-1` = default (`scaleguard.connectTimeoutMs`, 5000). nginx `proxy_connect_timeout` |
@@ -300,7 +300,7 @@ is let back in after failing starts at 10% of its usual share and grows to all o
 ### Reusing server connections
 
 An HTTP/1.1 client keeps one connection through ScaleGuard to a server. Over HTTP/2 and HTTP/3 a browser sends many requests at
-once; without reuse each would open its own connection to the server and close it again. Up to `keepaliveConnections` (32 unless set) stay open per server
+once; without reuse each would open its own connection to the server and close it again. Up to `keepaliveConnections` (512 unless set) stay open per server
 and processor core and serve the next requests, which saves connecting, and the TLS handshake for `https` servers.
 
 When a server closes its connection (its own keep-alive ran out, or it answered with `Connection: close`), the visitor's connection
@@ -1062,4 +1062,7 @@ No auth.
   Routing, client auth, rate limits and the WAF (path and headers) apply. When ScaleGuard itself refuses a call, it
   answers with a gRPC status: `12 UNIMPLEMENTED` (no route), `8 RESOURCE_EXHAUSTED` (rate limited),
   `7 PERMISSION_DENIED` (WAF or auth), `14 UNAVAILABLE` (backend unreachable).
-- Settings: `-Dscaleguard.http2=false` turns HTTP/2 off; `-Dscaleguard.http2.maxConcurrentStreams` (default 250).
+- Settings: `-Dscaleguard.http2=false` turns HTTP/2 off; `-Dscaleguard.http2.maxConcurrentStreams` (default 250);
+  `-Dscaleguard.http2.flushBatch=false` sends every answer on its own, as before.
+- TLS on the HTTPS ports uses the native library (BoringSSL) where there is one for the platform (Linux and macOS, x86-64 and ARM64);
+  `-Dscaleguard.tls.engine=jdk` keeps Java's own TLS.

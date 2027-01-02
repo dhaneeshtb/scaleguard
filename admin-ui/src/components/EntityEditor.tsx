@@ -1472,8 +1472,8 @@ export default function EntityEditor({ type, id }: { type: EntityType; id?: stri
                     <Field label="Slow start" htmlFor="f-slow" hint="A new or recovered server gets its share of requests gradually over this time. Blank is off.">
                         <OptionalNumber id="f-slow" value={draft.slowStartSeconds} onChange={v => set("slowStartSeconds", v)} placeholder="Off" unit="seconds" />
                     </Field>
-                    <Field label="Connections kept open" htmlFor="f-keep" hint="Idle connections per server and processor core, reused by HTTP/2 and HTTP/3 visitors so requests skip connecting. Blank uses the default, 32. Enter 0 for none: every such request then opens its own.">
-                        <OptionalNumber id="f-keep" value={draft.keepaliveConnections} onChange={v => set("keepaliveConnections", v)} placeholder="32" unit="connections" />
+                    <Field label="Connections kept open" htmlFor="f-keep" hint="Idle connections per server and processor core, reused by HTTP/2 and HTTP/3 visitors so requests skip connecting. Blank uses the default, 512. That is how many may wait, not how many are opened; set it to at least the requests one processor core handles at once for this server. Enter 0 for none: every such request then opens its own.">
+                        <OptionalNumber id="f-keep" value={draft.keepaliveConnections} onChange={v => set("keepaliveConnections", v)} placeholder="512" unit="connections" />
                     </Field>
                     <Field label="Connect timeout" htmlFor="f-cto" hint={<>Give up on a server that doesn't accept the connection.</>}>
                         <OptionalNumber id="f-cto" value={draft.connectTimeoutMs} onChange={v => set("connectTimeoutMs", v)} placeholder="5000 (default)" unit="ms" />

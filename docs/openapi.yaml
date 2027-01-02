@@ -864,6 +864,39 @@ paths:
                 bodySeconds: { type: integer, default: 60, description: Longest pause allowed inside a request body }
                 maxConnsPerIp: { type: integer, default: 0, description: Open connections one address may hold; 0 = no cap. Trusted proxies are not capped }
       responses: { '200': { description: The rate limiting overview, with protect }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /ratelimit/feeds:
+    post:
+      tags: [Rate limiting]
+      summary: Add a reputation list (a published list of attacking addresses), or change one by its url. None is set by default
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                name: { type: string }
+                url: { type: string, description: "http(s) address of a plain text list: one IPv4 address or CIDR range per line, comments allowed" }
+                hours: { type: integer, default: 24, description: How often it is fetched, 1 to 720 }
+      responses: { '200': { description: The rate limiting overview, with feeds }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /ratelimit/feeds/remove:
+    post:
+      tags: [Rate limiting]
+      summary: Remove a reputation list
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [url], properties: { url: { type: string } } }
+      responses: { '200': { description: The rate limiting overview }, '404': { description: No such list } }
+  /ratelimit/feeds/refresh:
+    post:
+      tags: [Rate limiting]
+      summary: Fetch every reputation list again now
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      responses: { '200': { description: The rate limiting overview } }
   /ratelimit/access:
     post:
       tags: [Rate limiting]

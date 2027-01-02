@@ -13,7 +13,8 @@ interface LimitedClient { client: string; route: string; rejected: number; limit
 interface RouteRow { id: string; name: string; host: string; rateLimit: number | null; ipAllow?: string | null; ipDeny?: string | null }
 interface AclEntry { value: string; note: string | null; addedAt: number; expiresAt: number | null }
 interface Access { blocked: AclEntry[]; exempt: AclEntry[]; blockedRequests: number; recentlyBlocked: { client: string; requests: number; lastSecondsAgo: number }[] }
-interface View { settings: Settings; stats: { allowed: number; rejected: number; trackedClients: number; limitedClients: LimitedClient[]; cluster?: boolean; clusterNodes?: number }; routes: RouteRow[]; access?: Access; protect?: Protect }
+interface View { settings: Settings; stats: { allowed: number; rejected: number; trackedClients: number; limitedClients: LimitedClient[]; cluster?: boolean; clusterNodes?: number }; routes: RouteRow[]; access?: Access; protect?: Protect; feeds?: Feeds }
+interface Feeds { lists: { name: string; url: string; hours: number; entries: number; skipped: number; fetchedAt: number; error: string }[]; ranges: number; refused: number }
 interface Protect { autoBlock: boolean; strikes: number; windowSeconds: number; blockSeconds: number; maxBlockSeconds: number; slowClients: boolean; headerSeconds: number; bodySeconds: number; maxConnsPerIp: number; automaticBlocks: number; connectionsRefused: number; slowClientsClosed: number }
 
 const CLUSTER_HELP: Record<ClusterMode, string> = {
@@ -123,6 +124,8 @@ export default function RateLimiting() {
                     {view.access && <AccessListsCard access={view.access} onChanged={v => setView(v)} />}
 
                     {view.protect && <ProtectCard protect={view.protect} onChanged={v => setView(v)} />}
+
+                    {view.feeds && <FeedsCard feeds={view.feeds} onChanged={v => setView(v)} />}
 
                     {view.stats.cluster && (
                         <Card icon={FiServer} title="Across the cluster" description={`${view.stats.clusterNodes ?? 1} live node${(view.stats.clusterNodes ?? 1) === 1 ? "" : "s"} share this configuration.`}>
@@ -293,6 +296,78 @@ function until(ms: number) {
 }
 
 /** Gateway-wide blocked and rate-limit-exempt IPs / networks. */
+// Well-known public lists. Each has its own terms of use: some are free for any use, some for non-commercial use only.
+const KNOWN_LISTS = [
+    { name: "Spamhaus DROP", url: "https://www.spamhaus.org/drop/drop.txt", about: "networks run by professional spam and crime operations" },
+    { name: "Emerging Threats: compromised", url: "https://rules.emergingthreats.net/blockrules/compromised-ips.txt", about: "hosts known to be compromised" },
+    { name: "abuse.ch Feodo Tracker", url: "https://feodotracker.abuse.ch/downloads/ipblocklist.txt", about: "botnet command servers" },
+    { name: "blocklist.de", url: "https://lists.blocklist.de/lists/all.txt", about: "addresses reported for attacks in the last 48 hours" },
+    { name: "FireHOL level 1", url: "https://iplists.firehol.org/files/firehol_level1.netset", about: "a combination of several lists, chosen for few false alarms" },
+];
+
+/** Reputation lists: published lists of attacking addresses, refused on their first request. None is used until one is added. */
+function FeedsCard({ feeds, onChanged }: { feeds: Feeds; onChanged: (v: View) => void }) {
+    const { auth } = useAuth() as any;
+    const host = auth?.data?.host, token = auth?.data?.token;
+    const [name, setName] = useState("");
+    const [url, setUrl] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const call = async (path: string, body: any) => {
+        setBusy(true);
+        try {
+            const r = await axios.post(`${host}/ratelimit/feeds${path}?scaleguard=true`, body, { headers: { Authorization: token } });
+            setError(null);
+            onChanged(r.data);
+            return true;
+        } catch (e: any) {
+            setError(e?.response?.data?.message || "Couldn't save it");
+            return false;
+        } finally {
+            setBusy(false);
+        }
+    };
+    const unused = KNOWN_LISTS.filter(k => !feeds.lists.some(l => l.url === k.url));
+    return (
+        <Card icon={FiGlobe} title="Reputation lists" description="Published lists of addresses that many others have seen attacking. An address on one is refused on its first request, before it has done anything here. None is used until you add one; exempt addresses, trusted proxies and private networks are never refused by a list.">
+            {feeds.lists.length > 0 && (
+                <div className="mb-4 space-y-2">
+                    {feeds.lists.map(l => (
+                        <div key={l.url} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 dark:border-white/10">
+                            <div className="min-w-0">
+                                <div className="text-sm font-medium text-slate-800 dark:text-slate-100">{l.name} {l.error ? <Pill tone="warn">Last fetch failed</Pill> : l.fetchedAt ? <Pill tone="good">{fmt(l.entries)} entries</Pill> : <Pill tone="muted">Fetching…</Pill>}</div>
+                                <div className="truncate font-mono text-[11.5px] text-slate-500">{l.url}</div>
+                                <div className="text-[12.5px] text-slate-500">{l.fetchedAt ? `Fetched ${ago(l.fetchedAt)}, again every ${l.hours} h.` : "Not fetched yet."}{l.error ? ` ${l.error}; the last good copy stays in use.` : ""}</div>
+                            </div>
+                            <button type="button" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-rose-600 disabled:opacity-40" disabled={busy} onClick={() => call("/remove", { url: l.url })}><FiTrash2 /> Remove</button>
+                        </div>
+                    ))}
+                    <p className="text-[12.5px] text-slate-500">{fmt(feeds.ranges)} addresses and ranges in use · {fmt(feeds.refused)} requests refused since the server started.
+                        <button type="button" className="ml-2 font-semibold text-teal-600 hover:underline disabled:opacity-40 dark:text-teal-300" disabled={busy} onClick={() => call("/refresh", {})}>Fetch again now</button></p>
+                </div>
+            )}
+            {unused.length > 0 && (
+                <div className="mb-3">
+                    <div className="mb-1.5 text-[12.5px] font-medium text-slate-600 dark:text-slate-300">Well-known lists</div>
+                    <div className="flex flex-wrap gap-2">
+                        {unused.map(k => <button key={k.url} type="button" title={k.about} disabled={busy} onClick={() => call("", { name: k.name, url: k.url, hours: 24 })}
+                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-teal-400 disabled:opacity-40 dark:border-white/10 dark:text-slate-200">+ {k.name}</button>)}
+                    </div>
+                    <p className="mt-1.5 text-[12.5px] text-slate-500">Each list has its own terms of use; check them before using one for a business. A list can be wrong: if a real visitor is refused, add their address to Exempt above.</p>
+                </div>
+            )}
+            <div className="grid gap-3 sm:grid-cols-[12rem_1fr_auto]">
+                <input aria-label="Name of the list" className={inputCls} placeholder="Name" value={name} onChange={e => setName(e.target.value)} />
+                <input aria-label="Address of the list" className={`${inputCls} font-mono text-xs`} placeholder="https://example.org/list.txt" value={url} onChange={e => { setUrl(e.target.value); setError(null); }} />
+                <button type="button" disabled={busy || !url.trim()} onClick={async () => { if (await call("", { name: name.trim(), url: url.trim(), hours: 24 })) { setName(""); setUrl(""); } }}
+                    className="inline-flex h-10 items-center rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-4 text-sm font-semibold text-slate-950 hover:brightness-110 disabled:opacity-50">Add list</button>
+            </div>
+            {error && <p className="mt-2 text-[12.5px] text-rose-600 dark:text-rose-300">{error}</p>}
+            <p className="mt-2 text-[12.5px] text-slate-500">Any plain list works: one IPv4 address or range (203.0.113.0/24) per line.</p>
+        </Card>
+    );
+}
+
 /** Protection against floods: automatic blocking, slow clients, connections per address. Each part is off until switched on, and saves as it is changed. */
 function ProtectCard({ protect, onChanged }: { protect: Protect; onChanged: (v: View) => void }) {
     const { auth } = useAuth() as any;

@@ -138,6 +138,7 @@ final class GrpcProxyHandler extends ChannelInboundHandlerAdapter {
         }
 
         if (rt != null && (com.scaleguard.server.http.router.AccessLists.get().isBlocked(peer, clientIp)
+                || com.scaleguard.server.security.ReputationLists.listed(clientIp)
                 || (rt.getSourceSystem() != null && rt.getSourceSystem().refusesClient(peer, clientIp)))) {
             refuse(ctx, PERMISSION_DENIED, "access denied");
             return;

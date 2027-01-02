@@ -262,6 +262,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
       // IP access lists: the gateway blocklist (Rate limiting page), then the route's own allow/deny. Routed traffic only —
       // the admin API isn't subject to them, so an operator can't lock themselves out.
       if (ts != null && (AccessLists.get().isBlocked(peerIp, inAddress)
+              || com.scaleguard.server.security.ReputationLists.listed(inAddress)       // one field read while no list is set
               || (ts.getSourceSystem() != null && ts.getSourceSystem().refusesClient(peerIp, inAddress)))) {
         if (rec != null) rec.finish(403, AccessRecord.IP_BLOCKED);
         DefaultResponseHandler.getInstance().handleFailure(ctx, "Access denied", HttpResponseStatus.FORBIDDEN, withTrace(rec, java.util.Map.of()));

@@ -55,6 +55,27 @@ public class RateLimitRoute implements RequestRoute {
             com.scaleguard.server.http.router.ConfigManager.update("sourcesystems", "post", new String[]{"sourcesystems"}, full.toString());
             return RequestRoutingResponse.succes(JSON.toString(view(rl)));
         }
+        if ("post".equalsIgnoreCase(method) && parts.length >= 2 && "feeds".equals(parts[1])) {
+            // POST /ratelimit/feeds           {"name":"Spamhaus DROP","url":"https://…/drop.txt","hours":24}   add, or change one by its url
+            // POST /ratelimit/feeds/remove    {"url":"https://…"}
+            // POST /ratelimit/feeds/refresh   fetch them all again now
+            JsonNode n = JSON.parse(body == null || body.isBlank() ? "{}" : body);
+            if (n == null) return error("Request body must be JSON.");
+            try {
+                if (parts.length == 3 && "remove".equals(parts[2])) {
+                    if (!ReputationLists.remove(n.path("url").asText(""))) return RequestRoutingResponse.response(404, JSON.toString(Map.of("message", "No such list.")));
+                } else if (parts.length == 3 && "refresh".equals(parts[2])) {
+                    ReputationLists.refreshSoon();
+                } else if (parts.length == 2) {
+                    ReputationLists.add(n);
+                } else {
+                    return RequestRoutingResponse.response(404, "{}");
+                }
+            } catch (IllegalArgumentException e) {
+                return error(e.getMessage());
+            }
+            return RequestRoutingResponse.succes(JSON.toString(view(rl)));
+        }
         if ("post".equalsIgnoreCase(method) && parts.length == 2 && "protect".equals(parts[1])) {
             // POST /ratelimit/protect   {"autoBlock":true,"strikes":30,"windowSeconds":60,"blockSeconds":300,"maxBlockSeconds":86400,
             //                            "slowClients":true,"headerSeconds":30,"bodySeconds":60,"maxConnsPerIp":0}   (only what is given changes)
@@ -131,6 +152,7 @@ public class RateLimitRoute implements RequestRoute {
         out.put("stats", rl.stats());
         out.put("access", AccessLists.get().view());
         out.put("protect", Protection.view());
+        out.put("feeds", ReputationLists.view());
         List<Map<String, Object>> routes = new ArrayList<>();
         for (SourceSystem ss : RouteTable.getInstance().getSourceSystsems()) {
             Map<String, Object> r = new LinkedHashMap<>();

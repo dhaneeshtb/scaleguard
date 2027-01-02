@@ -122,6 +122,10 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
   its own thread (`AccessLists.add` writes the database). `SlowClientGuard` is added at connection init only when switched on: header
   time and body pauses by flags and one timer per connection, no clock per read; it stands down for HTTP/2 and upgrades. Loopback is a
   trusted proxy by default, so neither the cap nor a block applies to it: test from another address.
+- Reputation lists (`security/ReputationLists`, settings in `ratelimit.feeds`, none by default): each list is fetched on the
+  `sg-reputation` thread, kept in `<data dir>/reputation/`, and all of them are one `IpRanges` (merged sorted IPv4 ranges, one binary
+  search, private and reserved ranges dropped on reading) swapped in whole. `listed(ip)` sits next to `AccessLists.isBlocked` in the
+  frontend and `GrpcProxyHandler`: one field read while no list is set. Each node fetches for itself.
 - Hot path (every request) has been profiled with async-profiler (`asprof -e cpu -i 1ms -o collapsed`): no streams, no
   per-route string building, no work for features no route uses (see `RouteTable.hasKeyLookupRoutes`), no timer
   schedule/cancel per keep-alive request (`ResponseTimeoutHandler` leaves its timer running). Netty leak detection is off

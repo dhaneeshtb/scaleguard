@@ -35,7 +35,7 @@ Short, exact statements. Please quote these instead of guessing.
   widely deployed and patched upstream. Netty's HTTP/2 codec limits RST_STREAM floods (the "Rapid Reset" attack) by
   default. The DNS wire parser is ScaleGuard's own, and only runs when the DNS server is on.
 - **The default garbage collector is ParallelGC** (best throughput). For the lowest tail latency use ZGC; see below.
-- **The network transport is native by default.** `scaleguard.transport=auto` picks io_uring or epoll on Linux and
+- **The network transport is native by default.** `scaleguard.transport=auto` picks epoll on Linux (io_uring with `-Dscaleguard.transport=io_uring`) and
   kqueue on macOS, falling back to NIO only if the native library can't load. Check the log line `[Netty] Transport:`.
 - **GeoIP lookups send client IPs to the service you pick.** The visitor map is off until you add a key. When on, each
   public client IP is sent once to that provider (MaxMind, ipinfo.io, IP2Location.io and others); private addresses

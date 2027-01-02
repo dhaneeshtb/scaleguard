@@ -36,12 +36,14 @@ import java.util.Locale;
  * One place that picks the fastest Netty 4.2 transport available on this machine, so every server,
  * proxy connection and client uses matching event loops and channel types.
  *
- * <p>Order with {@code scaleguard.transport=auto} (the default): io_uring on Linux kernels that support it,
- * then epoll, kqueue on macOS/BSD, otherwise NIO. Netty probes io_uring at startup, so kernels or container
- * seccomp profiles that don't allow it fall back to epoll automatically. In ScaleGuard's proxy benchmark
- * io_uring served ~45% more requests per second than epoll with lower latency.
- * Force a transport with {@code -Dscaleguard.transport=io_uring|epoll|kqueue|nio}; if it isn't
- * available, the best available one is used and a warning is logged.
+ * <p>Order with {@code scaleguard.transport=auto} (the default): epoll on Linux, kqueue on macOS/BSD, otherwise NIO.
+ * io_uring is used when asked for by name ({@code -Dscaleguard.transport=io_uring}); kernels or container seccomp
+ * profiles that don't allow it fall back with a warning. It was the first choice until 2027-01: on a 2-vCPU box it
+ * had served ~45% more requests than epoll, but on 10 cores with capacity to spare the two measured within
+ * a few percent of each other, either way round from one pass to the next (plain HTTP 110-123k req/s on io_uring,
+ * 107-118k on epoll; HTTP/2 126k against 114-127k; equal CPU per request), and epoll is what works everywhere,
+ * default Docker included. Force a transport with {@code -Dscaleguard.transport=io_uring|epoll|kqueue|nio}; if it
+ * isn't available, the best available one is used and a warning is logged.
  *
  * <p>Channels must run on an event loop of the same transport — mixing e.g. NioSocketChannel with an
  * epoll loop fails with "incompatible event loop type". Always use the classes from here.
@@ -85,8 +87,8 @@ public final class NettyTransport {
     }
 
     private static Kind best() {
-        if (available(Kind.IO_URING)) return Kind.IO_URING;
         if (available(Kind.EPOLL)) return Kind.EPOLL;
+        if (available(Kind.IO_URING)) return Kind.IO_URING;     // only where epoll's library is missing; ask for it by name otherwise
         if (available(Kind.KQUEUE)) return Kind.KQUEUE;
         return Kind.NIO;
     }

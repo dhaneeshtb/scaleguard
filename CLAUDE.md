@@ -70,7 +70,7 @@ Full reference: `docs/API.md` + `docs/openapi.yaml` (OpenAPI 3.0). **Update both
 - Static config: `AppProperties.get(key)` = application.properties ← env vars ← `-D` system properties.
 - UI-editable settings persist in `system_properties` via `SystemPropertyDB` (id = name), e.g. `ratelimit.*`,
   `waf.policy.<sourceId>`, `waf.customRules`. Load once at startup, keep in memory, write-through on change.
-- Notable keys: `port`/`sport` (HTTP/HTTPS, default 80/443), `scaleguard.transport` (auto|io_uring|epoll|kqueue|nio),
+- Notable keys: `port`/`sport` (HTTP/HTTPS, default 80/443), `scaleguard.transport` (auto = epoll on Linux, kqueue on macOS; io_uring only by name),
   `scaleguard.acceptors`, `scaleguard.ioThreads` (default = cores), `scaleguard.rateLimit` (first-run default, per min), `scaleguard.adminRateLimit` (3000/min),
   `scaleguard.trustedProxies`, `scaleguard.http2` (default true), `scaleguard.http2.maxConcurrentStreams` (250),
   `scaleguard.tls.engine` (jdk = Java TLS), `scaleguard.http2.flushBatch`, `scaleguard.http3` (default true) + `scaleguard.http3.{retry,maxStreams,idleTimeoutSeconds,congestion,sockets}`,

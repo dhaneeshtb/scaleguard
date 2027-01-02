@@ -217,7 +217,7 @@ curl -s -X POST "http://localhost/config/quickmapping?scaleguard=true" -H "Autho
 | **High availability** | Nodes form a cluster with no shared database: they elect a master by majority vote (Raft-style), keep identical configuration through a SHA-256-chained DuckDB ledger (changes go to the master and reach every node in milliseconds; tampered copies are refused), re-elect in about 3–6 s if the master dies, route analytics through the master to every node, and support a **DR standby site** that is promoted with one call. See [docs/CLUSTER.md](docs/CLUSTER.md) |
 | **Observability** | Prometheus `/metrics`, `/healthz` (503 when no backend is reachable), per-route `/stats`, firewall and rate-limit event feeds |
 | **Zero-reload config** | Every change applies instantly; settings persist to SQLite or Postgres |
-| **Fast I/O** | Netty 4.2 with io_uring, epoll or kqueue picked automatically, SO_REUSEPORT multi-acceptor listeners |
+| **Fast I/O** | Netty 4.2 with epoll or kqueue picked automatically (io_uring with `-Dscaleguard.transport=io_uring`), SO_REUSEPORT multi-acceptor listeners |
 
 ---
 
@@ -229,7 +229,7 @@ backend and the load generator sharing those two cores, so dedicated hardware wi
 | Workload | Result |
 |---|---|
 | HTTP/1.1 reverse proxy, 50 concurrent clients | **~12,000 req/s**, p99 ≈ 13 ms |
-| io_uring vs epoll transport | **+45%** throughput with io_uring |
+| io_uring vs epoll transport | **+45%** with io_uring on 2 vCPUs, the same on 10 cores; epoll is the default, io_uring by `-Dscaleguard.transport=io_uring` |
 | WAF enabled on the route | −20–25% throughput |
 | gRPC unary through the gateway (h2c / TLS) | **~7,100 / ~5,800 calls/s** on a single client connection |
 | DNS (UDP, authoritative answers) | **80,000–110,000 answers/s** |

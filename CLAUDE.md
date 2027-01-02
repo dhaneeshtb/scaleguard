@@ -117,6 +117,11 @@ Data (SQLite DB, certs, licence) lives in `~/.scaleguard` (LicenceUtil.dataDir()
 - IP access lists: `AccessLists` (gateway-wide `blocked` / `exempt`, stored as JSON in `ratelimit.blocked` / `ratelimit.exempt`,
   reloaded with the `system_properties/ratelimit` cluster scope) and `SourceSystem.ipAllow/ipDeny`. Checked in the frontend and
   `GrpcProxyHandler` for routed traffic only (never the admin API); exempt is checked inside `RateLimitManager.check`.
+- Flood protection (`security/Protection`, settings JSON in `ratelimit.protect`, all off by default): `Protection.refused(ip)` is called
+  only where a routed request is refused (429, firewall 403) and, after enough of them, adds an expiring entry to the blocked list from
+  its own thread (`AccessLists.add` writes the database). `SlowClientGuard` is added at connection init only when switched on: header
+  time and body pauses by flags and one timer per connection, no clock per read; it stands down for HTTP/2 and upgrades. Loopback is a
+  trusted proxy by default, so neither the cap nor a block applies to it: test from another address.
 - Hot path (every request) has been profiled with async-profiler (`asprof -e cpu -i 1ms -o collapsed`): no streams, no
   per-route string building, no work for features no route uses (see `RouteTable.hasKeyLookupRoutes`), no timer
   schedule/cancel per keep-alive request (`ResponseTimeoutHandler` leaves its timer running). Netty leak detection is off

@@ -842,6 +842,28 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RateLimitView' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
+  /ratelimit/protect:
+    post:
+      tags: [Rate limiting]
+      summary: Protection against floods (automatic blocking, slow clients, connections per address); everything is off by default
+      parameters: [{ $ref: '#/components/parameters/scaleguard' }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Only what is given changes
+              properties:
+                autoBlock: { type: boolean, description: Put an address that keeps being refused on the blocked list for a while }
+                strikes: { type: integer, default: 30, description: Refusals (rate limit or firewall) that lead to a block }
+                windowSeconds: { type: integer, default: 60 }
+                blockSeconds: { type: integer, default: 300, description: The first block; doubles each time the address is blocked again }
+                maxBlockSeconds: { type: integer, default: 86400 }
+                slowClients: { type: boolean, description: Close HTTP/1.1 connections that send a request too slowly }
+                headerSeconds: { type: integer, default: 30, description: Time for a request's headers to arrive whole }
+                bodySeconds: { type: integer, default: 60, description: Longest pause allowed inside a request body }
+                maxConnsPerIp: { type: integer, default: 0, description: Open connections one address may hold; 0 = no cap. Trusted proxies are not capped }
+      responses: { '200': { description: The rate limiting overview, with protect }, '400': { $ref: '#/components/responses/BadRequest' } }
   /ratelimit/access:
     post:
       tags: [Rate limiting]

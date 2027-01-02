@@ -285,6 +285,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
       if (!decision.allowed()) {
         // Logged (throttled) inside RateLimitManager — no per-request log line here.
         if (rec != null) rec.finish(429, AccessRecord.RATE_LIMITED);
+        if (ts != null) com.scaleguard.server.security.Protection.refused(inAddress);
         DefaultResponseHandler.getInstance().handleFailure(ctx, "rate limit exceeded", HttpResponseStatus.TOO_MANY_REQUESTS,
                 withTrace(rec, java.util.Map.of("Retry-After", String.valueOf(decision.retryAfterSeconds()))));
         return;
@@ -331,6 +332,7 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
         if (verdict.blocked()) {
           com.scaleguard.server.security.LoginGuard.wafBlocked(ts.getSourceSystem(), inAddress);
           if (rec != null) rec.finish(403, AccessRecord.WAF_BLOCKED);
+          com.scaleguard.server.security.Protection.refused(inAddress);
           DefaultResponseHandler.getInstance().handleFailure(ctx,
                   "Request blocked by the web application firewall. Incident " + verdict.incidentId(),
                   HttpResponseStatus.FORBIDDEN, withTrace(rec, java.util.Map.of("X-ScaleGuard-Incident", verdict.incidentId())));
@@ -706,7 +708,8 @@ public class ScaleGuardFrontendHandler extends ChannelInboundHandlerAdapter {
   @Override
   public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
     // Connection-reset and peer-closed events are normal; log at DEBUG to avoid noise
-    if (cause instanceof java.io.IOException) {
+    if (cause instanceof java.io.IOException || cause instanceof io.netty.handler.codec.PrematureChannelClosureException) {
+      // (the second: a client that left, or was cut off for sending too slowly, in the middle of a request)
       logger.debug("Channel I/O exception (client likely disconnected): {}", cause.getMessage());
     } else {
       logger.error("Unexpected channel exception, closing connection: {}", cause.getMessage(), cause);

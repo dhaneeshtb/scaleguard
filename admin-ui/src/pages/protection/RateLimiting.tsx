@@ -13,7 +13,8 @@ interface LimitedClient { client: string; route: string; rejected: number; limit
 interface RouteRow { id: string; name: string; host: string; rateLimit: number | null; ipAllow?: string | null; ipDeny?: string | null }
 interface AclEntry { value: string; note: string | null; addedAt: number; expiresAt: number | null }
 interface Access { blocked: AclEntry[]; exempt: AclEntry[]; blockedRequests: number; recentlyBlocked: { client: string; requests: number; lastSecondsAgo: number }[] }
-interface View { settings: Settings; stats: { allowed: number; rejected: number; trackedClients: number; limitedClients: LimitedClient[]; cluster?: boolean; clusterNodes?: number }; routes: RouteRow[]; access?: Access }
+interface View { settings: Settings; stats: { allowed: number; rejected: number; trackedClients: number; limitedClients: LimitedClient[]; cluster?: boolean; clusterNodes?: number }; routes: RouteRow[]; access?: Access; protect?: Protect }
+interface Protect { autoBlock: boolean; strikes: number; windowSeconds: number; blockSeconds: number; maxBlockSeconds: number; slowClients: boolean; headerSeconds: number; bodySeconds: number; maxConnsPerIp: number; automaticBlocks: number; connectionsRefused: number; slowClientsClosed: number }
 
 const CLUSTER_HELP: Record<ClusterMode, string> = {
     shared: "One budget for the whole cluster: nodes tell each other what every client spent, so a client gets the limit once no matter which node it reaches.",
@@ -120,6 +121,8 @@ export default function RateLimiting() {
                     </Card>
 
                     {view.access && <AccessListsCard access={view.access} onChanged={v => setView(v)} />}
+
+                    {view.protect && <ProtectCard protect={view.protect} onChanged={v => setView(v)} />}
 
                     {view.stats.cluster && (
                         <Card icon={FiServer} title="Across the cluster" description={`${view.stats.clusterNodes ?? 1} live node${(view.stats.clusterNodes ?? 1) === 1 ? "" : "s"} share this configuration.`}>
@@ -290,6 +293,54 @@ function until(ms: number) {
 }
 
 /** Gateway-wide blocked and rate-limit-exempt IPs / networks. */
+/** Protection against floods: automatic blocking, slow clients, connections per address. Each part is off until switched on, and saves as it is changed. */
+function ProtectCard({ protect, onChanged }: { protect: Protect; onChanged: (v: View) => void }) {
+    const { auth } = useAuth() as any;
+    const toast = useToast();
+    const host = auth?.data?.host, token = auth?.data?.token;
+    const [error, setError] = useState<string | null>(null);
+    const save = async (change: Partial<Protect>) => {
+        try {
+            const r = await axios.post(`${host}/ratelimit/protect?scaleguard=true`, change, { headers: { Authorization: token } });
+            setError(null);
+            onChanged(r.data);
+        } catch (e: any) {
+            setError(e?.response?.data?.message || "Couldn't save it");
+            toast({ title: "Couldn't save it", status: "error" });
+        }
+    };
+    const num = (key: keyof Protect, label: string, unit: string, disabled: boolean) => (
+        <label className="flex items-center gap-2 text-[12.5px] text-slate-600 dark:text-slate-300">{label}
+            <input key={`${key}-${protect[key]}`} aria-label={label} type="number" disabled={disabled} defaultValue={Number(protect[key])} className={`${inputCls} h-8 font-mono text-xs`} style={{ width: "5.5rem" }}
+                onBlur={e => { const v = Number(e.target.value); if (v !== protect[key]) save({ [key]: v } as Partial<Protect>); }} /> {unit}</label>
+    );
+    return (
+        <Card icon={FiAlertTriangle} title="Protection against floods" description="Each part is off until you switch it on, and applies to routed traffic only, never to this console. A flood bigger than your network line has to be stopped before it reaches this server.">
+            <div className="space-y-3">
+                <ToggleRow id="pr-auto" label="Block addresses that keep being refused" checked={protect.autoBlock} onChange={v => save({ autoBlock: v })}
+                    description="An address refused by a rate limit or the firewall again and again is put on the blocked list for a while, longer each time it comes back. Exempt addresses and trusted proxies are never blocked. The blocks appear in the list above and can be removed there." />
+                <div className="flex flex-wrap gap-x-5 gap-y-2 pl-1">
+                    {num("strikes", "After", "refusals", !protect.autoBlock)}
+                    {num("windowSeconds", "within", "seconds", !protect.autoBlock)}
+                    {num("blockSeconds", "block for", "seconds at first", !protect.autoBlock)}
+                    {num("maxBlockSeconds", "and at most", "seconds", !protect.autoBlock)}
+                </div>
+                <ToggleRow id="pr-slow" label="Cut off clients that send too slowly" checked={protect.slowClients} onChange={v => save({ slowClients: v })}
+                    description="Stops a client from holding connections open by sending a request a few bytes at a time. Idle connections between requests, large uploads that keep coming, WebSockets and HTTP/2 are left alone. Applies to new connections." />
+                <div className="flex flex-wrap gap-x-5 gap-y-2 pl-1">
+                    {num("headerSeconds", "A request's headers within", "seconds", !protect.slowClients)}
+                    {num("bodySeconds", "no pause in its body longer than", "seconds", !protect.slowClients)}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pl-1">
+                    {num("maxConnsPerIp", "Connections one address may hold open", "(0 = no cap)", false)}
+                </div>
+                {error && <p className="text-[12.5px] text-rose-600 dark:text-rose-300">{error}</p>}
+                <p className="text-[12.5px] text-slate-500">Since the server started: {fmt(protect.automaticBlocks)} automatic blocks · {fmt(protect.slowClientsClosed)} slow clients cut off · {fmt(protect.connectionsRefused)} connections over the cap refused.</p>
+            </div>
+        </Card>
+    );
+}
+
 function AccessListsCard({ access, onChanged }: { access: Access; onChanged: (v: View) => void }) {
     const { auth } = useAuth() as any;
     const toast = useToast();

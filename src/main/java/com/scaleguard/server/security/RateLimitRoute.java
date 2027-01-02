@@ -55,6 +55,18 @@ public class RateLimitRoute implements RequestRoute {
             com.scaleguard.server.http.router.ConfigManager.update("sourcesystems", "post", new String[]{"sourcesystems"}, full.toString());
             return RequestRoutingResponse.succes(JSON.toString(view(rl)));
         }
+        if ("post".equalsIgnoreCase(method) && parts.length == 2 && "protect".equals(parts[1])) {
+            // POST /ratelimit/protect   {"autoBlock":true,"strikes":30,"windowSeconds":60,"blockSeconds":300,"maxBlockSeconds":86400,
+            //                            "slowClients":true,"headerSeconds":30,"bodySeconds":60,"maxConnsPerIp":0}   (only what is given changes)
+            JsonNode n = JSON.parse(body);
+            if (n == null) return error("Request body must be JSON.");
+            try {
+                Protection.update(n);
+            } catch (IllegalArgumentException e) {
+                return error(e.getMessage());
+            }
+            return RequestRoutingResponse.succes(JSON.toString(view(rl)));
+        }
         if ("post".equalsIgnoreCase(method) && parts.length >= 2 && "access".equals(parts[1])) {
             // POST /ratelimit/access          {"list":"blocked"|"exempt","values":"203.0.113.7, 10.0.0.0/8","note":"…","ttlSeconds":3600}
             // POST /ratelimit/access/remove   {"list":"blocked"|"exempt","value":"10.0.0.0/8"}
@@ -118,6 +130,7 @@ public class RateLimitRoute implements RequestRoute {
         out.put("settings", settings);
         out.put("stats", rl.stats());
         out.put("access", AccessLists.get().view());
+        out.put("protect", Protection.view());
         List<Map<String, Object>> routes = new ArrayList<>();
         for (SourceSystem ss : RouteTable.getInstance().getSourceSystsems()) {
             Map<String, Object> r = new LinkedHashMap<>();

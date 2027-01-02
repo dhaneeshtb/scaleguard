@@ -55,6 +55,7 @@ public class SSLServerInitializer extends ChannelInitializer<Channel> {
             });
         }
         ProxyProtocol.addTo(ch.pipeline());
+        SlowClientGuard.addTo(ch.pipeline());     // nothing unless protection against slow clients or a connection cap is on
         ch.pipeline().addLast("tls", new SslHandler(engine));
         if (h2) {
             ch.pipeline().addLast("alpn", new AlpnHandler(port));

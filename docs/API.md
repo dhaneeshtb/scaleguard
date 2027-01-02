@@ -462,6 +462,7 @@ Gateway-wide IP access lists (IPv4/IPv6 addresses and CIDR ranges), shared by al
 
 | Method | Path | Description |
 |---|---|---|
+| `POST` | `/ratelimit/protect` | Protection against floods; only what is given changes, everything is off by default: `{"autoBlock", "strikes" (30), "windowSeconds" (60), "blockSeconds" (300), "maxBlockSeconds" (86400), "slowClients", "headerSeconds" (30), "bodySeconds" (60), "maxConnsPerIp" (0 = no cap)}`. `autoBlock`: an address refused `strikes` times within the window (rate limit or firewall) goes on the blocked list for `blockSeconds`, doubling each time up to the maximum; never an exempt address or a trusted proxy. `slowClients`: a connection whose request headers take longer than `headerSeconds`, or whose body pauses longer than `bodySeconds`, is closed (HTTP/1.1 only). `GET /ratelimit` returns the settings and counters under `protect` |
 | `POST` | `/ratelimit/access` | Add entries: `{"list": "blocked" \| "exempt", "values": "203.0.113.7, 198.51.100.0/24", "note": "…", "ttlSeconds": 3600}` |
 | `POST` | `/ratelimit/access/remove` | Remove one: `{"list": "blocked" \| "exempt", "value": "198.51.100.0/24"}` |
 

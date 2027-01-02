@@ -42,6 +42,7 @@ public final class ClusterWiring {
         cm.on("system_properties/ratelimit", () -> {
             RateLimitManager.getInstance().reloadSettings();
             com.scaleguard.server.http.router.AccessLists.get().reload();
+            com.scaleguard.server.security.Protection.reload();
         });
         cm.on("system_properties/waf", () -> WafEngine.getInstance().reload());
         cm.on("system_properties/health", () -> PassiveHealthManager.getInstance().reload());

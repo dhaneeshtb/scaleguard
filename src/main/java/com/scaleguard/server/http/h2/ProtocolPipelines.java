@@ -49,6 +49,7 @@ public final class ProtocolPipelines {
     /** HTTP/1.1 handlers, appended to the pipeline. {@code cors} matches the previous per-listener behaviour. */
     public static void configureHttp1(ChannelPipeline p, int port, boolean cors) {
         p.addLast("http1-codec", new HttpServerCodec());
+        com.scaleguard.server.http.reverse.SlowClientGuard.http1(p);
         if (p.get(io.netty.handler.ssl.SslHandler.class) != null && com.scaleguard.server.http.h3.Http3Listener.listening(port)) {
             p.addLast("alt-svc", new com.scaleguard.server.http.h3.AltSvcHandler(port));   // TLS: advertise HTTP/3
         }
@@ -59,6 +60,7 @@ public final class ProtocolPipelines {
 
     /** HTTP/2 connection handlers, appended to the pipeline. */
     public static void configureHttp2(ChannelPipeline p, int port, boolean tls) {
+        com.scaleguard.server.http.reverse.SlowClientGuard.standDown(p);
         Http2Settings settings = Http2Settings.defaultSettings()
                 .maxConcurrentStreams(Integer.getInteger("scaleguard.http2.maxConcurrentStreams", 250))
                 .initialWindowSize(1 << 20)          // 1 MiB per stream: fewer WINDOW_UPDATE round trips for uploads

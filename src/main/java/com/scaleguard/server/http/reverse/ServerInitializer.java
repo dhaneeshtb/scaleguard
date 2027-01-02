@@ -20,6 +20,7 @@ public class ServerInitializer extends ChannelInitializer<Channel> {
     @Override
     protected void initChannel(Channel ch) {
         ProxyProtocol.addTo(ch.pipeline());
+        SlowClientGuard.addTo(ch.pipeline());     // nothing unless protection against slow clients or a connection cap is on
         if (ProtocolPipelines.http2Enabled()) {
             ch.pipeline().addLast("detect", new CleartextProtocolDetector(port));
         } else {
